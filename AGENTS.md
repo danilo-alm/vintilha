@@ -64,6 +64,11 @@ Leia [agent.md](agent.md) como contrato do produto, [arquitetura técnica](docs/
 
 - D-38: logos ficam em `public/institutions/`, inalterados e com o nome visível; cor da instituição é só acento e o cartão não imita o físico. Registre a procedência em [instituições](docs/identidade-instituicoes.md); sem fonte oficial validada, mantenha o fallback neutro.
 
+## Commits
+
+- Use Conventional Commits for every repository commit, including documentation-only changes, with the format `<type>(optional-scope): description`. Keep the type lowercase and the summary short and imperative. Mark breaking changes with `!` and a `BREAKING CHANGE:` footer.
+- Keep each commit focused on one task; leave unrelated pre-existing working-tree changes out.
+
 ## Testes
 
 **Toda feature ou correção entregue vem acompanhada de teste na mesma alteração.** Código sem teste não está concluído. Sem exceção por tamanho; a única dispensa é mudança puramente visual ou de documentação, e ela deve ser declarada na entrega. Uma correção de defeito começa por um teste que falha sem a correção. Guia completo em [estratégia de testes](docs/estrategia-de-testes.md).
