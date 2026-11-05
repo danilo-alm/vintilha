@@ -181,7 +181,7 @@ export class PostgresAdministration implements AdministrationRepository {
     await this.store.transaction(async (client) => {
       await this.guard(client, actor);
       const { rows } = await client.query(
-        "SELECT user_id FROM vintilha_identity.access_accounts WHERE user_id=$1 AND role='participant'",
+        "SELECT user_id FROM vintilha_identity.access_accounts WHERE user_id=$1 AND role='participant' FOR UPDATE",
         [id],
       );
       if (!rows.length) throw new ApplicationFailure("notFound");
@@ -331,7 +331,7 @@ export class PostgresAdministration implements AdministrationRepository {
       }
       this.failedConfirmations.delete(actor.userId);
       const { rows } = await client.query(
-        "SELECT user_id FROM vintilha_identity.access_accounts WHERE user_id=$1 AND role='participant'",
+        "SELECT user_id FROM vintilha_identity.access_accounts WHERE user_id=$1 AND role='participant' FOR UPDATE",
         [id],
       );
       if (!rows.length) throw new ApplicationFailure("notFound");

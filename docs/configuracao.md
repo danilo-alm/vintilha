@@ -1,5 +1,7 @@
 # Configuração e ambientes
 
+Atualização em **05/11/2026**: [worker](worker.md) usa `DATABASE_WORKER_URL` restrita, cifra/S3 e `WORKER_DISPATCH_INTERVAL_MS` (padrão 60.000 ms). O ambiente local gera `worker.env` separado, inclusive em bundles existentes, sem segredos de autenticação nem credenciais operacionais. Nenhuma configuração ativa produção privada.
+
 Correção do ambiente local em 02/11/2026: [PostgreSQL + RustFS + web](ambiente-desenvolvimento.md) agora fazem parte do Compose de desenvolvimento, com healthchecks, volumes e tarefas separadas de bootstrap/migration. `dev:up` gera credenciais locais por processo sem sobrescrever arquivos existentes; não há fallback para Supabase ou criação de recursos externos. S3 é consumido pelo bootstrap/check operacional; anexos e PDFs seguem pendentes.
 
 Atualização em 02/11/2026: a [aplicação persistente](fundacao-persistente.md#executar-a-primeira-fatia-persistente) consome banco, auth e chaves quando `VINTILHA_APP_ENABLED=true`, somente em desenvolvimento. `INSTALLATION_ID` é UUID estável; `AUTH_INDEX_KEY_PATH` aponta a chave independente de lookup de identidade (32 bytes, arquivo privado). `VINTILHA_SYNTHETIC_DATABASE=true` habilita somente migrations/provisionamento operacionais de desenvolvimento, nunca produção. Web recusa URLs administrativas preenchidas. Storage, fila e provedores financeiros ainda não consomem sua configuração. O sandbox legado é recusado quando o app persistente está ativo. As descrições de configuração exclusivamente sintética abaixo são históricas.

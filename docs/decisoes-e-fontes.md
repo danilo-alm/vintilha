@@ -1,5 +1,7 @@
 # Decisões e fontes
 
+Implementação autorizada em **05/11/2026**: o usuário pediu prosseguir com o [worker](worker.md), dentro de D-12/D-13/D-14, e solicitou validação independente ao final. A entrega usa pg-boss 12.38.0, serviços financeiros compartilhados, autorização de serviço por tenant/finalidade, filas preparadas por migração operacional, notificações/agendas e PDFs Chromium cifrados. Parâmetros, mapa físico, recuperação, fontes e evidências estão no guia; produção privada permanece bloqueada.
+
 ## Refinamentos autorizados em 02/11/2026 — aplicação persistente
 
 O usuário delegou a seleção da implementação criptográfica ao agente, autorizou a prova de roles/RLS e, após revisar a classificação de autenticação, pediu expressamente que o e-mail de cadastro permaneça legível. A proteção prioritária é financeira; isso não libera valores, descrições, carteira, tokens ou segredos. Registrou intenção futura de planos pagos, sem selecionar cobrança nem autorizar contratação/uso comercial de Meu Pluggy pessoal. Pediu remover a infraestrutura de demonstração e construir a aplicação persistente.

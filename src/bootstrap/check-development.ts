@@ -40,6 +40,7 @@ const protectedTables = [
   "planning_scenarios",
   "reconciliations",
   "report_schedules",
+  "report_files",
   "report_versions",
   "review_dismissals",
   "shared_expenses",
@@ -71,6 +72,10 @@ export async function checkDevelopment(env: NodeJS.ProcessEnv) {
       throw new Error();
     const privateRows = await pool.query("SELECT * FROM vintilha.accounts");
     if (privateRows.rowCount !== 0) throw new Error();
+    const worker = await pool.query(
+      "SELECT vintilha_jobs.healthy() AS healthy",
+    );
+    if (worker.rows[0]?.healthy !== true) throw new Error();
     await readDevelopmentKeyFile(env.LOCAL_KEK_PATH ?? "");
     await readDevelopmentKeyFile(env.AUTH_INDEX_KEY_PATH ?? "");
     await checkDevelopmentStorage(env);

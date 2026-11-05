@@ -92,6 +92,13 @@
       "when": 1793577600012,
       "tag": "0013_admin_console",
       "breakpoints": false
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793577600013,
+      "tag": "0014_worker",
+      "breakpoints": false
     }
   ]
 }

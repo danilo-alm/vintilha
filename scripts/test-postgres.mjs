@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
+import { S3Client, CreateBucketCommand } from "@aws-sdk/client-s3";
 
 // Creates only a disposable, loopback-bound, synthetic database. No mounted volume
 // or .env. Never discovers or connects to an operator's existing databases.
@@ -22,6 +23,7 @@ function docker(args, env = process.env) {
   return result.stdout.trim();
 }
 let container;
+let storageContainer;
 try {
   container = docker(
     [
@@ -64,6 +66,67 @@ try {
   }
   if (!ready || !/^\d+$/u.test(port ?? ""))
     throw new Error("Temporary PostgreSQL not ready");
+  const storageId = randomBytes(16).toString("hex"),
+    storageSecret = randomBytes(32).toString("hex");
+  storageContainer = docker(
+    [
+      "run",
+      "--rm",
+      "--detach",
+      "--tmpfs",
+      "/data:uid=10001,gid=10001,mode=0700",
+      "--tmpfs",
+      "/var/log/rustfs:uid=10001,gid=10001,mode=0700",
+      "--publish",
+      "127.0.0.1::9000",
+      "--env",
+      "RUSTFS_ACCESS_KEY",
+      "--env",
+      "RUSTFS_SECRET_KEY",
+      "--env",
+      "RUSTFS_OBS_LOGGER_LEVEL=error",
+      "rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2",
+    ],
+    {
+      ...process.env,
+      RUSTFS_ACCESS_KEY: storageId,
+      RUSTFS_SECRET_KEY: storageSecret,
+    },
+  );
+  const storagePort = docker(["port", storageContainer, "9000/tcp"])
+    .split(":")
+    .at(-1);
+  const storageEndpoint = `http://127.0.0.1:${storagePort}`;
+  let storageReady = false;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      if (
+        (
+          await fetch(`${storageEndpoint}/health`, {
+            signal: AbortSignal.timeout(1000),
+          })
+        ).ok
+      ) {
+        storageReady = true;
+        break;
+      }
+    } catch {}
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  if (!storageReady) throw new Error("Temporary storage not ready");
+  const client = new S3Client({
+    endpoint: storageEndpoint,
+    region: "us-east-1",
+    forcePathStyle: true,
+    credentials: { accessKeyId: storageId, secretAccessKey: storageSecret },
+  });
+  try {
+    await client.send(
+      new CreateBucketCommand({ Bucket: "vintilha-synthetic" }),
+    );
+  } finally {
+    client.destroy();
+  }
   const testEnv = Object.fromEntries(
     [
       "PATH",
@@ -91,6 +154,12 @@ try {
         ...testEnv,
         NODE_ENV: "test",
         VINTILHA_TEST_DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${port}/vintilha_synthetic`,
+        OBJECT_STORAGE_ENDPOINT: storageEndpoint,
+        OBJECT_STORAGE_REGION: "us-east-1",
+        OBJECT_STORAGE_BUCKET: "vintilha-synthetic",
+        OBJECT_STORAGE_ACCESS_KEY_ID: storageId,
+        OBJECT_STORAGE_SECRET_ACCESS_KEY: storageSecret,
+        OBJECT_STORAGE_FORCE_PATH_STYLE: "true",
       },
     },
   );
@@ -109,6 +178,10 @@ try {
   );
   process.exitCode = 1;
 } finally {
+  if (storageContainer)
+    spawnSync("docker", ["rm", "--force", storageContainer], {
+      stdio: "ignore",
+    });
   if (container) {
     const result = spawnSync("docker", ["rm", "--force", container], {
       stdio: "ignore",

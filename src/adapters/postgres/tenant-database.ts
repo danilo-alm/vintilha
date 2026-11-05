@@ -21,6 +21,10 @@ export class TenantDatabase {
   constructor(
     pool: Pool,
     private readonly authorization: ContextAuthorization,
+    private readonly holdAuthorization?: (
+      tx: TenantTransaction,
+      context: AccessContext,
+    ) => Promise<void>,
   ) {
     this.db = drizzle(pool);
   }
@@ -57,11 +61,11 @@ export class TenantDatabase {
             AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid)
             AND NOT EXISTS (
               SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-              WHERE n.nspname IN ('vintilha', 'vintilha_identity', 'vintilha_migrations') AND c.relowner = r.oid
+              WHERE n.nspname IN ('vintilha', 'vintilha_identity', 'vintilha_migrations', 'vintilha_queue', 'vintilha_jobs') AND c.relowner = r.oid
             )
             AND NOT EXISTS (
               SELECT 1 FROM pg_namespace n
-              WHERE n.nspname IN ('vintilha', 'vintilha_identity', 'vintilha_migrations') AND n.nspowner = r.oid
+              WHERE n.nspname IN ('vintilha', 'vintilha_identity', 'vintilha_migrations', 'vintilha_queue', 'vintilha_jobs') AND n.nspowner = r.oid
             )
             AND NOT has_schema_privilege(current_user, 'vintilha', 'CREATE')
             AND NOT has_database_privilege(current_user, current_database(), 'CREATE')
@@ -70,6 +74,7 @@ export class TenantDatabase {
         `);
         if (role.rows[0]?.safe !== true)
           throw new ApplicationFailure("forbidden");
+        await this.holdAuthorization?.(tx, context);
         await tx.execute(
           sql`SELECT set_config('vintilha.tenant_id', ${context.tenantId}, true)`,
         );

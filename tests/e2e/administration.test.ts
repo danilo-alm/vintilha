@@ -1046,9 +1046,9 @@ describe("administration console", () => {
       });
     await ui(card("Banco de dados").last()).toContainText("Operacional");
     await ui(card("Chaves de cifragem").last()).toContainText("Operacional");
-    // This run gives the server no bucket, and no connector has an adapter yet.
+    // The worker harness now provides a real private RustFS bucket; connectors still have no adapter.
     await ui(card("Armazenamento de arquivos").last()).toContainText(
-      "Não configurado",
+      "Operacional",
     );
     await ui(card("Open Finance").last()).toContainText("Não implementado");
     await ui(card("Inteligência artificial").last()).toContainText(
@@ -1064,6 +1064,9 @@ describe("administration console", () => {
       e2e().keyPath,
       e2e().authSecret,
       new URL(e2e().runtimeUrl).password,
+      process.env.OBJECT_STORAGE_ENDPOINT!,
+      process.env.OBJECT_STORAGE_ACCESS_KEY_ID!,
+      process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY!,
     ])
       expect(html).not.toContain(secret);
   });

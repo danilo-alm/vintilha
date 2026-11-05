@@ -20,7 +20,8 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      test:
+        [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 3s
       timeout: 3s
       retries: 20
@@ -57,7 +58,7 @@ services:
     user: "0:0"
     environment:
       VINTILHA_SYNTHETIC_DATABASE: "true"
-    command: [node, scripts/prepare-development-keys.mjs]
+    command: [node, --import, tsx, scripts/prepare-development-keys.mjs]
     secrets:
       - source: local-kek
         target: kek.bin
@@ -65,6 +66,7 @@ services:
         target: identity-index.bin
     volumes:
       - development_keys:/run/vintilha-keys
+      - worker_keys:/run/vintilha-worker-keys
 
   database-bootstrap:
     <<: *application
@@ -120,7 +122,13 @@ services:
       storage-bootstrap:
         condition: service_completed_successfully
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 8s
       retries: 12
@@ -145,6 +153,60 @@ services:
           path: ./tsconfig.json
         - action: rebuild
           path: ./postcss.config.mjs
+
+  worker:
+    <<: *application
+    image: vintilha-worker-development:local
+    build:
+      context: .
+      target: worker-development
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/worker.env
+    environment:
+      WORKER_DISPATCH_INTERVAL_MS: ${WORKER_DISPATCH_INTERVAL_MS:-60000}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/chromium-seccomp.json
+    cap_drop: [ALL]
+    shm_size: 256mb
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1770,size=256m
+    volumes:
+      - worker_keys:/run/vintilha-keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      prepare-keys:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+      storage-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, npm, run, "worker:check"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 20s
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+          initial_sync: true
+        - action: sync+restart
+          path: ./scripts/worker.mts
+          target: /app/scripts/worker.mts
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./tsconfig.json
 
   provision-user:
     <<: *application
@@ -195,3 +257,4 @@ volumes:
   postgres_data:
   rustfs_data:
   development_keys:
+  worker_keys:

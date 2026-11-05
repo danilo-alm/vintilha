@@ -14,3 +14,32 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+  # Prepared distribution target only. The private worker refuses production until operational
+  # acceptance, just as the private web runtime does; the tools profile avoids a restart loop.
+  worker:
+    profiles: [private-worker]
+    build:
+      context: .
+      target: worker
+    init: true
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/chromium-seccomp.json
+    cap_drop: [ALL]
+    shm_size: 256mb
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1770,size=256m
+    environment:
+      VINTILHA_APP_ENABLED: ${VINTILHA_APP_ENABLED:-false}
+      WORKER_DISPATCH_INTERVAL_MS: ${WORKER_DISPATCH_INTERVAL_MS:-60000}
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:-}
+      ENCRYPTION_KEY_PROVIDER: ${ENCRYPTION_KEY_PROVIDER:-gcp-kms}
+      GCP_KMS_KEY_NAME: ${GCP_KMS_KEY_NAME:-}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}

@@ -31,6 +31,7 @@ jobs:
       - run: npm run format:check
       - run: npm run check:messages
       - run: npm run test:coverage
+      - run: npm run worker:build
 
   integration:
     runs-on: ubuntu-latest
@@ -42,28 +43,39 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:integration
 
   container-pr:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      matrix:
+        target: [production, worker]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          target: production
+          target: ${{ matrix.target }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,scope=${{ matrix.target }},mode=max
 
   publish-container:
     if: github.event_name == 'push'
     needs: [checks, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - target: production
+            suffix: ""
+          - target: worker
+            suffix: "-worker"
     permissions:
       contents: read
       packages: write
@@ -78,7 +90,7 @@ jobs:
       - uses: docker/metadata-action@v5
         id: metadata
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository }}${{ matrix.suffix }}
           tags: |
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
@@ -88,9 +100,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          target: production
+          target: ${{ matrix.target }}
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,scope=${{ matrix.target }},mode=max

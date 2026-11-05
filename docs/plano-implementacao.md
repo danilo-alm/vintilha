@@ -1,5 +1,7 @@
 # Plano de implementação revisável
 
+Entrega em **05/11/2026**: [implementação do worker](worker.md) com agendas, notificações e PDFs cifrados em desenvolvimento. O [plano específico](plano-worker.md) permanece como referência da proposta e deve ser lido junto do estado implementado.
+
 Planejamento de **05/11/2026**: o [plano específico do worker](plano-worker.md) parte dos módulos persistentes atuais e organiza autorização de serviço, pg-boss, relatórios agendados, notificações, PDFs, testes e operação. É proposta documental, sem implementação do worker ou ativação de conectores externos.
 
 Correção de infraestrutura local em 02/11/2026: [Compose com PostgreSQL/RustFS/web](ambiente-desenvolvimento.md), configuração privada idempotente, bootstrap por processo, migrations e bucket privado. Aceite deste incremento: três serviços saudáveis, RLS/roles restritas, S3 autenticado com acesso anônimo negado, preservação dos volumes após recriar containers e ausência de credenciais administrativas na web. Não conclui módulos de documentos, worker ou produção.

@@ -1,0 +1,188 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { z } from "zod";
+import { databaseConfiguration } from "./runtime-config";
+import { encryptionApplication } from "./encryption";
+import { financialServices } from "./financial-services";
+import { objectStorageApplication } from "./storage";
+import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
+import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
+import { PersistentTasks } from "@/adapters/jobs/queue";
+import { TenantDatabase } from "@/adapters/postgres/tenant-database";
+import { PostgresReportFiles } from "@/adapters/postgres/report-files";
+import { ReportFiles } from "@/modules/reports/application/files";
+import {
+  isApplicationFailure,
+  type AccessContext,
+} from "@/modules/access/application/access";
+import { TenantObjectCipher } from "@/adapters/storage/object-storage";
+import { ChromiumPdfRenderer } from "@/adapters/pdf/chromium";
+import { formatWorkerPdf } from "@/adapters/pdf/report-document";
+import { writeWorkerHealthFile } from "@/adapters/jobs/health-file";
+
+export async function startWorker(env = process.env) {
+  if (env.NODE_ENV === "production" || env.VINTILHA_APP_ENABLED !== "true")
+    throw new Error("Private worker unavailable");
+  const { connectionString } = databaseConfiguration("worker", env);
+  const interval = z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(60000)
+    .default(60000)
+    .parse(env.WORKER_DISPATCH_INTERVAL_MS);
+  const financialPool = new Pool({
+    connectionString,
+    max: 3,
+    connectionTimeoutMillis: 5000,
+  });
+  const operationalPool = new Pool({
+    connectionString,
+    max: 2,
+    connectionTimeoutMillis: 5000,
+  });
+  const { tenantKeys, fileKeys, keys } = await encryptionApplication(env);
+  const eligibility = new PostgresWorkerEligibility(operationalPool);
+  const storage = objectStorageApplication(env);
+  const instanceId = randomUUID();
+  let failure: "queue" | "dispatch" | null = null;
+  const queue = new PersistentTasks(connectionString, () => {
+    failure = "queue";
+  });
+  const scoped = (owner: AccessContext, type: TaskType) => {
+    const access = new WorkerAccess(owner, type, eligibility);
+    const database = new TenantDatabase(financialPool, access, (tx, context) =>
+      eligibility.hold(tx, context),
+    );
+    const services = financialServices(access, database, tenantKeys);
+    return {
+      ...services,
+      files: new ReportFiles(
+        access,
+        new PostgresReportFiles(database),
+        services.reports,
+        storage,
+        new TenantObjectCipher(database, fileKeys, {
+          purpose: "report-pdf-v1",
+          read: "reports:read",
+          write: "reports:write",
+        }),
+        new ChromiumPdfRenderer(env.PLAYWRIGHT_CHANNEL),
+        formatWorkerPdf,
+      ),
+    };
+  };
+  let cursor: string | undefined;
+  let active: Promise<void> | undefined;
+  let stopped = false;
+  const heartbeat = () =>
+    operationalPool.query(
+      `INSERT INTO vintilha_jobs.instances(id,heartbeat_at,failure) VALUES($1,now(),$2)
+    ON CONFLICT(id) DO UPDATE SET heartbeat_at=now(),failure=EXCLUDED.failure`,
+      [instanceId, failure],
+    );
+  async function dispatch() {
+    if (stopped) return;
+    if (active) return active;
+    active = (async () => {
+      try {
+        const targets = await eligibility.targets(cursor);
+        for (const owner of targets) {
+          await queue.send("reports.refresh", owner);
+          await queue.send("notifications.refresh", owner);
+          try {
+            const files = scoped(owner, "reports.pdf").files;
+            for (const fileId of await files.pending())
+              await queue.send("reports.pdf", owner, fileId);
+          } catch (error) {
+            if (!isApplicationFailure(error) || error.code !== "forbidden")
+              throw error;
+          }
+        }
+        cursor = targets.length === 100 ? targets.at(-1)!.tenantId : undefined;
+        if (storage) {
+          const { rows } = await operationalPool.query<{ space_id: string }>(
+            "SELECT space_id FROM vintilha_jobs.erased_spaces ORDER BY checked_at NULLS FIRST, erased_at LIMIT 100",
+          );
+          for (const row of rows) {
+            await storage.erase(row.space_id);
+            await operationalPool.query(
+              "UPDATE vintilha_jobs.erased_spaces SET checked_at=now() WHERE space_id=$1",
+              [row.space_id],
+            );
+            await operationalPool.query(
+              "DELETE FROM vintilha_jobs.erased_spaces WHERE space_id=$1 AND erased_at < now()-interval '7 days'",
+              [row.space_id],
+            );
+          }
+          // Keep re-erasing prefixes for a bounded period, including uploads completed after a crash.
+        }
+        failure = null;
+        await heartbeat();
+        await operationalPool.query(
+          "UPDATE vintilha_jobs.instances SET dispatched_at=now() WHERE id=$1",
+          [instanceId],
+        );
+        await operationalPool.query(
+          "DELETE FROM vintilha_jobs.instances WHERE heartbeat_at < now()-interval '1 day'",
+        );
+      } catch {
+        failure = "dispatch";
+        await heartbeat().catch(() => {});
+      }
+    })().finally(() => {
+      active = undefined;
+    });
+    return active;
+  }
+  try {
+    await queue.start();
+    await queue.consume("reports.refresh", async (owner) => {
+      await scoped(owner, "reports.refresh").reports.runDue(undefined);
+    });
+    await queue.consume("notifications.refresh", async (owner) => {
+      await scoped(owner, "notifications.refresh").notifications.refresh(
+        undefined,
+      );
+    });
+    await queue.consume("reports.pdf", async (owner) => {
+      await scoped(owner, "reports.pdf").files.generate(owner.fileId!);
+    });
+    await dispatch();
+    if (env.WORKER_HEALTH_FILE)
+      await writeWorkerHealthFile(env.WORKER_HEALTH_FILE, instanceId);
+  } catch {
+    await queue.stop().catch(() => {});
+    await Promise.all([financialPool.end(), operationalPool.end()]);
+    if ("destroy" in keys) keys.destroy();
+    storage?.close();
+    throw new Error("Worker startup unavailable");
+  }
+  const timer = setInterval(() => {
+    void dispatch();
+  }, interval);
+  const pulse = setInterval(() => {
+    void heartbeat().catch(() => {
+      failure = "queue";
+    });
+  }, 15000);
+  return {
+    dispatch,
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      clearInterval(pulse);
+      await active;
+      await queue.stop();
+      await operationalPool.query(
+        "DELETE FROM vintilha_jobs.instances WHERE id=$1",
+        [instanceId],
+      );
+      await Promise.all([financialPool.end(), operationalPool.end()]);
+      tenantKeys.clear();
+      fileKeys.clear();
+      if ("destroy" in keys) keys.destroy();
+      storage?.close();
+    },
+  };
+}

@@ -1,4 +1,6 @@
-# Ambiente local: PostgreSQL, RustFS e web
+# Ambiente local: PostgreSQL, RustFS, web e worker
+
+Atualização em **05/11/2026**: o [worker](worker.md) integra `dev:up`/`dev:watch`/`dev:check`, com configuração própria, sem nova web local ou mudança de chaves/volumes.
 
 Correção em 02/11/2026. O Compose anterior tinha somente `web`: o ciclo de persistência havia usado PostgreSQL temporário nos testes e deixou incompleta a instalação local combinada. Este ciclo corrige essa lacuna, preservando a [fundação persistente](fundacao-persistente.md) e as alterações existentes. Não configura Supabase, KMS ou outros serviços externos.
 
@@ -15,6 +17,7 @@ npm run dev:check
 
 | Serviço contínuo | Endereço padrão | Persistência |
 | --- | --- | --- |
+| `worker` | Sem porta publicada; diagnóstico por heartbeat/fila | Usa PostgreSQL e S3; Chromium/temporários em tmpfs |
 | `web` | [Aplicação](http://localhost:3000/login) | Usa o PostgreSQL, sem armazenamento financeiro no filesystem web |
 | `postgres` | `postgres:5432`, somente rede interna do Compose | Volume `postgres_data`, montado em `/var/lib/postgresql` conforme PostgreSQL 18 |
 | `rustfs` | [S3/health](http://localhost:9000/health), [console](http://localhost:9001) | Volume `rustfs_data` em `/data` |
@@ -30,7 +33,7 @@ npm run dev:down   # para/remove containers e rede, preservando volumes e arquiv
 
 No mesmo checkout, mantenha uma única execução de `npm run dev:watch`. Ela sincroniza `src/` e `public/` com a web do Compose; os agentes podem conferir suas rotas na mesma origem, por padrão [localhost:3000](http://localhost:3000/). Se o servidor ainda não estiver ativo, um agente inicia o watcher e os demais reutilizam essa instância. Não rode `npm run dev`/`next dev` nem outro `dev:watch` por agente: isso cria um Next ou observador Compose adicional; projetos Compose distintos também podem criar containers redundantes e elevar o uso de memória. Se `WEB_PORT` estiver configurada, use essa porta no navegador.
 
-Não executar remoção de volumes como rotina de atualização. Recriar container não é apagar volume. Worker continua pendente até existir fila/handler funcional; não foi criado um processo vazio para simular esse módulo.
+Não executar remoção de volumes como rotina de atualização. Recriar container não é apagar volume. Desde 05/11/2026, o worker executa handlers funcionais; veja [operação e limites](worker.md).
 
 ## Inicialização controlada
 
@@ -41,7 +44,7 @@ Além dos três serviços contínuos, o Compose tem tarefas que terminam com `Ex
 3. `migrate`: usa exclusivamente `DATABASE_MIGRATIONS_URL`, como `vintilha_migrator`, e aplica as migrations versionadas. Não usa fallback para a conexão web.
 4. `storage-bootstrap`: cria o bucket privado se ausente, não substitui políticas existentes e verifica leitura/gravação/remoção S3 e negação de acesso anônimo usando apenas bytes aleatórios temporários.
 
-Healthchecks de PostgreSQL/RustFS e condições de conclusão das tarefas precedem a web. Web não recebe `DATABASE_ADMIN_URL`, `DATABASE_MIGRATIONS_URL`, senhas de roles operacionais ou o arquivo de configuração do bootstrap. Sua role `vintilha_web` não é owner, superuser ou BYPASSRLS, não assume roles administrativas e continua sujeita às políticas transacionais de tenant. `vintilha_worker` é preparado para os grants já existentes, sem worker ativo.
+Healthchecks de PostgreSQL/RustFS e condições de conclusão das tarefas precedem a web. Web não recebe `DATABASE_ADMIN_URL`, `DATABASE_MIGRATIONS_URL`, senhas de roles operacionais ou o arquivo de configuração do bootstrap. Sua role `vintilha_web` não é owner, superuser ou BYPASSRLS, não assume roles administrativas e continua sujeita às políticas transacionais de tenant. `vintilha_worker` executa o worker com grants próprios e verificação de elegibilidade, sem acesso direto às tabelas de identidade.
 
 Correção de login em 02/11/2026: bancos que já tinham aplicado a versão inicial de `0009_administration` podiam estar sem `auth_valid_after`, causando erro interno no login e na troca de senha. A migration incremental `0010_auth_authorization_epoch` acrescenta a coluna e o grant restrito, garante o índice de proprietário e revoga sessões/desafios antigos sem alterar usuários, senhas ou dados financeiros. Atualizações devem aplicar as migrations pelo processo operacional; sincronizar somente `src/` não atualiza o esquema persistente. Depois da atualização é necessário entrar novamente.
 
@@ -116,3 +119,6 @@ Mensagens de provisionamento agora identificam o campo e a correção necessári
 ## Memória do servidor de desenvolvimento
 
 O `next dev` reinicia sozinho ao chegar perto do limite de heap ("Server is approaching the used memory threshold"), e os pedidos em andamento caem com resposta vazia. Com o número atual de rotas, isso acontecia no limite padrão, então o Compose de desenvolvimento define `NODE_OPTIONS=--max-old-space-size=5120` no serviço `web`. O servidor temporário dos testes de integração usa 65% da memória da máquina. Nada disso vale para produção. Erros passageiros como `Cannot read properties of undefined (reading 'call')` logo depois de editar arquivos vêm da recarga de módulos em desenvolvimento; confira repetindo a página antes de tratar como defeito.
+
+
+Desde 05/11/2026, `prepare-keys` prepara volumes separados: `development_keys` (KEK e índice de identidade, usado pela web) e `worker_keys` (somente KEK). O worker monta apenas o segundo volume, em modo de leitura; o material é validado sem trocar chaves existentes.

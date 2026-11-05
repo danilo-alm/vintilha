@@ -1,5 +1,7 @@
 # Operação self hosted
 
+Atualização em **05/11/2026**: [worker funcional](worker.md), integrado ao Compose local, com imagem própria, Chromium com sandbox, healthcheck e desligamento controlado. O CI constrói/publica web e worker separadamente; não faz deploy. Produção privada continua bloqueada e o Compose externo mantém o worker em perfil explícito. As menções anteriores a worker ausente são históricas.
+
 Correção em 02/11/2026: o [ambiente local](ambiente-desenvolvimento.md) agora inclui PostgreSQL e RustFS persistentes junto à web, inicialização de roles/migrations/bucket, comando de verificação e separação de credenciais. O Compose local deixou de ser somente web. Produção continua com serviços externos como Supabase; não houve deploy ou acesso a recurso externo. Worker, anexos/PDFs e recuperação integral permanecem pendentes. As descrições anteriores de infraestrutura ainda ausente são históricas.
 
 Atualização em 04/11/2026: o CI constrói a imagem Docker de produção da web em pull requests e publica no GHCR em pushes para `main` e tags `v*`, após os checks e testes de integração. Tags publicadas incluem SHA do commit, `latest` na branch padrão e, para releases semver, versões com e sem prefixo `v`. O CI não faz deploy. Ainda não há worker ativo nem imagem de worker para publicar.

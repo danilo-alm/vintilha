@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { installJobQueue } from "@/adapters/jobs/installation";
 import {
   ConfigurationFailure,
   databaseConfiguration,
@@ -31,6 +32,7 @@ export async function migrateSyntheticDatabase(
       migrationsFolder: folder,
       migrationsSchema: "vintilha_migrations",
     });
+    await installJobQueue(pool);
   } catch {
     throw new Error(
       "Synthetic migration failed; verify operational configuration and migration compatibility",

@@ -1,30 +1,20 @@
 import "server-only";
-import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import { z } from "zod";
+import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
 import {
   databaseConfiguration,
   keyProviderConfiguration,
 } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
+import { financialServices } from "./financial-services";
+import { objectStorageApplication } from "./storage";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import { createIdentityAuth } from "@/adapters/identity/better-auth";
 import { BetterAuthAccess } from "@/adapters/identity/access";
 import { TenantDatabase } from "@/adapters/postgres/tenant-database";
-import { PostgresAccounts } from "@/adapters/postgres/accounts";
-import { PostgresLedger } from "@/adapters/postgres/ledger";
-import { PostgresBalances } from "@/adapters/postgres/balances";
-import { Accounts } from "@/modules/accounts/application/accounts";
-import { Ledger } from "@/modules/transactions/application/ledger";
-import { Balances } from "@/modules/balances/application/balances";
-import { PostgresCards } from "@/adapters/postgres/cards";
-import { Cards } from "@/modules/cards/application/cards";
-import { PostgresPlanning } from "@/adapters/postgres/planning";
-import { Planning } from "@/modules/planning/application/planning";
-import { PostgresInvestments } from "@/adapters/postgres/investments";
-import { Investments } from "@/modules/investments/application/investments";
-import { randomUUID } from "node:crypto";
-import { todayInBrazil } from "@/lib/brazil-date";
-import { z } from "zod";
+import { PostgresReportFiles } from "@/adapters/postgres/report-files";
 import { Administration } from "@/modules/administration/application/administration";
 import { PostgresAdministration } from "@/adapters/identity/administration";
 import {
@@ -35,36 +25,22 @@ import {
 import { ApiTokens } from "@/modules/api-tokens/application/tokens";
 import { unavailableConnectors } from "@/adapters/connectors/unavailable";
 import { ExternalServices } from "@/modules/connectors/application";
-import { Reconciliations } from "@/modules/reconciliation/application/reconciliations";
-import { Imports } from "@/modules/imports/application/imports";
-import { Review } from "@/modules/review/application/review";
-import { Sharing } from "@/modules/sharing/application/sharing";
-import { Notifications } from "@/modules/notifications/application/notifications";
-import { Reports } from "@/modules/reports/application/reports";
 import { Overview } from "@/modules/overview/application/overview";
 import { Attachments } from "@/modules/attachments/application/attachments";
-import {
-  S3ObjectStorage,
-  TenantObjectCipher,
-} from "@/adapters/storage/object-storage";
-import {
-  PostgresNotifications,
-  PostgresReports,
-  PostgresSharing,
-} from "@/adapters/postgres/extended";
-import { SimplePdfRenderer } from "@/adapters/pdf/simple-pdf";
+import { TenantObjectCipher } from "@/adapters/storage/object-storage";
+import { ReportFiles } from "@/modules/reports/application/files";
 import { FullExport } from "@/modules/portability/full-export";
+import { todayInBrazil } from "@/lib/brazil-date";
 import {
   ConnectorProbe,
   DatabaseProbe,
-  jobQueueProbe,
   KeyProviderProbe,
   ObjectStorageProbe,
 } from "@/adapters/platform/probes";
+import { JobQueueProbe } from "@/adapters/jobs/probe";
 import packageManifest from "../../package.json";
 
 async function composeApplication() {
-  // An executable development path with persistence, not a financial production release.
   if (
     process.env.VINTILHA_APP_ENABLED !== "true" ||
     process.env.NODE_ENV === "production"
@@ -79,9 +55,8 @@ async function composeApplication() {
       INSTALLATION_ID: z.string().uuid(),
     })
     .parse(process.env);
-  const { encryption, tenantKeys } = await encryptionApplication();
+  const { encryption, tenantKeys, fileKeys } = await encryptionApplication();
   const { provider: keyProvider } = keyProviderConfiguration(process.env);
-  // Separate pools prevent session revalidation from waiting for its own financial transaction.
   const financialPool = new Pool({
     connectionString,
     max: 5,
@@ -109,124 +84,18 @@ async function composeApplication() {
     new TokenVerifier(identityPool),
   );
   const database = new TenantDatabase(financialPool, access);
-  const accountRepository = new PostgresAccounts(database);
-  const ledgerRepository = new PostgresLedger(database, tenantKeys);
-  const now = () => new Date().toISOString();
-  const ledger = new Ledger(access, ledgerRepository, accountRepository, {
-    id: randomUUID,
-    now,
-  });
-  const balanceRepository = new PostgresBalances(database, tenantKeys);
-  const reconciliations = new Reconciliations(
+  const { repositories, ...services } = financialServices(
     access,
-    ledgerRepository,
-    balanceRepository,
-    accountRepository,
-    { id: randomUUID, now },
-  );
-  const balances = new Balances(
-    access,
-    balanceRepository,
-    ledgerRepository,
-    accountRepository,
-    now,
-    reconciliations,
-  );
-  const cardRepo = new PostgresCards(database, tenantKeys);
-  const cards = new Cards(
-    access,
-    cardRepo,
-    ledgerRepository,
-    ledger,
-    accountRepository,
-    { id: randomUUID, today: () => todayInBrazil() },
-  );
-  const cardsRepository = cardRepo;
-  const investmentsRepository = new PostgresInvestments(database, tenantKeys);
-  const investments = new Investments(
-    access,
-    investmentsRepository,
-    accountRepository,
-    ledgerRepository,
-    balances,
-    cards,
-    { id: randomUUID, today: () => todayInBrazil(), now },
-  );
-  const planningRepository = new PostgresPlanning(database, tenantKeys);
-  const planning = new Planning(
-    access,
-    planningRepository,
-    ledgerRepository,
-    accountRepository,
-    cards,
-    balances,
-    { id: randomUUID, today: () => todayInBrazil() },
-    ledger,
-  );
-  const accounts = new Accounts(access, accountRepository);
-  const imports = new Imports(
-    access,
-    ledgerRepository,
-    balanceRepository,
-    accountRepository,
-    cards,
-    investments,
-    { id: randomUUID, now },
-  );
-  const review = new Review(
-    access,
-    ledgerRepository,
-    balances,
-    imports,
-    planning,
-    { id: randomUUID, now },
-  );
-  const storage = process.env.OBJECT_STORAGE_ENDPOINT
-    ? new S3ObjectStorage(
-        z
-          .object({
-            OBJECT_STORAGE_ENDPOINT: z.url(),
-            OBJECT_STORAGE_REGION: z.string().min(1),
-            OBJECT_STORAGE_BUCKET: z.string().min(1),
-            OBJECT_STORAGE_ACCESS_KEY_ID: z.string().min(1),
-            OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
-            OBJECT_STORAGE_FORCE_PATH_STYLE: z.string().optional(),
-          })
-          .transform((env) => ({
-            endpoint: env.OBJECT_STORAGE_ENDPOINT,
-            region: env.OBJECT_STORAGE_REGION,
-            bucket: env.OBJECT_STORAGE_BUCKET,
-            accessKeyId: env.OBJECT_STORAGE_ACCESS_KEY_ID,
-            secretAccessKey: env.OBJECT_STORAGE_SECRET_ACCESS_KEY,
-            forcePathStyle: env.OBJECT_STORAGE_FORCE_PATH_STYLE === "true",
-          }))
-          .parse(process.env),
-      )
-    : null;
-  const sharingRepository = new PostgresSharing(database, tenantKeys);
-  const notificationsRepository = new PostgresNotifications(
     database,
     tenantKeys,
   );
-  const reportsRepository = new PostgresReports(database, tenantKeys);
+  const storage = objectStorageApplication();
+  const now = () => new Date().toISOString();
   return {
+    ...services,
     auth,
     access,
-    fullExport: new FullExport(
-      access,
-      {
-        accounts: accountRepository,
-        ledger: ledgerRepository,
-        balances: balanceRepository,
-        cards: cardsRepository,
-        planning: planningRepository,
-        investments: investmentsRepository,
-        sharing: sharingRepository,
-        reports: reportsRepository,
-        notifications: notificationsRepository,
-      },
-      now,
-    ),
+    fullExport: new FullExport(access, repositories, now),
     administration: new Administration(
       access,
       new PostgresAdministration(store),
@@ -240,7 +109,7 @@ async function composeApplication() {
             config.INSTALLATION_ID,
             process.env,
           ),
-          jobQueueProbe,
+          new JobQueueProbe(identityPool),
           new ConnectorProbe(unavailableConnectors.openFinance, process.env),
           new ConnectorProbe(unavailableConnectors.marketData, process.env),
           new ConnectorProbe(unavailableConnectors.ai, process.env),
@@ -257,44 +126,21 @@ async function composeApplication() {
         objects: storage,
       },
     ),
-    accounts,
-    ledger,
-    cards,
-    balances,
-    investments,
-    planning,
-    reconciliations,
-    imports,
-    review,
-    sharing: new Sharing(
+    reportFiles: new ReportFiles(
       access,
-      sharingRepository,
-      ledgerRepository,
-      ledger,
-      randomUUID,
+      new PostgresReportFiles(database),
+      services.reports,
+      storage,
+      new TenantObjectCipher(database, fileKeys, {
+        purpose: "report-pdf-v1",
+        read: "reports:read",
+        write: "reports:write",
+      }),
     ),
-    notifications: new Notifications(
-      access,
-      notificationsRepository,
-      ledgerRepository,
-      planning,
-      review,
-      { id: randomUUID, now, today: () => todayInBrazil() },
-    ),
-    reports: new Reports(
-      access,
-      reportsRepository,
-      { ledger, accounts, balances, cards, planning, investments },
-      { id: randomUUID, now, today: () => todayInBrazil() },
-    ),
-    overview: new Overview(
-      access,
-      { ledger, balances, cards, planning, investments, review },
-      () => todayInBrazil(),
-    ),
+    overview: new Overview(access, services, () => todayInBrazil()),
     attachments: new Attachments(
       access,
-      ledgerRepository,
+      repositories.ledger,
       storage,
       new TenantObjectCipher(database, tenantKeys),
       { id: randomUUID, now },
@@ -307,19 +153,18 @@ async function composeApplication() {
     ),
     external: new ExternalServices(
       access,
-      accountRepository,
+      repositories.accounts,
       unavailableConnectors,
     ),
-    pdf: new SimplePdfRenderer(),
   };
 }
 const runtime = globalThis as typeof globalThis & {
-  vintilhaPersistentApplicationV4?: ReturnType<typeof composeApplication>;
+  vintilhaPersistentApplicationV5?: ReturnType<typeof composeApplication>;
 };
 export function application() {
-  return (runtime.vintilhaPersistentApplicationV4 ??=
+  return (runtime.vintilhaPersistentApplicationV5 ??=
     composeApplication().catch(() => {
-      delete runtime.vintilhaPersistentApplicationV4;
+      delete runtime.vintilhaPersistentApplicationV5;
       throw new Error("Private application unavailable");
     }));
 }

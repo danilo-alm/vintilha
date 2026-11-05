@@ -98,7 +98,7 @@ export interface PdfDocument {
 }
 /** Port: PDF is produced by an adapter; report rules never depend on how. */
 export interface PdfRenderer {
-  render(document: PdfDocument): Uint8Array;
+  render(document: PdfDocument): Promise<Uint8Array>;
 }
 export interface ReportsRuntime {
   id(): string;
@@ -436,8 +436,8 @@ export class Reports {
     });
   }
   /**
-   * Generates what became due. There is no worker yet, so this runs when the reports area opens:
-   * a schedule that came due while nobody looked is generated on the next visit, once per period.
+   * Worker entry: one overdue occurrence per schedule per round, using the persisted nextRun.
+   * Reading a page never calls this method. Repeated delivery finds the advanced nextRun.
    */
   async runDue(session: string | undefined) {
     const context = await this.access.authorize(session, "reports:write");
@@ -466,7 +466,13 @@ export class Reports {
       await this.repository.change(context, (draft) => {
         const current = draft.schedules.find((item) => item.id === schedule.id);
         // Rechecked under the lock: two tabs opening the area generate one version.
-        if (!current || current.nextRun !== schedule.nextRun) return;
+        if (
+          !current ||
+          !current.active ||
+          current.version !== schedule.version ||
+          current.nextRun !== schedule.nextRun
+        )
+          return;
         generated.push(this.appendVersion(draft, document, "schedule").id);
         current.nextRun = nextRun;
       });

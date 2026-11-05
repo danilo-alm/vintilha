@@ -1,10 +1,27 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { Pool } from "pg";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PgBoss } from "pg-boss";
+import { startWorker } from "@/bootstrap/worker";
+import { financialServices } from "@/bootstrap/financial-services";
+import { objectStorageApplication } from "@/bootstrap/storage";
+import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
+import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
+import { PostgresReportFiles } from "@/adapters/postgres/report-files";
+import {
+  ReportFiles,
+  reportFileKey,
+} from "@/modules/reports/application/files";
+import { ChromiumPdfRenderer } from "@/adapters/pdf/chromium";
+import { formatWorkerPdf } from "@/adapters/pdf/report-document";
+import { workerInstanceHealthy } from "@/adapters/jobs/probe";
+import { todayInBrazil } from "@/lib/brazil-date";
+import type { AccessContext } from "@/modules/access/application/access";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
 import { RecordEnvelope } from "@/adapters/crypto/envelope";
@@ -48,7 +65,10 @@ import { Reports } from "@/modules/reports/application/reports";
 import { Attachments } from "@/modules/attachments/application/attachments";
 import { ApiTokens } from "@/modules/api-tokens/application/tokens";
 import { FullExport } from "@/modules/portability/full-export";
-import { TenantObjectCipher } from "@/adapters/storage/object-storage";
+import {
+  S3ObjectStorage,
+  TenantObjectCipher,
+} from "@/adapters/storage/object-storage";
 import {
   PostgresNotifications,
   PostgresReports,
@@ -81,6 +101,7 @@ const details: AccountDetails = {
   favorite: false,
 };
 let pool: Pool,
+  workerUrl: string,
   workerPool: Pool,
   migratorUrl: string,
   keys: LocalKeyProvider,
@@ -93,6 +114,57 @@ const env = () => ({
   NODE_ENV: "test",
 });
 const pools: Pool[] = [];
+async function workerPerson() {
+  const indexKey = randomBytes(32),
+    installationId = randomUUID();
+  const encryption = new RecordEnvelope(keys);
+  const provisioner = new EncryptedIdentityStore(
+    migratorPool,
+    encryption,
+    indexKey,
+    installationId,
+  );
+  const email = `worker-${randomUUID()}@synthetic.invalid`,
+    password = "Worker synthetic password 2026!";
+  const result = await provisioner.provision(
+    email,
+    "Pessoa sintética worker",
+    await hashPassword(password),
+    { mustChangePassword: false },
+  );
+  const store = new EncryptedIdentityStore(
+    identityPool,
+    encryption,
+    indexKey,
+    installationId,
+  );
+  const origin = "http://127.0.0.1:3196";
+  const auth = createIdentityAuth(store, {
+    origin,
+    secret: randomBytes(32).toString("hex"),
+  });
+  const response = await auth.handler(
+    new Request(`${origin}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", origin },
+      body: JSON.stringify({ email, password }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const access = new BetterAuthAccess(auth, store);
+  const database = new TenantDatabase(pool, access);
+  return {
+    owner: { tenantId: result.tenantId!, actorId: result.userId },
+    cookie,
+    access,
+    database,
+    services: financialServices(access, database, new TenantKeys(keys)),
+  };
+}
 /** Fixture-only: the product itself can never remove the administrator's row. */
 async function removeAdministratorRow(userId: string) {
   await migratorPool.query(
@@ -135,7 +207,10 @@ beforeAll(async () => {
         pool = runtimePool;
         identityPool = new Pool({ connectionString: url.toString(), max: 1 });
         pools.push(identityPool);
-      } else workerPool = runtimePool;
+      } else {
+        workerPool = runtimePool;
+        workerUrl = url.toString();
+      }
     }
   }
   await admin.query(
@@ -196,7 +271,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(13);
+    expect(rows[0].count).toBe(14);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -3271,5 +3346,490 @@ describe("pending modules on real PostgreSQL", () => {
     await app.tokens.revoke(g, record.id);
     await expect(verifier.verify(token)).resolves.toBeNull();
     expect((await app.tokens.list(g))[0]).not.toHaveProperty("hash");
+  });
+});
+
+describe("persistent worker, service authorization and protected report files", () => {
+  let first: Awaited<ReturnType<typeof workerPerson>>,
+    second: Awaited<ReturnType<typeof workerPerson>>;
+  let eligibility: PostgresWorkerEligibility;
+  let eligibilityPool: Pool;
+  const taskKeys = () => new TenantKeys(keys);
+  const scoped = (owner: AccessContext, task: TaskType) => {
+    const access = new WorkerAccess(owner, task, eligibility);
+    const database = new TenantDatabase(workerPool, access, (tx, context) =>
+      eligibility.hold(tx, context),
+    );
+    return {
+      access,
+      database,
+      services: financialServices(access, database, taskKeys()),
+    };
+  };
+  beforeAll(async () => {
+    // Earlier tests intentionally corrupt private rows. Their fixtures are not eligible for this
+    // worker scenario; each owner below is provisioned with its own clean financial workspace.
+    await admin.query(
+      "UPDATE vintilha_identity.access_accounts SET blocked=true WHERE role='participant'",
+    );
+    first = await workerPerson();
+    second = await workerPerson();
+    eligibilityPool = new Pool({ connectionString: workerUrl, max: 2 });
+    pools.push(eligibilityPool);
+    eligibility = new PostgresWorkerEligibility(eligibilityPool);
+  });
+  it("reports the health of its own instance even when another replica is healthy", async () => {
+    const stale = randomUUID(),
+      fresh = randomUUID();
+    await admin.query(
+      "INSERT INTO vintilha_jobs.instances(id,heartbeat_at,dispatched_at) VALUES($1,now()-interval '10 minutes',now()-interval '10 minutes'),($2,now(),now())",
+      [stale, fresh],
+    );
+    try {
+      expect(await workerInstanceHealthy(workerPool, fresh)).toBe(true);
+      expect(await workerInstanceHealthy(workerPool, stale)).toBe(false);
+      expect(await workerInstanceHealthy(workerPool, randomUUID())).toBe(false);
+    } finally {
+      await admin.query(
+        "DELETE FROM vintilha_jobs.instances WHERE id=ANY($1::uuid[])",
+        [[stale, fresh]],
+      );
+    }
+  });
+  it("aborts a storage request that never receives a response", async () => {
+    const server = createServer((request) => {
+      request.resume();
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("No temporary test port");
+    const storage = new S3ObjectStorage(
+      {
+        endpoint: `http://127.0.0.1:${address.port}`,
+        region: "us-east-1",
+        bucket: "synthetic-timeout",
+        accessKeyId: "synthetic-access-key",
+        secretAccessKey: "synthetic-secret-key",
+        forcePathStyle: true,
+      },
+      { timeoutMs: 50, maxAttempts: 1 },
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        storage
+          .put("synthetic", new Uint8Array([1]), "application/octet-stream")
+          .then(
+            () => "resolved",
+            () => "rejected",
+          ),
+        new Promise<string>((done) => {
+          timer = setTimeout(() => done("still waiting"), 500);
+        }),
+      ]);
+      expect(result).toBe("rejected");
+    } finally {
+      clearTimeout(timer);
+      storage.close();
+      server.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+    }
+  });
+  it("discovers only eligible opaque IDs, with no identity table or operational role access", async () => {
+    expect(await eligibility.targets()).toEqual(
+      expect.arrayContaining([first.owner, second.owner]),
+    );
+    const ordered = (await eligibility.targets()).sort((a, b) =>
+      a.tenantId.localeCompare(b.tenantId),
+    );
+    expect(await eligibility.targets(ordered[0]!.tenantId)).toEqual([
+      ordered[1],
+    ]);
+    await expect(
+      workerPool.query("SELECT * FROM vintilha_identity.records"),
+    ).rejects.toThrow();
+    await expect(
+      pool.query(
+        "SELECT * FROM vintilha_jobs.targets('00000000-0000-0000-0000-000000000000',100)",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      workerPool.query("CREATE TABLE vintilha_queue.unsafe(id integer)"),
+    ).rejects.toThrow();
+    await expect(
+      workerPool.query("SET ROLE vintilha_migrator"),
+    ).rejects.toThrow();
+    const boss = new PgBoss({
+      connectionString: workerUrl,
+      schema: "vintilha_queue",
+      migrate: false,
+      reindex: false,
+      supervise: false,
+      schedule: false,
+      registerInstance: false,
+    });
+    boss.on("error", () => {});
+    try {
+      await boss.start();
+      await expect(boss.createQueue("unauthorized.new")).rejects.toThrow();
+    } finally {
+      await boss.stop();
+    }
+  });
+  it("generates scheduled versions concurrently without a user session, once per due occurrence", async () => {
+    const today = todayInBrazil();
+    const item = await first.services.reports.createSchedule(first.cookie, {
+      type: "summary",
+      frequency: "weekly",
+      nextRun: today,
+    });
+    const one = scoped(first.owner, "reports.refresh"),
+      two = scoped(first.owner, "reports.refresh");
+    await Promise.all([
+      one.services.reports.runDue(undefined),
+      two.services.reports.runDue(undefined),
+    ]);
+    const versions = await first.services.reports.versions(first.cookie);
+    expect(versions).toHaveLength(1);
+    expect(versions[0]!.origin).toBe("schedule");
+    await expect(one.services.reports.runDue(undefined)).resolves.toEqual([]);
+    expect(
+      (await first.services.reports.schedules(first.cookie))[0]!.nextRun,
+    ).not.toBe(item.nextRun);
+    expect(await second.services.reports.versions(second.cookie)).toEqual([]);
+    await expect(
+      one.access.authorize(undefined, "accounts:write"),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    const wrong = scoped(
+      { ...first.owner, tenantId: second.owner.tenantId },
+      "reports.refresh",
+    );
+    await expect(
+      wrong.services.reports.versions(undefined),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+  it("revalidates eligibility and serializes a financial commit with account blocking", async () => {
+    const task = scoped(first.owner, "reports.refresh");
+    const context = await task.access.authorize(undefined, "reports:read");
+    let release!: () => void, entered!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const locked = new Promise<void>((done) => {
+      entered = done;
+    });
+    const transaction = task.database.run(context, "reports:read", async () => {
+      entered();
+      await gate;
+    });
+    await locked;
+    let blocked = false;
+    const revocation = admin
+      .query(
+        "UPDATE vintilha_identity.access_accounts SET blocked=true WHERE user_id=$1",
+        [first.owner.actorId],
+      )
+      .then(() => {
+        blocked = true;
+      });
+    await new Promise((done) => setTimeout(done, 30));
+    expect(blocked).toBe(false);
+    release();
+    await transaction;
+    await revocation;
+    await expect(
+      task.access.verify(context, "reports:read"),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(await eligibility.targets()).not.toContainEqual(first.owner);
+    await admin.query(
+      "UPDATE vintilha_identity.access_accounts SET blocked=false,must_change_password=true WHERE user_id=$1",
+      [first.owner.actorId],
+    );
+    await expect(eligibility.verify(first.owner)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await admin.query(
+      "UPDATE vintilha_identity.access_accounts SET must_change_password=false WHERE user_id=$1",
+      [first.owner.actorId],
+    );
+    expect(
+      (await workerPool.query("SELECT * FROM vintilha.report_versions")).rows,
+    ).toEqual([]);
+  });
+  it("claims files once, fences expired attempts, isolates their status and makes failure explicit", async () => {
+    const report = await first.services.reports.saveVersion(first.cookie, {
+      type: "summary",
+      from: "2026-10-01",
+      to: "2026-10-31",
+    });
+    const write = await first.access.authorize(first.cookie, "reports:write");
+    const repository = new PostgresReportFiles(first.database);
+    const file = await repository.request(write, report.id, "en");
+    expect((await repository.request(write, report.id, "en")).id).toBe(file.id);
+    const task = scoped(first.owner, "reports.pdf"),
+      files = new PostgresReportFiles(task.database);
+    const context = await task.access.authorize(undefined, "reports:write");
+    const [a, b] = await Promise.all([
+      files.claim(context, file.id),
+      files.claim(context, file.id),
+    ]);
+    const original = a ?? b;
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    const other = new PostgresReportFiles(second.database);
+    const otherRead = await second.access.authorize(
+      second.cookie,
+      "reports:read",
+    );
+    expect(await other.find(otherRead, report.id, "en")).toBeNull();
+    const upload = vi.fn(async () => {});
+    await admin.query(
+      "UPDATE vintilha.report_files SET lease_until=now()-interval '1 second' WHERE id=$1",
+      [file.id],
+    );
+    const replacement = await files.claim(context, file.id);
+    expect(replacement).toBeTruthy();
+    expect(await files.publish(context, original!, upload)).toBe(false);
+    expect(upload).not.toHaveBeenCalled();
+    await files.fail(context, replacement!);
+    const last = await files.claim(context, file.id);
+    await files.fail(context, last!);
+    const read = await task.access.authorize(undefined, "reports:read");
+    expect((await files.find(read, report.id, "en"))!.status).toBe("failed");
+    const retry = await repository.request(write, report.id, "en");
+    expect(retry.status).toBe("pending");
+    const resumed = await files.claim(context, file.id);
+    await files.publish(context, resumed!, upload);
+    expect(upload).toHaveBeenCalledOnce();
+    // Unmodified domain identity persists beyond queue/history cleanup.
+    expect((await repository.request(write, report.id, "en")).id).toBe(file.id);
+    expect(await files.claim(context, file.id)).toBeNull();
+  });
+  it("renders real localized PDFs to private RustFS using a separate report-file key purpose", async () => {
+    const storage = objectStorageApplication()!;
+    const native = await first.services.reports.saveVersion(first.cookie, {
+      type: "summary",
+      from: "2026-10-01",
+      to: "2026-10-31",
+    });
+    const task = scoped(first.owner, "reports.pdf"),
+      fileKeys = new TenantKeys(keys, {
+        purpose: "report-files",
+        maxPlaintextBytes: 10 * 1024 * 1024,
+      });
+    const cipher = new TenantObjectCipher(task.database, fileKeys, {
+      purpose: "report-pdf-v1",
+      read: "reports:read",
+      write: "reports:write",
+    });
+    const service = new ReportFiles(
+      task.access,
+      new PostgresReportFiles(task.database),
+      task.services.reports,
+      storage,
+      cipher,
+      new ChromiumPdfRenderer(
+        process.env.PLAYWRIGHT_CHANNEL ??
+          (process.platform === "darwin" ? "chrome" : undefined),
+      ),
+      formatWorkerPdf,
+    );
+    try {
+      const requested = await service.request(undefined, native.id, {
+        locale: "pt-BR",
+      });
+      await service.generate(requested.id);
+      await service.generate(requested.id);
+      const ready = await service.status(undefined, native.id, "pt-BR");
+      expect(ready.status).toBe("ready");
+      expect("objectId" in ready && ready.objectId).toBeTruthy();
+      const objectId = "objectId" in ready ? ready.objectId! : "";
+      const encrypted = await storage.get(
+        reportFileKey(first.owner, requested.id, objectId),
+      );
+      expect(Buffer.from(encrypted).toString()).not.toContain("%PDF");
+      const result = await service.download(undefined, native.id, "pt-BR");
+      expect(Buffer.from(result.bytes).subarray(0, 5).toString()).toBe("%PDF-");
+      expect(
+        (
+          await admin.query(
+            "SELECT purpose FROM vintilha.data_keys WHERE tenant_id=$1 AND purpose='report-files'",
+            [first.owner.tenantId],
+          )
+        ).rowCount,
+      ).toBe(1);
+      await mkdir(resolve("test-results"), { recursive: true });
+      await writeFile(resolve("test-results/worker-report.pdf"), result.bytes);
+      const other = scoped(second.owner, "reports.pdf");
+      await expect(
+        new ReportFiles(
+          other.access,
+          new PostgresReportFiles(other.database),
+          other.services.reports,
+          storage,
+          cipher,
+        ).status(undefined, native.id, "pt-BR"),
+      ).rejects.toMatchObject({ code: "notFound" });
+      const anonymous = await fetch(
+        `${process.env.OBJECT_STORAGE_ENDPOINT}/${process.env.OBJECT_STORAGE_BUCKET}/${reportFileKey(first.owner, requested.id, objectId)}`,
+      );
+      expect(anonymous.status).toBe(403);
+    } finally {
+      storage.close();
+      fileKeys.clear();
+    }
+  }, 45000);
+  it("runs persistent jobs after restarting a real worker and updates alerts without opening the center", async () => {
+    const account = await first.services.accounts.create(first.cookie, {
+      ...details,
+      nickname: "Conta sintética worker",
+    });
+    await first.services.ledger.create(first.cookie, {
+      requestId: randomUUID(),
+      details: {
+        kind: "expense",
+        amount: "123.45",
+        currency: "BRL",
+        accountId: account.id,
+        destinationAccountId: null,
+        date: todayInBrazil(),
+        destinationDate: null,
+        description: "Despesa sintética sem categoria",
+        payee: "",
+        notes: "",
+        categoryId: null,
+        tagIds: [],
+        status: "posted",
+      },
+    });
+    const requested = await first.services.reports.createSchedule(
+      first.cookie,
+      { type: "categories", frequency: "weekly", nextRun: todayInBrazil() },
+    );
+    const workerEnv: NodeJS.ProcessEnv = {
+      NODE_ENV: "test",
+      VINTILHA_APP_ENABLED: "true",
+      DATABASE_WORKER_URL: workerUrl,
+      ENCRYPTION_KEY_PROVIDER: "local",
+      LOCAL_KEK_PATH: join(directory, "key"),
+      WORKER_DISPATCH_INTERVAL_MS: "1000",
+    };
+    let worker = await startWorker(workerEnv);
+    try {
+      await expect
+        .poll(
+          async () => {
+            const rows = await first.services.reports.versions(first.cookie);
+            return rows.filter((row) => row.type === "categories").length;
+          },
+          { timeout: 12000, interval: 100 },
+        )
+        .toBe(1);
+      await expect
+        .poll(() => first.services.notifications.unread(first.cookie), {
+          timeout: 12000,
+          interval: 100,
+        })
+        .toBeGreaterThan(0);
+      await first.services.notifications.markRead(first.cookie, "all");
+      await worker.stop();
+      worker = await startWorker(workerEnv);
+      await worker.dispatch();
+      expect(
+        (await first.services.reports.versions(first.cookie)).filter(
+          (row) => row.type === "categories",
+        ),
+      ).toHaveLength(1);
+      expect(
+        (await first.services.reports.schedules(first.cookie)).find(
+          (row) => row.id === requested.id,
+        )!.nextRun,
+      ).not.toBe(requested.nextRun);
+      expect(await first.services.notifications.unread(first.cookie)).toBe(0);
+      const outputs = await admin.query(
+        "SELECT data,output FROM vintilha_queue.job WHERE data->>'tenantId'=$1",
+        [first.owner.tenantId],
+      );
+      expect(JSON.stringify(outputs.rows)).not.toContain("123.45");
+      expect(JSON.stringify(outputs.rows)).not.toContain("Despesa sintética");
+    } finally {
+      await worker.stop();
+    }
+  }, 30000);
+  it("recovers a committed publication after its acknowledgement is lost without deleting the object", async () => {
+    const storage = objectStorageApplication()!;
+    const version = await first.services.reports.saveVersion(first.cookie, {
+      type: "summary",
+      from: "2026-09-01",
+      to: "2026-09-30",
+    });
+    const task = scoped(first.owner, "reports.pdf"),
+      repository = new PostgresReportFiles(task.database);
+    const fileKeys = new TenantKeys(keys, {
+      purpose: "report-files",
+      maxPlaintextBytes: 10 * 1024 * 1024,
+    });
+    const publish = repository.publish.bind(repository);
+    vi.spyOn(repository, "publish").mockImplementation(async (...args) => {
+      await publish(...args);
+      throw new Error("Synthetic lost commit acknowledgement");
+    });
+    const service = new ReportFiles(
+      task.access,
+      repository,
+      task.services.reports,
+      storage,
+      new TenantObjectCipher(task.database, fileKeys, {
+        purpose: "report-pdf-v1",
+        read: "reports:read",
+        write: "reports:write",
+      }),
+      { render: async () => new Uint8Array([37, 80, 68, 70, 45]) },
+      formatWorkerPdf,
+    );
+    try {
+      const request = await service.request(undefined, version.id, {
+        locale: "en",
+      });
+      await expect(service.generate(request.id)).resolves.toBeUndefined();
+      expect((await service.status(undefined, version.id, "en")).status).toBe(
+        "ready",
+      );
+      expect(
+        (await service.download(undefined, version.id, "en")).bytes,
+      ).toEqual(Buffer.from([37, 80, 68, 70, 45]));
+    } finally {
+      storage.close();
+      fileKeys.clear();
+    }
+  });
+  it("erases file metadata by cascade and keeps only an opaque prefix for repeated cleanup", async () => {
+    await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [
+      second.owner.tenantId,
+    ]);
+    expect(
+      (
+        await admin.query(
+          "SELECT space_id FROM vintilha_jobs.erased_spaces WHERE space_id=$1",
+          [second.owner.tenantId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    await expect(eligibility.verify(second.owner)).resolves.toBeUndefined();
+    // Identity discovery is only a candidate source: the authoritative financial ownership check
+    // still rejects a space removed concurrently, even before its identity row is removed.
+    await expect(
+      scoped(second.owner, "reports.refresh").services.reports.versions(
+        undefined,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(
+      (
+        await admin.query(
+          "SELECT * FROM vintilha.report_files WHERE tenant_id=$1",
+          [second.owner.tenantId],
+        )
+      ).rows,
+    ).toEqual([]);
   });
 });

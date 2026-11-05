@@ -147,9 +147,48 @@ export default async function setup(project: TestProject) {
   // Per run: two runs on one machine must not write over each other's evidence.
   const logPath = `test-results/e2e/server-${port}.log`;
   const log = openSync(resolve(logPath), "w");
+  const safeEnv = Object.fromEntries(
+    [
+      "PATH",
+      "HOME",
+      "TMPDIR",
+      "CI",
+      "PLAYWRIGHT_CHANNEL",
+      "OBJECT_STORAGE_ENDPOINT",
+      "OBJECT_STORAGE_REGION",
+      "OBJECT_STORAGE_BUCKET",
+      "OBJECT_STORAGE_ACCESS_KEY_ID",
+      "OBJECT_STORAGE_SECRET_ACCESS_KEY",
+      "OBJECT_STORAGE_FORCE_PATH_STYLE",
+    ]
+      .filter((name) => process.env[name] !== undefined)
+      .map((name) => [name, process.env[name]]),
+  );
+  const workerLog = openSync(
+    resolve(`test-results/e2e/worker-${port}.log`),
+    "w",
+  );
+  const worker = spawn(
+    process.execPath,
+    ["--import", "tsx", "scripts/worker.mts"],
+    {
+      env: {
+        ...safeEnv,
+        NODE_ENV: "test",
+        DATABASE_WORKER_URL: urls.vintilha_worker,
+        VINTILHA_APP_ENABLED: "true",
+        ENCRYPTION_KEY_PROVIDER: "local",
+        LOCAL_KEK_PATH: keyPath,
+        WORKER_DISPATCH_INTERVAL_MS: "1000",
+        PLAYWRIGHT_CHANNEL: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
+      },
+      stdio: ["ignore", workerLog, workerLog],
+    },
+  );
   const server = spawn(process.execPath, ["scripts/e2e-server.mjs"], {
     env: {
-      ...process.env,
+      ...safeEnv,
+      NODE_ENV: "test",
       // That flag is for the public landing's own server: this one needs the private runtime.
       VINTILHA_E2E_PRODUCTION: undefined,
       PLAYWRIGHT_PORT: String(port),
@@ -168,12 +207,21 @@ export default async function setup(project: TestProject) {
     stdio: ["ignore", log, log],
   });
   // An interrupted run skips the teardown below: the server must not outlive it.
-  const stopServer = () => server.kill("SIGTERM");
+  const stopServer = () => {
+    server.kill("SIGTERM");
+    worker.kill("SIGTERM");
+  };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.once(signal, stopServer);
   process.once("exit", stopServer);
   const teardown = async () => {
     process.removeListener("exit", stopServer);
+    if (worker.exitCode === null && worker.signalCode === null) {
+      const done = new Promise((resolve) => worker.once("exit", resolve));
+      worker.kill("SIGTERM");
+      await done;
+    }
+    closeSync(workerLog);
     if (server.exitCode === null && server.signalCode === null) {
       const stopped = new Promise((done) => server.once("exit", done));
       server.kill("SIGTERM");

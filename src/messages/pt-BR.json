@@ -80,12 +80,12 @@
     "ledgerPartial": "Parcial · movimentos manuais BRL, transferências, categorias e evidências sintéticas",
     "persistentNote": "Este catálogo mantém todos os requisitos e diz o que cada módulo já faz e o que falta. Tudo roda em desenvolvimento, com dados fictícios: nada disso libera dados reais em produção.",
     "persistentAccountsPartial": "Cadastro, favorito, ordem manual, final mascarado, moeda, arquivo, saldo de referência (D-28) e saldo de extrato, com acesso exclusivo. Sem vínculo bancário automático.",
-    "persistentOperationsPartial": "Login, verificação em duas etapas, provisionamento, proteção de valores e RLS em desenvolvimento. Worker, administração completa, backup e recuperação ainda pendentes.",
+    "persistentOperationsPartial": "Login, verificação em duas etapas, provisionamento, proteção de valores, RLS e worker em desenvolvimento. Backup, recuperação e aceite operacional de produção ainda pendentes.",
     "ledgerPersistent": "Receitas, despesas, transferências, ajustes, reembolsos, divisão, categorias, tags, edição em lote com desfazer, regras, visões salvas, evidências, CSV e anexos (exigem storage). Sem histórico importado de bancos.",
     "cardsPersistent": "Cartões, faturas por ciclo, parcelas, estornos, encargos, parcelamento de fatura, mudança de datas por ciclo e três bases separadas. Sem importação direta de faturas por conexão bancária.",
     "dashboardPersistent": "O mês em um só lugar: saldo, comparação com período de referência, faturas, compromissos, orçamento, metas, patrimônio, estabelecimentos e revisão, com abertura dos registros. Insights por IA dependem de serviço indisponível.",
     "budgetsPersistent": "Limites gerais e por categoria, realizado × comprometido, saldo carregado, base de cartão e envelopes. Provisões anuais ficam em Metas.",
-    "agendaPersistent": "Recorrências, agenda com dias úteis bancários, pagamento, vínculo à realização, sugestões do histórico, mudança de preço e assinaturas semelhantes. Alertas apenas ao abrir o aplicativo, sem processo em segundo plano.",
+    "agendaPersistent": "Recorrências, agenda com dias úteis bancários, pagamento, vínculo à realização, sugestões do histórico, mudança de preço e assinaturas semelhantes. Alertas atualizados em segundo plano pelo worker.",
     "goalsPersistent": "Metas, provisões anuais, reserva de emergência, sobrealocação e impacto de prazo.",
     "cashFlowPersistent": "Disponível até uma data, componentes, déficit e cenários salvos, sem criar movimentos. Sem sazonalidade nem extrapolação do histórico.",
     "investmentsPersistent": "Carteira manual, operações com custos, eventos, proventos, rentabilidade, alocação, patrimônio e dívidas. Cotações só manuais: a atualização automática depende de serviço indisponível.",
@@ -96,10 +96,10 @@
     "importsPersistent": "Importação CSV/OFX com prévia e decisões por linha, correção de lotes, importação de operações, exportação de relatórios e JSON integral. Restauração a partir do arquivo ainda pendente.",
     "sharingPersistent": "Despesas divididas e valores avulsos registrados pelo próprio usuário, sem acesso de outras pessoas (D-29).",
     "currenciesPersistent": "Contas e lançamentos em outra moeda, taxas manuais e conversão para consolidar, com aviso do que ficou de fora. Sem fonte automática de câmbio.",
-    "notificationsPersistent": "Central no aplicativo, número de não lidas e preferências. Alertas derivados ao abrir o aplicativo; sem e-mail, push ou processo em segundo plano.",
+    "notificationsPersistent": "Central no aplicativo, número de não lidas e preferências. Alertas atualizados em segundo plano pelo worker; sem e-mail ou push.",
     "connectionsConnector": "A tela e as portas existem, mas o serviço está indisponível: nenhuma conexão com bancos é feita.",
     "assistantConnector": "A tela e as portas existem, mas o serviço está indisponível: sem perguntas, categorização, insights ou configuração da OpenAI em funcionamento.",
-    "reportsPersistent": "Relatórios por período e conta, versões, PDF, CSV, fechamento mensal com aviso de mudança e agendamento gerado ao abrir a área, sem processo em segundo plano. Sem análises por IA.",
+    "reportsPersistent": "Relatórios por período e conta, versões, PDF cifrado no storage, CSV, fechamento mensal com aviso de mudança e agendamento automático pelo worker. Sem análises por IA.",
     "interfacePersistent": "Navegação por áreas, pt-BR e inglês, temas e privacidade visual. Sem verificação manual com leitores de tela e dispositivos físicos.",
     "apiPersistent": "Tokens de leitura com escopos, API /api/v1, documentação OpenAPI e MCP somente leitura, em desenvolvimento. Sem escrita por API."
   },
@@ -1361,7 +1361,7 @@
       },
       "job-queue": {
         "name": "Fila de tarefas",
-        "depends": "Sincronizações e rotinas em segundo plano, quando existirem."
+        "depends": "Relatórios agendados, notificações e geração de PDFs."
       },
       "open-finance": {
         "name": "Open Finance",
@@ -1417,7 +1417,7 @@
       },
       "job-worker": {
         "title": "Worker e fila de tarefas",
-        "detail": "Rotinas em segundo plano ainda não foram implementadas."
+        "detail": "Worker funcional em desenvolvimento; validar operação e recuperação em produção."
       },
       "backup-restore": {
         "title": "Backup e teste de restauração",
@@ -2528,6 +2528,12 @@
     "origin_closing": "Fechamento",
     "versionsEmptyTitle": "Nenhuma versão guardada",
     "versionsEmpty": "Ao salvar um relatório, fechar um mês ou agendar, as versões aparecem aqui para abrir e baixar.",
+    "pdfPrepare": "Preparar PDF",
+    "pdfPreparing": "Preparando PDF…",
+    "pdfReady": "PDF pronto para baixar.",
+    "pdfRetry": "Tentar PDF novamente",
+    "pdfFailed": "Não foi possível preparar o PDF. Tente novamente.",
+    "pdfDelayed": "O PDF continua em preparo. Você pode consultar novamente.",
     "downloadPdf": "Baixar PDF",
     "downloadCsv": "Baixar CSV",
     "closingIntro": "Fechar registra os totais de um mês já encerrado e guarda o relatório. Mudanças posteriores aparecem como diferença e não alteram o que foi fechado.",
@@ -2555,7 +2561,7 @@
     "frequency_weekly": "Semanal",
     "frequency_monthly": "Mensal",
     "nextRun": "Próxima geração",
-    "scheduleNote": "O relatório agendado é gerado na próxima vez em que esta área é aberta, porque ainda não há processo em segundo plano.",
+    "scheduleNote": "Os relatórios agendados são gerados automaticamente em segundo plano.",
     "active": "Ativo",
     "paused": "Pausado",
     "pause": "Desativar",

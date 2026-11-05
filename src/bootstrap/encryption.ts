@@ -14,6 +14,10 @@ export async function encryptionApplication(env = process.env) {
   return {
     encryption: new RecordEnvelope(keys),
     tenantKeys: new TenantKeys(keys),
+    fileKeys: new TenantKeys(keys, {
+      purpose: "report-files",
+      maxPlaintextBytes: 10 * 1024 * 1024,
+    }),
     keys,
   };
 }

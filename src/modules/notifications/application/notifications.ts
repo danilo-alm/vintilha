@@ -58,7 +58,7 @@ export interface NotificationsRuntime {
   now(): string;
   today(): string;
 }
-/** In-app center. Alerts are derived from the data when the user opens the app (no worker yet). */
+/** In-app center backed by the worker's deterministic refresh. Reading never triggers writes. */
 export class Notifications {
   constructor(
     private readonly access: IdentityAccess,
@@ -164,7 +164,7 @@ export class Notifications {
     return events;
   }
   /** Recomputes alerts and returns what should be seen now. */
-  async center(session: string | undefined) {
+  async refresh(session: string | undefined) {
     const readContext = await this.access.authorize(
       session,
       "notifications:read",
@@ -175,6 +175,8 @@ export class Notifications {
     const now = this.runtime.now();
     return this.repository.change(context, (state) => {
       const preferences = this.preferencesOf(state);
+      if (preferences.version !== this.preferencesOf(read).version)
+        throw new ApplicationFailure("conflict");
       if (!state.preferences.length) state.preferences.push(preferences);
       mergeNotifications(
         state.notifications,
@@ -190,6 +192,21 @@ export class Notifications {
         preferences,
       };
     });
+  }
+  async center(session: string | undefined) {
+    const context = await this.access.authorize(session, "notifications:read");
+    const state = await this.repository.read(context);
+    const preferences = this.preferencesOf(state);
+    const items = visibleNotifications(
+      state.notifications,
+      preferences,
+      this.runtime.now(),
+    );
+    return {
+      items,
+      unread: items.filter((item) => !item.readAt).length,
+      preferences,
+    };
   }
   /** Cheap count for the top bar: reads what is stored, without recomputing. */
   async unread(session: string | undefined) {

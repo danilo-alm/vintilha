@@ -634,21 +634,33 @@ describe("notification center", () => {
     return { ...context, notifications, state };
   }
   const types = (items: { type: string }[]) => items.map((item) => item.type);
+  it("reads the center without refreshing or changing the stored notifications", async () => {
+    const { notifications, session, state } = await setup({
+      projected: "-1.00",
+    });
+    expect((await notifications.center(session)).items).toEqual([]);
+    expect(state.preferences).toEqual([]);
+    await notifications.refresh(session);
+    await notifications.markRead(session, "all");
+    const before = structuredClone(state);
+    expect((await notifications.center(session)).unread).toBe(0);
+    expect(state).toEqual(before);
+  });
   it("stays silent with nothing to say", async () => {
     const { notifications, session } = await setup();
-    await expect(notifications.center(session)).resolves.toMatchObject({
+    await expect(notifications.refresh(session)).resolves.toMatchObject({
       items: [],
       unread: 0,
     });
   });
   it("warns about a projected shortfall", async () => {
     const { notifications, session } = await setup({ projected: "-0.01" });
-    const { items } = await notifications.center(session);
+    const { items } = await notifications.refresh(session);
     expect(types(items)).toEqual(["projected-shortfall"]);
   });
   it("does not invent a shortfall from a missing projection", async () => {
     const { notifications, session } = await setup({ projected: null });
-    const { items } = await notifications.center(session);
+    const { items } = await notifications.refresh(session);
     expect(items).toEqual([]);
   });
   it("alerts only on bills, and only those still expected", async () => {
@@ -689,7 +701,7 @@ describe("notification center", () => {
         ],
       },
     });
-    const { items } = await notifications.center(session);
+    const { items } = await notifications.refresh(session);
     expect(items.map((item) => item.params.name)).toEqual([
       "Fatura",
       "Aluguel",
@@ -706,7 +718,7 @@ describe("notification center", () => {
         ],
       },
     });
-    const { items } = await notifications.center(session);
+    const { items } = await notifications.refresh(session);
     const severity = Object.fromEntries(
       items.map((item) => [item.params.name, item.severity]),
     );
@@ -719,7 +731,7 @@ describe("notification center", () => {
         byType: { "import-incomplete": 2, "balance-difference": 1 },
       },
     });
-    const { items } = await notifications.center(session);
+    const { items } = await notifications.refresh(session);
     expect(types(items).sort()).toEqual([
       "balance-difference",
       "import-incomplete",
@@ -733,7 +745,7 @@ describe("notification center", () => {
         byType: { "import-incomplete": 2, "balance-difference": 1 },
       },
     });
-    const { items, unread } = await notifications.center(session);
+    const { items, unread } = await notifications.refresh(session);
     expect(unread).toBe(3);
     await notifications.markRead(session, [items[0]!.id]);
     await expect(notifications.unread(session)).resolves.toBe(2);
@@ -742,9 +754,9 @@ describe("notification center", () => {
   });
   it("does not repeat an alert already read while its data is the same", async () => {
     const { notifications, session } = await setup({ projected: "-1.00" });
-    await notifications.center(session);
+    await notifications.refresh(session);
     await notifications.markRead(session, "all");
-    const { unread } = await notifications.center(session);
+    const { unread } = await notifications.refresh(session);
     expect(unread).toBe(0);
   });
   describe("preferences", () => {

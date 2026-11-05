@@ -1,5 +1,7 @@
 # Contrato funcional do Vintilha
 
+Implementação em **05/11/2026**, autorizada pelo usuário: [worker independente](docs/worker.md) com pg-boss, relatórios agendados, atualização de notificações e PDFs Chromium cifrados no storage. Web/worker reutilizam os casos de uso com autorização por tenant/finalidade, sem sessão persistida. As páginas deixam de disparar essas rotinas. Continua somente desenvolvimento sintético; conectores externos e produção privada não são liberados.
+
 Complemento operacional de 02/11/2026: corrigida a lacuna do Compose somente web. O [ambiente de desenvolvimento](docs/ambiente-desenvolvimento.md) inclui PostgreSQL e RustFS locais persistentes, com roles/migrations/bucket preparados em processos separados da web. Produção continua com banco/storage externos, como Supabase, sem implantação ou recursos externos criados neste ciclo. Fluxos financeiros restantes e proteção/recuperação de produção continuam pendentes.
 
 **Estado atual — 02/11/2026:** a [fundação persistente](docs/fundacao-persistente.md) implementa login/sessão/MFA, titularidade exclusiva e contas PostgreSQL cifradas com RLS. O e-mail de cadastro é legível por autorização expressa. O produto e o aceite de produção continuam incompletos. A pedido do usuário, as rotas `/demo`, `/sandbox` e `/api/sandbox`, os fixtures e a interface sintética foram removidos; os documentos e testes dos protótipos são apenas históricos.

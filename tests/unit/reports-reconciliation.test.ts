@@ -365,6 +365,19 @@ describe("reports", () => {
       await Promise.all([reports.runDue(session), reports.runDue(session)]);
       expect(state.versions).toHaveLength(1);
     });
+    it("does not publish a report if its schedule is paused while building", async () => {
+      const { reports, session, state } = await setup();
+      const item = await reports.createSchedule(session, schedule);
+      const build = reports.build.bind(reports);
+      vi.spyOn(reports, "build").mockImplementation(async (...args) => {
+        const document = await build(...args);
+        await reports.setScheduleActive(session, item.id, false);
+        return document;
+      });
+      await expect(reports.runDue(session)).resolves.toEqual([]);
+      expect(state.versions).toEqual([]);
+      expect(state.schedules[0]!.nextRun).toBe(schedule.nextRun);
+    });
     it("limits how many exist and validates them", async () => {
       const { reports, session } = await setup();
       for (let index = 0; index < 20; index++)

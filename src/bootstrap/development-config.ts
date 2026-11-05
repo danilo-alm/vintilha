@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { isIP } from "node:net";
+import { parseEnv } from "node:util";
 import { z } from "zod";
 
 const publicSchema = z.object({
@@ -98,6 +99,67 @@ async function verifyBundle(directory: string) {
     throw new Error("Invalid development configuration manifest");
 }
 
+/** Upgrade old bundles from their existing worker password. Never rotate keys or runtime DSNs. */
+async function prepareWorkerConfig(directory: string) {
+  const path = join(directory, "worker.env");
+  try {
+    const stat = await lstat(path);
+    if (
+      !stat.isFile() ||
+      (stat.mode & 0o077) !== 0 ||
+      (process.getuid && stat.uid !== process.getuid())
+    )
+      throw new Error("Development configuration must be privately owned");
+    return;
+  } catch (error) {
+    if (!(
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ))
+      throw error;
+  }
+  const web = parseEnv(await readFile(join(directory, "web.env"), "utf8"));
+  const bootstrap = parseEnv(
+    await readFile(join(directory, "database-bootstrap.env"), "utf8"),
+  );
+  const password = z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .parse(bootstrap.DEVELOPMENT_WORKER_PASSWORD);
+  const url = new URL(web.DATABASE_URL!);
+  url.username = "vintilha_worker";
+  url.password = password;
+  const values: Record<string, string> = {
+    DATABASE_WORKER_URL: url.toString(),
+    VINTILHA_APP_ENABLED: "true",
+  };
+  for (const name of [
+    "ENCRYPTION_KEY_PROVIDER",
+    "LOCAL_KEK_PATH",
+    "OBJECT_STORAGE_ENDPOINT",
+    "OBJECT_STORAGE_REGION",
+    "OBJECT_STORAGE_BUCKET",
+    "OBJECT_STORAGE_ACCESS_KEY_ID",
+    "OBJECT_STORAGE_SECRET_ACCESS_KEY",
+    "OBJECT_STORAGE_FORCE_PATH_STYLE",
+  ])
+    if (web[name] !== undefined) values[name] = web[name]!;
+  try {
+    await writeFile(path, envFile(values), { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    if (!(
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "EEXIST"
+    ))
+      throw error;
+    await prepareWorkerConfig(directory);
+  }
+}
+
 /** Idempotent local-only setup. Never overwrites credentials or regenerates missing keys. */
 export async function prepareDevelopmentConfig(
   directory: string,
@@ -112,6 +174,7 @@ export async function prepareDevelopmentConfig(
     if (!stat.isDirectory() || (stat.mode & 0o077) !== 0)
       throw new Error("Development directory must be private");
     await verifyBundle(target);
+    await prepareWorkerConfig(target);
     return { directory: target, created: false };
   } catch (error) {
     if (!(
@@ -217,6 +280,7 @@ export async function prepareDevelopmentConfig(
       await writeFile(join(staging, name), value, { mode: 0o600, flag: "wx" });
     await rename(staging, target);
     await verifyBundle(target);
+    await prepareWorkerConfig(target);
     return { directory: target, created: true };
   } catch (error) {
     await rm(staging, { recursive: true, force: true });

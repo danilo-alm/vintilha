@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { FileSpreadsheet, FileText } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
+import { PdfDownload } from "@/modules/reports/components/pdf-download";
 import { privatePage } from "@/entrypoints/application";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,12 +53,7 @@ export default async function ReportVersionPage({
         }
         actions={
           <>
-            <Button asChild variant="outline">
-              <a href={`/api/reports/versions/${version.id}/pdf`} download>
-                <FileText aria-hidden="true" />
-                {t("downloadPdf")}
-              </a>
-            </Button>
+            <PdfDownload versionId={version.id} />
             <Button asChild variant="outline">
               <a href={`/api/reports/versions/${version.id}/csv`} download>
                 <FileSpreadsheet aria-hidden="true" />

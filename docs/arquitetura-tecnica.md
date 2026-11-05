@@ -1,5 +1,7 @@
 # Arquitetura técnica
 
+Atualização em **05/11/2026**: [worker implementado para desenvolvimento](worker.md), com composição compartilhada, pg-boss 12.38.0, autorização de serviço limitada por tarefa/tenant, relatórios agendados, notificações e PDFs Chromium cifrados em S3. O estado de ausência de worker nos registros anteriores é histórico; produção privada e conectores continuam bloqueados.
+
 Ambiente local em 02/11/2026: [Compose PostgreSQL/RustFS/web](ambiente-desenvolvimento.md) implementado, com volumes, healthchecks e tarefas operacionais separadas. A web usa a role restrita; bootstrap/migrations são processos próprios. Produção mantém infraestrutura externa. O adaptador S3 deste ciclo é operacional (bucket/check), sem alegar implementação de anexos/arquivos privados por tenant.
 
 Atualização de 02/11/2026: a [fundação persistente](fundacao-persistente.md) implementa os adaptadores de identidade, registros cifrados/KeyProvider, PostgreSQL/Drizzle e RLS para contas, com composição em `/login` e `/app/accounts`. Worker, objetos, integrações e demais módulos continuam pendentes. O recorte sintético abaixo é histórico; o mapa físico atual e seus limites estão na nova página. Produção privada continua bloqueada.

@@ -353,6 +353,51 @@ describe("tenant data keys for financial values", () => {
         ).toEqual(Buffer.from("1.00"));
     keys.destroy();
   });
+  it("separates report-file DEKs from financial values and handles bounded PDF bytes", async () => {
+    const { keys } = await local();
+    const tenantId = randomUUID(),
+      registry = new MemoryKeys(),
+      scope = { ...value(tenantId), purpose: "report-pdf-v1" };
+    const files = new TenantKeys(keys, {
+      purpose: "report-files",
+      maxPlaintextBytes: 2 * 1024 * 1024,
+    });
+    const values = new TenantKeys(keys);
+    const bytes = Buffer.alloc(1024 * 1024 + 1, 37);
+    const sealed = await files.cipher(tenantId, registry).seal(scope, bytes);
+    expect(
+      Buffer.from(
+        await files.cipher(tenantId, registry).open(scope, sealed),
+      ).equals(bytes),
+    ).toBe(true);
+    expect(registry.rows[0]!.purpose).toBe("report-files");
+    await expect(
+      values.cipher(tenantId, registry).open(scope, sealed),
+    ).rejects.toThrow("Protection integrity");
+    await expect(
+      files
+        .cipher(tenantId, registry)
+        .seal(scope, Buffer.alloc(2 * 1024 * 1024 + 1)),
+    ).rejects.toThrow("Protection invalid");
+    await files.rotate(tenantId, registry);
+    expect(registry.rows.map((row) => row.purpose)).toEqual([
+      "report-files",
+      "report-files",
+    ]);
+    expect(
+      Buffer.from(
+        await new TenantKeys(keys, {
+          purpose: "report-files",
+          maxPlaintextBytes: 2 * 1024 * 1024,
+        })
+          .cipher(tenantId, registry)
+          .open(scope, sealed),
+      ).equals(bytes),
+    ).toBe(true);
+    files.clear();
+    values.clear();
+    keys.destroy();
+  });
   it("expires cached DEKs after the TTL and bounds the cache size", async () => {
     const { keys } = await local();
     const { calls, keys: provider } = counted(keys);

@@ -52,13 +52,6 @@ export default async function ReportsPage({
   const flow = await getTranslations("LedgerFlow");
   const format = await getFormatter();
   const input = await searchParams;
-  // There is no background process yet: what came due is generated when this area opens.
-  let generated: string[] = [];
-  try {
-    generated = await reports.runDue(cookie);
-  } catch (error) {
-    if (!isApplicationFailure(error)) throw error;
-  }
   const tab: Tab = tabs.includes(input.tab as Tab)
     ? (input.tab as Tab)
     : "build";
@@ -396,17 +389,6 @@ export default async function ReportsPage({
           current: tab === item,
         }))}
       />
-      {generated.length > 0 && (
-        <Notice className="mb-3">
-          {t("generatedNow", { count: generated.length })}{" "}
-          <Link
-            href="/app/reports?tab=versions"
-            className="font-medium underline"
-          >
-            {t("tab_versions")}
-          </Link>
-        </Notice>
-      )}
       {tab === "build" && <h2 className="sr-only">{t("tab_build")}</h2>}
       {body}
     </>

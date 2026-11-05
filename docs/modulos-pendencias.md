@@ -1,5 +1,7 @@
 # Pendências implementadas
 
+Atualização em **05/11/2026**: o [worker](worker.md) substitui o cálculo de notificações e relatórios agendados ao abrir páginas; PDFs passam por Chromium e storage cifrado. O comportamento descrito abaixo para essas rotinas é o registro anterior ao worker. Desenvolvimento sintético e D-41 continuam vigentes.
+
 Entrega de 02–03/11/2026, a pedido do usuário, a partir do levantamento "Pendências do Vintilha". Complementa os [módulos persistentes](modulos-persistentes.md). Continua valendo o limite de lá: **somente desenvolvimento, com dados inventados**. Requisitos de produção (KMS real, backup, worker, aceite operacional) não entraram, como o próprio levantamento separava.
 
 IA, brapi e Pluggy entraram só como [conectores](conectores-externos.md), com o aviso "Serviço indisponível" nas ações que dependem deles (D-41).

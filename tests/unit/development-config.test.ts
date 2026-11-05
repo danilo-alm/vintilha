@@ -64,6 +64,14 @@ describe("persistent development configuration", () => {
       "DATABASE_ADMIN_URL" in web || "DATABASE_MIGRATIONS_URL" in web,
     ).toBe(false);
     expect(new URL(web.DATABASE_URL!).username).toBe("vintilha_web");
+    const worker = parseEnv(await readFile(join(target, "worker.env"), "utf8"));
+    expect(new URL(worker.DATABASE_WORKER_URL!).username).toBe(
+      "vintilha_worker",
+    );
+    expect(worker.AUTH_SECRET).toBeUndefined();
+    expect(worker.DATABASE_ADMIN_URL).toBeUndefined();
+    expect(worker.DATABASE_MIGRATIONS_URL).toBeUndefined();
+    const workerBefore = await readFile(join(target, "worker.env"));
     expect(new URL(operation.DATABASE_ADMIN_URL!).username).toBe("postgres");
     expect(new URL(migration.DATABASE_MIGRATIONS_URL!).username).toBe(
       "vintilha_migrator",
@@ -79,6 +87,26 @@ describe("persistent development configuration", () => {
     ).toBe(false);
     expect((await readFile(join(target, "web.env"))).equals(first)).toBe(true);
     expect((await readFile(join(target, "kek.bin"))).equals(kek)).toBe(true);
+    expect(
+      (await readFile(join(target, "worker.env"))).equals(workerBefore),
+    ).toBe(true);
+  });
+  it("upgrades a legacy bundle without replacing secrets or keys", async () => {
+    const target = await directory(),
+      settings = await config();
+    await prepareDevelopmentConfig(target, settings, false);
+    const expected = await readFile(join(target, "worker.env"));
+    const key = await readFile(join(target, "kek.bin"));
+    const web = await readFile(join(target, "web.env"));
+    await rm(join(target, "worker.env"));
+    await prepareDevelopmentConfig(target, settings, true);
+    expect(await readFile(join(target, "worker.env"))).toEqual(expected);
+    expect(await readFile(join(target, "kek.bin"))).toEqual(key);
+    expect(await readFile(join(target, "web.env"))).toEqual(web);
+    await chmod(join(target, "worker.env"), 0o644);
+    await expect(
+      prepareDevelopmentConfig(target, settings, true),
+    ).rejects.toThrow("privately owned");
   });
   it("does not replace a partial bundle or generate new keys for pre-existing volumes", async () => {
     const target = await directory(),

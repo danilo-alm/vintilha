@@ -1,7 +1,4 @@
-import type {
-  PdfDocument,
-  PdfRenderer,
-} from "@/modules/reports/application/reports";
+import type { PdfDocument } from "@/modules/reports/application/reports";
 
 const page = { width: 595, height: 842, margin: 44 };
 /** Standard Helvetica widths for the WinAnsi range, per 1000 units, for layout only. */
@@ -70,10 +67,9 @@ function literal(text: string) {
 }
 /**
  * Dependency-free report PDF: text and tables with the standard fonts, deterministic for one input.
- * Sits behind `PdfRenderer`; the Playwright renderer planned in the architecture can replace it once
- * a worker with Chromium exists, without touching the report use cases.
+ * Legacy test adapter only. Runtime report files use the asynchronous Chromium renderer.
  */
-export class SimplePdfRenderer implements PdfRenderer {
+export class SimplePdfRenderer {
   render(document: PdfDocument): Uint8Array {
     const pages: string[][] = [[]];
     let y = page.height - page.margin;

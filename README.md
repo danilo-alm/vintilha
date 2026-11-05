@@ -1,5 +1,7 @@
 # Vintilha
 
+**Atualização em 05/11/2026:** [worker funcional](docs/worker.md) para relatórios agendados, notificações e PDFs cifrados, integrado ao ambiente local. Somente dados sintéticos; produção privada continua bloqueada.
+
 Vintilha é um tracker financeiro pessoal self hosted, pensado para o Brasil e múltiplas contas. O produto completo continua definido em [agent.md](agent.md), RF-01 a RF-30.
 
 **Estado em 02/11/2026:** primeira fatia persistente de identidade e contas: login Better Auth, segundo fator, espaço exclusivo, PostgreSQL/Drizzle, migrations, RLS e conteúdo privado cifrado. A [landing pública](docs/landing-publica.md) é a entrada em `/`; oferece `/login` para visitantes e `/app`, a visão geral, para participantes autenticados, preservando os destinos administrativos e de troca obrigatória de senha, sem expor dados privados. As rotas `/demo`, `/sandbox` e `/api/sandbox`, seus fixtures e a interface sintética foram removidos a pedido do usuário. E-mail de cadastro permanece legível por autorização do usuário. Os [limites, mapa físico e operação](docs/fundacao-persistente.md) distinguem código entregue de produção ainda bloqueada. Em 02/11/2026 também foram entregues, só para desenvolvimento, as fatias persistentes de [saldos, lançamentos, cartões, planejamento e investimentos manuais](docs/modulos-persistentes.md), cada uma com seus limites; os demais módulos (conciliação, importação, multimoeda, integrações, IA, relatórios, API) não estão concluídos.
@@ -10,7 +12,7 @@ A [primeira fatia administrativa do beta](docs/administracao-e-manutencao.md#pri
 
 ## Executar e verificar
 
-Use Node.js LTS (referência local em `.nvmrc`: 22.22.3), npm e Docker/Compose. O [ambiente de desenvolvimento](docs/ambiente-desenvolvimento.md) agora sobe **web + PostgreSQL + RustFS**, prepara roles/migrations e bucket privado e gera configuração local fora do Git. Não há usuário/senha padrão, cadastro público nem bootstrap administrativo por primeiro acesso. Não colocar credenciais ou dados reais no chat.
+Use Node.js LTS (referência local em `.nvmrc`: 22.22.3), npm e Docker/Compose. O [ambiente de desenvolvimento](docs/ambiente-desenvolvimento.md) agora sobe **web + worker + PostgreSQL + RustFS**, prepara roles/migrations e bucket privado e gera configuração local fora do Git. Não há usuário/senha padrão, cadastro público nem bootstrap administrativo por primeiro acesso. Não colocar credenciais ou dados reais no chat.
 
 ```sh
 npm ci
@@ -21,9 +23,9 @@ npm run dev:check
 
 A apresentação fica em [localhost:3000](http://localhost:3000/) e o acesso em [login](http://localhost:3000/login); RustFS em [localhost:9000](http://localhost:9000/health) e [console:9001](http://localhost:9001). PostgreSQL fica na rede interna, sem publicar porta no host. `npm run dev:watch` ativa live reload; `npm run dev:down` preserva volumes. Acesso é provisionado por `npm run dev:provision` com JSON privado via stdin, conforme o guia. Não inserir dados financeiros reais neste estágio.
 
-Verificações ([estratégia de testes](docs/estrategia-de-testes.md)): `npm run test`, `npm run test:coverage`, `npm run lint`, `npm run typecheck`, `npm run check:messages`, `npm run format:check` e `npm run build`. `npm run test:integration` usa Docker para criar e remover um PostgreSQL temporário e verificar isolamento, cifra e adaptadores. `npm run test:e2e` também usa o Chrome local e um servidor Next temporário para percorrer os fluxos, com axe em todas as páginas. Nenhum dos dois conecta ao banco existente do operador. As suítes E2E antigas de demo/sandbox foram removidas a pedido do usuário e permanecem apenas no histórico Git.
+Verificações ([estratégia de testes](docs/estrategia-de-testes.md)): `npm run test`, `npm run test:coverage`, `npm run lint`, `npm run typecheck`, `npm run check:messages`, `npm run format:check` e `npm run build`. `npm run test:integration` usa Docker para criar e remover PostgreSQL e RustFS temporários e verificar isolamento, cifra, adaptadores e PDF Chromium. `npm run test:e2e` também usa o Chrome local e um servidor Next temporário para percorrer os fluxos, com axe em todas as páginas. Nenhum dos dois conecta ao banco existente do operador. As suítes E2E antigas de demo/sandbox foram removidas a pedido do usuário e permanecem apenas no histórico Git.
 
-O Compose local usa volumes persistentes e tarefas operacionais separadas da web. O [Compose de produção](compose.production.yaml) continua independente, com banco/storage externos, como Supabase, sem containers PostgreSQL/RustFS locais. Anexos/PDFs, worker, recuperação e produção privada ainda exigem os próximos ciclos; infraestrutura S3 configurada não significa esses fluxos concluídos.
+O Compose local usa volumes persistentes e tarefas operacionais separadas da web. O [Compose de produção](compose.production.yaml) continua independente, com banco/storage externos, como Supabase, sem containers PostgreSQL/RustFS locais. Anexos e PDFs já usam storage cifrado; recuperação e produção privada continuam pendentes. Os limites do worker estão no guia de operação.
 
 ## Decisões confirmadas
 
@@ -50,7 +52,8 @@ O Compose local usa volumes persistentes e tarefas operacionais separadas da web
 ## Documentação
 
 - [Ambiente local PostgreSQL/RustFS/web](docs/ambiente-desenvolvimento.md): inicialização, volumes, credenciais por processo, comandos e evidências.
-- [Plano de implementação do worker](docs/plano-worker.md): diagnóstico atual, autorização de serviço, fila, relatórios, notificações, PDFs, testes e operação; proposta de 05/11/2026, ainda sem implementação.
+- [Worker: execução e operação](docs/worker.md): responsabilidades, autorização, persistência, PDF, configuração e recuperação em desenvolvimento.
+- [Plano de implementação do worker](docs/plano-worker.md): diagnóstico atual, autorização de serviço, fila, relatórios, notificações, PDFs, testes e operação; proposta inicial de 05/11/2026, acompanhada pelo guia da implementação.
 
 - [Fundação persistente e evidências](docs/fundacao-persistente.md): código entregue, mapa físico, configuração, limpeza e limites.
 - [Landing pública](docs/landing-publica.md): redesign, pesquisa de conversão, CTAs por sessão, FAQ, capturas sintéticas responsivas e aceite.

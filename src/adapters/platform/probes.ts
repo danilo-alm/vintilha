@@ -172,19 +172,6 @@ export class KeyProviderProbe implements ServiceProbe {
   }
 }
 
-/** There is no worker in the product yet; the queue is reported as what it is. */
-export const jobQueueProbe: ServiceProbe = {
-  check: async () => ({
-    id: "job-queue",
-    group: "infrastructure",
-    provider: "pg-boss",
-    state: "notImplemented",
-    latencyMs: null,
-    failure: null,
-    configuration: [],
-  }),
-};
-
 const connectorDetails: Record<
   ConnectorId,
   { provider: string; variables: readonly string[] }

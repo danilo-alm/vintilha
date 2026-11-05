@@ -12,7 +12,7 @@ import {
 import { decode, openBytes, sealBytes } from "./aes-gcm";
 import { contextSchema } from "./envelope";
 
-/** The only key purpose today: financial values (D-36). */
+/** Financial values (D-36). Report files use a separate instance/purpose (D-30). */
 export const VALUE_KEY_PURPOSE = "values";
 /** Plaintext DEKs stay in process memory for at most this long after being unwrapped. */
 export const KEY_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -32,7 +32,7 @@ const envelopeSchema = z
     keyId: z.string().uuid(),
     nonce: z.string().max(24),
     tag: z.string().max(32),
-    ciphertext: z.string().max(1400000),
+    ciphertext: z.string().max(14000000),
   })
   .strict();
 type KeyIdentity = Pick<StoredDataKey, "id" | "purpose" | "version">;
@@ -42,6 +42,8 @@ interface CachedKey extends KeyIdentity {
   retired: boolean;
 }
 export interface TenantKeyOptions {
+  purpose: "values" | "report-files";
+  maxPlaintextBytes: number;
   ttlMs: number;
   maxEntries: number;
   now: () => number;
@@ -96,6 +98,8 @@ export class TenantKeys implements TenantKeyService {
     options: Partial<TenantKeyOptions> = {},
   ) {
     this.options = {
+      purpose: VALUE_KEY_PURPOSE,
+      maxPlaintextBytes: 1024 * 1024,
       ttlMs: KEY_CACHE_TTL_MS,
       maxEntries: KEY_CACHE_MAX_ENTRIES,
       now: () => Date.now(),
@@ -183,7 +187,7 @@ export class TenantKeys implements TenantKeyService {
     registry: DataKeyRegistry,
     version: number,
   ): Promise<StoredDataKey> {
-    const draft = { id: randomUUID(), purpose: VALUE_KEY_PURPOSE, version };
+    const draft = { id: randomUUID(), purpose: this.options.purpose, version };
     const key = randomBytes(32);
     let kept = false;
     try {
@@ -203,7 +207,7 @@ export class TenantKeys implements TenantKeyService {
         return stored;
       }
       // Another unit of work created this version first: use the committed winner.
-      const winner = await registry.current(VALUE_KEY_PURPOSE);
+      const winner = await registry.current(this.options.purpose);
       if (!winner) throw new ProtectionFailure("unavailable");
       return winner;
     } finally {
@@ -212,7 +216,7 @@ export class TenantKeys implements TenantKeyService {
   }
   private async current(tenantId: string, registry: DataKeyRegistry) {
     return (
-      (await registry.current(VALUE_KEY_PURPOSE)) ??
+      (await registry.current(this.options.purpose)) ??
       this.create(tenantId, registry, 1)
     );
   }
@@ -220,7 +224,7 @@ export class TenantKeys implements TenantKeyService {
   async rotate(tenantId: string, registry: DataKeyRegistry) {
     if (!uuid.safeParse(tenantId).success)
       throw new ProtectionFailure("invalid");
-    const existing = await registry.current(VALUE_KEY_PURPOSE);
+    const existing = await registry.current(this.options.purpose);
     const created = await this.create(
       tenantId,
       registry,
@@ -248,7 +252,7 @@ export class TenantKeys implements TenantKeyService {
     return {
       seal: async (context, plaintext) => {
         bound(context);
-        if (plaintext.byteLength > 1024 * 1024)
+        if (plaintext.byteLength > this.options.maxPlaintextBytes)
           throw new ProtectionFailure("invalid");
         current ??= this.current(tenantId, registry);
         return this.withKey(
@@ -276,7 +280,11 @@ export class TenantKeys implements TenantKeyService {
         bound(context);
         let envelope: z.infer<typeof envelopeSchema>;
         try {
-          if (serialized.length > 1500000) throw new Error();
+          if (
+            serialized.length >
+            Math.ceil(this.options.maxPlaintextBytes / 3) * 4 + 2048
+          )
+            throw new Error();
           envelope = envelopeSchema.parse(JSON.parse(serialized));
         } catch {
           throw new ProtectionFailure("integrity");
@@ -290,7 +298,7 @@ export class TenantKeys implements TenantKeyService {
             if (hit) return hit;
             let row = rows.get(envelope.keyId);
             if (!row) {
-              row = registry.find(VALUE_KEY_PURPOSE, envelope.keyId);
+              row = registry.find(this.options.purpose, envelope.keyId);
               rows.set(envelope.keyId, row);
             }
             const stored = await row;

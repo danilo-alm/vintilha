@@ -1,5 +1,7 @@
 # Plano de implementação do worker
 
+**Implementação autorizada e realizada em 05/11/2026:** consulte [worker: execução e operação](worker.md) para comportamento entregue, mapa físico, parâmetros e limites. O texto abaixo preserva a proposta inicial; não descreve sozinho o estado atual.
+
 Data: **05/11/2026**. Estado: **proposta de implementação; nenhum worker entregue por este documento**.
 
 O monólito modular com processo worker, pg-boss, Docker/Compose e PDF por Playwright/Chromium já está aprovado em D-12/D-13/D-14. Este plano transforma essa direção em entregas verificáveis, considerando o código atual. Nomes de contratos, tabelas, filas, parâmetros e políticas novos abaixo são propostas, não decisões adicionais confirmadas. O resultado inicial continua restrito ao desenvolvimento com dados sintéticos; não remove o bloqueio de produção privada.

@@ -80,12 +80,12 @@
     "ledgerPartial": "Partial · manual BRL movements, transfers, categories and synthetic evidence",
     "persistentNote": "This catalog keeps every requirement and says what each module already does and what is missing. Everything runs in development, with made-up data: none of this enables real data in production.",
     "persistentAccountsPartial": "Registration, favorite, manual order, masked ending, currency, archive, reference balance (D-28) and statement balance, with exclusive access. No automatic bank link.",
-    "persistentOperationsPartial": "Sign-in, two-step verification, provisioning, value protection and RLS in development. Worker, full administration, backup and recovery still pending.",
+    "persistentOperationsPartial": "Sign-in, two-step verification, provisioning, value protection, RLS and worker in development. Backup, recovery and production operational acceptance remain pending.",
     "ledgerPersistent": "Income, expenses, transfers, adjustments, reimbursements, splits, categories, tags, batch editing with undo, rules, saved views, evidence, CSV and attachments (need storage). No history imported from banks.",
     "cardsPersistent": "Cards, statements by cycle, installments, refunds, charges, statement installments, per-cycle date changes and three separate bases. No direct statement import through a bank connection.",
     "dashboardPersistent": "The month in one place: balance, comparison with a reference period, statements, commitments, budget, goals, net worth, merchants and review, opening the records behind them. AI insights depend on an unavailable service.",
     "budgetsPersistent": "Overall and category limits, realized × committed, carried balance, card basis and envelopes. Annual provisions live in Goals.",
-    "agendaPersistent": "Recurrences, agenda with bank business days, payment, link to realization, history suggestions, price changes and similar subscriptions. Alerts only when the app opens, with no background process.",
+    "agendaPersistent": "Recurrences, agenda with bank business days, payment, link to realization, history suggestions, price changes and similar subscriptions. Alerts updated in the background by the worker.",
     "goalsPersistent": "Goals, annual provisions, emergency fund, over-allocation and deadline impact.",
     "cashFlowPersistent": "Available up to a date, components, shortfall and saved scenarios, without creating movements. No seasonality or history extrapolation.",
     "investmentsPersistent": "Manual portfolio, operations with costs, events, income, returns, allocation, net worth and debts. Manual quotes only: automatic updates depend on an unavailable service.",
@@ -96,10 +96,10 @@
     "importsPersistent": "CSV/OFX import with preview and per-line decisions, batch correction, operations import, report exports and full JSON. Restoring from the file is still pending.",
     "sharingPersistent": "Split expenses and standalone obligations recorded by the user, with no access by other people (D-29).",
     "currenciesPersistent": "Accounts and entries in another currency, manual rates and conversion for consolidation, flagging what was left out. No automatic rate source.",
-    "notificationsPersistent": "In-app center, unread count and preferences. Alerts derived when the app opens; no email, push or background process.",
+    "notificationsPersistent": "In-app center, unread count and preferences. Alerts updated in the background by the worker; no email or push.",
     "connectionsConnector": "The screen and ports exist, but the service is unavailable: no bank connection is made.",
     "assistantConnector": "The screen and ports exist, but the service is unavailable: no working questions, categorization, insights or OpenAI setup.",
-    "reportsPersistent": "Reports by period and account, versions, PDF, CSV, monthly closing with change warning and schedules generated when the area opens, with no background process. No AI analysis.",
+    "reportsPersistent": "Reports by period and account, versions, encrypted PDFs in storage, CSV, monthly closing with change warning and automatic worker schedules. No AI analysis.",
     "interfacePersistent": "Navigation by area, pt-BR and English, themes and visual privacy. No manual check with screen readers and physical devices.",
     "apiPersistent": "Read-only scoped tokens, /api/v1 API, OpenAPI documentation and read-only MCP, in development. No writing through the API."
   },
@@ -1361,7 +1361,7 @@
       },
       "job-queue": {
         "name": "Job queue",
-        "depends": "Synchronization and background routines, once they exist."
+        "depends": "Scheduled reports, notifications and PDF generation."
       },
       "open-finance": {
         "name": "Open Finance",
@@ -1417,7 +1417,7 @@
       },
       "job-worker": {
         "title": "Worker and job queue",
-        "detail": "Background routines are not implemented yet."
+        "detail": "Functional development worker; production operation and recovery require validation."
       },
       "backup-restore": {
         "title": "Backup and restore test",
@@ -2528,6 +2528,12 @@
     "origin_closing": "Closing",
     "versionsEmptyTitle": "No saved versions",
     "versionsEmpty": "When you save a report, close a month or schedule one, versions appear here to open and download.",
+    "pdfPrepare": "Prepare PDF",
+    "pdfPreparing": "Preparing PDF…",
+    "pdfReady": "PDF ready to download.",
+    "pdfRetry": "Try PDF again",
+    "pdfFailed": "The PDF could not be prepared. Try again.",
+    "pdfDelayed": "The PDF is still being prepared. You can check again.",
     "downloadPdf": "Download PDF",
     "downloadCsv": "Download CSV",
     "closingIntro": "Closing records the totals of a finished month and keeps the report. Later changes appear as a difference and do not alter what was closed.",
@@ -2555,7 +2561,7 @@
     "frequency_weekly": "Weekly",
     "frequency_monthly": "Monthly",
     "nextRun": "Next generation",
-    "scheduleNote": "A scheduled report is generated the next time this area is opened, because there is no background process yet.",
+    "scheduleNote": "Scheduled reports are generated automatically in the background.",
     "active": "Active",
     "paused": "Paused",
     "pause": "Turn off",

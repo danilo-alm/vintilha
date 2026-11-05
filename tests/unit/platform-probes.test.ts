@@ -3,10 +3,10 @@ import {
   configurationOf,
   ConnectorProbe,
   DatabaseProbe,
-  jobQueueProbe,
   KeyProviderProbe,
   ObjectStorageProbe,
 } from "@/adapters/platform/probes";
+import { JobQueueProbe } from "@/adapters/jobs/probe";
 import { unavailableConnectors } from "@/adapters/connectors/unavailable";
 import type { Pool } from "pg";
 
@@ -194,10 +194,14 @@ describe("connector and queue probes", () => {
       provider: "brapi",
     });
   });
-  it("does not pretend a worker exists", async () => {
-    await expect(jobQueueProbe.check()).resolves.toMatchObject({
+  it("does not report a worker as healthy without active execution", async () => {
+    await expect(
+      new JobQueueProbe(
+        poolThat(async () => ({ rows: [{ healthy: false }] })),
+      ).check(),
+    ).resolves.toMatchObject({
       id: "job-queue",
-      state: "notImplemented",
+      state: "unavailable",
       provider: "pg-boss",
     });
   });
