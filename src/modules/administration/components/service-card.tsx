@@ -11,6 +11,7 @@ import {
   Landmark,
   LineChart,
   ListChecks,
+  Mail,
   Minus,
   Settings2,
   type LucideIcon,
@@ -40,6 +41,7 @@ const serviceIcons: Record<ServiceId, LucideIcon> = {
   "open-finance": Landmark,
   "market-data": LineChart,
   ai: Bot,
+  email: Mail,
 };
 
 export function ServiceStateBadge({ state }: { state: ServiceState }) {
@@ -55,6 +57,49 @@ export function ServiceStateBadge({ state }: { state: ServiceState }) {
 
 export function ServiceIcon({ id }: { id: ServiceId }) {
   return <IconTile icon={serviceIcons[id]} tone="neutral" size="sm" />;
+}
+
+/** Names of the variables and whether each is set. Their values never leave the server. */
+export function ServiceConfiguration({
+  name,
+  variables,
+}: {
+  name: string;
+  variables: ServiceCheck["configuration"];
+}) {
+  const t = useTranslations("Administration");
+  if (variables.length === 0) return null;
+  return (
+    <ul
+      aria-label={t("configurationOf", { name })}
+      className="mt-auto space-y-1 border-t border-divider pt-2"
+    >
+      {variables.map(({ name: variable, present }) => (
+        <li
+          key={variable}
+          className="flex items-start justify-between gap-2 text-xs leading-4"
+        >
+          <code className="min-w-0 font-mono text-[11px] leading-4 break-all">
+            {variable}
+          </code>
+          <span
+            className={
+              present
+                ? "flex shrink-0 items-center gap-1 text-success"
+                : "flex shrink-0 items-center gap-1 text-muted-foreground"
+            }
+          >
+            {present ? (
+              <Check aria-hidden="true" className="size-3" />
+            ) : (
+              <Minus aria-hidden="true" className="size-3" />
+            )}
+            {t(present ? "variableSet" : "variableMissing")}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function ServiceCard({ service }: { service: ServiceCheck }) {
@@ -90,37 +135,7 @@ export function ServiceCard({ service }: { service: ServiceCheck }) {
           {t(`serviceFailures.${service.failure}`)}
         </Notice>
       )}
-      {service.configuration.length > 0 && (
-        <ul
-          aria-label={t("configurationOf", { name })}
-          className="mt-auto space-y-1 border-t border-divider pt-2"
-        >
-          {service.configuration.map(({ name: variable, present }) => (
-            <li
-              key={variable}
-              className="flex items-start justify-between gap-2 text-xs leading-4"
-            >
-              <code className="min-w-0 font-mono text-[11px] leading-4 break-all">
-                {variable}
-              </code>
-              <span
-                className={
-                  present
-                    ? "flex shrink-0 items-center gap-1 text-success"
-                    : "flex shrink-0 items-center gap-1 text-muted-foreground"
-                }
-              >
-                {present ? (
-                  <Check aria-hidden="true" className="size-3" />
-                ) : (
-                  <Minus aria-hidden="true" className="size-3" />
-                )}
-                {t(present ? "variableSet" : "variableMissing")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ServiceConfiguration name={name} variables={service.configuration} />
     </Card>
   );
 }

@@ -3,7 +3,7 @@ import {
   type IdentityAccess,
 } from "@/modules/access/application/access";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
-import type { ConnectorId, Connectors } from "./ports";
+import type { Connectors, ProductConnectorId } from "./ports";
 
 /**
  * Entry point of every feature that depends on a provider. Each action checks authorization, then
@@ -21,7 +21,7 @@ export class ExternalServices {
   }
   async status(
     session: string | undefined,
-  ): Promise<Record<ConnectorId, boolean>> {
+  ): Promise<Record<ProductConnectorId, boolean>> {
     await this.guard(session);
     const [openFinance, marketData, ai] = await Promise.all([
       this.connectors.openFinance.status(),

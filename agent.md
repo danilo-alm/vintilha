@@ -85,6 +85,7 @@ O usuário deve conseguir responder: onde está meu dinheiro, quanto já comprom
 | D-47 | Toda feature ou correção vem acompanhada de teste na mesma alteração, conforme a [estratégia de testes](docs/estrategia-de-testes.md). Os limites de cobertura só sobem. |
 | D-48 | O seletor de tema volta ao menu superior da aplicação, do login e da página pública; a seção Exibição das configurações o mantém. |
 | D-49 | A pedido do usuário, o admin exclui contas de acesso de forma definitiva, com senha do administrador e e-mail da conta. Provisório, aguardando confirmação: a exclusão é imediata e leva todo o espaço financeiro, sem que o admin o leia. D-29/D-31 e o administrador único seguem valendo. Ver [painel administrativo](docs/painel-administrativo.md). |
+| D-50 | Brevo é o provedor de e-mail transacional, atrás de um conector. Nenhum fluxo do produto envia e-mail até nova autorização. Ver [e-mail transacional](docs/email-transacional.md). |
 
 ## Princípios obrigatórios
 

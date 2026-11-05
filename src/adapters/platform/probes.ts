@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import type { Connector, ConnectorId } from "@/modules/connectors/ports";
+import type { Connector, ProductConnectorId } from "@/modules/connectors/ports";
 import type {
   ServiceCheck,
   ServiceFailure,
@@ -173,7 +173,7 @@ export class KeyProviderProbe implements ServiceProbe {
 }
 
 const connectorDetails: Record<
-  ConnectorId,
+  ProductConnectorId,
   { provider: string; variables: readonly string[] }
 > = {
   "open-finance": {
@@ -186,7 +186,7 @@ const connectorDetails: Record<
 /** Asks the same port the product uses, so this screen cannot disagree with the "unavailable" notices. */
 export class ConnectorProbe implements ServiceProbe {
   constructor(
-    private readonly connector: Connector,
+    private readonly connector: Connector & { id: ProductConnectorId },
     private readonly env: Environment,
   ) {}
   async check(): Promise<ServiceCheck> {

@@ -4,6 +4,8 @@ Atualização em **05/11/2026**: o [worker](worker.md#resultado-da-validação--
 
 D-47, a pedido do usuário em 04/11/2026: **toda feature ou correção vem acompanhada de teste na mesma alteração**. A regra operacional está no [AGENTS.md](../AGENTS.md#testes); aqui ficam as camadas, as convenções e o estado medido.
 
+O [e-mail transacional](email-transacional.md#testes) usa dublê de fornecedor em loopback na integração. Nenhuma camada envia e-mail real.
+
 ## Camadas
 
 | Camada | Pasta | Ambiente | Como rodar | Serve para |

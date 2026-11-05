@@ -43,6 +43,8 @@ O ponto de partida é uma restrição do produto, não uma lista de telas: o adm
 | `/admin/operations`                 | O que falta para produção?            | Fatos do processo e pendências documentadas                    |
 | `/admin/audit`                      | O que aconteceu?                      | Trilha `audit_events`                                          |
 
+`/admin/email` (05/11/2026) mostra a operação do [e-mail transacional](email-transacional.md#painel), com pausa, retomada e repetição de falhas auditadas, sem acesso a destinatário ou conteúdo.
+
 ## Exclusão de conta
 
 Pedido explícito do usuário em 04/11/2026, encerrando o "não há exclusão definitiva" da primeira fatia.
@@ -86,7 +88,8 @@ As referências internas entre tabelas financeiras passaram a `DEFERRABLE INITIA
 - **Armazenamento:** `HeadBucket`, sem ler objeto.
 - **Chaves:** cifra e decifra uma amostra pelo mesmo serviço usado em produção; prova que o provedor responde, não só que foi configurado.
 - **Conectores:** perguntam à mesma porta que o produto usa, para esta tela não divergir do aviso "Serviço indisponível". Hoje os três respondem "não implementado" (D-41), e por isso a razão `not-implemented` foi acrescentada à porta: "não configurado" era impreciso.
-- **Fila:** declarada como não implementada, porque não há worker.
+- **Fila:** desde 05/11/2026, consulta o heartbeat do [worker](worker.md).
+- **E-mail:** a web não tem a chave. Mostra o estado publicado pelo worker e o trata como indisponível depois de 15 minutos sem novidade.
 
 Cada verificação tem limite de 3 segundos e roda em toda abertura da tela; não há histórico. Variáveis aparecem por nome e presença. Valor, tamanho, endereço e caminho de chave nunca saem do servidor.
 

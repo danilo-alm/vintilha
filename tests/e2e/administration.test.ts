@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "better-auth/crypto";
 import type { BrowserContext } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -686,6 +686,7 @@ describe("administration screens", () => {
     "account detail",
     "/admin/security",
     "/admin/integrations",
+    "/admin/email",
     "/admin/operations",
     "/admin/audit",
   ])
@@ -1108,4 +1109,249 @@ describe("administration console", () => {
       expect(await page.locator('a[href^="/app"]').count()).toBe(0);
     },
   );
+});
+
+describe("operational e-mail", () => {
+  let context: BrowserContext;
+  let participant: Awaited<ReturnType<typeof activeParticipant>>;
+  let tenant: string;
+  beforeAll(async () => {
+    context = await openContext();
+    await signInContext(context, owner);
+    participant = await activeParticipant();
+    const { rows } = await superuser.query<{ id: string }>(
+      "SELECT id FROM vintilha.tenants WHERE owner_user_id=$1",
+      [participant.id],
+    );
+    tenant = rows[0]!.id;
+  });
+  // The queue and the history are one per installation: nothing here may leak into another test.
+  afterEach(async () => {
+    await superuser.query("SELECT vintilha_jobs.email_set_paused(false)");
+    await superuser.query(
+      "DELETE FROM vintilha_jobs.email_messages WHERE tenant_id=$1",
+      [tenant],
+    );
+  });
+  async function seedMessage(
+    state: string,
+    extra: {
+      attempts?: number;
+      error?: string;
+      retryable?: boolean;
+      accepted?: boolean;
+    } = {},
+  ) {
+    const id = randomUUID();
+    await superuser.query(
+      `INSERT INTO vintilha_jobs.email_messages
+         (id,tenant_id,actor_id,kind,idempotency_hash,state,attempts,last_error,retryable,accepted_at)
+       VALUES($1,$2,$3,'diagnostic',$4,$5,$6,$7,$8,$9)`,
+      [
+        id,
+        tenant,
+        participant.id,
+        randomBytes(32).toString("hex"),
+        state,
+        extra.attempts ?? 1,
+        extra.error ?? null,
+        extra.retryable ?? false,
+        extra.accepted ? new Date() : null,
+      ],
+    );
+    return id;
+  }
+  const stateOf = async (id: string) =>
+    (
+      await superuser.query<{ state: string; retryable: boolean }>(
+        "SELECT state,retryable FROM vintilha_jobs.email_messages WHERE id=$1",
+        [id],
+      )
+    ).rows[0]!;
+  const auditCount = async (action: string) =>
+    (
+      await superuser.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM vintilha_identity.audit_events WHERE action=$1",
+        [action],
+      )
+    ).rows[0]!.count;
+  async function open(width = 1440) {
+    const page = await context.newPage();
+    await applyDisplay(context, page, {
+      locale: "pt-BR",
+      theme: "light",
+      width,
+    });
+    await page.goto(`${e2e().origin}/admin/email`);
+    await ui(
+      page.getByRole("heading", { level: 1, name: "E-mail" }),
+    ).toBeVisible();
+    return page;
+  }
+
+  it("reports honestly that no provider is configured", async () => {
+    const page = await open();
+    // The worker publishes on its dispatch, which may not have run yet.
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          return page.getByText("Não configurado", { exact: true }).count();
+        },
+        { timeout: 60_000, interval: 1000 },
+      )
+      .toBe(1);
+    await ui(page.getByRole("heading", { name: "Brevo" })).toBeVisible();
+    await ui(page.getByText("Não informado")).toBeVisible();
+    // Unknown is neither approval nor failure.
+    await ui(page.getByText("Desconhecido", { exact: true })).toHaveCount(2);
+    await ui(page.getByText("Verificado", { exact: true })).toHaveCount(0);
+    await ui(page.getByText("Não verificado", { exact: true })).toHaveCount(0);
+    await ui(
+      page.getByRole("note").getByText(/Nenhum fluxo do produto/u),
+    ).toBeVisible();
+    await ui(page.getByText("Nenhum ainda")).toBeVisible();
+    await ui(
+      page
+        .getByRole("list", { name: /Configuração de E-mail/u })
+        .getByText("EMAIL_PROVIDER"),
+    ).toBeVisible();
+  });
+  it("is reachable from the navigation of the platform area", async () => {
+    const page = await context.newPage();
+    await applyDisplay(context, page, {
+      locale: "pt-BR",
+      theme: "light",
+      width: 1440,
+    });
+    await page.goto(`${e2e().origin}/admin/integrations`);
+    await page.getByRole("link", { name: "E-mail", exact: true }).click();
+    await ui(page).toHaveURL(/\/admin\/email$/u);
+    await ui(
+      page.getByRole("heading", { level: 1, name: "E-mail" }),
+    ).toBeVisible();
+  });
+  it("shows the history with no address anywhere, and reads at 360px", async () => {
+    await seedMessage("queued", { attempts: 0 });
+    await seedMessage("sending");
+    await seedMessage("retrying", { attempts: 2, error: "timeout" });
+    await seedMessage("accepted", { accepted: true });
+    await seedMessage("failed", {
+      attempts: 5,
+      error: "rate-limited",
+      retryable: true,
+    });
+    const page = await open(360);
+    const table = page.getByRole("table");
+    for (const label of [
+      "Na fila",
+      "Enviando",
+      "Tentando de novo",
+      "Aceita",
+      "Com falha",
+    ])
+      await ui(table.getByText(label, { exact: true })).toBeVisible();
+    await ui(table.getByText("O provedor limitou os envios.")).toBeVisible();
+    await ui(table.getByText("5 tentativas")).toBeVisible();
+    await ui(page.getByText("Nenhum ainda")).toHaveCount(0);
+    await expectNoOverflow(page);
+    const html = await page.content();
+    expect(html).not.toContain(participant.email);
+    expect(await page.locator("main").innerText()).not.toContain("@");
+    expect(await page.locator("main a[href^='mailto:']").count()).toBe(0);
+    for (const secret of [e2e().runtimeUrl, new URL(e2e().runtimeUrl).password])
+      expect(html).not.toContain(secret);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+  it("pauses and resumes through the screen, leaving both in the audit trail", async () => {
+    const [paused, resumed] = await Promise.all([
+      auditCount("email.paused"),
+      auditCount("email.resumed"),
+    ]);
+    const page = await open();
+    await ui(page.getByText("Fila ativa")).toBeVisible();
+    await page.getByRole("button", { name: "Pausar envios" }).click();
+    await ui(
+      page.getByText(/Fila pausada desde .*nada está sendo enviado/u),
+    ).toBeVisible();
+    await ui(page.getByText("Fila pausada", { exact: true })).toBeVisible();
+    expect(await auditCount("email.paused")).toBe(paused + 1);
+    // What the screen says is what happened, and it survives a reload.
+    await page.reload();
+    const resume = page.getByRole("button", { name: "Retomar envios" });
+    await resume.click();
+    await ui(page.getByRole("button", { name: "Pausar envios" })).toBeVisible();
+    await ui(page.getByText(/nada está sendo enviado/u)).toHaveCount(0);
+    expect(await auditCount("email.resumed")).toBe(resumed + 1);
+    await page.goto(`${e2e().origin}/admin/audit?action=email.paused`);
+    await ui(page.getByText(/pausou a fila de e-mail/u).first()).toBeVisible();
+    await page.goto(`${e2e().origin}/admin/audit?action=email.resumed`);
+    await ui(page.getByText(/retomou a fila de e-mail/u).first()).toBeVisible();
+  });
+  it("repeats only what the provider certainly refused, after confirming", async () => {
+    const refused = await seedMessage("failed", {
+      attempts: 5,
+      error: "rate-limited",
+      retryable: true,
+    });
+    const uncertain = await seedMessage("failed", {
+      attempts: 5,
+      error: "timeout",
+    });
+    const retried = await auditCount("email.retried");
+    const page = await open();
+    await ui(page.getByText("1 falha pode ser repetida")).toBeVisible();
+    const trigger = page.getByRole("button", { name: "Repetir falhas" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await ui(dialog.getByText(/certamente recusou/u)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await ui(dialog).toHaveCount(0);
+    expect((await stateOf(refused)).state).toBe("failed");
+    await trigger.click();
+    await dialog.getByRole("button", { name: "Repetir falhas" }).click();
+    await ui(page.getByText("1 falha voltou para a fila.")).toBeVisible();
+    await ui(trigger).toHaveCount(0);
+    expect(await stateOf(refused)).toEqual({
+      state: "queued",
+      retryable: false,
+    });
+    expect((await stateOf(uncertain)).state).toBe("failed");
+    expect(await auditCount("email.retried")).toBe(retried + 1);
+    await ui(
+      page.getByRole("table").getByText("Na fila", { exact: true }),
+    ).toBeVisible();
+    await ui(
+      page.getByRole("table").getByText("O provedor limitou os envios."),
+    ).toHaveCount(0);
+  });
+  it("hides the repeat action when every failure may have been accepted", async () => {
+    await seedMessage("failed", { attempts: 5, error: "network" });
+    const page = await open();
+    await ui(page.getByRole("button", { name: "Repetir falhas" })).toHaveCount(
+      0,
+    );
+    await ui(
+      page.getByRole("table").getByText("Com falha", { exact: true }),
+    ).toBeVisible();
+  });
+  it("cannot be opened or commanded by a participant", async () => {
+    const cookie = participant.cookie;
+    expect(
+      (await request("/admin/email", "GET", undefined, cookie)).headers.get(
+        "location",
+      ),
+    ).toBe("/app");
+    expect(
+      (await request("/api/admin/email", "GET", undefined, cookie)).status,
+    ).toBe(403);
+    expect(
+      (await request("/api/admin/email", "POST", { action: "pause" }, cookie))
+        .status,
+    ).toBe(403);
+    const { rows } = await superuser.query<{ paused: boolean }>(
+      "SELECT paused FROM vintilha_jobs.email_control",
+    );
+    expect(rows[0]!.paused).toBe(false);
+  });
 });

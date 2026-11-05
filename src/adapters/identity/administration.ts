@@ -1,3 +1,5 @@
+import { readEmailPanel } from "@/adapters/email/panel";
+import type { EmailCommand } from "@/modules/email/application/panel";
 import type { PoolClient } from "pg";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { ApplicationFailure } from "@/modules/access/application/access";
@@ -474,6 +476,43 @@ export class PostgresAdministration implements AdministrationRepository {
         }),
         events: events.rows.map((row) => this.toEvent(row, users)),
       };
+    });
+  }
+  async emailPanel(actor: AccountSession) {
+    return this.store.transaction(async (client) => {
+      await this.guard(client, actor);
+      return readEmailPanel(client);
+    });
+  }
+  /** Repeats and pauses are idempotent: a second click changes nothing and audits nothing. */
+  async emailCommand(actor: AccountSession, command: EmailCommand) {
+    return this.store.transaction(async (client) => {
+      await this.guard(client, actor);
+      let changed: number;
+      if (command === "retryFailed") {
+        const { rows } = await client.query<{ changed: number }>(
+          "SELECT vintilha_jobs.email_retry_failed(100) AS changed",
+        );
+        changed = rows[0]!.changed;
+      } else {
+        const { rows } = await client.query<{ changed: boolean }>(
+          "SELECT vintilha_jobs.email_set_paused($1) AS changed",
+          [command === "pause"],
+        );
+        changed = rows[0]!.changed ? 1 : 0;
+      }
+      if (changed)
+        await this.store.audit(
+          client,
+          actor.userId,
+          actor.userId,
+          command === "pause"
+            ? "email.paused"
+            : command === "resume"
+              ? "email.resumed"
+              : "email.retried",
+        );
+      return changed;
     });
   }
   async audit(actor: AccountSession, query: AuditQuery): Promise<AuditEvent[]> {

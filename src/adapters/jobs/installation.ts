@@ -18,7 +18,9 @@ export async function installJobQueue(pool: Pool) {
     await boss.start();
     for (const name of taskTypes) {
       await boss.createQueue(name, {
-        retryLimit: 2,
+        // E-mail attempts and backoff live in its outbox: a second retry layer here could resend
+        // without the row knowing. A crashed attempt returns through lease expiry and discovery.
+        retryLimit: name === "email.send" ? 0 : 2,
         retryDelay: 10,
         retryBackoff: true,
         expireInSeconds: 90,

@@ -72,6 +72,7 @@ O usuário pediu novo redesign com foco em impacto, confiança e conversão, e r
 | D-44 | Substituir a marca genérica pela [logo fornecida pelo usuário](../artifacts/branding/vintilha-logo.svg) e usá-la também como favicon. Derivados PNG em diferentes tamanhos são permitidos quando adequados. Ver [marca do produto](interface-i18n.md#marca-do-produto--d-44). | Pedido explícito do usuário em 03/11/2026; SVG permanece a fonte da identidade. |
 | D-45 | A interface em português chama de **Acertos** o módulo de despesas divididas, valores avulsos entre pessoas e reembolsos. | Pedido explícito do usuário em 04/11/2026. |
 | D-49 | Admin exclui contas de acesso de forma definitiva, com senha do administrador e e-mail da conta; a exclusão leva o espaço financeiro por cascata, sem leitura. D-29/D-31 e D-23 preservados. | Pedido explícito do usuário em 04/11/2026; imediata e sem carência é escolha provisória, aguardando confirmação. Ver [painel administrativo](painel-administrativo.md). |
+| D-50 | Brevo é o provedor de e-mail transacional, atrás de um conector. Nenhum fluxo do produto envia e-mail até nova autorização. | Pedido explícito do usuário em 05/11/2026. Os parâmetros e a mecânica do pipeline são provisórios. Ver [e-mail transacional](email-transacional.md). |
 
 ### D-27 — Páginas com foco por área
 

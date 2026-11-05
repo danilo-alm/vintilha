@@ -16,6 +16,11 @@ import {
   type TenantObjectEraser,
 } from "./platform";
 
+import type {
+  EmailCommand,
+  EmailPanel,
+} from "@/modules/email/application/panel";
+
 export type { AuditAction, AuditEvent };
 export interface AccessAccount {
   userId: string;
@@ -110,6 +115,10 @@ const deletion = z
   .strict();
 export type ParticipantDeletion = z.infer<typeof deletion>;
 
+const emailCommand = z
+  .object({ action: z.enum(["pause", "resume", "retryFailed"]) })
+  .strict();
+
 const day = z.iso.date();
 export const auditFilters = z
   .object({
@@ -194,6 +203,9 @@ export interface AdministrationRepository {
   ): Promise<void>;
   overview(actor: AccountSession): Promise<AdministrationOverview>;
   audit(actor: AccountSession, query: AuditQuery): Promise<AuditEvent[]>;
+  emailPanel(actor: AccountSession): Promise<EmailPanel>;
+  /** Atomic with its audit event, which exists only if something changed. Returns what changed. */
+  emailCommand(actor: AccountSession, command: EmailCommand): Promise<number>;
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -287,6 +299,14 @@ export class Administration {
     });
     if (rows.length > exportLimit) throw new ApplicationFailure("capacity");
     return rows;
+  }
+  async emailPanel(cookie: string | undefined) {
+    return this.repository.emailPanel(await this.access.administrator(cookie));
+  }
+  async emailCommand(cookie: string | undefined, input: unknown) {
+    const actor = await this.access.administrator(cookie);
+    const { action } = parse(emailCommand, input);
+    return { changed: await this.repository.emailCommand(actor, action) };
   }
   async status(cookie: string | undefined): Promise<PlatformStatus> {
     await this.access.administrator(cookie);

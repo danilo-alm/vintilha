@@ -1374,11 +1374,96 @@
       "ai": {
         "name": "Artificial intelligence",
         "depends": "Assistant, insights and category suggestions."
+      },
+      "email": {
+        "name": "Transactional e-mail",
+        "depends": "Sending queued by the worker. No product flow uses it yet."
       }
     },
     "configurationOf": "Configuration of {name}",
     "variableSet": "set",
     "variableMissing": "missing",
+    "emailPanel": {
+      "title": "E-mail",
+      "hint": "The worker, the only process holding the provider's key, checks the provider every five minutes and publishes the result. “Check now” reads that publication again. No recipient, subject or content appears on this page.",
+      "updatedAt": "Updated {date}",
+      "noFlow": "No product flow sends e-mail yet: only the installation diagnostic creates messages. This is expected at this stage and does not indicate a failure.",
+      "pausedSince": "Queue paused since {date}: nothing is being sent. Pending messages wait and expire {hours} hours after they were requested.",
+      "pausedNow": "Queue paused: nothing is being sent. Pending messages wait and expire {hours} hours after they were requested.",
+      "providerRole": "E-mail provider",
+      "providerHelp": "“Verified” is what the provider reported about the sender and the domain. “Unknown” means it did not report or could not be reached: neither an approval nor a failure.",
+      "providerCheckedAt": "Checked {date}",
+      "providerNeverChecked": "No check recorded",
+      "sender": "Sending address",
+      "senderMissing": "Not reported",
+      "senderVerification": "Sender",
+      "domainVerification": "Domain",
+      "verification": {
+        "verified": "Verified",
+        "notVerified": "Not verified",
+        "unknown": "Unknown"
+      },
+      "activityTitle": "Sending in the last {days} days",
+      "activityHelp": "Totals cover only the retained history, {days} days: older messages leave the count. “Accepted” means the provider took the message, not that it reached the mailbox. “Retries” adds up the attempts beyond each message's first.",
+      "requested": "Requested",
+      "accepted": "Accepted",
+      "failed": "Failed",
+      "pending": "Pending",
+      "retries": "Retries",
+      "lastAccepted": "Last accepted",
+      "lastAcceptedNone": "None yet",
+      "queueActive": "Queue active",
+      "queuePaused": "Queue paused",
+      "pause": "Pause sending",
+      "resume": "Resume sending",
+      "pausing": "Pausing…",
+      "resuming": "Resuming…",
+      "pausedAnnouncement": "Sending paused.",
+      "resumedAnnouncement": "Sending resumed.",
+      "repeatable": "{count, plural, one {# failure can be repeated} other {# failures can be repeated}}",
+      "repeat": "Repeat failures",
+      "repeatTitle": "Repeat {count, plural, one {# failure} other {# failures}}?",
+      "repeatImpact": "Only failures the provider certainly refused go back to the queue, up to 100 at a time. When it may have taken the message, the message is not repeated, so it is not sent twice.",
+      "repeatWhilePaused": "The queue is paused: repeated messages will only be sent after it resumes.",
+      "repeated": "{count, plural, =0 {No failure needed repeating.} one {# failure went back to the queue.} other {# failures went back to the queue.}}",
+      "historyTitle": "History",
+      "historyHelp": "The most recent messages, with generic type, state and error. Recipient, subject, body and links are not available here. History is retained for {days} days.",
+      "historyTable": "History messages",
+      "historyShown": "{shown, number} of {total, number}",
+      "historyEmptyTitle": "No messages in the history",
+      "historyEmptyDescription": "When a message is requested, it appears here with its state and attempts.",
+      "columnRequestedAt": "Requested",
+      "columnKind": "Type",
+      "columnState": "State",
+      "columnAttempts": "Attempts",
+      "columnError": "Error",
+      "attempts": "{count, plural, one {# attempt} other {# attempts}}",
+      "noError": "No error",
+      "unknownKind": "Other type",
+      "kinds": {
+        "diagnostic": "Diagnostic"
+      },
+      "states": {
+        "queued": "Queued",
+        "sending": "Sending",
+        "retrying": "Retrying",
+        "accepted": "Accepted",
+        "failed": "Failed"
+      },
+      "emailErrors": {
+        "invalid-request": "The provider refused the request.",
+        "authentication": "The provider refused the credentials.",
+        "account-blocked": "The provider account is blocked.",
+        "duplicate-request": "The provider refused it as a duplicate.",
+        "rate-limited": "The provider limited sending.",
+        "provider-unavailable": "The provider was unavailable.",
+        "timeout": "The provider did not respond in time.",
+        "network": "Network failure calling the provider.",
+        "content-unreadable": "The stored content could not be read.",
+        "expired": "Expired before being sent.",
+        "interrupted": "Sending was interrupted on every attempt."
+      }
+    },
     "groupInfrastructure": "Infrastructure",
     "groupExternal": "External providers",
     "connectorsNote": "These connectors exist as interfaces only: no adapter is written yet, so the actions that depend on them show “Service unavailable”. This is expected at this stage and does not indicate a failure.",
@@ -1481,6 +1566,11 @@
       },
       "session": {
         "started": "Signed in"
+      },
+      "email": {
+        "paused": "E-mail queue paused",
+        "resumed": "E-mail queue resumed",
+        "retried": "Failed e-mails queued again"
       }
     },
     "sentences": {
@@ -1502,6 +1592,11 @@
       },
       "session": {
         "started": "<actorRef>{actor}</actorRef> signed in"
+      },
+      "email": {
+        "paused": "<actorRef>{actor}</actorRef> paused the e-mail queue",
+        "resumed": "<actorRef>{actor}</actorRef> resumed the e-mail queue",
+        "retried": "<actorRef>{actor}</actorRef> queued failed e-mails again"
       }
     },
     "deleteRow": "Erase account and data",
@@ -3081,5 +3176,14 @@
     "save": "Save preferences",
     "saving": "Saving…",
     "saved": "Saved."
+  },
+  "Email": {
+    "templates": {
+      "diagnostic": {
+        "subject": "Vintilha: delivery test",
+        "heading": "Delivery test",
+        "body": "This message confirms that this Vintilha installation can hand e-mail to its provider. No action is needed."
+      }
+    }
   }
 }

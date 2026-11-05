@@ -43,6 +43,8 @@ function setup() {
     get: vi.fn(),
     delete: vi.fn(),
     audit: vi.fn(),
+    emailPanel: vi.fn(),
+    emailCommand: vi.fn(),
   };
   return {
     access,
@@ -425,5 +427,54 @@ describe("administration application boundaries", () => {
       participant,
       input,
     );
+  });
+});
+
+describe("e-mail operations", () => {
+  const administrator = {
+    userId: "11111111-1111-4111-8111-111111111111",
+    sessionId: "session",
+    role: "administrator" as const,
+    blocked: false,
+    mustChangePassword: false,
+  };
+  it("is closed to anyone but the administrator", async () => {
+    const { service, repository } = setup();
+    await expect(service.emailPanel("c")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(
+      service.emailCommand("c", { action: "pause" }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(repository.emailPanel).not.toHaveBeenCalled();
+    expect(repository.emailCommand).not.toHaveBeenCalled();
+  });
+  it.each(["pause", "resume", "retryFailed"] as const)(
+    "passes %s on and reports how much changed",
+    async (action) => {
+      const { service, repository, access } = setup();
+      vi.mocked(access.administrator).mockResolvedValue(administrator);
+      vi.mocked(repository.emailCommand).mockResolvedValue(2);
+      await expect(service.emailCommand("c", { action })).resolves.toEqual({
+        changed: 2,
+      });
+      expect(repository.emailCommand).toHaveBeenCalledWith(
+        administrator,
+        action,
+      );
+    },
+  );
+  it.each([
+    [{ action: "send" }],
+    [{ action: "pause", extra: true }],
+    [{ action: "retryFailed", ids: ["x"] }],
+    [{}],
+  ])("refuses %j before reaching the repository", async (input) => {
+    const { service, repository, access } = setup();
+    vi.mocked(access.administrator).mockResolvedValue(administrator);
+    await expect(service.emailCommand("c", input)).rejects.toMatchObject({
+      code: "invalid",
+    });
+    expect(repository.emailCommand).not.toHaveBeenCalled();
   });
 });

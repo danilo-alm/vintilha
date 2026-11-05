@@ -4,6 +4,7 @@ import { z } from "zod";
 import { databaseConfiguration } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
+import { connectorForEmail, emailDelivery, emailDispatch } from "./email";
 import { objectStorageApplication } from "./storage";
 import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
 import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
@@ -41,7 +42,8 @@ export async function startWorker(env = process.env) {
     max: 2,
     connectionTimeoutMillis: 5000,
   });
-  const { tenantKeys, fileKeys, keys } = await encryptionApplication(env);
+  const { tenantKeys, fileKeys, emailKeys, keys } =
+    await encryptionApplication(env);
   const eligibility = new PostgresWorkerEligibility(operationalPool);
   const storage = objectStorageApplication(env);
   const instanceId = randomUUID();
@@ -72,6 +74,14 @@ export async function startWorker(env = process.env) {
       ),
     };
   };
+  const emailConnector = connectorForEmail(env);
+  const email = emailDispatch(env, emailConnector, operationalPool, (message) =>
+    queue.sendEmail(
+      { tenantId: message.tenantId, actorId: message.actorId },
+      message.id,
+      message.attempts,
+    ),
+  );
   let cursor: string | undefined;
   let active: Promise<void> | undefined;
   let stopped = false;
@@ -117,6 +127,7 @@ export async function startWorker(env = process.env) {
           }
           // Keep re-erasing prefixes for a bounded period, including uploads completed after a crash.
         }
+        await email.run();
         failure = null;
         await heartbeat();
         await operationalPool.query(
@@ -147,6 +158,21 @@ export async function startWorker(env = process.env) {
     });
     await queue.consume("reports.pdf", async (owner) => {
       await scoped(owner, "reports.pdf").files.generate(owner.fileId!);
+    });
+    await queue.consume("email.send", async (owner) => {
+      const access = new WorkerAccess(
+        { tenantId: owner.tenantId, actorId: owner.actorId },
+        "email.send",
+        eligibility,
+      );
+      const database = new TenantDatabase(
+        financialPool,
+        access,
+        (tx, context) => eligibility.hold(tx, context),
+      );
+      await emailDelivery(access, database, emailKeys, emailConnector).deliver(
+        owner.messageId!,
+      );
     });
     await dispatch();
     if (env.WORKER_HEALTH_FILE)
@@ -181,6 +207,7 @@ export async function startWorker(env = process.env) {
       await Promise.all([financialPool.end(), operationalPool.end()]);
       tenantKeys.clear();
       fileKeys.clear();
+      emailKeys.clear();
       if ("destroy" in keys) keys.destroy();
       storage?.close();
     },

@@ -35,6 +35,8 @@ No mesmo checkout, mantenha uma única execução de `npm run dev:watch`. Ela si
 
 Não executar remoção de volumes como rotina de atualização. Recriar container não é apagar volume. Desde 05/11/2026, o worker executa handlers funcionais; veja [operação e limites](worker.md).
 
+O arquivo privado opcional `.secrets/development/email.env` entrega a configuração do [e-mail transacional](email-transacional.md#configuração) somente ao worker. Sem ele, o e-mail fica "Não configurado" e nada é enviado.
+
 ## Inicialização controlada
 
 Além dos três serviços contínuos, o Compose tem tarefas que terminam com `Exited (0)` depois de cumprir seu papel:

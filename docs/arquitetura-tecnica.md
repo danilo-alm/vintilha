@@ -92,6 +92,7 @@ Domínio e casos de uso dependem de interfaces próprias. SDKs, chamadas HTTP a 
 | ObjectStorage                   | Armazenar, ler, inspecionar e remover objetos com contexto e escopo autorizados.               | S3 / AWS SDK v3.                                                               |
 | JobQueue e JobScheduler         | Enfileirar, agendar, acompanhar e repetir tarefas com contexto de tenant.                      | pg-boss.                                                                       |
 | IdentityAccess                  | Identificar ator, sessão e capacidades de acesso.                                              | Better Auth; autorização financeira nos serviços.                              |
+| EmailConnector                  | Entregar mensagens transacionais já renderizadas e informar estado do remetente.               | Brevo / API REST, só no worker. Ver [e-mail transacional](email-transacional.md). |
 | PdfRenderer                     | Transformar um relatório autorizado e versionado em PDF.                                       | Playwright/Chromium.                                                           |
 | EncryptionService / KeyProvider | Cifrar/verificar conteúdo e proteger/abrir DEKs com contexto autorizado.                       | AES-256-GCM/envelope; adaptador Google Cloud KMS em produção e local de teste. |
 

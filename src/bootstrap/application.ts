@@ -38,6 +38,7 @@ import {
   ObjectStorageProbe,
 } from "@/adapters/platform/probes";
 import { JobQueueProbe } from "@/adapters/jobs/probe";
+import { EmailServiceProbe } from "@/adapters/email/panel";
 import packageManifest from "../../package.json";
 
 async function composeApplication() {
@@ -113,6 +114,7 @@ async function composeApplication() {
           new ConnectorProbe(unavailableConnectors.openFinance, process.env),
           new ConnectorProbe(unavailableConnectors.marketData, process.env),
           new ConnectorProbe(unavailableConnectors.ai, process.env),
+          new EmailServiceProbe(identityPool),
         ],
         facts: {
           version: packageManifest.version,

@@ -19,7 +19,9 @@ export type AccountCapability =
   | "reports:read"
   | "reports:write"
   | "tokens:read"
-  | "tokens:write";
+  | "tokens:write"
+  /** Request or deliver a transactional e-mail in the space's own scope. */
+  | "email:write";
 export interface AccessContext {
   readonly actorId: string;
   readonly tenantId: string;

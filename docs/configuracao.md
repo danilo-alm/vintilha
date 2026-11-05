@@ -70,6 +70,7 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | PLUGGY_CLIENT_ID | Identificação da aplicação Pluggy. |
 | PLUGGY_CLIENT_SECRET | Segredo da aplicação Pluggy. |
 | MARKET_DATA_PROVIDER | Seleção do adaptador de mercado registrado; valor inicial `brapi`. Não aceita URL/código arbitrário como implementação. |
+| EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_REPLY_TO, BREVO_API_BASE_URL | [E-mail transacional](email-transacional.md#configuração). Somente no worker; a web recusa iniciar com `BREVO_API_KEY`. |
 | BRAPI_API_TOKEN | Token da brapi, restrito ao adaptador no servidor. Ausência limita consultas que exigem autenticação, sem impedir cadastro de posições/proventos manuais. |
 
 IDs de conexão autorizada e vínculo com tenant são dados da aplicação, não uma lista global hardcoded no cliente. Contas diferentes não compartilham vínculos privados por usarem o mesmo provedor.

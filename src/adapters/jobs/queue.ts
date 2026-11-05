@@ -12,6 +12,7 @@ const payload = z
     tenantId: z.string().uuid(),
     actorId: z.string().uuid(),
     fileId: z.string().uuid().optional(),
+    messageId: z.string().uuid().optional(),
   })
   .strict();
 export type TaskPayload = z.infer<typeof payload>;
@@ -45,6 +46,19 @@ export class PersistentTasks {
       },
     );
   }
+  /** One job per attempt: the outbox row, not the queue, owns attempts, backoff and recovery. */
+  async sendEmail(owner: AccessContext, messageId: string, attempts: number) {
+    await this.boss.send(
+      "email.send",
+      {
+        v: 1,
+        tenantId: owner.tenantId,
+        actorId: owner.actorId,
+        messageId,
+      },
+      { singletonKey: `email:${messageId}:${attempts}`, singletonSeconds: 30 },
+    );
+  }
   async consume(type: TaskType, handler: (job: TaskPayload) => Promise<void>) {
     await this.boss.work(
       type,
@@ -54,7 +68,8 @@ export class PersistentTasks {
           const parsed = payload.safeParse(job.data);
           if (
             !parsed.success ||
-            (type === "reports.pdf" && !parsed.data.fileId)
+            (type === "reports.pdf" && !parsed.data.fileId) ||
+            (type === "email.send" && !parsed.data.messageId)
           )
             throw new Error("Invalid task reference");
           try {

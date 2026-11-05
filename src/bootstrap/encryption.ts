@@ -18,6 +18,10 @@ export async function encryptionApplication(env = process.env) {
       purpose: "report-files",
       maxPlaintextBytes: 10 * 1024 * 1024,
     }),
+    emailKeys: new TenantKeys(keys, {
+      purpose: "email-content",
+      maxPlaintextBytes: 256 * 1024,
+    }),
     keys,
   };
 }

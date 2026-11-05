@@ -12,6 +12,8 @@ Implementação de **05/11/2026**, autorizada pelo usuário a partir do [plano](
 
 CSV, importação e exportação integral mantêm os fluxos existentes. Recorrências continuam previsões até a confirmação de pagamento. O worker não executa backup privilegiado, migrações, provisionamento ou tarefas arbitrárias recebidas por HTTP.
 
+Desde 05/11/2026, o worker também executa `email.send`, para mensagens do [e-mail transacional](email-transacional.md). É o único processo com a chave do provedor. Nenhum fluxo do produto pede e-mail, e `notifications.refresh` continua sem enviar nada.
+
 ## Fluxo e autorização
 
 `financialServices` compõe os mesmos serviços para web e worker, sem globals da requisição Next. A web continua com Better Auth. Cada execução do worker cria `WorkerAccess` limitado a um proprietário, um tenant e as capacidades exigidas pelo tipo de tarefa; não há cookie persistido, login artificial, token administrativo nem autorização financeira global.

@@ -99,6 +99,13 @@
       "when": 1793577600013,
       "tag": "0014_worker",
       "breakpoints": false
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793577600014,
+      "tag": "0015_email",
+      "breakpoints": false
     }
   ]
 }

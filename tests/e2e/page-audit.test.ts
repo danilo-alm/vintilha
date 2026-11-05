@@ -28,6 +28,7 @@ const auditedElsewhere = new Set([
   "/access", // Redirects to the person's destination.
   "/admin", // administration.test.ts
   "/admin/audit", // administration.test.ts
+  "/admin/email", // administration.test.ts
   "/admin/integrations", // administration.test.ts
   "/admin/operations", // administration.test.ts
   "/admin/security", // administration.test.ts

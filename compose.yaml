@@ -162,6 +162,9 @@ services:
       target: worker-development
     env_file:
       - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/worker.env
+      # Optional and private: the only place the provider's key enters. Not read by any other service.
+      - path: ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/email.env
+        required: false
     environment:
       WORKER_DISPATCH_INTERVAL_MS: ${WORKER_DISPATCH_INTERVAL_MS:-60000}
     restart: unless-stopped

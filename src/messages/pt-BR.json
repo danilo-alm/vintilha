@@ -1374,11 +1374,96 @@
       "ai": {
         "name": "Inteligência artificial",
         "depends": "Assistente, insights e sugestões de categoria."
+      },
+      "email": {
+        "name": "E-mail transacional",
+        "depends": "Envio enfileirado pelo worker. Nenhum fluxo do produto o usa ainda."
       }
     },
     "configurationOf": "Configuração de {name}",
     "variableSet": "definida",
     "variableMissing": "ausente",
+    "emailPanel": {
+      "title": "E-mail",
+      "hint": "O worker, único processo com a chave do provedor, consulta o provedor a cada cinco minutos e publica o resultado. “Verificar agora” relê essa publicação. Nenhum destinatário, assunto ou conteúdo aparece nesta página.",
+      "updatedAt": "Atualizado em {date}",
+      "noFlow": "Nenhum fluxo do produto envia e-mail ainda: só o diagnóstico da instalação cria mensagens. Isso é esperado nesta fase e não indica falha.",
+      "pausedSince": "Fila pausada desde {date}: nada está sendo enviado. As mensagens pendentes esperam e expiram {hours} horas depois de solicitadas.",
+      "pausedNow": "Fila pausada: nada está sendo enviado. As mensagens pendentes esperam e expiram {hours} horas depois de solicitadas.",
+      "providerRole": "Provedor de e-mail",
+      "providerHelp": "“Verificado” é o que o provedor informou sobre o remetente e o domínio. “Desconhecido” significa que ele não informou ou não pôde ser consultado: não é aprovação nem falha.",
+      "providerCheckedAt": "Verificado em {date}",
+      "providerNeverChecked": "Nenhuma verificação registrada",
+      "sender": "Endereço de envio",
+      "senderMissing": "Não informado",
+      "senderVerification": "Remetente",
+      "domainVerification": "Domínio",
+      "verification": {
+        "verified": "Verificado",
+        "notVerified": "Não verificado",
+        "unknown": "Desconhecido"
+      },
+      "activityTitle": "Envios nos últimos {days} dias",
+      "activityHelp": "Os totais cobrem só o histórico retido, de {days} dias: mensagens mais antigas saem da contagem. “Aceita” significa que o provedor recebeu a mensagem, não que ela chegou à caixa de entrada. “Novas tentativas” soma as tentativas além da primeira de cada mensagem.",
+      "requested": "Solicitadas",
+      "accepted": "Aceitas",
+      "failed": "Com falha",
+      "pending": "Pendentes",
+      "retries": "Novas tentativas",
+      "lastAccepted": "Último aceite",
+      "lastAcceptedNone": "Nenhum ainda",
+      "queueActive": "Fila ativa",
+      "queuePaused": "Fila pausada",
+      "pause": "Pausar envios",
+      "resume": "Retomar envios",
+      "pausing": "Pausando…",
+      "resuming": "Retomando…",
+      "pausedAnnouncement": "Envios pausados.",
+      "resumedAnnouncement": "Envios retomados.",
+      "repeatable": "{count, plural, one {# falha pode ser repetida} other {# falhas podem ser repetidas}}",
+      "repeat": "Repetir falhas",
+      "repeatTitle": "Repetir {count, plural, one {# falha} other {# falhas}}?",
+      "repeatImpact": "Só voltam para a fila as falhas que o provedor certamente recusou, até 100 de cada vez. Quando ele pode ter recebido a mensagem, ela não é repetida, para não duplicar o envio.",
+      "repeatWhilePaused": "A fila está pausada: as mensagens repetidas só serão enviadas depois de retomá-la.",
+      "repeated": "{count, plural, =0 {Nenhuma falha precisou ser repetida.} one {# falha voltou para a fila.} other {# falhas voltaram para a fila.}}",
+      "historyTitle": "Histórico",
+      "historyHelp": "As mensagens mais recentes, com tipo genérico, estado e erro. Destinatário, assunto, corpo e links não ficam disponíveis aqui. O histórico é retido por {days} dias.",
+      "historyTable": "Mensagens do histórico",
+      "historyShown": "{shown, number} de {total, number}",
+      "historyEmptyTitle": "Nenhuma mensagem no histórico",
+      "historyEmptyDescription": "Quando uma mensagem for solicitada, ela aparece aqui com o estado e as tentativas.",
+      "columnRequestedAt": "Solicitada em",
+      "columnKind": "Tipo",
+      "columnState": "Estado",
+      "columnAttempts": "Tentativas",
+      "columnError": "Erro",
+      "attempts": "{count, plural, one {# tentativa} other {# tentativas}}",
+      "noError": "Sem erro",
+      "unknownKind": "Outro tipo",
+      "kinds": {
+        "diagnostic": "Diagnóstico"
+      },
+      "states": {
+        "queued": "Na fila",
+        "sending": "Enviando",
+        "retrying": "Tentando de novo",
+        "accepted": "Aceita",
+        "failed": "Com falha"
+      },
+      "emailErrors": {
+        "invalid-request": "O provedor recusou a solicitação.",
+        "authentication": "O provedor recusou as credenciais.",
+        "account-blocked": "A conta no provedor está bloqueada.",
+        "duplicate-request": "O provedor recusou por ser repetida.",
+        "rate-limited": "O provedor limitou os envios.",
+        "provider-unavailable": "O provedor estava indisponível.",
+        "timeout": "O provedor não respondeu a tempo.",
+        "network": "Falha de rede ao chamar o provedor.",
+        "content-unreadable": "O conteúdo guardado não pôde ser lido.",
+        "expired": "Expirou antes de ser enviada.",
+        "interrupted": "O envio foi interrompido em todas as tentativas."
+      }
+    },
     "groupInfrastructure": "Infraestrutura",
     "groupExternal": "Provedores externos",
     "connectorsNote": "Estes conectores existem só como interfaces: ainda não há adaptador escrito, então as ações que dependem deles aparecem como “Serviço indisponível”. Isso é esperado nesta fase e não indica falha.",
@@ -1481,6 +1566,11 @@
       },
       "session": {
         "started": "Login concluído"
+      },
+      "email": {
+        "paused": "Fila de e-mail pausada",
+        "resumed": "Fila de e-mail retomada",
+        "retried": "E-mails com falha enfileirados de novo"
       }
     },
     "sentences": {
@@ -1502,6 +1592,11 @@
       },
       "session": {
         "started": "<actorRef>{actor}</actorRef> entrou"
+      },
+      "email": {
+        "paused": "<actorRef>{actor}</actorRef> pausou a fila de e-mail",
+        "resumed": "<actorRef>{actor}</actorRef> retomou a fila de e-mail",
+        "retried": "<actorRef>{actor}</actorRef> enfileirou de novo e-mails com falha"
       }
     },
     "deleteRow": "Apagar conta e dados",
@@ -3081,5 +3176,14 @@
     "save": "Salvar preferências",
     "saving": "Salvando…",
     "saved": "Salvo."
+  },
+  "Email": {
+    "templates": {
+      "diagnostic": {
+        "subject": "Vintilha: teste de envio",
+        "heading": "Teste de envio",
+        "body": "Esta mensagem confirma que esta instalação do Vintilha consegue entregar e-mails ao provedor. Nenhuma ação é necessária."
+      }
+    }
   }
 }

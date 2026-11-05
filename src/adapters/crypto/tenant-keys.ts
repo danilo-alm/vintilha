@@ -42,7 +42,7 @@ interface CachedKey extends KeyIdentity {
   retired: boolean;
 }
 export interface TenantKeyOptions {
-  purpose: "values" | "report-files";
+  purpose: "values" | "report-files" | "email-content";
   maxPlaintextBytes: number;
   ttlMs: number;
   maxEntries: number;

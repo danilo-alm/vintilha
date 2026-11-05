@@ -10,6 +10,9 @@ export const auditActions = [
   "participant.deleted",
   "password.changed",
   "session.started",
+  "email.paused",
+  "email.resumed",
+  "email.retried",
 ] as const;
 export type AuditAction = (typeof auditActions)[number];
 
@@ -27,6 +30,10 @@ const categoryOf: Record<AuditAction, AuditCategory> = {
   "participant.sessions_revoked": "security",
   "password.changed": "access",
   "session.started": "access",
+  // Operator decisions about the platform: reviewed along with the other sensitive actions.
+  "email.paused": "security",
+  "email.resumed": "security",
+  "email.retried": "security",
 };
 export const auditCategory = (action: AuditAction) => categoryOf[action];
 export const actionsIn = (category: AuditCategory) =>

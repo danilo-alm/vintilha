@@ -3,6 +3,7 @@ import type {
   AiConnector,
   ConnectorStatus,
   Connectors,
+  EmailConnector,
   MarketDataConnector,
   OpenFinanceConnector,
 } from "@/modules/connectors/ports";
@@ -44,4 +45,13 @@ export const unavailableConnectors: Connectors = {
   openFinance,
   marketData,
   ai,
+};
+
+/** Used when e-mail is off or misconfigured: it says so, and nothing can be sent through it. */
+export const unconfiguredEmail: EmailConnector = {
+  id: "email",
+  configured: false,
+  status: async () => ({ available: false, reason: "not-configured" }),
+  sender: async () => null,
+  send: unavailable,
 };

@@ -214,6 +214,10 @@ Atualizado por D-29 em 01/11/2026, substituindo a proposta de colaboração/part
 - Contratos, protocolos específicos, autenticação e implementação serão definidos na discussão técnica.
 
 
+## Infraestrutura de e-mail transacional (D-50)
+
+Implementada em 05/11/2026 para desenvolvimento, sem uso pelo produto. Critérios de aceite: o pedido persiste antes de qualquer envio; destinatário e conteúdo ficam só cifrados e são apagados ao concluir; falhas transitórias têm limite e backoff; reinício do worker não perde mensagens; o painel não mostra destinatário nem conteúdo; nenhum fluxo existente envia e-mail. Ver [e-mail transacional](email-transacional.md).
+
 ## RF-28 — Administração do beta fechado (D-39)
 
 Entregue parcialmente em desenvolvimento: administrador único com e-mail/conta separados e navegação exclusiva, autenticação por e-mail/senha sem MFA obrigatório, bootstrap operacional explícito; cadastro público fechado. O [painel](painel-administrativo.md) cria/lista/consulta/edita/bloqueia/reativa/exclui participantes, define senha temporária, encerra sessões, verifica integrações e consulta a auditoria. Credenciais são entregues pessoalmente, sem envio de e-mail. Senha inicial/temporária exige troca por flag persistente, verificada no servidor antes de páginas, APIs e operações financeiras. Troca exige senha atual e nova diferente, revoga sessões e só então libera novo login. Auditoria sanitizada registra ações concluídas. Sem impersonação, acesso financeiro administrativo ou exclusão definitiva. [Implementação e limites](administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta); recuperação do próprio administrador, retenção e aceite operacional permanecem pendentes.

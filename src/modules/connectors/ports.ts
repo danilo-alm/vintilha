@@ -1,9 +1,12 @@
 /**
  * Ports for external providers. Domain and use cases depend only on these interfaces: provider SDKs
- * and types stay in the adapters, wired by the bootstrap. No real adapter exists yet; every
- * capability answers "unavailable" through `UnavailableConnectors` and the interface says so.
+ * and types stay in the adapters, wired by the bootstrap. Open Finance, market data and AI have no
+ * real adapter yet: they answer "unavailable" through `unavailableConnectors` and the interface says
+ * so. E-mail has a Brevo adapter, reachable only through `EmailConnector`.
  */
-export type ConnectorId = "open-finance" | "market-data" | "ai";
+export type ConnectorId = "open-finance" | "market-data" | "ai" | "email";
+/** Providers a participant's feature depends on. E-mail is composed only in the worker. */
+export type ProductConnectorId = Exclude<ConnectorId, "email">;
 export type ConnectorStatus =
   | { available: true }
   | {
@@ -156,6 +159,56 @@ export interface AiConnector extends Connector {
     facts: readonly { name: string; value: string; href: string }[],
   ): Promise<InsightDraft[]>;
   usage(): Promise<AiUsage>;
+}
+
+// ---- Transactional e-mail: composed only where the key may exist, the worker ----
+export interface OutboundEmail {
+  /** Opaque and stable across attempts. Never derived from the recipient or the content. */
+  reference: string;
+  /** Generic type of the message, safe to appear in provider dashboards. */
+  category: string;
+  to: { address: string; name: string | null };
+  subject: string;
+  html: string;
+  text: string;
+}
+export interface EmailAcceptance {
+  /** "Accepted" means the provider took the message, never that it reached the mailbox. */
+  providerMessageId: string | null;
+}
+export const emailFailureCodes = [
+  "invalid-request",
+  "authentication",
+  "account-blocked",
+  "duplicate-request",
+  "rate-limited",
+  "provider-unavailable",
+  "timeout",
+  "network",
+] as const;
+export type EmailFailureCode = (typeof emailFailureCodes)[number];
+/** Carries a closed code only: a vendor's message can echo the recipient, the body or the key. */
+export class EmailDeliveryFailure extends Error {
+  constructor(
+    readonly code: EmailFailureCode,
+    readonly retryAfterSeconds: number | null = null,
+  ) {
+    super(`E-mail delivery failure: ${code}`);
+    this.name = "EmailDeliveryFailure";
+  }
+}
+export interface EmailSenderStatus {
+  address: string;
+  /** Null when it could not be determined: unknown is never reported as verified or as refused. */
+  senderVerified: boolean | null;
+  domainVerified: boolean | null;
+}
+export interface EmailConnector extends Connector {
+  readonly id: "email";
+  /** Answers without any network call, so a worker can hold messages instead of spending attempts. */
+  readonly configured: boolean;
+  send(message: OutboundEmail): Promise<EmailAcceptance>;
+  sender(): Promise<EmailSenderStatus | null>;
 }
 
 export interface Connectors {

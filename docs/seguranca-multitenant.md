@@ -14,6 +14,8 @@ O backend é confiável e pode decifrar para sincronização, cálculos, relató
 
 O proprietário será o único administrador de plataforma. Isso não elimina usuários/tenants separados nem dispensa prevenção de erros de escopo. Metadados operacionais deliberadamente legíveis ainda revelam relações, contagens e atividade; a lista final será explicitamente classificada.
 
+O [e-mail transacional](email-transacional.md#persistência-e-o-que-fica-guardado) de 05/11/2026 guarda destinatário e parâmetros só cifrados, sob RLS, com DEK de finalidade `email-content`, e os apaga ao concluir. A chave do provedor fica apenas no worker.
+
 ## Contexto e escopo de acesso
 
 - Tenant é a fronteira de isolamento dos dados privados. D-29 define um espaço pessoal exclusivo por usuário, sem participação em outros espaços e sem compartilhamento de acesso.

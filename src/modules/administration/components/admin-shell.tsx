@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import {
   KeyRound,
   LayoutDashboard,
+  Mail,
   PlugZap,
   ScrollText,
   ServerCog,
@@ -48,6 +49,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
           href: "/admin/integrations",
           label: t("integrations"),
           icon: PlugZap,
+          section: platform,
+        },
+        {
+          href: "/admin/email",
+          label: t("emailPanel.title"),
+          icon: Mail,
           section: platform,
         },
         {

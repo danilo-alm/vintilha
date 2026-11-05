@@ -2,6 +2,8 @@
 
 Decisão do usuário em 02/11/2026: IA (OpenAI), preços de mercado (brapi) e Open Finance (Meu Pluggy) entram agora **apenas como interfaces**. Nenhuma chamada a provedor foi escrita. As ações que dependem deles aparecem na interface, desabilitadas, com o aviso "Serviço indisponível". Esse aviso é sobre ações; a regra de zero neutro para valores (D-37) continua igual.
 
+Atualização em 05/11/2026: o [e-mail transacional](email-transacional.md) é o primeiro conector com adaptador real, o Brevo. Ele fica só no worker e nenhum fluxo do produto o usa. Os três conectores acima continuam sem chamada a provedor.
+
 ## Como está montado
 
 | Parte | Onde | Papel |

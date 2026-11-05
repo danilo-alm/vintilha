@@ -10,6 +10,7 @@ export const taskTypes = [
   "reports.refresh",
   "notifications.refresh",
   "reports.pdf",
+  "email.send",
 ] as const;
 export type TaskType = (typeof taskTypes)[number];
 const reads: readonly AccountCapability[] = [
@@ -28,6 +29,8 @@ const capabilities: Record<TaskType, readonly AccountCapability[]> = {
     "notifications:write",
   ],
   "reports.pdf": ["reports:read", "reports:write"],
+  // No financial capability: this task can read its own message and nothing else in the space.
+  "email.send": ["email:write"],
 };
 export interface WorkerEligibility {
   verify(context: AccessContext): Promise<void>;

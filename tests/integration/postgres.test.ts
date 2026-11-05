@@ -8,6 +8,11 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PgBoss } from "pg-boss";
 import { startWorker } from "@/bootstrap/worker";
+import { emailDelivery, emailRequests } from "@/bootstrap/email";
+import { BrevoEmailConnector } from "@/adapters/connectors/brevo-email";
+import { readEmailPanel } from "@/adapters/email/panel";
+import { PostgresEmailOperations } from "@/adapters/email/operations";
+import { PostgresEmailOutbox } from "@/adapters/email/outbox";
 import { financialServices } from "@/bootstrap/financial-services";
 import { objectStorageApplication } from "@/bootstrap/storage";
 import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
@@ -271,7 +276,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(14);
+    expect(rows[0].count).toBe(15);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -3831,5 +3836,576 @@ describe("persistent worker, service authorization and protected report files", 
         )
       ).rows,
     ).toEqual([]);
+  });
+});
+
+describe("transactional e-mail outbox and worker", () => {
+  // A double on loopback stands for the provider. Nothing here can reach a real one.
+  const received: { headers: Record<string, unknown>; body: string }[] = [];
+  let answer: { status: number; body: unknown; hold?: boolean } = {
+    status: 201,
+    body: { messageId: "<synthetic@relay.invalid>" },
+  };
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      const json = (status: number, value: unknown) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(value));
+      };
+      if (request.url?.endsWith("/senders"))
+        return json(200, {
+          senders: [{ email: "remetente@synthetic.invalid", active: true }],
+        });
+      if (request.url?.endsWith("/senders/domains"))
+        return json(200, {
+          domains: [
+            {
+              domain_name: "synthetic.invalid",
+              authenticated: true,
+              verified: false,
+            },
+          ],
+          total_pages: 1,
+        });
+      received.push({ headers: request.headers, body });
+      json(answer.status, answer.body);
+    });
+  });
+  const apiKey = "xkeysib-synthetic-integration-key";
+  const address = "destinatario-sintetico@synthetic.invalid";
+  let baseUrl: string, tasks: Pool, operational: Pool;
+  const workerEnv = (): NodeJS.ProcessEnv => ({
+    NODE_ENV: "test",
+    VINTILHA_APP_ENABLED: "true",
+    DATABASE_WORKER_URL: workerUrl,
+    ENCRYPTION_KEY_PROVIDER: "local",
+    LOCAL_KEK_PATH: join(directory, "key"),
+    WORKER_DISPATCH_INTERVAL_MS: "1000",
+    EMAIL_PROVIDER: "brevo",
+    BREVO_API_KEY: apiKey,
+    BREVO_API_BASE_URL: baseUrl,
+    EMAIL_FROM_ADDRESS: "remetente@synthetic.invalid",
+    EMAIL_FROM_NAME: "Vintilha",
+  });
+  const scoped = (owner: AccessContext) => {
+    const eligibility = new PostgresWorkerEligibility(operational);
+    const access = new WorkerAccess(owner, "email.send", eligibility);
+    const database = new TenantDatabase(tasks, access, (tx, context) =>
+      eligibility.hold(tx, context),
+    );
+    const keysFor = new TenantKeys(keys, { purpose: "email-content" });
+    return { access, database, keysFor };
+  };
+  const request = async (owner: AccessContext, key: string = randomUUID()) => {
+    const { access, database, keysFor } = scoped(owner);
+    return emailRequests(access, database, keysFor).request(undefined, {
+      template: "diagnostic",
+      locale: "pt-BR",
+      to: { address, name: "Pessoa Sintética" },
+      params: {},
+      idempotencyKey: key,
+    });
+  };
+  const deliver = async (owner: AccessContext, id: string) => {
+    const { access, database, keysFor } = scoped(owner);
+    return emailDelivery(
+      access,
+      database,
+      keysFor,
+      new BrevoEmailConnector({
+        apiKey,
+        baseUrl,
+        sender: { address: "remetente@synthetic.invalid", name: "Vintilha" },
+        replyTo: null,
+      }),
+    ).deliver(id);
+  };
+  const row = async (id: string) =>
+    (
+      await admin.query(
+        "SELECT * FROM vintilha_jobs.email_messages WHERE id=$1",
+        [id],
+      )
+    ).rows[0];
+  const content = async (id: string) =>
+    (
+      await admin.query(
+        "SELECT envelope FROM vintilha.email_contents WHERE message_id=$1",
+        [id],
+      )
+    ).rows[0]?.envelope as string | undefined;
+  beforeAll(async () => {
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const bound = server.address();
+    if (!bound || typeof bound === "string") throw new Error("No test port");
+    baseUrl = `http://127.0.0.1:${bound.port}/v3`;
+    tasks = new Pool({ connectionString: workerUrl, max: 3 });
+    operational = new Pool({ connectionString: workerUrl, max: 2 });
+    pools.push(tasks, operational);
+  });
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+  });
+
+  it("keeps recipient and content sealed, and is idempotent by key", async () => {
+    const { owner } = await workerPerson();
+    const key = `chave-pessoal-${address}`;
+    const first = await request(owner, key);
+    const again = await request(owner, key);
+    expect(first).toMatchObject({ state: "queued", created: true });
+    expect(again).toEqual({ id: first.id, state: "queued", created: false });
+    const stored = await row(first.id);
+    const envelope = (await content(first.id))!;
+    for (const value of [JSON.stringify(stored), envelope]) {
+      expect(value).not.toContain(address);
+      expect(value).not.toContain("Pessoa Sintética");
+      expect(value).not.toContain("chave-pessoal");
+    }
+    expect(JSON.parse(envelope).format).toBe(2);
+    const { rows } = await admin.query(
+      "SELECT purpose FROM vintilha.data_keys WHERE tenant_id=$1",
+      [owner.tenantId],
+    );
+    expect(rows.map((value) => value.purpose)).toContain("email-content");
+    // The same key in another space is another message.
+    const other = await workerPerson();
+    const separate = await request(other.owner, key);
+    expect(separate.id).not.toBe(first.id);
+  });
+
+  it("isolates content by RLS and gives the web role only the panel's columns", async () => {
+    const first = await workerPerson();
+    const second = await workerPerson();
+    const message = await request(first.owner);
+    const noContext = await workerPool.query(
+      "SELECT message_id FROM vintilha.email_contents WHERE message_id=$1",
+      [message.id],
+    );
+    expect(noContext.rows).toEqual([]);
+    const client = await workerPool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('vintilha.tenant_id',$1,true)", [
+        second.owner.tenantId,
+      ]);
+      expect(
+        (
+          await client.query(
+            "SELECT message_id FROM vintilha.email_contents WHERE message_id=$1",
+            [message.id],
+          )
+        ).rows,
+      ).toEqual([]);
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+    for (const statement of [
+      "SELECT envelope FROM vintilha.email_contents",
+      "SELECT tenant_id FROM vintilha_jobs.email_messages",
+      "SELECT actor_id FROM vintilha_jobs.email_messages",
+      "SELECT idempotency_hash FROM vintilha_jobs.email_messages",
+      "SELECT provider_message_id FROM vintilha_jobs.email_messages",
+      "SELECT * FROM vintilha_jobs.email_messages",
+      "INSERT INTO vintilha_jobs.email_messages(id) VALUES(gen_random_uuid())",
+      "UPDATE vintilha_jobs.email_messages SET state='queued'",
+      "DELETE FROM vintilha_jobs.email_messages",
+      "UPDATE vintilha_jobs.email_control SET paused=true",
+      "UPDATE vintilha_jobs.email_provider_state SET state='operational'",
+    ])
+      await expect(pool.query(statement), statement).rejects.toMatchObject({
+        code: "42501",
+      });
+    // Another space cannot claim the message, whatever id it is given.
+    await expect(deliver(second.owner, message.id)).resolves.toBe("skipped");
+    expect((await row(message.id)).attempts).toBe(0);
+  });
+
+  it("refuses an ineligible owner and never reads the content for it", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    await migratorPool.query(
+      "UPDATE vintilha_identity.access_accounts SET blocked=true WHERE user_id=$1",
+      [owner.actorId],
+    );
+    await expect(deliver(owner, message.id)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect((await row(message.id)).state).toBe("queued");
+  });
+
+  it("records acceptance and erases the content", async () => {
+    const { owner } = await workerPerson();
+    received.length = 0;
+    answer = {
+      status: 201,
+      body: { messageId: "<synthetic@relay.invalid>" },
+    };
+    const message = await request(owner);
+    await expect(deliver(owner, message.id)).resolves.toBe("accepted");
+    expect(await row(message.id)).toMatchObject({
+      state: "accepted",
+      attempts: 1,
+      provider_message_id: "<synthetic@relay.invalid>",
+      last_error: null,
+    });
+    expect(await content(message.id)).toBeUndefined();
+    expect(received).toHaveLength(1);
+    expect(received[0]!.headers["api-key"]).toBe(apiKey);
+    expect(JSON.parse(received[0]!.body).to[0].email).toBe(address);
+    // A late job for the same message finds nothing to do.
+    await expect(deliver(owner, message.id)).resolves.toBe("skipped");
+    expect(received).toHaveLength(1);
+  });
+
+  it("schedules a transient failure and closes a permanent one, keeping only a code", async () => {
+    const { owner } = await workerPerson();
+    answer = { status: 500, body: { message: `vazou ${address}` } };
+    const transient = await request(owner);
+    await expect(deliver(owner, transient.id)).resolves.toBe("retrying");
+    const waiting = await row(transient.id);
+    expect(waiting).toMatchObject({
+      state: "retrying",
+      attempts: 1,
+      last_error: "provider-unavailable",
+      ambiguous: true,
+    });
+    expect(new Date(waiting.next_attempt_at).getTime()).toBeGreaterThan(
+      Date.now() + 20000,
+    );
+    expect(await content(transient.id)).toBeDefined();
+    // Not due yet: another job cannot jump the backoff.
+    await expect(deliver(owner, transient.id)).resolves.toBe("skipped");
+    answer = {
+      status: 400,
+      body: { code: "invalid_parameter", message: `vazou ${address}` },
+    };
+    const permanent = await request(owner);
+    await expect(deliver(owner, permanent.id)).resolves.toBe("failed");
+    expect(await row(permanent.id)).toMatchObject({
+      state: "failed",
+      last_error: "invalid-request",
+      retryable: false,
+    });
+    expect(await content(permanent.id)).toBeUndefined();
+    expect(JSON.stringify(await row(permanent.id))).not.toContain("vazou");
+  });
+
+  it("stops at the attempt limit, even when the process dies on every attempt", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    await admin.query(
+      "UPDATE vintilha_jobs.email_messages SET state='sending', attempts=5, lease_until=now()-interval '1 minute' WHERE id=$1",
+      [message.id],
+    );
+    await expect(deliver(owner, message.id)).resolves.toBe("skipped");
+    const operations = new PostgresEmailOperations(operational);
+    expect(
+      (await operations.due()).filter((item) => item.id === message.id),
+    ).toEqual([]);
+    await operations.sweep();
+    expect(await row(message.id)).toMatchObject({
+      state: "failed",
+      last_error: "interrupted",
+      retryable: false,
+      ambiguous: true,
+    });
+    expect(await content(message.id)).toBeUndefined();
+  });
+
+  it("expires what waited too long and purges old history with its content", async () => {
+    const { owner } = await workerPerson();
+    const stale = await request(owner);
+    const old = await request(owner);
+    await admin.query(
+      "UPDATE vintilha_jobs.email_messages SET requested_at=now()-interval '4 days' WHERE id=$1",
+      [stale.id],
+    );
+    await admin.query(
+      "UPDATE vintilha_jobs.email_messages SET state='failed', retryable=true, updated_at=now()-interval '31 days' WHERE id=$1",
+      [old.id],
+    );
+    await new PostgresEmailOperations(operational).sweep();
+    expect(await row(stale.id)).toMatchObject({
+      state: "failed",
+      last_error: "expired",
+    });
+    expect(await content(stale.id)).toBeUndefined();
+    expect(await row(old.id)).toBeUndefined();
+    expect(await content(old.id)).toBeUndefined();
+  });
+
+  it("repeats by hand only what was certainly refused, once, and drops old content", async () => {
+    const { owner } = await workerPerson();
+    answer = { status: 401, body: { code: "unauthorized" } };
+    const refused = await request(owner);
+    await expect(deliver(owner, refused.id)).resolves.toBe("failed");
+    expect(await row(refused.id)).toMatchObject({
+      last_error: "authentication",
+      retryable: true,
+    });
+    expect(await content(refused.id)).toBeDefined();
+    const panel = await readEmailPanel(pool);
+    expect(panel.repeatableFailures).toBeGreaterThan(0);
+    const retried = await pool.query(
+      "SELECT vintilha_jobs.email_retry_failed(100) AS changed",
+    );
+    expect(retried.rows[0].changed).toBeGreaterThan(0);
+    const twice = await pool.query(
+      "SELECT vintilha_jobs.email_retry_failed(100) AS changed",
+    );
+    expect(twice.rows[0].changed).toBe(0);
+    expect(await row(refused.id)).toMatchObject({
+      state: "queued",
+      attempts: 0,
+      retryable: false,
+    });
+    answer = { status: 201, body: { messageId: "<ok@relay.invalid>" } };
+    await expect(deliver(owner, refused.id)).resolves.toBe("accepted");
+    // A repeatable failure keeps content for seven days, not for the whole history.
+    answer = { status: 401, body: { code: "unauthorized" } };
+    const aged = await request(owner);
+    await deliver(owner, aged.id);
+    await admin.query(
+      "UPDATE vintilha_jobs.email_messages SET updated_at=now()-interval '8 days' WHERE id=$1",
+      [aged.id],
+    );
+    await new PostgresEmailOperations(operational).sweep();
+    expect(await content(aged.id)).toBeUndefined();
+    expect(await row(aged.id)).toMatchObject({
+      state: "failed",
+      retryable: false,
+    });
+    answer = { status: 201, body: { messageId: "<ok@relay.invalid>" } };
+  });
+
+  it("holds everything while paused, and its switch reports only real changes", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    const set = async (target: boolean) =>
+      (
+        await pool.query("SELECT vintilha_jobs.email_set_paused($1) AS c", [
+          target,
+        ])
+      ).rows[0].c;
+    expect(await set(true)).toBe(true);
+    try {
+      expect(await set(true)).toBe(false);
+      expect((await readEmailPanel(pool)).paused).toBe(true);
+      await expect(deliver(owner, message.id)).resolves.toBe("skipped");
+      expect(await new PostgresEmailOperations(operational).due()).toEqual([]);
+      expect((await row(message.id)).attempts).toBe(0);
+    } finally {
+      expect(await set(false)).toBe(true);
+    }
+    await expect(deliver(owner, message.id)).resolves.toBe("accepted");
+  });
+
+  it("ignores the result of an attempt that lost its lease", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    const { database, keysFor, access } = scoped(owner);
+    const outbox = new PostgresEmailOutbox(database, keysFor);
+    const context = await access.authorize(undefined, "email:write");
+    const old = (await outbox.claim(context, message.id))!;
+    expect(old.ambiguous).toBe(false);
+    expect(JSON.parse(old.content).to.address).toBe(address);
+    await admin.query(
+      "UPDATE vintilha_jobs.email_messages SET lease_until=now()-interval '1 second' WHERE id=$1",
+      [message.id],
+    );
+    const recovered = (await outbox.claim(context, message.id))!;
+    // The first attempt may have reached the provider before the process died.
+    expect(recovered.ambiguous).toBe(true);
+    expect(recovered.attempts).toBe(2);
+    await outbox.accept(context, old, "<stale@relay.invalid>");
+    await outbox.fail(context, old, {
+      code: "invalid-request",
+      retryable: false,
+    });
+    expect(await row(message.id)).toMatchObject({
+      state: "sending",
+      provider_message_id: null,
+    });
+    await outbox.accept(context, recovered, "<ok@relay.invalid>");
+    expect(await row(message.id)).toMatchObject({
+      state: "accepted",
+      provider_message_id: "<ok@relay.invalid>",
+    });
+  });
+
+  it("closes altered content as unreadable, without sending it", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    const other = await request(owner);
+    const envelope = await content(other.id);
+    await admin.query(
+      "UPDATE vintilha.email_contents SET envelope=$1 WHERE message_id=$2",
+      [envelope, message.id],
+    );
+    received.length = 0;
+    await expect(deliver(owner, message.id)).resolves.toBe("failed");
+    expect(received).toEqual([]);
+    expect(await row(message.id)).toMatchObject({
+      state: "failed",
+      last_error: "content-unreadable",
+    });
+  });
+
+  it("removes messages and content with the space", async () => {
+    const { owner } = await workerPerson();
+    const message = await request(owner);
+    // As the account erasure does: cascades reach sibling tables in no guaranteed order.
+    await admin.query("BEGIN");
+    await admin.query("SET CONSTRAINTS ALL DEFERRED");
+    await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [
+      owner.tenantId,
+    ]);
+    await admin.query("COMMIT");
+    expect(await row(message.id)).toBeUndefined();
+    expect(await content(message.id)).toBeUndefined();
+  });
+
+  it("delivers through the real worker and queue, with no message lost across a restart", async () => {
+    const { owner } = await workerPerson();
+    answer = { status: 201, body: { messageId: "<ok@relay.invalid>" } };
+    received.length = 0;
+    // Accepted by the outbox while no worker runs.
+    const beforeStart = await request(owner);
+    let worker = await startWorker(workerEnv());
+    try {
+      await expect
+        .poll(async () => (await row(beforeStart.id)).state, {
+          timeout: 12000,
+          interval: 100,
+        })
+        .toBe("accepted");
+      await worker.stop();
+      const whileStopped = await request(owner);
+      // Died holding a lease: the replacement process must recover this one as well.
+      const interrupted = await request(owner);
+      await admin.query(
+        "UPDATE vintilha_jobs.email_messages SET state='sending', attempts=1, lease_until=now()-interval '1 second' WHERE id=$1",
+        [interrupted.id],
+      );
+      worker = await startWorker(workerEnv());
+      await expect
+        .poll(
+          async () =>
+            [
+              (await row(whileStopped.id)).state,
+              (await row(interrupted.id)).state,
+            ].join(),
+          { timeout: 12000, interval: 100 },
+        )
+        .toBe("accepted,accepted");
+      expect(await row(interrupted.id)).toMatchObject({
+        attempts: 2,
+        ambiguous: true,
+      });
+      // Other tests leave messages pending, and this worker rightly delivers them as well.
+      const delivered = received.map(
+        ({ body }) => JSON.parse(body).headers.IdempotencyKey as string,
+      );
+      for (const id of [beforeStart.id, whileStopped.id, interrupted.id])
+        expect(delivered.filter((value) => value === id)).toHaveLength(1);
+    } finally {
+      await worker.stop();
+    }
+    const jobs = await admin.query(
+      "SELECT data,output FROM vintilha_queue.job WHERE name='email.send' AND data->>'tenantId'=$1",
+      [owner.tenantId],
+    );
+    expect(jobs.rows.length).toBeGreaterThan(0);
+    for (const job of jobs.rows) {
+      expect(Object.keys(job.data).sort()).toEqual([
+        "actorId",
+        "messageId",
+        "tenantId",
+        "v",
+      ]);
+      expect(JSON.stringify(job)).not.toContain(address);
+    }
+    const panel = await readEmailPanel(pool);
+    expect(panel.provider).toMatchObject({
+      state: "operational",
+      name: "Brevo",
+      senderAddress: "remetente@synthetic.invalid",
+      senderVerified: true,
+      domainVerified: false,
+    });
+    expect(panel.provider.configuration).toContainEqual({
+      name: "BREVO_API_KEY",
+      present: true,
+    });
+    expect(panel.lastAcceptedAt).not.toBeNull();
+    expect(JSON.stringify(panel)).not.toContain(apiKey);
+    expect(JSON.stringify(panel)).not.toContain(address);
+    expect(panel.recent[0]).toEqual({
+      id: expect.any(String),
+      kind: "diagnostic",
+      state: "accepted",
+      attempts: expect.any(Number),
+      error: null,
+      requestedAt: expect.any(String),
+      updatedAt: expect.any(String),
+    });
+  }, 40000);
+
+  it("publishes not configured, and sends nothing, without a provider", async () => {
+    const { owner } = await workerPerson();
+    received.length = 0;
+    const message = await request(owner);
+    const worker = await startWorker({
+      ...workerEnv(),
+      EMAIL_PROVIDER: "",
+      BREVO_API_KEY: "",
+    });
+    try {
+      await expect
+        .poll(async () => (await readEmailPanel(pool)).provider.state, {
+          timeout: 12000,
+          interval: 100,
+        })
+        .toBe("notConfigured");
+      expect((await row(message.id)).state).toBe("queued");
+      expect(received).toEqual([]);
+    } finally {
+      await worker.stop();
+    }
+    // Leaves nothing queued for the next test's worker.
+    await admin.query(
+      "DELETE FROM vintilha.email_contents WHERE message_id=$1",
+      [message.id],
+    );
+    await admin.query("DELETE FROM vintilha_jobs.email_messages WHERE id=$1", [
+      message.id,
+    ]);
+  }, 30000);
+
+  it("says the worker is silent instead of repeating an old answer", async () => {
+    await admin.query(
+      "UPDATE vintilha_jobs.email_provider_state SET state='operational', checked_at=now()-interval '20 minutes'",
+    );
+    expect((await readEmailPanel(pool)).provider).toMatchObject({
+      state: "unavailable",
+      failure: "unreachable",
+      senderAddress: null,
+    });
+  });
+
+  it("has the outbox tables cascade from the space", async () => {
+    const { rows } = await admin.query(`
+      SELECT c.table_schema, c.table_name FROM information_schema.columns c
+      WHERE c.column_name='tenant_id' AND c.table_name LIKE 'email_%'`);
+    expect(rows).toHaveLength(2);
+    const cascades = await admin.query(`
+      SELECT conrelid::regclass::text AS name FROM pg_constraint
+      WHERE contype='f' AND confrelid='vintilha.tenants'::regclass AND confdeltype='c'
+        AND conrelid::regclass::text LIKE '%email_%'`);
+    expect(cascades.rows).toHaveLength(2);
   });
 });
