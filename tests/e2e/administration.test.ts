@@ -869,6 +869,7 @@ describe("administration console", () => {
     const page = await open(`/admin/users/${user.id}`);
     await page.getByRole("button", { name: "Bloquear" }).click();
     const dialog = page.getByRole("dialog");
+    await ui(dialog).toBeFocused();
     await ui(dialog.getByText(/perde o acesso agora/u)).toBeVisible();
     await dialog.getByRole("button", { name: "Bloquear" }).click();
     await ui(

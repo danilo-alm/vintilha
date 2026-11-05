@@ -45,6 +45,7 @@ export function ConfirmDialog<Result = void>({
   triggerIcon,
   triggerSize,
   triggerDisabled = false,
+  focusDialogOnPointer = false,
 }: {
   title: string;
   description?: string;
@@ -75,12 +76,15 @@ export function ConfirmDialog<Result = void>({
   triggerIcon?: ReactNode;
   triggerSize?: "sm" | "default";
   triggerDisabled?: boolean;
+  /** Avoid a focus ring that can read as selection when a pointer opens this dialog. */
+  focusDialogOnPointer?: boolean;
 }) {
   const t = useTranslations("Shared");
   const common = useTranslations("Common");
   const ready = useHydrated();
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
+  const [openedByPointer, setOpenedByPointer] = useState(false);
   const [working, setWorking] = useState(false);
   const [childPending, setChildPending] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -137,7 +141,10 @@ export function ConfirmDialog<Result = void>({
           disabled={!ready || triggerDisabled}
           aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => change(true)}
+          onClick={(event) => {
+            setOpenedByPointer(focusDialogOnPointer && event.detail > 0);
+            change(true);
+          }}
         >
           {triggerIcon}
           {triggerLabel}
@@ -181,7 +188,9 @@ export function ConfirmDialog<Result = void>({
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     variant="outline"
-                    data-dialog-initial-focus
+                    data-dialog-initial-focus={
+                      openedByPointer ? undefined : true
+                    }
                     aria-disabled={pending}
                     className={cn(
                       "max-w-full whitespace-normal",

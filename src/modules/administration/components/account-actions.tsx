@@ -68,6 +68,7 @@ export function BlockButton({
       triggerLabel={label}
       triggerSize="sm"
       variant={blocked ? "default" : "danger"}
+      focusDialogOnPointer
       triggerIcon={
         blocked ? (
           <ShieldCheck aria-hidden="true" />

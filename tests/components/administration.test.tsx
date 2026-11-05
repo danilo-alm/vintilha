@@ -212,6 +212,27 @@ describe("account actions", () => {
       expect(sentBody(spy)).toEqual({ action });
     },
   );
+  it("does not focus an action when the blocking dialog opens by pointer", async () => {
+    renderUi(<BlockButton userId={person} blocked={false} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Bloquear" }));
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    const cancel = within(dialog).getByRole("button", { name: "Cancelar" });
+
+    expect(dialog).toHaveFocus();
+    expect(cancel).not.toHaveFocus();
+  });
+  it("keeps the safe action as initial focus when opened from the keyboard", async () => {
+    renderUi(<BlockButton userId={person} blocked={false} />);
+    const trigger = screen.getByRole("button", { name: "Bloquear" });
+    trigger.focus();
+    await userEvent.setup().keyboard("{Enter}");
+
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    expect(
+      within(dialog).getByRole("button", { name: "Cancelar" }),
+    ).toHaveFocus();
+  });
   it("keeps the dialog open with the reason when the change fails", async () => {
     stubFetch(jsonResponse({ error: "notFound" }, 404));
     renderUi(<BlockButton userId={person} blocked={false} />);
