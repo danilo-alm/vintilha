@@ -1,5 +1,7 @@
 # RLS: como funciona e como será usado
 
+Atualização de 02/11/2026: as [migrations e testes da fundação persistente](fundacao-persistente.md#rls-e-processos) implementam políticas para espaços, contas e pedidos idempotentes, com roles separadas e contexto transacional. Testes usam PostgreSQL real e duas roles de runtime. Autenticação tem schema/grants próprios; módulos futuros e topologia de produção ainda não têm aceite. Os exemplos conceituais abaixo permanecem explicação, não o inventário atual.
+
 Estado: RLS aprovado pela decisão D-24; políticas e testes ainda não implementados. Este guia explica o comportamento esperado e complementa a [segurança multi-tenant](seguranca-multitenant.md). Os exemplos são sintéticos, não um schema ou uma migração pronta.
 
 ## A ideia
@@ -53,6 +55,8 @@ Better Auth autentica na aplicação. Usar PostgreSQL hospedado no Supabase não
 
 ## Roles e acesso administrativo
 
+Exclusão de conta (D-49): a role web tem `DELETE` em `vintilha.tenants`, ainda sujeito à política de tenant, e as demais tabelas são apagadas por `ON DELETE CASCADE`, executado pelo dono da tabela. Ela segue sem `DELETE` nessas tabelas. Ver [painel administrativo](painel-administrativo.md#o-que-mudou-nas-barreiras-do-banco).
+
 A role normal não será superusuária, não terá `BYPASSRLS`, não será dona das tabelas nem poderá assumir uma role administrativa. Owners normalmente ignoram RLS; `FORCE ROW LEVEL SECURITY` pode submetê-los às políticas, mas não impede que um owner autorizado altere a configuração. Superusuários e roles com `BYPASSRLS` ignoram RLS. [Limites do PostgreSQL](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
 
 Por isso, migrações e manutenção precisam de [credenciais separadas](administracao-e-manutencao.md). A conta de administrador do aplicativo continua usando o fluxo autorizado da aplicação; não usa a senha administrativa do banco no navegador.
@@ -61,7 +65,7 @@ Catálogos globais, autenticação e schema do pg-boss precisam de regras própr
 
 ## Relação com a criptografia
 
-RLS controla o acesso às linhas. AES-256-GCM/envelope protege o conteúdo privado persistido, e o KMS protege as DEKs. No exemplo, o banco filtra pelo identificador operacional de tenant; o backend autorizado decifra o conteúdo retornado. A [classificação dos metadados](metadados-consultaveis.md) continua em revisão.
+RLS controla o acesso às linhas. AES-256-GCM/envelope protege o conteúdo privado persistido, e o KMS protege as DEKs. No exemplo, o banco filtra pelo identificador operacional de tenant; o backend autorizado decifra o conteúdo retornado. A [classificação dos metadados](metadados-consultaveis.md) está aprovada; o schema físico e as políticas ainda não foram implementados.
 
 RLS não cifra dados nem autoriza arquivos S3 ou operações KMS. Também não impede acesso por quem controla o backend: o contexto é definido pela aplicação e uma execução arbitrária com suas permissões pode alterá-lo. Permanecem necessários autorização, consultas parametrizadas, credenciais restritas, proteção dos processos e auditoria.
 

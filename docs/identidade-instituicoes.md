@@ -2,11 +2,42 @@
 
 Detalha RF-26. Objetivo: reconhecer rapidamente cada instituição de uma conta ou cartão por **logo, cor e nome**. Todas as instituições cadastradas recebem o mesmo tratamento; nenhuma é padrão ou prioritária.
 
+## Recorte da primeira interface
+
+D-38 (02/11/2026): os logos ficam na própria aplicação, em `public/institutions/`, e valem também para contas e cartões criados manualmente. O logo aparece inalterado, sempre com o nome visível e sobre uma base branca fixa, para que marcas escuras continuem visíveis no tema escuro. A cor da instituição é só um acento: faixa no cartão, nunca fundo inteiro ou cor de texto. O layout do cartão é do Vintilha e não imita o cartão físico. O seletor das 18 instituições mostra o logo; isso não promete cobertura bancária.
+
+Logos em SVG copiados em 02/11/2026 do repositório comunitário [Tgentil/Bancos-em-SVG](https://github.com/Tgentil/Bancos-em-SVG), somente para as 18 instituições deste catálogo. Os arquivos foram mantidos sem alterações e renomeados para identificadores estáveis da aplicação. A presença no repositório não confirma autoria, autorização de uso, atualidade ou caráter oficial; as condições de redistribuição de cada marca não foram verificadas.
+
+| Instituição | Arquivo local | Arquivo de origem no repositório |
+| --- | --- | --- |
+| Banco do Brasil | `public/institutions/bb.svg` | `Banco do Brasil S.A/banco-do-brasil-sem-fundo.svg` |
+| Banco do Nordeste | `public/institutions/bnb.svg` | `Banco do Nordeste do Brasil S.A/Logo_BNB_nome.svg` |
+| Bradesco | `public/institutions/bradesco.svg` | `Bradesco S.A/bradesco com nome.svg` |
+| BTG Pactual | `public/institutions/btg.svg` | `Banco BTG Pacutal/btg-pactual-nome .svg` |
+| C6 Bank | `public/institutions/c6.svg` | `Banco C6 S.A/c6 bank- nome- preto .svg` |
+| Caixa Econômica Federal | `public/institutions/caixa.svg` | `Caixa Econômica Federal/caixa-economica-federal-1.svg` |
+| Inter | `public/institutions/inter.svg` | `Banco Inter S.A/inter.svg` |
+| Itaú | `public/institutions/itau.svg` | `Itaú Unibanco S.A/itau.svg` |
+| Mercado Pago | `public/institutions/mercado-pago.svg` | `Mercado Pago/mercado-pago-nome.svg` |
+| Neon | `public/institutions/neon.svg` | `Neon/header-logo-neon.svg` |
+| Nubank | `public/institutions/nubank.svg` | `Nu Pagamentos S.A/nubank-logo-2021.svg` |
+| PagBank | `public/institutions/pagbank.svg` | `PagSeguro Internet S.A/logo-pagbank.svg` |
+| PicPay | `public/institutions/picpay.svg` | `PicPay/Logo-PicPay -nome .svg` |
+| Safra | `public/institutions/safra.svg` | `Banco Safra S.A/logo-safra-nome.svg` |
+| Santander | `public/institutions/santander.svg` | `Banco Santander Brasil S.A/banco-santander-logo.svg` |
+| Sicoob | `public/institutions/sicoob.svg` | `Sicoob/sicoob-vector-logo.svg` |
+| Sicredi | `public/institutions/sicredi.svg` | `Sicredi/logo-sicred-preto.svg` |
+| XP | `public/institutions/xp.svg` | `XP Investimentos/xp-investimentos-logo-nome.svg` |
+
+As cores de acento abaixo preservam as referências anteriormente documentadas; algumas foram amostradas de favicon e não representam paleta oficial validada.
+
+Os valores são amostras de reconhecimento, não um manual de marca, e os ícones podem mudar sem aviso: revalidar antes de abrir ao público. Os cartões não identificam variante comercial. O amarelo e o roxo decorativos não são controles nem a única identificação. As condições de uso de cada marca continuam pendentes. A aplicação não carrega marcas de servidores externos durante o uso. Ver [fundação visual](fundacao-visual.md).
+
 ## RF-26 — Catálogo inicial proposto
 
 A lista prioriza instituições relevantes para finanças pessoais no Brasil; não é um ranking oficial nem uma promessa de cobertura pela Pluggy. Inclui bancos, cooperativas, corretoras e instituições de pagamento.
 
-As cores abaixo são referências qualitativas de reconhecimento para orientar a implementação. Arquivos de logo, variantes e valores hexadecimais finais ainda precisam ser conferidos em ativos oficiais ou nos metadados do provedor; não há paleta oficial completa nem pacote de logos incorporado a esta documentação. Os links apontam para referências institucionais, não para arquivos de imagem já validados.
+As cores abaixo são referências qualitativas de reconhecimento para orientar a implementação; os logos SVG estão incorporados conforme a tabela acima. Variantes e valores hexadecimais ainda precisam ser conferidos em ativos oficiais ou nos metadados do provedor; não há paleta oficial completa.
 
 | Instituição | Identificação textual/aliases | Referência de cor | Referência para logo e marca |
 | --- | --- | --- | --- |
@@ -53,11 +84,11 @@ Não confundir instituição emissora com bandeira de cartão. Mastercard e Visa
 
 1. Buscar por nome ou alias, com resultados apresentando logo e nome legível.
 2. Selecionar instituição e produto/tipo, mantendo opção de cadastro manual.
-3. Aplicar identidade visual da instituição automaticamente. Em cartões, apresentar um tema visual próprio com cores, logo e elementos gráficos adequados ao emissor e à variante/produto quando conhecida.
+3. Aplicar identidade visual da instituição automaticamente. Em cartões, mostrar logo e nome do emissor e usar a cor como acento no layout do Vintilha (D-38).
 4. Permitir apelido, favorito, ícone/cor personalizados e distinção entre vários produtos; a personalização não altera a identidade institucional registrada.
 5. Conservar a identidade da instituição mesmo quando o usuário personaliza o produto; permitir restaurar o padrão.
 
-Exemplos: cartão do Banco do Brasil usa a identidade amarela e azul do BB; cartão Nubank usa a identidade roxa do Nubank. Ambos devem ter apresentação temática reconhecível e a mesma qualidade visual. Não usar a paleta de uma instituição como tema padrão de cartões emitidos por outra. A bandeira do cartão é uma camada adicional à identidade do banco emissor.
+Exemplos: cartão do Banco do Brasil usa o logo e o acento amarelo e azul do BB; cartão Nubank usa o logo e o acento roxo do Nubank. Ambos têm a mesma qualidade visual e não imitam o cartão físico. Não usar a paleta de uma instituição como tema padrão de cartões emitidos por outra. A bandeira do cartão é uma camada adicional à identidade do banco emissor.
 
 Uma conta importada deve receber associação automática quando houver identidade confiável; casos ambíguos pedem revisão. Não associar um banco apenas porque o texto de um favorecido contém seu nome.
 
@@ -81,7 +112,7 @@ Em gráficos com categorias, a cor representa a categoria; em gráficos por cont
 ## Aplicação consistente por instituição
 
 - Criar ou importar conta/cartão deve resultar na mesma identidade institucional, qualquer que seja o emissor.
-- Nome, logo e cores da instituição aparecem nos contextos relevantes; cartões também recebem apresentação temática coerente com seu emissor e variante/produto quando identificável.
+- Nome, logo e cores da instituição aparecem nos contextos relevantes; cartões usam o acento do emissor no layout do Vintilha (D-38).
 - Banco do Brasil, Nubank e qualquer outra instituição suportada têm a mesma prioridade visual e funcional. Conta e cartão são produtos distintos: a estética não pode fazer o saldo da conta parecer limite do cartão, nem misturar seus históricos.
 - Favoritos e ordenação são preferências pessoais, sem regra global para privilegiar uma instituição.
 - Variantes de produto com identidade própria podem ter tratamento específico quando confirmadas pelo catálogo/provedor ou pelo usuário; não inferir uma variante somente a partir de uma compra ou apelido.
@@ -96,8 +127,8 @@ As referências de marca na tabela servem para identificar cada instituição, n
 - Aplicar marca como identificação, sem sugerir parceria ou produto oficial do banco.
 - Usar versões adequadas para fundos claros/escuros, manter proporção e respeitar contraste. Cor de marca não é autorização para texto ilegível.
 - Ativos públicos de marca validados podem ser distribuídos com a aplicação, com fonte/versionamento; eventuais arquivos privados ficam no object storage. Detalhar atualização/cache sem criar dependência obrigatória de carregamento externo a cada tela.
-- Testar Banco do Brasil, Nubank e instituições com paletas semelhantes ou diferentes, além de contas genéricas, para garantir distinção além da cor e temas de cartão apropriados a cada emissor.
+- Testar Banco do Brasil, Nubank e instituições com paletas semelhantes ou diferentes, além de contas genéricas, para garantir distinção além da cor.
 
 ## Aceite de RF-26
 
-Selecionar qualquer instituição aplica seu nome, logo e cores nos contextos previstos; cartões recebem tema coerente com o emissor/produto; conta e cartão continuam distinguíveis; nenhuma instituição é priorizada; preferência personalizada não se perde ao sincronizar; ausência de imagem mantém identificação; instituições da mesma cor são diferenciáveis por texto e símbolo; idioma inglês preserva nomes próprios e identificação.
+Selecionar qualquer instituição aplica seu nome, logo e cores nos contextos previstos; cartões recebem o acento do emissor sem imitar o produto físico; conta e cartão continuam distinguíveis; nenhuma instituição é priorizada; preferência personalizada não se perde ao sincronizar; ausência de imagem mantém identificação; instituições da mesma cor são diferenciáveis por texto e símbolo; idioma inglês preserva nomes próprios e identificação.

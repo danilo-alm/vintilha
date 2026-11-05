@@ -1,0 +1,125 @@
+import Link from "next/link";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Section } from "@/components/ui/panel";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import type { Charge, InstallmentGroupCandidate } from "../domain/card";
+import { InstallmentAction } from "./installment-actions";
+
+/**
+ * Isolated installments that look like one purchase, plus the ones already associated. Both are
+ * inferences: only recorded installments are listed and the missing ones stay unconfirmed.
+ */
+export async function InstallmentGroups({
+  cardId,
+  charges,
+  candidates,
+}: {
+  cardId: string;
+  charges: Charge[];
+  candidates: InstallmentGroupCandidate[];
+}) {
+  const t = await getTranslations("CardsExtras");
+  const format = await getFormatter();
+  const month = (cycle: string) =>
+    format.dateTime(new Date(`${cycle}-15T12:00:00Z`), {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const linked = [
+    ...new Set(
+      charges.flatMap((item) => (item.planGroupId ? [item.planGroupId] : [])),
+    ),
+  ].map((groupId) => ({
+    groupId,
+    members: charges.filter((item) => item.planGroupId === groupId),
+  }));
+  const groups = [
+    ...candidates.map((candidate) => ({
+      key: candidate.chargeIds.join(),
+      groupId: undefined,
+      chargeIds: candidate.chargeIds,
+      members: candidate.chargeIds.flatMap(
+        (id) => charges.find((item) => item.id === id) ?? [],
+      ),
+    })),
+    ...linked.map(({ groupId, members }) => ({
+      key: groupId,
+      groupId,
+      chargeIds: undefined,
+      members,
+    })),
+  ];
+  if (groups.length === 0) return null;
+  return (
+    <Section title={t("installmentsTitle")} description={t("installmentsNote")}>
+      <ul className="grid items-start gap-3 md:grid-cols-2">
+        {groups.map(({ key, groupId, chargeIds, members }) => {
+          const ordered = [...members].sort(
+            (a, b) => (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0),
+          );
+          const of = ordered[0]?.installments ?? 0;
+          const missing = of - ordered.length;
+          const name = ordered[0]?.merchant || ordered[0]?.description;
+          return (
+            <li key={key} className="min-w-0">
+              <Card className="p-3.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h3 className="min-w-0 text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+                    {name}
+                  </h3>
+                  <Badge tone={groupId ? "neutral" : "warning"}>
+                    {t(groupId ? "installmentLinked" : "installmentInferred")}
+                  </Badge>
+                </div>
+                <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                  {t("installmentKnown", {
+                    list: format.list(
+                      ordered.map((item) => String(item.installmentNumber)),
+                    ),
+                    of,
+                  })}
+                </p>
+                <ul className="mt-1.5 divide-y divide-divider text-[13px]">
+                  {ordered.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        href={`/app/cards/${cardId}/charges/${item.id}`}
+                        className="-mx-1.5 flex min-h-11 flex-wrap items-center justify-between gap-x-3 rounded-md px-1.5 py-1 hover:bg-subtle pointer-fine:min-h-8"
+                      >
+                        <span className="min-w-0">
+                          {item.installmentNumber}/{item.installments}
+                          <span className="text-muted-foreground">
+                            {" · "}
+                            {t("installmentInvoice", {
+                              month: month(item.firstCycle),
+                            })}
+                          </span>
+                        </span>
+                        <MoneyValue value={item.amount} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {missing > 0 && (
+                  <p className="mt-1.5 text-xs leading-4 text-muted-foreground">
+                    {t("installmentMissing", { count: missing })}
+                  </p>
+                )}
+                <div className="mt-2 flex justify-end border-t border-divider pt-2">
+                  <InstallmentAction
+                    cardId={cardId}
+                    chargeIds={chargeIds}
+                    groupId={groupId}
+                  />
+                </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}

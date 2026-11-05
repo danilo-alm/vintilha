@@ -1,0 +1,113 @@
+import { beforeAll, describe, it } from "vitest";
+import type { BrowserContext } from "@playwright/test";
+import { todayInBrazil } from "@/lib/brazil-date";
+import {
+  applyDisplay,
+  e2e,
+  signedIn,
+  signedInContext,
+  ui,
+  setupBrowser,
+} from "./support/harness";
+import { seedAccount, seedEntry } from "./support/seed";
+
+setupBrowser();
+
+const english = { locale: "en", theme: "light", width: 1440 } as const;
+
+describe("creating from a filtered list", () => {
+  it("saves in a dialog and stays on the same filtered list, without edit buttons", async () => {
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context);
+    await applyDisplay(context, page, english);
+    const filtered = `${e2e().origin}/app/transactions?accountId=${account.id}`;
+    await page.goto(filtered);
+    await page
+      .getByRole("button", { name: "New transaction", exact: true })
+      .click();
+    await page.getByLabel("Amount (BRL)", { exact: true }).fill("25,50");
+    await page
+      .getByLabel("Source account date", { exact: true })
+      .fill(todayInBrazil());
+    await page
+      .getByLabel("Description", { exact: true })
+      .fill("Movimento modal sintético");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Save transaction", exact: true })
+      .click();
+    await ui(page.getByRole("dialog")).toHaveCount(0);
+    await ui(page).toHaveURL(filtered);
+    await ui(
+      page.getByRole("button", { name: "Edit", exact: true }),
+    ).toHaveCount(0);
+    await ui(
+      page.getByRole("link", {
+        name: "Movimento modal sintético",
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+});
+
+describe("account history", () => {
+  const description = "Movimento modal sintético";
+  let context: BrowserContext;
+  let accountId: string;
+  beforeAll(async () => {
+    ({ context } = await signedInContext());
+    accountId = (await seedAccount(context)).id;
+    await seedEntry(context, accountId, { description });
+  });
+  const open = async (query = "") => {
+    const page = await context.newPage();
+    await applyDisplay(context, page, english);
+    await page.goto(`${e2e().origin}/app/accounts/${accountId}${query}`);
+    return {
+      page,
+      movement: page.getByRole("link", { name: description, exact: true }),
+    };
+  };
+  it("lists the movement without edit buttons", async () => {
+    const { page, movement } = await open();
+    await ui(movement).toBeVisible();
+    await ui(
+      page.getByRole("button", { name: "Edit", exact: true }),
+    ).toHaveCount(0);
+  });
+  it("filters by nature and offers the full list with the same filter", async () => {
+    const { page, movement } = await open();
+    await page
+      .locator(`a[href="/app/accounts/${accountId}?view=income"]`)
+      .click();
+    await ui(movement).toHaveCount(0);
+    await page
+      .locator(`a[href="/app/accounts/${accountId}?view=expense"]`)
+      .click();
+    await ui(movement).toBeVisible();
+    await ui(
+      page.locator(
+        `a[href="/app/transactions?accountId=${accountId}&kind=expense"]`,
+      ),
+    ).toBeVisible();
+  });
+  it("opens the movement for editing, without revision panels, and returns in context", async () => {
+    const { page, movement } = await open("?view=expense");
+    await movement.click();
+    await ui(
+      page.getByRole("button", { name: "Edit transaction", exact: true }),
+    ).toBeVisible();
+    await ui(page.getByText("Revision history")).toHaveCount(0);
+    await page
+      .getByRole("link", { name: "Back to account", exact: true })
+      .click();
+    await ui(page).toHaveURL(
+      `${e2e().origin}/app/accounts/${accountId}?view=expense`,
+    );
+    await ui(movement).toBeVisible();
+  });
+  it("ignores an invalid view instead of failing", async () => {
+    const { movement } = await open("?view=invalid");
+    await ui(movement).toBeVisible();
+  });
+});

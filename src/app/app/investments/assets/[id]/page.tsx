@@ -1,0 +1,690 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
+import {
+  ArrowLeftRight,
+  HandCoins,
+  Layers,
+  RefreshCw,
+  Split,
+  Tag,
+  Upload,
+  Wallet,
+} from "lucide-react";
+import { privatePage } from "@/entrypoints/application";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
+import { Stat, StatGrid } from "@/components/ui/stat";
+import { isApplicationFailure } from "@/modules/access/application/access";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { ActionButton } from "@/components/forms/action-button";
+import {
+  AssetForm,
+  DeclarationForm,
+  EventForm,
+  IncomeForm,
+  OperationForm,
+  QuoteForm,
+} from "@/modules/investments/components/investment-forms";
+import { DeleteRecord } from "@/modules/investments/components/delete-record";
+import {
+  eventEffectKey,
+  formatDecimal,
+} from "@/modules/investments/components/format-decimal";
+import { DecimalValue } from "@/modules/investments/components/values";
+import { positionsAt } from "@/modules/investments/domain/performance";
+import { dateFormatters } from "@/modules/planning/components/format";
+import { todayInBrazil } from "@/lib/brazil-date";
+
+export default async function AssetPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const { investments, accounts, ledger, cookie } = await privatePage();
+  const t = await getTranslations("Investments");
+  const extras = await getTranslations("InvestmentsExtras");
+  const locale = await getLocale();
+  const { day } = await dateFormatters();
+  let view;
+  try {
+    view = await investments.asset(cookie, id);
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound") notFound();
+    throw error;
+  }
+  const accountList = await accounts.list(cookie);
+  const brokers = accountList
+    .filter((a) => !a.archived && a.type === "investment")
+    .map((a) => ({ id: a.id, nickname: a.nickname }));
+  const nameOf = (accountId: string) =>
+    accountList.find((a) => a.id === accountId)?.nickname ?? "";
+  const today = todayInBrazil();
+  const credits = (
+    await ledger.query(cookie, { kind: "income", status: "posted" })
+  ).entries;
+  const linkedIds = new Set(
+    view.incomes.map((i) => i.ledgerEntryId).filter(Boolean),
+  );
+  const { asset } = view;
+  const [operations, events, portfolio] = await Promise.all([
+    investments.operations(cookie, id),
+    investments.events(cookie, id),
+    investments.portfolio(cookie),
+  ]);
+  const holding = portfolio.holdings.find((h) => h.assetId === id);
+  // The portfolio's realized result covers every asset; this page needs this asset's alone.
+  const { realized } = positionsAt(
+    view.declarations,
+    operations,
+    events,
+    portfolio.date,
+  );
+  const crypto = asset.assetClass === "crypto";
+  const reviewHref = `/app/investments/assets/${asset.id}`;
+  const visibleOperations = 8;
+  const operationRow = (op: (typeof operations)[number]) => (
+    <li key={op.id} className="px-4 py-2.5 text-[13px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-medium">
+          <Badge tone={op.type === "buy" ? "teal" : "amber"}>
+            {extras(`op_${op.type}`)}
+          </Badge>
+          <DecimalValue value={op.quantity} />
+          <span aria-hidden="true" className="text-muted-foreground">
+            ×
+          </span>
+          <MoneyValue value={op.unitPrice} />
+          {op.source === "import" && <Badge>{extras("sourceImport")}</Badge>}
+        </p>
+        <p>
+          <span className="text-xs text-muted-foreground">
+            {extras(`total_${op.type}`)}{" "}
+          </span>
+          <span className="font-semibold">
+            <MoneyValue value={op.total} />
+          </span>
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <p className="min-w-0 text-xs leading-4 text-muted-foreground">
+          {day(op.date)} · {nameOf(op.accountId)} · {extras("costsLabel")}{" "}
+          <MoneyValue value={op.costs} />
+        </p>
+        <div className="-me-2 ms-auto flex items-center gap-0.5">
+          <FormDialog
+            title={`${extras("editOperation")} · ${day(op.date)}`}
+            triggerLabel={extras("edit")}
+            triggerVariant="ghost"
+            triggerIcon="pencil"
+            description={extras("operationFormNote")}
+          >
+            <OperationForm
+              assetId={asset.id}
+              accounts={brokers}
+              today={today}
+              operation={op}
+            />
+          </FormDialog>
+          <DeleteRecord
+            endpoint={`/api/investments/operations/${op.id}`}
+            title={`${extras("deleteOperation")} · ${day(op.date)}`}
+            description={extras("deleteOperationConfirm")}
+            triggerLabel={extras("delete")}
+            confirmLabel={extras("confirmDelete")}
+            conflictMessage={extras("deleteOperationConflict")}
+            reviewHref={reviewHref}
+          />
+        </div>
+      </div>
+      {op.note && <p className="mt-0.5 text-xs">{op.note}</p>}
+    </li>
+  );
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/app/investments", label: t("back") }}
+        title={asset.name}
+        meta={
+          <>
+            <Badge tone="primary">{asset.ticker ?? t("noTicker")}</Badge>
+            <Badge>{t(`class_${asset.assetClass}`)}</Badge>
+            <Badge>{t(asset.listed ? "listedYes" : "listedNo")}</Badge>
+            <span className="text-xs text-muted-foreground">BRL</span>
+          </>
+        }
+        actions={
+          <>
+            <FormDialog
+              title={t("editAsset")}
+              triggerLabel={t("editAsset")}
+              triggerVariant="outline"
+              triggerIcon="pencil"
+            >
+              <AssetForm asset={asset} />
+            </FormDialog>
+            <ActionButton
+              endpoint={`/api/investments/assets/${asset.id}`}
+              body={{
+                action: "archive",
+                version: asset.version,
+                archived: !asset.archived,
+              }}
+              label={t(asset.archived ? "restore" : "archive")}
+              reviewHref={`/app/investments/assets/${asset.id}`}
+            />
+          </>
+        }
+      />
+      <Panel
+        className="mb-3"
+        icon={Wallet}
+        tone="primary"
+        title={extras("currentPosition")}
+        description={extras("currentPositionNote")}
+      >
+        <StatGrid className="grid-cols-2 items-start sm:grid-cols-3 xl:grid-cols-6">
+          <Stat label={t("marketValue")} emphasis>
+            <MoneyValue value={holding?.value ?? null} />
+          </Stat>
+          <Stat
+            label={t("quantity")}
+            hint={
+              !holding
+                ? extras("quantityMissing")
+                : extras("quantityAccounts", {
+                    count: holding.accounts.length,
+                  })
+            }
+          >
+            <DecimalValue value={holding?.quantity ?? "0"} />
+          </Stat>
+          <Stat
+            label={t("lastPrice")}
+            hint={
+              holding?.price ? (
+                <>
+                  {day(holding.price.date)}
+                  {holding.priceStale ? ` · ${t("stale")}` : ""}
+                  {holding.priceChange !== null && (
+                    <span className="block">
+                      {extras("priceChangeSince", {
+                        date: day(holding.firstReference!.date),
+                      })}{" "}
+                      <MoneyValue value={holding.priceChange} />
+                    </span>
+                  )}
+                </>
+              ) : (
+                extras("priceMissing")
+              )
+            }
+          >
+            <MoneyValue value={holding?.price?.value ?? null} />
+          </Stat>
+          <Stat
+            label={t("knownCost")}
+            hint={
+              holding && holding.knownCost === null
+                ? extras("costMissing")
+                : undefined
+            }
+          >
+            <MoneyValue value={holding?.knownCost ?? null} />
+          </Stat>
+          <Stat
+            label={t("unrealized")}
+            hint={
+              holding && holding.unrealized === null
+                ? extras("unrealizedMissing")
+                : undefined
+            }
+          >
+            <MoneyValue value={holding?.unrealized ?? null} tone="auto" />
+          </Stat>
+          <Stat
+            label={extras("realized")}
+            hint={
+              realized === null
+                ? extras("realizedMissing")
+                : extras("realizedHint")
+            }
+          >
+            <MoneyValue value={realized} tone="auto" />
+          </Stat>
+        </StatGrid>
+        {holding && holding.accounts.length > 1 && (
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {holding.accounts.map((a) => (
+              <li key={a.accountId}>
+                {nameOf(a.accountId)}: <DecimalValue value={a.quantity} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 border-t border-divider pt-2.5 text-xs leading-4 text-muted-foreground">
+          {extras("declarationRule")}
+        </p>
+      </Panel>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          <Panel
+            flush={operations.length > 0}
+            icon={ArrowLeftRight}
+            tone="primary"
+            title={extras("operations")}
+            description={extras("operationsNote")}
+            actions={
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/app/imports/new?target=operations">
+                    <Upload aria-hidden="true" />
+                    {extras("importOperations")}
+                  </Link>
+                </Button>
+                <FormDialog
+                  title={extras("addOperation")}
+                  triggerLabel={extras("addOperation")}
+                  triggerVariant="soft"
+                  description={
+                    brokers.length === 0
+                      ? undefined
+                      : extras("operationFormNote")
+                  }
+                >
+                  {brokers.length === 0 ? (
+                    <Notice>{t("needBroker")}</Notice>
+                  ) : (
+                    <OperationForm
+                      assetId={asset.id}
+                      accounts={brokers}
+                      today={today}
+                    />
+                  )}
+                </FormDialog>
+              </>
+            }
+          >
+            {operations.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">
+                {extras("noOperations")}
+              </p>
+            ) : (
+              <>
+                <ul className="divide-y divide-divider">
+                  {operations.slice(0, visibleOperations).map(operationRow)}
+                </ul>
+                {operations.length > visibleOperations && (
+                  <Disclosure
+                    className="border-t border-divider px-4 py-1"
+                    summary={extras("showAllOperations", {
+                      count: operations.length - visibleOperations,
+                    })}
+                  >
+                    <ul className="-mx-4 divide-y divide-divider">
+                      {operations.slice(visibleOperations).map(operationRow)}
+                    </ul>
+                  </Disclosure>
+                )}
+              </>
+            )}
+          </Panel>
+          <Panel
+            flush={view.declarations.length > 0}
+            icon={Layers}
+            tone="primary"
+            title={t("positions")}
+            description={t("positionsNote")}
+            actions={
+              <FormDialog
+                title={t("declarePosition")}
+                triggerLabel={t("declarePosition")}
+                triggerVariant="soft"
+              >
+                {brokers.length === 0 ? (
+                  <Notice>{t("needBroker")}</Notice>
+                ) : (
+                  <DeclarationForm
+                    assetId={asset.id}
+                    accounts={brokers}
+                    today={today}
+                  />
+                )}
+              </FormDialog>
+            }
+          >
+            {view.declarations.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">
+                {t("noPositions")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-divider">
+                {view.declarations.map((d) => (
+                  <li key={d.id} className="px-4 py-2.5 text-[13px]">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <p className="font-medium">
+                        <DecimalValue value={d.quantity} />{" "}
+                        <span className="font-normal text-muted-foreground">
+                          · {nameOf(d.accountId)}
+                        </span>
+                      </p>
+                      <span>
+                        <span className="text-xs text-muted-foreground">
+                          {t("costShort")}{" "}
+                        </span>
+                        <MoneyValue value={d.costTotal} />
+                      </span>
+                    </div>
+                    <p className="text-xs leading-4 text-muted-foreground">
+                      {day(d.effectiveDate)} · {t(`cause_${d.cause}`)} ·{" "}
+                      {t("registeredOn", {
+                        date: day(d.registeredAt.slice(0, 10)),
+                      })}
+                      {d.difference !== null && (
+                        <>
+                          {` · ${extras("differenceLabel")} `}
+                          <DecimalValue value={d.difference} />
+                        </>
+                      )}
+                    </p>
+                    {d.note && <p className="mt-0.5 text-xs">{d.note}</p>}
+                    <div className="mt-2 flex justify-end">
+                      <FormDialog
+                        title={`${t("reviseDeclaration")} · ${day(d.effectiveDate)}`}
+                        triggerLabel={t("reviseDeclaration")}
+                        triggerVariant="ghost"
+                        triggerIcon="pencil"
+                      >
+                        <DeclarationForm
+                          assetId={asset.id}
+                          accounts={brokers}
+                          today={today}
+                          declaration={d}
+                        />
+                      </FormDialog>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+        <div className="min-w-0 space-y-3">
+          <Panel
+            flush={events.length > 0}
+            icon={Split}
+            tone="sky"
+            title={extras("events")}
+            description={extras("eventsNote")}
+            actions={
+              <FormDialog
+                title={extras("addEvent")}
+                triggerLabel={extras("addEvent")}
+                triggerVariant="soft"
+                description={extras("eventFormNote")}
+              >
+                <EventForm assetId={asset.id} today={today} />
+              </FormDialog>
+            }
+          >
+            {events.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">
+                {extras("noEvents")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-divider">
+                {events.map((event) => (
+                  <li
+                    key={event.id}
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2.5 text-[13px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-medium">
+                        <Badge tone="sky">
+                          {extras(`event_${event.type}`)}
+                        </Badge>
+                        {extras(eventEffectKey(event.factorFrom), {
+                          from: formatDecimal(event.factorFrom, locale),
+                          to: formatDecimal(event.factorTo, locale),
+                        })}
+                      </p>
+                      <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                        {day(event.date)}
+                        {event.note ? ` · ${event.note}` : ""}
+                      </p>
+                    </div>
+                    <div className="-me-2 ms-auto">
+                      <DeleteRecord
+                        endpoint={`/api/investments/events/${event.id}`}
+                        title={`${extras("deleteEvent")} · ${day(event.date)}`}
+                        description={extras("deleteEventConfirm")}
+                        triggerLabel={extras("delete")}
+                        confirmLabel={extras("confirmDelete")}
+                        reviewHref={reviewHref}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel
+            flush={view.quotes.length > 0}
+            icon={Tag}
+            tone="teal"
+            title={t("quotes")}
+            description={crypto ? extras("cryptoNote") : t("quotesNote")}
+            actions={
+              <>
+                {crypto ? (
+                  <Badge>{extras("cryptoQuoteSource")}</Badge>
+                ) : (
+                  <ServiceUnavailableAction
+                    service="market-data"
+                    label={extras("updateQuotes")}
+                    icon={<RefreshCw aria-hidden="true" />}
+                    size="sm"
+                  />
+                )}
+                <FormDialog
+                  title={t("addQuote")}
+                  triggerLabel={t("addQuote")}
+                  triggerVariant="soft"
+                >
+                  <QuoteForm assetId={asset.id} today={today} />
+                </FormDialog>
+              </>
+            }
+          >
+            {view.quotes.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <MoneyValue value={null} />
+                <Badge tone="warning">{t("noPrice")}</Badge>
+              </div>
+            ) : (
+              <ul className="divide-y divide-divider">
+                {view.quotes.slice(0, 10).map((q) => (
+                  <li
+                    key={q.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-2 text-[13px]"
+                  >
+                    <span>
+                      {day(q.date)}
+                      <span className="text-xs text-muted-foreground">
+                        {" "}
+                        · {t(`nature_${q.nature}`)}
+                        {q.source ? ` · ${q.source}` : ""}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">
+                        <MoneyValue value={q.price} />
+                      </span>
+                      <FormDialog
+                        title={`${t("editQuote")} · ${day(q.date)}`}
+                        triggerLabel={t("editQuote")}
+                        triggerVariant="ghost"
+                        triggerIcon="pencil"
+                      >
+                        <QuoteForm assetId={asset.id} today={today} quote={q} />
+                      </FormDialog>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel
+            flush={view.incomes.length > 0}
+            icon={HandCoins}
+            tone="amber"
+            title={t("incomes")}
+            description={t("incomesNote")}
+            actions={
+              <FormDialog
+                title={t("addIncome")}
+                triggerLabel={t("addIncome")}
+                triggerVariant="soft"
+                size="lg"
+              >
+                <IncomeForm
+                  assetId={asset.id}
+                  accounts={brokers}
+                  today={today}
+                />
+              </FormDialog>
+            }
+          >
+            {view.incomes.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground">
+                {t("noIncomes")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-divider">
+                {view.incomes.map(
+                  ({
+                    income,
+                    view: v,
+                    positionOnRightsDate,
+                    ledgerEntryId,
+                  }) => {
+                    const near = credits.filter(
+                      (c) =>
+                        !linkedIds.has(c.id) &&
+                        (!income.accountId ||
+                          c.accountId === income.accountId) &&
+                        Math.abs(
+                          new Date(c.date).getTime() -
+                            new Date(income.date).getTime(),
+                        ) <=
+                          7 * 86_400_000,
+                    );
+                    return (
+                      <li key={income.id} className="px-4 py-2.5 text-[13px]">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                            {t(`income_${income.kind}`)}
+                            <Badge
+                              tone={
+                                income.status === "received"
+                                  ? "success"
+                                  : "neutral"
+                              }
+                            >
+                              {t(`status_${income.status}`)}
+                            </Badge>
+                          </p>
+                          <span className="font-semibold">
+                            <MoneyValue value={v.total} />
+                          </span>
+                        </div>
+                        <p className="text-xs leading-4 text-muted-foreground">
+                          {day(income.date)} ·{" "}
+                          {income.gross ? t("grossTag") : t("netTag")} ·{" "}
+                          {t("incomeUnit")}: <MoneyValue value={v.unitValue} />
+                          {v.basis && (
+                            <>
+                              {` · ${t("eligibleQuantity")}: `}
+                              <DecimalValue value={v.basis} />
+                              {` (${t(`basis_${income.quantityBasis ?? "declared"}`)})`}
+                            </>
+                          )}
+                        </p>
+                        {v.needsReview && (
+                          <Notice tone="danger" className="mt-1.5">
+                            {t("needsReview")}
+                          </Notice>
+                        )}
+                        {positionOnRightsDate !== null &&
+                          v.basis !== null &&
+                          positionOnRightsDate !== v.basis && (
+                            <Notice tone="warning" className="mt-1.5">
+                              {t("basisDiffers", {
+                                declared: positionOnRightsDate,
+                              })}
+                            </Notice>
+                          )}
+                        {ledgerEntryId ? (
+                          <Link
+                            className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline pointer-fine:min-h-6"
+                            href={`/app/transactions/${ledgerEntryId}`}
+                          >
+                            {t("linkedCredit")}
+                          </Link>
+                        ) : (
+                          near.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {near.slice(0, 3).map((c) => (
+                                <ActionButton
+                                  key={c.id}
+                                  endpoint={`/api/investments/incomes/${income.id}`}
+                                  body={{
+                                    action: "link",
+                                    version: income.version,
+                                    entryId: c.id,
+                                  }}
+                                  label={t("linkCredit", {
+                                    date: day(c.date),
+                                    amount: c.amount,
+                                  })}
+                                  reviewHref={`/app/investments/assets/${asset.id}`}
+                                />
+                              ))}
+                            </div>
+                          )
+                        )}
+                        <div className="mt-2 flex justify-end">
+                          <FormDialog
+                            title={`${t("editIncome")} · ${day(income.date)}`}
+                            triggerLabel={t("editIncome")}
+                            triggerVariant="ghost"
+                            triggerIcon="pencil"
+                            size="lg"
+                          >
+                            <IncomeForm
+                              assetId={asset.id}
+                              accounts={brokers}
+                              today={today}
+                              income={income}
+                            />
+                          </FormDialog>
+                        </div>
+                      </li>
+                    );
+                  },
+                )}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

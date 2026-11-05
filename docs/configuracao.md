@@ -1,6 +1,16 @@
 # Configuração e ambientes
 
-Estado: contrato documental, sem aplicação ou Compose executável. O [.env.example](../.env.example) contém nomes propostos e valores ilustrativos locais, sem credenciais válidas. Os nomes serão usados pelo bootstrap/configuração dos adaptadores.
+Correção do ambiente local em 02/11/2026: [PostgreSQL + RustFS + web](ambiente-desenvolvimento.md) agora fazem parte do Compose de desenvolvimento, com healthchecks, volumes e tarefas separadas de bootstrap/migration. `dev:up` gera credenciais locais por processo sem sobrescrever arquivos existentes; não há fallback para Supabase ou criação de recursos externos. S3 é consumido pelo bootstrap/check operacional; anexos e PDFs seguem pendentes.
+
+Atualização em 02/11/2026: a [aplicação persistente](fundacao-persistente.md#executar-a-primeira-fatia-persistente) consome banco, auth e chaves quando `VINTILHA_APP_ENABLED=true`, somente em desenvolvimento. `INSTALLATION_ID` é UUID estável; `AUTH_INDEX_KEY_PATH` aponta a chave independente de lookup de identidade (32 bytes, arquivo privado). `VINTILHA_SYNTHETIC_DATABASE=true` habilita somente migrations/provisionamento operacionais de desenvolvimento, nunca produção. Web recusa URLs administrativas preenchidas. Storage, fila e provedores financeiros ainda não consomem sua configuração. O sandbox legado é recusado quando o app persistente está ativo. As descrições de configuração exclusivamente sintética abaixo são históricas.
+
+O fluxo atual de desenvolvimento persistente usa o wrapper `scripts/development.mjs` (`npm run dev:up`, `dev:watch`, `dev:down`, `dev:status`), que valida a configuração pública e prepara `.secrets/development` antes de invocar Compose. O `.env.example` contém valores públicos locais e contratos documentais; não coloque nele credenciais ou chaves. Compose recebe os arquivos privados específicos de cada serviço a partir daquela pasta, sem um `env_file` de segredos compartilhado.
+
+O wrapper passa `--env-file /dev/null` para desabilitar a interpolação automática do `.env` pelo Compose e fornece apenas as configurações públicas validadas. Se alterar endereço/porta, ajuste `APP_URL` para coincidir com a origem do navegador. Alterações de ambiente exigem recriar o serviço; Compose Watch não recarrega ambiente. `scripts/development.mjs` também verifica volumes existentes antes de preparar arquivos: se a configuração ou chaves originais estiverem ausentes, interrompe a inicialização em vez de gerar novas chaves para dados persistidos.
+
+O [.env.example](../.env.example) distingue variáveis consumidas por banco/auth/chaves e bootstrap S3 dos contratos futuros de fila/provedores. `DEV_POSTGRES_*`, `DEV_OBJECT_STORAGE_*` e portas RustFS definem os parâmetros públicos iniciais do ambiente local. Credenciais são geradas em arquivos privados específicos por serviço, sem inserir valores no exemplo. Configuração dos módulos restantes continua pendente.
+
+A [navegação por área](navegacao-por-area.md) usa também `vintilha-visual-privacy`, cookie de sessão da preferência visual com valores `hidden`/`visible`. É lido no servidor para a apresentação inicial e não é credencial, configuração de infraestrutura ou prova de acesso.
 
 ## Princípios
 
@@ -62,7 +72,7 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 
 IDs de conexão autorizada e vínculo com tenant são dados da aplicação, não uma lista global hardcoded no cliente. Contas diferentes não compartilham vínculos privados por usarem o mesmo provedor.
 
-Credenciais reais não são necessárias para esta tarefa documental. Não criar algoritmo próprio, chave mestra padrão ou flag que permita persistência privada sem criptografia. Os parâmetros documentais do modelo aprovado estão abaixo.
+Credenciais reais não são necessárias para a fundação visual. Não criar algoritmo próprio, chave mestra padrão ou flag que permita persistência privada sem criptografia. Os parâmetros documentais do modelo aprovado estão abaixo.
 
 ## Criptografia e Google Cloud KMS
 
@@ -77,12 +87,17 @@ Modelo: [AES-256-GCM e envelope](criptografia-e-chaves.md), com Google Cloud KMS
 
 Produção deve rejeitar provedor local, recurso KMS ausente ou configuração inválida. Usar identidade de execução via ADC, preferindo conta de serviço vinculada no Google Cloud ou federação quando a aplicação estiver fora dele. Configuração e referências podem vir de `.env`/ambiente; KEK de produção permanece no KMS. [Google ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
 
-Arquivos locais de chave ficam fora do versionamento, por exemplo em `.secrets/`, com procedimento de geração/montagem a definir na implementação. Não há chave fornecida neste repositório. Política de cache/rotação e recursos cloud serão configurados após validação.
+No desenvolvimento, chaves locais são geradas em `.secrets/development` pelo fluxo de preparação e permanecem fora do versionamento. Não copie essa pasta entre instalações nem a remova enquanto os volumes correspondentes forem necessários. Produção usa Google Cloud KMS; o procedimento operacional de identidade, IAM, recuperação e rotação ainda precisa ser validado e não está implementado como equivalente automático ao preparador local.
 
 ## Produção e desenvolvimento
 
-- Local: fornecer credenciais de desenvolvimento, conexões PostgreSQL/RustFS e chave de proteção local própria; usar apenas dados sintéticos enquanto formato, classificação e implementação criptográfica estiverem em validação.
+- Desenvolvimento local: usar `npm run dev:*` para que o wrapper prepare e confira configuração/credenciais; PostgreSQL e RustFS locais recebem identidades separadas. Usar somente dados sintéticos enquanto o aceite operacional/recuperação estiver pendente.
 - Produção: fornecer URLs e credenciais dos serviços externos. Manter os mesmos contratos de repositório e storage usados localmente.
 - Autenticação permanece Better Auth; contratar banco/storage Supabase não habilita automaticamente outros produtos do fornecedor.
 - O processo de provisionar banco, schema, bucket e permissões será documentado na implementação; não presumir criação automática com uma chave irrestrita.
 - Proteger o arquivo `.env` e o ambiente do processo; o formato de configuração não é um mecanismo de criptografia dos dados nem uma solução final de gestão de chaves.
+
+
+## Idioma do provisionamento operacional
+
+`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).

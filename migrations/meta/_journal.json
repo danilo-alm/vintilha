@@ -1,0 +1,97 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1793577600000,
+      "tag": "0001_protected_accounts",
+      "breakpoints": false
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793577600001,
+      "tag": "0002_identity",
+      "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793577600002,
+      "tag": "0003_ledger_balances",
+      "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793577600003,
+      "tag": "0004_cards",
+      "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793577600004,
+      "tag": "0005_planning",
+      "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793577600005,
+      "tag": "0006_investments",
+      "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793577600006,
+      "tag": "0007_plain_metadata",
+      "breakpoints": false
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793577600007,
+      "tag": "0008_data_keys",
+      "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793577600008,
+      "tag": "0009_administration",
+      "breakpoints": false
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793577600009,
+      "tag": "0010_auth_authorization_epoch",
+      "breakpoints": false
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793577600010,
+      "tag": "0011_pending_modules",
+      "breakpoints": false
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793577600011,
+      "tag": "0012_personal_obligations",
+      "breakpoints": false
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793577600012,
+      "tag": "0013_admin_console",
+      "breakpoints": false
+    }
+  ]
+}

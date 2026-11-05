@@ -8,7 +8,7 @@
 
 Uma visão única, confiável e fácil de consultar da vida financeira, com dados bancários conectados e espaço para registrar o que os bancos não cobrem. O produto deve ajudar a entender o presente, antecipar compromissos e revisar decisões com base em evidências.
 
-O primeiro uso é uma instalação pessoal no Brasil, com suporte a múltiplas instituições em igualdade de condições. A experiência deve comportar evolução para gestão familiar sem pressupor uma operação comercial.
+O primeiro uso é uma instalação pessoal no Brasil, com suporte a múltiplas instituições em igualdade de condições. Cada usuário tem um espaço pessoal exclusivo, sem participar do espaço de outros usuários (D-29). O módulo Acertos registra despesas divididas e reembolsos no espaço do próprio usuário, sem conceder acesso entre espaços.
 
 A arquitetura é multi-tenant desde a base, com isolamento e criptografia obrigatória dos dados persistidos, ainda que o primeiro uso seja pessoal. A stack aprovada está na [arquitetura técnica](arquitetura-tecnica.md); o esquema criptográfico será detalhado separadamente.
 
@@ -64,8 +64,8 @@ Simular uma compra parcelada, uma despesa adicional ou redução de gastos; visu
 | Competência/consumo | Visão da despesa associada à compra ou ao período de consumo, com política de parcelas explicitada. |
 | Caixa | Visão das entradas e saídas efetivas de dinheiro em suas respectivas datas. |
 | Patrimônio líquido | Ativos menos passivos, sem contar o mesmo ativo ou dívida duas vezes. |
-| Espaço | Conjunto de dados e permissões para uma gestão pessoal ou compartilhada. |
-| Tenant | Fronteira de isolamento dos dados privados; relação detalhada com usuários e espaços a definir no modelo de acesso. |
+| Espaço | Conjunto de dados privado de um único usuário; não concede participação a outros usuários. |
+| Tenant | Fronteira de isolamento dos dados privados; espaço pessoal exclusivo de um único usuário, conforme D-29. |
 | Insight | Observação derivada dos dados com período, evidências e relevância prática. |
 
 ## Fronteiras do produto

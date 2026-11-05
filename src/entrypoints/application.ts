@@ -1,0 +1,85 @@
+import "server-only";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { application } from "@/bootstrap/application";
+import {
+  ApplicationFailure,
+  isApplicationFailure,
+} from "@/modules/access/application/access";
+import { json } from "./http";
+import { destination } from "@/modules/administration/application/administration";
+
+export async function privatePage() {
+  const app = await application();
+  const cookie = (await headers()).get("cookie") ?? undefined;
+  try {
+    const account = await app.access.identity(cookie);
+    if (account.mustChangePassword || account.role === "administrator")
+      redirect(destination(account));
+    await app.access.authorize(cookie, "accounts:read");
+  } catch (error) {
+    if (isApplicationFailure(error)) redirect("/login");
+    throw error;
+  }
+  return { ...app, cookie };
+}
+export async function privateAccount(id: string) {
+  const { accounts, cookie } = await privatePage();
+  try {
+    return await accounts.get(cookie, id);
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound") notFound();
+    throw error;
+  }
+}
+export async function privateEntry(id: string) {
+  const { ledger, cookie } = await privatePage();
+  try {
+    return await ledger.get(cookie, id);
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound") notFound();
+    throw error;
+  }
+}
+export async function privateHttp(
+  request: Request,
+  mutation: boolean,
+  operation: (
+    app: Awaited<ReturnType<typeof application>>,
+    cookie: string | undefined,
+  ) => Promise<Response>,
+) {
+  try {
+    if (
+      mutation &&
+      request.headers.get("origin") !==
+        new URL(process.env.APP_URL ?? "").origin
+    )
+      throw new ApplicationFailure("forbidden");
+    const app = await application();
+    const cookie = request.headers.get("cookie") ?? undefined;
+    await app.access.authorize(
+      cookie,
+      mutation ? "accounts:write" : "accounts:read",
+    );
+    return await operation(app, cookie);
+  } catch (error) {
+    if (isApplicationFailure(error))
+      return json(
+        { error: error.code },
+        (
+          {
+            invalid: 400,
+            unauthenticated: 401,
+            forbidden: 403,
+            notFound: 404,
+            conflict: 409,
+            capacity: 429,
+            passwordChangeRequired: 403,
+            serviceUnavailable: 503,
+          } as const
+        )[error.code],
+      );
+    return json({ error: "unavailable" }, 503);
+  }
+}

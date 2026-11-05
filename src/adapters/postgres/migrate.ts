@@ -1,0 +1,41 @@
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import {
+  ConfigurationFailure,
+  databaseConfiguration,
+} from "@/bootstrap/runtime-config";
+
+/** Explicit operational process only. Never imported by web/worker bootstrap. */
+export async function migrateSyntheticDatabase(
+  env: Readonly<Record<string, string | undefined>>,
+  folder: string,
+) {
+  if (
+    env.NODE_ENV === "production" ||
+    env.VINTILHA_SYNTHETIC_DATABASE !== "true"
+  )
+    throw new ConfigurationFailure(["VINTILHA_SYNTHETIC_DATABASE", "NODE_ENV"]);
+  const { connectionString } = databaseConfiguration("migrations", env);
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    connectionTimeoutMillis: 5000,
+  });
+  try {
+    const { rows } = await pool.query(
+      "SELECT current_user = 'vintilha_migrator' AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AS safe FROM pg_roles WHERE rolname = current_user",
+    );
+    if (rows[0]?.safe !== true) throw new Error();
+    await migrate(drizzle(pool), {
+      migrationsFolder: folder,
+      migrationsSchema: "vintilha_migrations",
+    });
+  } catch {
+    throw new Error(
+      "Synthetic migration failed; verify operational configuration and migration compatibility",
+    );
+  } finally {
+    await pool.end();
+  }
+}

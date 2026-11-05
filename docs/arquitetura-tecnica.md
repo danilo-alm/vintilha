@@ -1,34 +1,58 @@
 # Arquitetura técnica
 
-Estado: **diretrizes técnicas aprovadas; implementação não iniciada**. Complementa o [contrato funcional](../agent.md). AES-256-GCM/envelope e Google Cloud KMS em produção estão aprovados no [modelo de chaves](criptografia-e-chaves.md). Versões e detalhes físicos permanecem pendentes; [metadados consultáveis](metadados-consultaveis.md) são proposta em revisão.
+Ambiente local em 02/11/2026: [Compose PostgreSQL/RustFS/web](ambiente-desenvolvimento.md) implementado, com volumes, healthchecks e tarefas operacionais separadas. A web usa a role restrita; bootstrap/migrations são processos próprios. Produção mantém infraestrutura externa. O adaptador S3 deste ciclo é operacional (bucket/check), sem alegar implementação de anexos/arquivos privados por tenant.
+
+Atualização de 02/11/2026: a [fundação persistente](fundacao-persistente.md) implementa os adaptadores de identidade, registros cifrados/KeyProvider, PostgreSQL/Drizzle e RLS para contas, com composição em `/login` e `/app/accounts`. Worker, objetos, integrações e demais módulos continuam pendentes. O recorte sintético abaixo é histórico; o mapa físico atual e seus limites estão na nova página. Produção privada continua bloqueada.
+
+Atualização de 02/11/2026: a pedido do usuário, as rotas `/demo`, `/sandbox` e `/api/sandbox` e sua interface sintética foram removidas. Posteriormente, a [landing pública](landing-publica.md) substituiu o redirecionamento em `/`: Server Component e autorização existente escolhem somente o destino do CTA, sem consultar conteúdo financeiro privado. Adaptadores sintéticos mantidos no código são doubles exclusivos de testes automatizados, sem bootstrap ou exposição HTTP.
+
+Estado: **diretrizes técnicas aprovadas; fundação de identidade e contas persistentes em implementação**. Complementa o [contrato funcional](../agent.md). Documentos de interface e fluxos sintéticos anteriores são registros históricos. Saldos, lançamentos persistentes, demais módulos financeiros, worker e integrações reais ainda não existem. AES-256-GCM/envelope e Google Cloud KMS em produção estão aprovados no [modelo de chaves](criptografia-e-chaves.md). A [classificação de metadados](metadados-consultaveis.md) foi aprovada em D-34; schema físico e implementação permanecem pendentes.
+
+Atualização administrativa em 02/11/2026: `modules/administration/application` define portas e casos de uso sem SDK; `adapters/identity/administration` implementa transações de gestão e usa o hashing Better Auth. `BetterAuthAccess` centraliza papel, bloqueio e flag de troca, revalidada também nas fronteiras financeiras; admin não tem tenant. Web tem grants de identidade limitados, sem credenciais operacionais. Ver [esquema, operação e limites](administracao-e-manutencao.md#fronteiras-e-esquema-físico).
+
+## Recorte sintético anterior — histórico
+
+A estrutura a seguir existiu antes da fundação persistente e foi removida em 02/11/2026: demo com fixtures, páginas `/demo/*`, interface `/sandbox/*`, APIs `/api/sandbox/*`, bootstrap sintético e seus componentes. Os documentos [navegação por área](navegacao-por-area.md), [ciclo local](ciclo-local-contas-lancamentos.md) e [interface funcional](interface-funcional.md) preservam os critérios e resultados desse protótipo, sem descrever rotas atuais. `/modules` continua como catálogo do escopo.
+
+`src/modules/accounts/domain` contém os metadados; `application` tem casos de uso, validação Zod e porta de repositório. `src/modules/access/application` define a porta de acesso. Os adapters PostgreSQL e Better Auth atendem a fatia persistente. `src/adapters/synthetic` existe como implementação de teste, sem bootstrap web. `src/entrypoints` traduz HTTP/páginas para casos de uso. Componentes não acessam repositório/SDK; Server Components consultam o caso de uso autorizado na entrada do servidor e formulários usam endpoints internos.
+
+Os contratos do adapter sintético permanecem cobertos por testes isolados, sem rotas HTTP disponíveis. Não compõem a arquitetura de runtime persistente.
+
+Vitest cobre os casos de uso mantidos. Os módulos anteriores de lançamentos e seus componentes de sandbox não fazem parte do runtime atual; persistência de movimentos, saldo e módulos financeiros continuam pendentes. Imagens Docker web têm targets development/production standalone; worker e integrações financeiras continuam dependências futuras. A fundação atual e suas evidências estão em [fundação persistente](fundacao-persistente.md); os requisitos seguem no [plano](plano-implementacao.md). Versões e escolhas temporárias não criam política permanente.
+
+## Refinamentos de domínio e acesso — 01/11/2026
+
+Incremento em 02/11/2026: as [melhorias mantidas do comparativo](melhorias-comparativo.md) reutilizam os casos de uso e repositório em memória para consultas rápidas e exportação CSV da consulta autorizada. A categorização em lote foi removida a pedido do usuário e não existe mais como código; RF-02 continua sendo requisito futuro. Serialização CSV fica no domínio, autorização/composição no caso de uso e cabeçalhos/download nos entrypoints/componentes. Nenhum fornecedor, banco, storage ou formato criptográfico novo foi incorporado; os limites sintéticos e o bloqueio em produção continuam vigentes.
+
+D-28 define saldo inicial anterior aos movimentos da data. D-29 define um espaço pessoal exclusivo por usuário, sem associação a espaços alheios; serviços/jobs têm contexto autorizado por finalidade, não participação de outro usuário. D-31 separa administração operacional de autorização financeira: admin não lê nem edita conteúdo privado alheio, nem impersona usuário. D-30 aprova DEKs por tenant/finalidade/versão, preservando o desenho físico pendente. D-32 exige a mesma estrutura visual nos fluxos funcionais e gráficos derivados dos casos de uso, sem números fictícios no painel editável. D-33 reconhece a exposição de metadados; D-34 aprova sua classificação, ainda sem implementação física.
 
 ## Stack acordada
 
-| Área | Escolha | Uso previsto |
-| --- | --- | --- |
-| Linguagem/runtime | TypeScript em modo estrito e Node.js LTS | Código de servidor, integrações, worker e tipos compartilhados. |
-| Aplicação | React e Next.js com App Router | Interface web e endpoints HTTP no mesmo projeto. |
-| Interface | Tailwind CSS e shadcn/ui | Componentes próprios, temas e responsividade. |
-| Tabelas/estado remoto | TanStack Table e TanStack Query | Filtros, seleção em lote, paginação e atualização das telas interativas. |
-| Formulários/validação | React Hook Form e Zod | Formulários e validação explícita nas fronteiras do servidor. |
-| I18n | next-intl | pt-BR, inglês, pluralização e formatação. |
-| Banco relacional | PostgreSQL | Persistência, integridade relacional e transações. |
-| Acesso ao banco | Drizzle ORM e migrações SQL versionadas | Implementação dos repositórios, sem expor o ORM ao domínio. |
-| Isolamento no banco | RLS PostgreSQL, além da autorização dos serviços | Políticas por tenant com role normal restrita e contexto transacional autorizado. |
-| Criptografia | AES-256-GCM na aplicação e envelope; Google Cloud KMS em produção | Conteúdo privado protegido em repouso, com backend autorizado a decifrar. |
-| Precisão | decimal.js e representação decimal exata | Valores, quantidades, custos, preços e arredondamentos explícitos. |
-| Tarefas | pg-boss | Fila persistente, agendamento e novas tentativas sobre PostgreSQL. |
-| Autenticação | Better Auth | Conta local, sessões, senha, TOTP e recuperação; passkeys suportadas como evolução. |
-| Gráficos | Recharts | Gráficos financeiros interativos, com apresentação acessível. |
-| Open Finance | Adaptador Meu Pluggy usando SDK oficial Node | Dados próprios, respeitando o caminho gratuito escolhido. |
-| Dados de mercado | Adaptador brapi por MarketDataConnector | Instrumentos, cotações e histórico conforme cobertura/plano; posições e proventos manuais no domínio. |
-| IA | Adaptador OpenAI usando SDK oficial e Responses API | Function calling e Structured Outputs validados pelo servidor. |
-| Object storage | Interface S3 e adaptador com AWS SDK for JavaScript v3 | RustFS local e serviço S3 compatível externo em produção. |
-| PDF | Adaptador Playwright/Chromium com templates HTML/CSS | Geração no worker e armazenamento do resultado no object storage. |
-| Testes | Vitest, Playwright e fast-check | Regras, integração, jornadas e propriedades financeiras. |
-| Distribuição | Docker e Docker Compose | Aplicação/worker; dependências locais opcionais por ambiente. |
-| Proxy/HTTPS | Caddy, conforme ambiente de acesso | Terminação TLS e encaminhamento à aplicação. |
-| Backup | pg_dump e restic como base inicial | Dump consistente, objetos, configuração recuperável e teste de restauração. |
+| Área                  | Escolha                                                           | Uso previsto                                                                                          |
+| --------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Linguagem/runtime     | TypeScript em modo estrito e Node.js LTS                          | Código de servidor, integrações, worker e tipos compartilhados.                                       |
+| Aplicação             | React e Next.js com App Router                                    | Interface web e endpoints HTTP no mesmo projeto.                                                      |
+| Interface             | Tailwind CSS e shadcn/ui                                          | Componentes próprios, temas e responsividade.                                                         |
+| Tabelas/estado remoto | TanStack Table e TanStack Query                                   | Filtros, seleção em lote, paginação e atualização das telas interativas.                              |
+| Formulários/validação | React Hook Form e Zod                                             | Formulários e validação explícita nas fronteiras do servidor.                                         |
+| I18n                  | next-intl                                                         | pt-BR, inglês, pluralização e formatação.                                                             |
+| Banco relacional      | PostgreSQL                                                        | Persistência, integridade relacional e transações.                                                    |
+| Acesso ao banco       | Drizzle ORM e migrações SQL versionadas                           | Implementação dos repositórios, sem expor o ORM ao domínio.                                           |
+| Isolamento no banco   | RLS PostgreSQL, além da autorização dos serviços                  | Políticas por tenant com role normal restrita e contexto transacional autorizado.                     |
+| Criptografia          | AES-256-GCM na aplicação e envelope; Google Cloud KMS em produção | Conteúdo privado protegido em repouso, com backend autorizado a decifrar.                             |
+| Precisão              | decimal.js e representação decimal exata                          | Valores, quantidades, custos, preços e arredondamentos explícitos.                                    |
+| Tarefas               | pg-boss                                                           | Fila persistente, agendamento e novas tentativas sobre PostgreSQL.                                    |
+| Autenticação          | Better Auth                                                       | Conta local, sessões, senha, TOTP e recuperação; passkeys suportadas como evolução.                   |
+| Gráficos              | Recharts                                                          | Gráficos financeiros interativos, com apresentação acessível.                                         |
+| Open Finance          | Adaptador Meu Pluggy usando SDK oficial Node                      | Dados próprios, respeitando o caminho gratuito escolhido.                                             |
+| Dados de mercado      | Adaptador brapi por MarketDataConnector                           | Instrumentos, cotações e histórico conforme cobertura/plano; posições e proventos manuais no domínio. |
+| IA                    | Adaptador OpenAI usando SDK oficial e Responses API               | Function calling e Structured Outputs validados pelo servidor.                                        |
+| Object storage        | Interface S3 e adaptador com AWS SDK for JavaScript v3            | RustFS local e serviço S3 compatível externo em produção.                                             |
+| PDF                   | Adaptador Playwright/Chromium com templates HTML/CSS              | Geração no worker e armazenamento do resultado no object storage.                                     |
+| Testes                | Vitest, Playwright e fast-check                                   | Regras, integração, jornadas e propriedades financeiras.                                              |
+| Distribuição          | Docker e Docker Compose                                           | Aplicação/worker; dependências locais opcionais por ambiente.                                         |
+| Proxy/HTTPS           | Caddy, conforme ambiente de acesso                                | Terminação TLS e encaminhamento à aplicação.                                                          |
+| Backup                | pg_dump e restic como base inicial                                | Dump consistente, objetos, configuração recuperável e teste de restauração.                           |
 
 Fixar releases estáveis e compatíveis no início da implementação, com dependências e imagens versionadas. Não presumir que versões intituladas `latest`, previews ou betas sejam adequadas para produção.
 
@@ -56,18 +80,18 @@ O diagrama representa dependências de código, não um container por caixa. Reg
 
 Domínio e casos de uso dependem de interfaces próprias. SDKs, chamadas HTTP a provedores, consultas Drizzle, detalhes S3 e bibliotecas de infraestrutura ficam restritos aos adaptadores e à composição da aplicação.
 
-| Interface conceitual | Responsabilidade | Implementação inicial |
-| --- | --- | --- |
-| BankDataConnector | Consultar contas, cartões, movimentos e situação do vínculo externo. | Meu Pluggy / SDK Pluggy. |
-| InvestmentPositionsConnector | Obter custódia e operações privadas quando cobertas. | Pluggy, após prova de cobertura. |
-| MarketDataConnector | Consultar instrumentos, preços, histórico e eventos públicos conforme capacidades disponíveis. | brapi; plano, transporte/SDK e cobertura a validar. |
-| AIConnector | Gerar respostas estruturadas, solicitar ferramentas permitidas e transmitir conteúdo. | OpenAI / Responses API. |
-| Repositórios de domínio | Persistir e consultar entidades e projeções autorizadas, com unidade transacional. | PostgreSQL / Drizzle. |
-| ObjectStorage | Armazenar, ler, inspecionar e remover objetos com contexto e escopo autorizados. | S3 / AWS SDK v3. |
-| JobQueue e JobScheduler | Enfileirar, agendar, acompanhar e repetir tarefas com contexto de tenant. | pg-boss. |
-| IdentityAccess | Identificar ator, sessão e capacidades de acesso. | Better Auth; autorização financeira nos serviços. |
-| PdfRenderer | Transformar um relatório autorizado e versionado em PDF. | Playwright/Chromium. |
-| EncryptionService / KeyProvider | Cifrar/verificar conteúdo e proteger/abrir DEKs com contexto autorizado. | AES-256-GCM/envelope; adaptador Google Cloud KMS em produção e local de teste. |
+| Interface conceitual            | Responsabilidade                                                                               | Implementação inicial                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| BankDataConnector               | Consultar contas, cartões, movimentos e situação do vínculo externo.                           | Meu Pluggy / SDK Pluggy.                                                       |
+| InvestmentPositionsConnector    | Obter custódia e operações privadas quando cobertas.                                           | Pluggy, após prova de cobertura.                                               |
+| MarketDataConnector             | Consultar instrumentos, preços, histórico e eventos públicos conforme capacidades disponíveis. | brapi; plano, transporte/SDK e cobertura a validar.                            |
+| AIConnector                     | Gerar respostas estruturadas, solicitar ferramentas permitidas e transmitir conteúdo.          | OpenAI / Responses API.                                                        |
+| Repositórios de domínio         | Persistir e consultar entidades e projeções autorizadas, com unidade transacional.             | PostgreSQL / Drizzle.                                                          |
+| ObjectStorage                   | Armazenar, ler, inspecionar e remover objetos com contexto e escopo autorizados.               | S3 / AWS SDK v3.                                                               |
+| JobQueue e JobScheduler         | Enfileirar, agendar, acompanhar e repetir tarefas com contexto de tenant.                      | pg-boss.                                                                       |
+| IdentityAccess                  | Identificar ator, sessão e capacidades de acesso.                                              | Better Auth; autorização financeira nos serviços.                              |
+| PdfRenderer                     | Transformar um relatório autorizado e versionado em PDF.                                       | Playwright/Chromium.                                                           |
+| EncryptionService / KeyProvider | Cifrar/verificar conteúdo e proteger/abrir DEKs com contexto autorizado.                       | AES-256-GCM/envelope; adaptador Google Cloud KMS em produção e local de teste. |
 
 Os nomes são conceituais; assinaturas e organização de diretórios serão definidas na implementação. Preferir contratos pequenos por responsabilidade, sem criar uma abstração para cada chamada de biblioteca.
 
@@ -84,9 +108,9 @@ Os nomes são conceituais; assinaturas e organização de diretórios serão def
 
 ## Ambientes e serviços
 
-| Ambiente | Aplicação | Dados e objetos |
-| --- | --- | --- |
-| Local | Web e worker em desenvolvimento ou Docker. | PostgreSQL e RustFS locais; volumes pertencem aos respectivos serviços. |
+| Ambiente | Aplicação                                                         | Dados e objetos                                                          |
+| -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Local    | Web e worker em desenvolvimento ou Docker.                        | PostgreSQL e RustFS locais; volumes pertencem aos respectivos serviços.  |
 | Produção | Web e worker em containers persistentes; proxy quando necessário. | PostgreSQL gerenciado e object storage S3 externo, por exemplo Supabase. |
 
 O Compose local poderá incluir `postgres` e `rustfs`. A implantação de produção deve aceitar apenas as conexões externas, sem iniciar nem exigir essas instâncias locais. Caddy e rotina de backup são componentes operacionais conforme o ambiente.
@@ -102,12 +126,14 @@ Conexões, endpoints e credenciais são fornecidos por variáveis de ambiente, d
 - Usar decimal.js nos cálculos e strings decimais nos contratos. Precisão, escala e arredondamento são definidos por campo e moeda/produto.
 - PostgreSQL `NUMERIC` é a representação exata de referência para campos numéricos cuja persistência nesse formato for permitida pelo desenho criptográfico. Essa escolha não autoriza salvar valores financeiros em texto claro.
 - Conteúdo privado cifrado na aplicação com AES-256-GCM/envelope. KEK de produção fica no Google Cloud KMS por KeyProvider; DEKs persistem somente protegidas. Backend/worker podem decifrar e não há promessa de E2EE ou bloqueio ao dono da infraestrutura.
-- A pesquisa de metadados propõe IDs/estados operacionais e recorte mensal legíveis para selecionar candidatos. Datas exatas, valores, descrições e vínculo privado da carteira permanecem cifrados; classificação física ainda em revisão. Não prometer `SUM`, ordenação ou filtros diretamente sobre ciphertext.
+- A classificação aprovada de metadados permite IDs/estados operacionais e mês de referência legíveis para selecionar candidatos. Datas exatas, valores, descrições e vínculo privado da carteira permanecem cifrados; schema físico e índices ainda não estão implementados. Não prometer `SUM`, ordenação ou filtros diretamente sobre ciphertext.
 - Cálculos e filtros privados ocorrem após abertura autorizada; resumos persistidos também são cifrados e precisam de invalidação/versionamento.
 - Avaliações, quantidades de ativos e custos podem exigir mais precisão que centavos; manter a distinção descrita em [investimentos](investimentos.md).
-- Tenancy e criptografia são requisitos da base, não migrações opcionais para depois do compartilhamento familiar.
+- Tenancy e criptografia são requisitos da base, não migrações opcionais para depois do primeiro uso privado.
 
 ## Fila e integrações
+
+O [plano do worker de 05/11/2026](plano-worker.md) detalha a implementação proposta a partir do código atual: autorização de serviço por tenant, relatórios agendados, notificações, PDFs, testes e operação. Continua sendo planejamento; não representa worker ou integração externa em execução.
 
 - Web e worker compartilham serviços de domínio, mantendo limites de concorrência separados para banco, IA e renderização.
 - Jobs são persistentes e podem executar mais de uma vez. Handlers devem ser idempotentes e preservar proveniência, sem duplicar compras, eventos ou relatórios.
@@ -139,4 +165,4 @@ Vitest para domínio e serviços; fast-check para invariantes financeiras; integ
 
 Antes de persistir dados privados reais em produção, definir e validar o esquema criptográfico e os testes de isolamento. O contrato mínimo está em [segurança multi-tenant](seguranca-multitenant.md).
 
-Permanecem em aberto: formato/biblioteca e granularidade final das DEKs, parâmetros e recursos KMS, classificação física dos metadados, políticas RLS/roles, modelo OpenAI, plano/capacidades da brapi, escalas/arredondamentos, rentabilidade, topologia final, retenção/recuperação e versões das dependências. Um único administrador de plataforma não altera o isolamento obrigatório entre tenants.
+Permanecem em aberto: formato/biblioteca dos envelopes e implementação de DEKs por tenant/finalidade/versão já aprovada, parâmetros e recursos KMS, classificação física dos metadados, políticas RLS/roles, modelo OpenAI, plano/capacidades da brapi, escalas/arredondamentos, rentabilidade, topologia final, retenção/recuperação e versões das dependências. Um único administrador de plataforma não altera o isolamento obrigatório entre tenants.

@@ -2,6 +2,16 @@
 
 Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](../agent.md). Todos são escopo desejado; a sequência de implementação está em [entrega e aceite](entrega-e-aceite.md).
 
+**Implementação local em 01/11/2026:** o [ciclo de contas/lançamentos](ciclo-local-contas-lancamentos.md) atende parcialmente RF-01/02/03/06 em memória, com BRL e dados inventados. Os itens abaixo continuam sendo o catálogo completo; sua presença não indica implementação. Saldos e os módulos dependentes permanecem pendentes.
+
+**Incremento em 02/11/2026:** as [melhorias mantidas do comparativo](melhorias-comparativo.md) acrescentam consultas rápidas e CSV filtrado sintético, atendendo partes de RF-06/12. A categorização em lote foi retirada da implementação por solicitação do usuário; edição em lote segue como requisito futuro de RF-02. Importação, backup, conciliação e persistência real continuam pendentes.
+
+**Incremento em 03/11/2026:** as [pendências implementadas](modulos-pendencias.md) atendem boa parte de RF-01 a RF-15, RF-21 e RF-30, em desenvolvimento e com dados inventados. RF-16 a RF-20 e RF-22 existem só como [conectores](conectores-externos.md). Este catálogo continua descrevendo o escopo completo.
+
+## Apresentação pública — RF-23, RF-24 e RF-25
+
+A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio parcial do Vintilha, sem indicadores financeiros no hero ou dados privados do visitante. Usa capturas reais inteiramente fictícias, temas e idiomas equivalentes. O servidor escolhe Entrar (`/login`) ou Abrir meu espaço (`/app`, a visão geral) conforme o acesso existente; destinos administrativos (D-39) e troca obrigatória de senha são preservados pelo resolvedor central. Cadastro público continua fechado; recursos futuros não são anunciados como disponíveis.
+
 ## RF-01 — Contas e consolidação
 
 - Criar, editar, favoritar, ordenar e arquivar contas correntes, poupanças, carteiras digitais, dinheiro, investimentos e passivos.
@@ -11,16 +21,19 @@ Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](.
 - Permitir incluir/excluir contas de uma análise e apresentar visão individual ou consolidada.
 - Arquivar preserva histórico e referências. Remover vínculo externo, arquivar e apagar dados são operações distintas.
 - Conta manual pode ser associada a conta importada com prévia revisão do histórico; não criar automaticamente uma segunda conta para o mesmo produto.
-- Definir se o saldo inicial é anterior ou posterior aos movimentos de sua data. Importar histórico mais antigo exige revisão dessa referência; saldo inicial e movimentos já incluídos nele não podem ser somados novamente.
+- Decisão D-28: o saldo inicial é imediatamente anterior aos movimentos de sua data. Importar histórico mais antigo exige revisão dessa referência; saldo inicial e movimentos já incluídos nele não podem ser somados novamente.
 
 ## RF-02 — Lançamentos e organização
 
 - Registrar receitas, despesas, transferências, ajustes e reembolsos, preservando sua natureza.
 - Guardar valor, moeda, descrição original, nome legível do favorecido, datas relevantes, conta/cartão, categoria, tags, notas, status e origem.
 - Categorias e subcategorias editáveis, com possibilidade de reorganizar sem apagar o histórico. Tags atendem recortes como viagem, casa e trabalho.
-- Dividir um lançamento entre categorias, pessoas ou projetos sem alterar o total original. Evitar erro de arredondamento no rateio.
+- Cada categoria, subcategoria e tag tem um ícone do catálogo Lucide local, selecionável na organização; o identificador é validado e a interface preserva o nome textual junto ao símbolo.
+- Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [revisão da interface](redesign-interface.md#revisão-de-organização--02112026) e seus critérios de aceite.
+- Dividir um lançamento entre categorias, pessoas ou projetos sem alterar o total original. Evitar erro no ajuste dos centavos.
 - Buscar por texto e combinar filtros de data, conta, instituição, cartão, categoria, valor, status, tag e origem; salvar visões úteis.
 - Oferecer edição em lote com prévia dos itens afetados e opção de desfazer quando aplicável.
+- A prévia de lote informa categoria anterior/nova, quantidade e itens sem mudança; aplicação revalida versões e pertencimento de toda a seleção antes de publicar. Conflito não permite alterações parciais nem muda origem, valor ou histórico anterior. Transferências próprias não compõem o trabalho de receitas/despesas sem categoria.
 - Anexar comprovantes e documentos, com acesso restrito ao mesmo escopo do lançamento.
 - Persistir anexos e arquivos privados em object storage S3 via interface interna; PostgreSQL guarda referências e metadados protegidos. Aplicar isolamento de tenant e criptografia conforme [segurança](seguranca-multitenant.md).
 - Renomear estabelecimentos e categorizar por regras editáveis; permitir exceções específicas.
@@ -45,7 +58,9 @@ Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](.
 - Distinguir possível duplicação de ingestão de possível cobrança duplicada pelo estabelecimento. A segunda hipótese não autoriza apagar registros bancários.
 - Mostrar candidatos à duplicação com valor, datas, descrição, origem e conta. Permitir manter ambos, associar ou corrigir.
 - Fila única com filtros para categorias incertas, transferências sem par, diferenças de saldo, importações incompletas, recorrências sugeridas e possíveis duplicações.
-- Apresentar o impacto antes de criar ajuste de saldo; registrar justificativa e origem. Não usar ajuste automático para esconder dados faltantes.
+- Na conciliação aberta com diferença de saldo, oferecer “Adicionar movimentação” no próprio contexto, usando o formulário completo com a conta conferida fixa. Manter outras contas como destino de transferências, conservar o período e atualizar movimentos/diferença ao salvar. Não assumir que a diferença é o valor de um movimento faltante. “Registrar ajuste” permanece como alternativa.
+- Apresentar o impacto antes de criar ajuste de saldo; registrar origem e justificativa quando informada. Não usar ajuste automático para esconder dados faltantes.
+- Justificativa de ajuste é opcional, com limite de 300 caracteres validado na interface e no servidor e contador atual/máximo. Se estiver vazia (inclusive só espaços), pedir confirmação explícita antes de enviar; cancelar mantém o formulário. Todos os campos de texto livre seguem os [limites de texto e redimensionamento](interface-i18n.md#limites-de-texto-livre--03112026).
 - Proteger registros conciliados contra alterações acidentais; uma revisão deve ficar no histórico.
 - Uma conta com dados incompletos ou falha de sincronização não pode aparecer como integralmente conferida por inferência.
 
@@ -57,7 +72,7 @@ Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](.
 - Organizar compras, parcelas, tarifas, anuidade, juros, IOF, estornos e pagamentos de cada ciclo.
 - Representar uma compra parcelada como compromisso com valor total, quantidade de parcelas, parcela atual e compromissos restantes.
 - Quando a origem informar apenas parcelas isoladas, permitir associação revisável e indicar o que foi inferido. Não inventar parcelas futuras como confirmadas.
-- Preservar o valor total após rateio de centavos. Exemplo sintético: R$ 100 em três parcelas deve somar exatamente R$ 100.
+- Preservar o valor total após distribuir os centavos. Exemplo sintético: R$ 100 em três parcelas deve somar exatamente R$ 100.
 - Distinguir parcelamento de compra, parcelamento de fatura e crédito rotativo. Os dois últimos geram obrigação financeira e possíveis encargos próprios.
 - Relacionar estorno total ou parcial à compra; admitir diferença entre a data da despesa e a do crédito.
 - Mudança de fechamento ou vencimento não pode reorganizar faturas históricas confirmadas sem revisão.
@@ -66,15 +81,17 @@ Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](.
 
 O produto deve oferecer e rotular separadamente:
 
-| Visão | Pergunta respondida | Regra funcional |
-| --- | --- | --- |
-| Compra/consumo total | Quanto comprei no período? | Exibe a compra total uma vez na data de aquisição, quando esse vínculo é conhecido. |
-| Compromissos mensais | Quanto comprometi em cada mês? | Exibe parcelas atribuídas ao ciclo/mês e destaca compromissos futuros. |
-| Caixa | Quanto dinheiro entrou e saiu? | Mostra o fluxo das contas e pagamentos nas datas efetivas. |
+| Visão                | Pergunta respondida            | Regra funcional                                                                     |
+| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
+| Compra/consumo total | Quanto comprei no período?     | Exibe a compra total uma vez na data de aquisição, quando esse vínculo é conhecido. |
+| Compromissos mensais | Quanto comprometi em cada mês? | Exibe parcelas atribuídas ao ciclo/mês e destaca compromissos futuros.              |
+| Caixa                | Quanto dinheiro entrou e saiu? | Mostra o fluxo das contas e pagamentos nas datas efetivas.                          |
 
 Relatórios não devem misturar essas bases em um mesmo total sem explicação. A escolha padrão da visão do dashboard será validada na discussão de produto/implementação; todas as visões são escopo desejado.
 
 ## RF-06 — Dashboard
+
+- Visão geral compacta, com resumos e acesso às páginas de cada área; detalhes completos e insights contextualizados ficam nos respectivos módulos (D-27). Não concentrar todas as listas na home.
 
 - Saldo por conta e consolidado, receitas, despesas, resultado e tendência do período.
 - Categorias e estabelecimentos com maior participação; comparação com período equivalente.
@@ -135,7 +152,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Guardar cada declaração de quantidade com data efetiva e histórico de revisões; nova posição não apaga a anterior. Permitir começar o acompanhamento pela cotação de referência, sem exigir custo de aquisição antigo.
 - Diferenciar evolução do valor da carteira, variação de preço desde uma referência e ganho/rentabilidade. Mudança de quantidade sem operação/valor informado permanece não explicada para os cálculos afetados, sem inventar compra, venda, aporte ou lucro.
 - Permitir dividendos e outros proventos manuais por valor unitário ou total, com ativo de origem, moeda, data de recebimento e escopo de conta(s). Converter pela quantidade elegível na data de direito confirmada, preservando dado digitado, base, bruto/líquido e arredondamentos; base desconhecida não impede guardar o valor conhecido.
-- Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial e métricas indisponíveis; não substituir ausências por zero.
+- Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial; os cálculos não tratam ausência como zero. Na tela, o valor ausente aparece como zero neutro com o próximo passo (D-37, [redesign](redesign-interface.md)).
 - Registrar operações, proventos e eventos com proveniência; reconciliar histórico com posição inicial, ajustes manuais e registros externos antes de atualizar a carteira.
 - Separar aportes/resgates de valorização e rendimentos; transferência para investimento não é automaticamente despesa de consumo.
 - Mostrar evolução do patrimônio, alocação e obrigações futuras, sem duplicar ativos registrados também em contas.
@@ -150,20 +167,26 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Mostrar registros aceitos, rejeitados e causas; permitir corrigir e reprocessar sem perder o progresso válido.
 - Preservar origem e vínculo com o lote importado. Associar histórico anterior à data do saldo inicial de forma revisável.
 - Exportar CSV dos recortes de lançamentos e permitir exportação integral dos dados em formato documentado.
+- O CSV do recorte usa a mesma consulta autorizada da interface, com granularidade declarada de operação ou ponta, sinais exatos, status e contexto de filtros. Escapar delimitadores/aspas e neutralizar fórmulas textuais sem alterar valores numéricos. Confirmar o conteúdo sensível mesmo com privacidade visual; CSV parcial não é backup integral.
 - Exportação completa inclui categorias, regras, relações entre transferências, parcelas, metas e referências a anexos; segredos não integram exportações comuns.
 - Relatórios devem ser exportáveis em PDF e em dados tabulares; um documento exportado preserva período, filtros, moeda, base de cálculo e data de geração.
 - PDF de extrato e outros formatos de entrada são extensões a avaliar; CSV/OFX são os compromissos iniciais de importação.
 
-## RF-13 — Espaços, compartilhamento e rateios
+## RF-13 — Espaço pessoal exclusivo, isolamento e acertos
 
-- Arquitetura multi-tenant, autorização e criptografia da persistência são requisitos da base, mesmo no primeiro uso pessoal; a evolução abaixo se refere à experiência de colaboração.
-- Evoluir para espaços pessoal e familiar, mantendo os dados pessoais privados por padrão.
-- Permissões de proprietário, edição e leitura, com seleção do escopo compartilhado e revogação de acesso.
-- Compartilhar uma conta/visão não compartilha automaticamente segredos, conversas privadas ou outras contas.
-- Dividir despesas por proporção, valores ou partes iguais; registrar quem pagou e quanto cada pessoa deve.
-- Reembolso liquida o valor a receber/pagar; não deve inflar receitas ou reduzir despesas sem a política do relatório estar explícita.
-- Distinguir valor total desembolsado de parcela econômica do próprio usuário.
-- A aquisição de dados bancários de outras pessoas é condicionada a um caminho permitido pelo provedor; não está coberta pela autorização pessoal atual.
+Atualizado por D-29 em 01/11/2026, substituindo a proposta de colaboração/participação em vários espaços.
+
+- Cada usuário possui exatamente um espaço pessoal exclusivo. Um usuário não participa nem obtém permissão sobre o espaço de outro. Sem convites ou papéis de leitor/editor entre usuários.
+- Tenant continua fronteira de isolamento desde a base, incluindo consultas, relações, agregações, objetos, jobs, IA e exportações.
+- Admin gerencia contas de acesso, estados e conexões operacionais sanitizadas; não lê nem edita contas bancárias, movimentos ou conteúdo privado alheio, nem assume outra identidade.
+- Em `/app/sharing`, **Novo acerto** oferece dois tipos separados no domínio e na interface: **Dividir uma despesa** e **Registrar um valor entre pessoas** (refinamento solicitado em 04/11/2026). A escolha inicial leva somente ao formulário selecionado; trocar tipo preserva o rascunho enquanto aberto. O avulso usa Vou receber/Vou pagar e um campo para a outra pessoa, mantendo devedor/recebedor explícitos no domínio. Ver [simplificação do pop-up](redesign-interface.md#simplificação-de-novo-acerto--04112026).
+- Divisões mantêm partes iguais, proporção ou valores, sempre incluindo o usuário. Quem pagou é quem desembolsou o total; as partes definem responsabilidades. Desembolso e Minha parte continuam exclusivos de despesas divididas, com os mesmos significados.
+- Valores avulsos registram diretamente quem deve, quem recebe, valor positivo em reais, data e descrição. Exatamente uma das partes é o usuário; a outra é um nome local do espaço pessoal. Não exigem despesa dividida, participantes artificiais ou lançamento ligado e não criam caixa, receita ou despesa ao serem cadastrados.
+- Os dois tipos atualizam os saldos por pessoa de Quem me deve e A quem devo, com a direção explícita. Coleção e detalhes distinguem o tipo; o filtro por pessoa considera ambos.
+- Pagamentos parciais ou integrais ficam vinculados ao registro correto, reduzem somente o saldo correspondente e não podem ultrapassar o aberto, inclusive sob concorrência. Repetir o mesmo pedido não duplica o pagamento; reutilizar a chave para outro registro é conflito.
+- Cada pagamento grava caixa na conta em reais escolhida como reembolso/acerto (`reimbursement`), de entrada quando o usuário recebe ou de saída quando paga. Não entra em receita, despesa ou resultado e não muda o custo econômico da divisão. O movimento e a liquidação são atômicos.
+- Nomes são registros locais, sem convites, compartilhamento, contas de acesso ou leitura por terceiros. Valores persistidos seguem cifra por tenant; metadados legíveis seguem D-36. A implementação continua limitada a desenvolvimento com dados sintéticos.
+- Conexões bancárias são do próprio usuário e não autorizam coleta ou leitura de dados de outro espaço.
 
 ## RF-14 — Multimoeda
 
@@ -189,3 +212,8 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Começar com leitura; operações de escrita futuras precisam de autorização delimitada e trilha de auditoria.
 - Permitir revogar acesso e restringir escopo; não expor segredos dos provedores nas respostas.
 - Contratos, protocolos específicos, autenticação e implementação serão definidos na discussão técnica.
+
+
+## RF-28 — Administração do beta fechado (D-39)
+
+Entregue parcialmente em desenvolvimento: administrador único com e-mail/conta separados e navegação exclusiva, autenticação por e-mail/senha sem MFA obrigatório, bootstrap operacional explícito; cadastro público fechado. O [painel](painel-administrativo.md) cria/lista/consulta/edita/bloqueia/reativa/exclui participantes, define senha temporária, encerra sessões, verifica integrações e consulta a auditoria. Credenciais são entregues pessoalmente, sem envio de e-mail. Senha inicial/temporária exige troca por flag persistente, verificada no servidor antes de páginas, APIs e operações financeiras. Troca exige senha atual e nova diferente, revoga sessões e só então libera novo login. Auditoria sanitizada registra ações concluídas. Sem impersonação, acesso financeiro administrativo ou exclusão definitiva. [Implementação e limites](administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta); recuperação do próprio administrador, retenção e aceite operacional permanecem pendentes.

@@ -1,0 +1,197 @@
+x-application: &application
+  image: vintilha-development:local
+  build:
+    context: .
+    target: development
+  init: true
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  postgres:
+    image: postgres:18.6-trixie@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DEV_POSTGRES_DB:-vintilha_development}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets:
+      - postgres-password
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  rustfs:
+    image: rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+    restart: unless-stopped
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/rustfs.env
+    environment:
+      RUSTFS_ADDRESS: :9000
+      RUSTFS_CONSOLE_ADDRESS: :9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_VOLUMES: /data
+      RUSTFS_OBS_LOGGER_LEVEL: error
+      RUSTFS_OBS_LOG_DIRECTORY: /var/log/rustfs
+    volumes:
+      - rustfs_data:/data
+    tmpfs:
+      - /var/log/rustfs:uid=10001,gid=10001,mode=0700
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${RUSTFS_API_PORT:-9000}:9000"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${RUSTFS_CONSOLE_PORT:-9001}:9001"
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:9000/health]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
+  prepare-keys:
+    <<: *application
+    user: "0:0"
+    environment:
+      VINTILHA_SYNTHETIC_DATABASE: "true"
+    command: [node, scripts/prepare-development-keys.mjs]
+    secrets:
+      - source: local-kek
+        target: kek.bin
+      - source: identity-index
+        target: identity-index.bin
+    volumes:
+      - development_keys:/run/vintilha-keys
+
+  database-bootstrap:
+    <<: *application
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/database-bootstrap.env
+    command: [node, --import, tsx, scripts/bootstrap-development.mts, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    <<: *application
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/migrations.env
+    command: [npm, run, "db:migrate:synthetic"]
+    depends_on:
+      database-bootstrap:
+        condition: service_completed_successfully
+
+  storage-bootstrap:
+    <<: *application
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/storage.env
+    command: [node, --import, tsx, scripts/bootstrap-development.mts, storage]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+  web:
+    <<: *application
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/web.env
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      # next dev restarts itself near the heap limit, dropping requests. The default (about 2 GB
+      # here) is too small to compile every route; development only.
+      NODE_OPTIONS: --max-old-space-size=5120
+    volumes:
+      - development_keys:/run/vintilha-keys:ro
+    cap_drop:
+      - ALL
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      prepare-keys:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+      storage-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+      start_period: 30s
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+          initial_sync: true
+        - action: sync
+          path: ./public
+          target: /app/public
+          initial_sync: true
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./next.config.ts
+        - action: rebuild
+          path: ./tsconfig.json
+        - action: rebuild
+          path: ./postcss.config.mjs
+
+  provision-user:
+    <<: *application
+    profiles: [tools]
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/provision.env
+    command: [npm, run, "access:provision"]
+    environment:
+      VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
+    stdin_open: true
+    volumes:
+      - development_keys:/run/vintilha-keys:ro
+
+  provision-admin:
+    <<: *application
+    profiles: [tools]
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/provision.env
+    command: [npm, run, "access:provision-admin"]
+    environment:
+      VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
+    stdin_open: true
+    volumes:
+      - development_keys:/run/vintilha-keys:ro
+
+  check-development:
+    <<: *application
+    profiles: [tools]
+    env_file:
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/web.env
+      - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/storage.env
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DEVELOPMENT_WEB_ENDPOINT: http://web:3000
+    command: [node, --import, tsx, scripts/bootstrap-development.mts, check]
+    volumes:
+      - development_keys:/run/vintilha-keys:ro
+
+secrets:
+  postgres-password:
+    file: ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/postgres-password
+  local-kek:
+    file: ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/kek.bin
+  identity-index:
+    file: ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/identity-index.bin
+
+volumes:
+  postgres_data:
+  rustfs_data:
+  development_keys:

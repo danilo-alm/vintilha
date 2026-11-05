@@ -1,0 +1,504 @@
+import { Money } from "@/modules/transactions/domain/ledger";
+
+export const cardBrands = [
+  "visa",
+  "mastercard",
+  "elo",
+  "amex",
+  "hipercard",
+  "other",
+] as const;
+export const chargeKinds = [
+  "purchase",
+  "fee",
+  "annual-fee",
+  "interest",
+  "iof",
+  "refund",
+] as const;
+export type ChargeKind = (typeof chargeKinds)[number];
+export interface CardDetails {
+  nickname: string;
+  institutionId: string | null;
+  /** Masked identifier: the last four digits only, never the full number. */
+  last4: string | null;
+  product: string;
+  /** Informed by the issuer (1–31). Short months use their last day. */
+  closingDay: number;
+  dueDay: number;
+  /** Informed limit. Availability derived from it is a local estimate. */
+  creditLimit: string | null;
+  payAccountId: string | null;
+  currency: "BRL";
+  /** Network printed on the card. Text only: no network logo has validated provenance yet. */
+  brand?: (typeof cardBrands)[number] | null;
+}
+/** Terms that ruled cycles up to `untilCycle`. Changing a card never rewrites these (RF-05). */
+export interface CardTerms {
+  untilCycle: string;
+  closingDay: number;
+  dueDay: number;
+}
+export interface Card extends CardDetails {
+  id: string;
+  version: number;
+  archived: boolean;
+  termsHistory?: CardTerms[];
+}
+export interface ChargeDetails {
+  cardId: string;
+  kind: ChargeKind;
+  /** Purchase date, or the credit date for a refund. */
+  date: string;
+  description: string;
+  merchant: string;
+  /**
+   * Full plan (`installmentNumber` null): the total, split across `installments`.
+   * Isolated installment: the amount of that single installment; no future ones are invented.
+   */
+  amount: string;
+  installments: number;
+  installmentNumber: number | null;
+  /** Explicit cycle (YYYY-MM of the closing date) of the first known installment. */
+  firstCycle: string;
+  categoryId: string | null;
+  refundOf: string | null;
+  requestId: string | null;
+  /** Fingerprint of the statement line that created this charge. */
+  externalId?: string | null;
+  /**
+   * Isolated installments associated as one purchase. The link is inferred and revisable; future
+   * installments stay unconfirmed until they appear.
+   */
+  planGroupId?: string | null;
+}
+export interface Charge extends ChargeDetails {
+  id: string;
+  version: number;
+}
+export const obligationTypes = ["invoice-installment", "revolving"] as const;
+/**
+ * Invoice financing and revolving credit are obligations, not purchases: the financed part leaves
+ * the invoice and returns in later cycles with the issuer's charges, informed by the user.
+ */
+export interface Obligation {
+  id: string;
+  version: number;
+  cardId: string;
+  type: (typeof obligationTypes)[number];
+  /** Invoice whose unpaid part was financed. */
+  cycle: string;
+  financedAmount: string;
+  installments: number;
+  installmentAmount: string;
+  firstCycle: string;
+  note: string;
+}
+export interface ScheduledItem {
+  chargeId: string;
+  kind: ChargeKind | "financed-credit" | "invoice-installment" | "revolving";
+  description: string;
+  number: number;
+  of: number;
+  cycle: string;
+  /** Positive charges, negative credits. */
+  amount: string;
+  /** True when the installment comes from an informed plan, false for an isolated record. */
+  planned: boolean;
+}
+export interface CardPayment {
+  cardId: string;
+  entryId: string;
+  date: string;
+  amount: string;
+  accountId: string;
+  cycle: string;
+}
+
+export function addMonths(cycle: string, months: number) {
+  const [year, month] = cycle.split("-").map(Number) as [number, number];
+  const index = year * 12 + (month - 1) + months;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+export function daysInMonth(cycle: string) {
+  const [year, month] = cycle.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+const clampDay = (cycle: string, day: number) =>
+  `${cycle}-${String(Math.min(day, daysInMonth(cycle))).padStart(2, "0")}`;
+type DayTerms = Pick<CardDetails, "closingDay"> & {
+  dueDay?: number;
+  termsHistory?: CardTerms[];
+};
+/** Terms in force on a cycle: the earliest revision that still covers it, or the current ones. */
+export function termsOn(card: DayTerms, cycle: string) {
+  const old = [...(card.termsHistory ?? [])]
+    .sort((a, b) => a.untilCycle.localeCompare(b.untilCycle))
+    .find((terms) => cycle <= terms.untilCycle);
+  return {
+    closingDay: old?.closingDay ?? card.closingDay,
+    dueDay: old?.dueDay ?? card.dueDay ?? 1,
+  };
+}
+export function closingDate(card: DayTerms, cycle: string) {
+  return clampDay(cycle, termsOn(card, cycle).closingDay);
+}
+/** The due date falls in the cycle month when it is after the closing day, otherwise the next. */
+export function dueDate(
+  card: DayTerms & Pick<CardDetails, "dueDay">,
+  cycle: string,
+) {
+  const terms = termsOn(card, cycle);
+  return clampDay(
+    terms.dueDay > terms.closingDay ? cycle : addMonths(cycle, 1),
+    terms.dueDay,
+  );
+}
+export function openingDate(card: DayTerms, cycle: string) {
+  const previous = closingDate(card, addMonths(cycle, -1));
+  const next = new Date(`${previous}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+/**
+ * Suggestion only: a purchase up to and including the closing day belongs to that month's cycle.
+ * The user confirms the cycle explicitly; the bank's own boundary rule is never guessed silently.
+ */
+export function suggestCycle(card: DayTerms, date: string) {
+  const month = date.slice(0, 7);
+  return date <= closingDate(card, month) ? month : addMonths(month, 1);
+}
+
+const cents = (value: string) => BigInt(new Money(value).times(100).toFixed(0));
+const fromCents = (value: bigint) => {
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  return `${negative ? "-" : ""}${abs / 100n}.${String(abs % 100n).padStart(2, "0")}`;
+};
+/**
+ * Splits a total in centavos. The residual centavos stay in the first installments (one each),
+ * so R$ 100,00 in three installments is 33,34 + 33,33 + 33,33 and always sums to the total.
+ * The placement of the residual is an implementation choice pending confirmation.
+ */
+export function splitInstallments(total: string, count: number) {
+  const all = cents(total);
+  const n = BigInt(count);
+  const base = all / n;
+  const remainder = Number(all % n);
+  return Array.from({ length: count }, (_, index) =>
+    fromCents(base + (index < remainder ? 1n : 0n)),
+  );
+}
+export function schedule(charge: Charge): ScheduledItem[] {
+  const common = {
+    chargeId: charge.id,
+    kind: charge.kind,
+    description: charge.description,
+  };
+  if (charge.kind === "refund")
+    return [
+      {
+        ...common,
+        number: 1,
+        of: 1,
+        cycle: charge.firstCycle,
+        amount: fromCents(-cents(charge.amount)),
+        planned: false,
+      },
+    ];
+  if (charge.installmentNumber !== null)
+    return [
+      {
+        ...common,
+        number: charge.installmentNumber,
+        of: charge.installments,
+        cycle: charge.firstCycle,
+        amount: new Money(charge.amount).toFixed(2),
+        planned: false,
+      },
+    ];
+  return splitInstallments(charge.amount, charge.installments).map(
+    (amount, index) => ({
+      ...common,
+      number: index + 1,
+      of: charge.installments,
+      cycle: addMonths(charge.firstCycle, index),
+      amount,
+      planned: true,
+    }),
+  );
+}
+export function obligationSchedule(obligation: Obligation): ScheduledItem[] {
+  const common = {
+    chargeId: obligation.id,
+    description: obligation.note,
+    planned: true,
+  };
+  return [
+    {
+      ...common,
+      kind: "financed-credit",
+      number: 1,
+      of: 1,
+      cycle: obligation.cycle,
+      amount: fromCents(-cents(obligation.financedAmount)),
+    },
+    ...Array.from(
+      { length: obligation.installments },
+      (_, index): ScheduledItem => ({
+        ...common,
+        kind: obligation.type,
+        number: index + 1,
+        of: obligation.installments,
+        cycle: addMonths(obligation.firstCycle, index),
+        amount: new Money(obligation.installmentAmount).toFixed(2),
+      }),
+    ),
+  ];
+}
+/** Charges the issuer adds on top of what was financed; zero when the informed total matches. */
+export function obligationCharges(
+  obligation: Pick<
+    Obligation,
+    "financedAmount" | "installments" | "installmentAmount"
+  >,
+) {
+  return new Money(obligation.installmentAmount)
+    .times(obligation.installments)
+    .minus(obligation.financedAmount)
+    .toFixed(2);
+}
+export function currentCycle(card: DayTerms, today: string) {
+  return suggestCycle(card, today);
+}
+
+export type InvoiceStatus =
+  "open" | "future" | "closed" | "overdue" | "partial" | "paid";
+export interface Invoice {
+  cardId: string;
+  cycle: string;
+  opening: string;
+  closing: string;
+  due: string;
+  status: InvoiceStatus;
+  items: ScheduledItem[];
+  total: string;
+  paid: string;
+  outstanding: string;
+  payments: CardPayment[];
+}
+export function buildInvoice(
+  card: Card,
+  cycle: string,
+  items: ScheduledItem[],
+  payments: CardPayment[],
+  today: string,
+): Invoice {
+  const own = items.filter((item) => item.cycle === cycle);
+  const settled = payments.filter((item) => item.cycle === cycle);
+  const total = own.reduce((sum, item) => sum.plus(item.amount), new Money(0));
+  const paid = settled.reduce(
+    (sum, item) => sum.plus(item.amount),
+    new Money(0),
+  );
+  const outstanding = total.minus(paid);
+  const due = dueDate(card, cycle);
+  const now = currentCycle(card, today);
+  let status: InvoiceStatus;
+  if (cycle > now) status = "future";
+  else if (cycle === now) status = "open";
+  else if (total.gt(0) && outstanding.lte(0)) status = "paid";
+  else if (paid.gt(0) && outstanding.gt(0)) status = "partial";
+  else if (outstanding.gt(0) && today > due) status = "overdue";
+  else status = "closed";
+  // A partially paid invoice that is past due remains partial; the due date stays visible.
+  return {
+    cardId: card.id,
+    cycle,
+    opening: openingDate(card, cycle),
+    closing: closingDate(card, cycle),
+    due,
+    status,
+    items: own,
+    total: total.toFixed(2),
+    paid: paid.toFixed(2),
+    outstanding: outstanding.toFixed(2),
+    payments: settled,
+  };
+}
+export function invoicesOf(
+  card: Card,
+  charges: Charge[],
+  payments: CardPayment[],
+  today: string,
+  obligations: readonly Obligation[] = [],
+) {
+  const items = [
+    ...charges.filter((c) => c.cardId === card.id).flatMap(schedule),
+    ...obligations
+      .filter((o) => o.cardId === card.id)
+      .flatMap(obligationSchedule),
+  ];
+  payments = payments.filter((p) => p.cardId === card.id);
+  const cycles = new Set([
+    currentCycle(card, today),
+    ...items.map((item) => item.cycle),
+    ...payments.map((item) => item.cycle),
+  ]);
+  return [...cycles]
+    .sort((a, b) => b.localeCompare(a))
+    .map((cycle) => buildInvoice(card, cycle, items, payments, today));
+}
+/**
+ * Local estimate only: unpaid known invoices plus every later committed installment.
+ * The issuer's own used/available limit is a different, informed figure.
+ */
+export function limitEstimate(card: Card, invoices: Invoice[]) {
+  if (card.creditLimit === null) return null;
+  const used = invoices.reduce(
+    (sum, invoice) =>
+      invoice.outstanding.startsWith("-") ? sum : sum.plus(invoice.outstanding),
+    new Money(0),
+  );
+  return {
+    limit: new Money(card.creditLimit).toFixed(2),
+    used: used.toFixed(2),
+    available: new Money(card.creditLimit).minus(used).toFixed(2),
+  };
+}
+export interface MonthViews {
+  month: string;
+  /** Purchases once, on their purchase date; isolated installments cannot be totalled. */
+  consumption: { total: string; count: number; incomplete: boolean };
+  /** Installments, charges and credits attributed to the month's cycle. */
+  commitments: { total: string; count: number };
+  /** Card-payment outflows from accounts, on their effective dates. */
+  cash: { total: string; count: number };
+  /** The three bases answer different questions and are never added together. */
+  separateBases: true;
+}
+export function monthViews(
+  charges: Charge[],
+  payments: CardPayment[],
+  month: string,
+  cardIds?: Set<string>,
+  obligations: readonly Obligation[] = [],
+): MonthViews {
+  const own = charges.filter((c) => !cardIds || cardIds.has(c.cardId));
+  const purchases = own.filter(
+    (c) => c.kind === "purchase" && c.date.startsWith(month),
+  );
+  const full = purchases.filter((c) => c.installmentNumber === null);
+  // Financing is an obligation of the cycle (RF-05): with it, this base matches the invoices.
+  const commitments = [
+    ...own.flatMap(schedule),
+    ...obligations
+      .filter((o) => !cardIds || cardIds.has(o.cardId))
+      .flatMap(obligationSchedule),
+  ].filter((item) => item.cycle === month);
+  const cash = payments.filter((p) => p.date.startsWith(month));
+  const sum = (values: string[]) =>
+    values.reduce((total, v) => total.plus(v), new Money(0)).toFixed(2);
+  return {
+    month,
+    consumption: {
+      total: sum(full.map((c) => c.amount)),
+      count: full.length,
+      incomplete: purchases.length !== full.length,
+    },
+    commitments: {
+      total: sum(commitments.map((item) => item.amount)),
+      count: commitments.length,
+    },
+    cash: { total: sum(cash.map((p) => p.amount)), count: cash.length },
+    separateBases: true,
+  };
+}
+
+/** What a change of closing or due day would do to each known invoice, before it is applied. */
+export function termsImpact(
+  card: Card,
+  next: Pick<CardDetails, "closingDay" | "dueDay">,
+  fromCycle: string,
+  cycles: readonly string[],
+) {
+  const revised = withNewTerms(card, next, fromCycle);
+  return [...cycles].sort().map((cycle) => {
+    const closing = closingDate(card, cycle),
+      due = dueDate(card, cycle);
+    const newClosing = closingDate(revised, cycle),
+      newDue = dueDate(revised, cycle);
+    return {
+      cycle,
+      closing,
+      due,
+      newClosing,
+      newDue,
+      changes: closing !== newClosing || due !== newDue,
+      preserved: cycle < fromCycle,
+    };
+  });
+}
+/** Cycles before `fromCycle` keep the terms they were confirmed with. */
+export function withNewTerms<T extends Card>(
+  card: T,
+  next: Pick<CardDetails, "closingDay" | "dueDay">,
+  fromCycle: string,
+): T {
+  const history = (card.termsHistory ?? []).filter(
+    (terms) => terms.untilCycle < fromCycle,
+  );
+  const previous = termsOn(card, addMonths(fromCycle, -1));
+  return {
+    ...card,
+    closingDay: next.closingDay,
+    dueDay: next.dueDay,
+    termsHistory: [
+      ...history,
+      { untilCycle: addMonths(fromCycle, -1), ...previous },
+    ],
+  };
+}
+export interface InstallmentGroupCandidate {
+  chargeIds: string[];
+  merchant: string;
+  of: number;
+  numbers: number[];
+}
+const merchantKey = (charge: Charge) =>
+  (charge.merchant || charge.description)
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/(?:parc(?:ela)?\.?\s*)?\d{1,2}\s*(?:\/|de)\s*\d{1,2}/giu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+/**
+ * Isolated installments that look like one purchase: same establishment and plan size, distinct
+ * numbers, values within one centavo. A suggestion; the user confirms the association.
+ */
+export function installmentCandidates(
+  charges: readonly Charge[],
+): InstallmentGroupCandidate[] {
+  const groups = new Map<string, Charge[]>();
+  for (const charge of charges) {
+    if (charge.installmentNumber === null || charge.planGroupId) continue;
+    const key = `${charge.cardId}|${merchantKey(charge)}|${charge.installments}`;
+    groups.set(key, [...(groups.get(key) ?? []), charge]);
+  }
+  const out: InstallmentGroupCandidate[] = [];
+  for (const group of groups.values()) {
+    const numbers = group.map((charge) => charge.installmentNumber!);
+    if (group.length < 2 || new Set(numbers).size !== numbers.length) continue;
+    const base = new Money(group[0]!.amount);
+    if (group.some((charge) => base.minus(charge.amount).abs().gt("0.01")))
+      continue;
+    out.push({
+      chargeIds: group.map((charge) => charge.id),
+      merchant: group[0]!.merchant || group[0]!.description,
+      of: group[0]!.installments,
+      numbers: [...numbers].sort((a, b) => a - b),
+    });
+  }
+  return out;
+}

@@ -1,0 +1,1145 @@
+{
+  "classification": "Entirely synthetic authoring data; no real person, institution, account, merchant or asset. Every name and amount was invented for the public landing captures.",
+  "referenceDate": "2026-11-04",
+  "syntheticSource": {
+    "pt-BR": "Cotação manual sintética",
+    "en": "Synthetic manual quote"
+  },
+  "syntheticNote": {
+    "pt-BR": "Registro inteiramente sintético",
+    "en": "Entirely synthetic record"
+  },
+  "tenants": {
+    "pt-BR": {
+      "email": "landing@synthetic.invalid",
+      "displayName": "Exemplo sintético"
+    },
+    "en": {
+      "email": "landing.en@synthetic.invalid",
+      "displayName": "Synthetic example"
+    }
+  },
+  "months": [
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11"
+  ],
+  "accounts": [
+    {
+      "key": "main",
+      "nickname": {
+        "pt-BR": "Conta do dia a dia",
+        "en": "Everyday account"
+      },
+      "type": "checking",
+      "currency": "BRL",
+      "favorite": true,
+      "amount": "3342.18",
+      "date": "2026-05-01"
+    },
+    {
+      "key": "reserve",
+      "nickname": {
+        "pt-BR": "Reserva de emergência",
+        "en": "Emergency reserve"
+      },
+      "type": "savings",
+      "currency": "BRL",
+      "favorite": true,
+      "amount": "26180.00",
+      "date": "2026-05-01"
+    },
+    {
+      "key": "trip",
+      "nickname": {
+        "pt-BR": "Poupança para a viagem em família ao litoral do Nordeste",
+        "en": "Savings for the family trip to the Northeast coast"
+      },
+      "type": "savings",
+      "currency": "BRL",
+      "favorite": false,
+      "amount": "3950.40",
+      "date": "2026-05-01"
+    },
+    {
+      "key": "wallet",
+      "nickname": {
+        "pt-BR": "Carteira",
+        "en": "Wallet"
+      },
+      "type": "cash",
+      "currency": "BRL",
+      "favorite": false,
+      "amount": "186.50",
+      "date": "2026-05-01"
+    },
+    {
+      "key": "broker",
+      "nickname": {
+        "pt-BR": "Corretora · longo prazo",
+        "en": "Brokerage · long term"
+      },
+      "type": "investment",
+      "currency": "BRL",
+      "favorite": false,
+      "amount": "1250.00",
+      "date": "2026-05-01"
+    },
+    {
+      "key": "usd",
+      "nickname": {
+        "pt-BR": "Conta em dólar",
+        "en": "US dollar account"
+      },
+      "type": "payment",
+      "currency": "USD",
+      "favorite": false,
+      "amount": "1820.35",
+      "date": "2026-05-01"
+    }
+  ],
+  "rates": [
+    {
+      "currency": "USD",
+      "date": "2026-05-01",
+      "rate": "5.3710"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-05-29",
+      "rate": "5.3840"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-06-30",
+      "rate": "5.4210"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-07-31",
+      "rate": "5.3975"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-08-31",
+      "rate": "5.4460"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-09-30",
+      "rate": "5.4105"
+    },
+    {
+      "currency": "USD",
+      "date": "2026-10-30",
+      "rate": "5.4320"
+    }
+  ],
+  "categories": [
+    {
+      "key": "housing",
+      "name": {
+        "pt-BR": "Moradia",
+        "en": "Housing"
+      },
+      "icon": "home"
+    },
+    {
+      "key": "utilities",
+      "name": {
+        "pt-BR": "Contas da casa",
+        "en": "Home utilities"
+      },
+      "icon": "utilities"
+    },
+    {
+      "key": "groceries",
+      "name": {
+        "pt-BR": "Mercado",
+        "en": "Groceries"
+      },
+      "icon": "food"
+    },
+    {
+      "key": "dining",
+      "name": {
+        "pt-BR": "Restaurantes e delivery",
+        "en": "Dining and delivery"
+      },
+      "icon": "food"
+    },
+    {
+      "key": "transport",
+      "name": {
+        "pt-BR": "Transporte",
+        "en": "Transport"
+      },
+      "icon": "transport"
+    },
+    {
+      "key": "health",
+      "name": {
+        "pt-BR": "Saúde e bem-estar",
+        "en": "Health and wellness"
+      },
+      "icon": "health"
+    },
+    {
+      "key": "education",
+      "name": {
+        "pt-BR": "Educação",
+        "en": "Education"
+      },
+      "icon": "education"
+    },
+    {
+      "key": "subscriptions",
+      "name": {
+        "pt-BR": "Assinaturas",
+        "en": "Subscriptions"
+      },
+      "icon": "services"
+    },
+    {
+      "key": "leisure",
+      "name": {
+        "pt-BR": "Lazer",
+        "en": "Leisure"
+      },
+      "icon": "leisure"
+    },
+    {
+      "key": "travel",
+      "name": {
+        "pt-BR": "Viagens",
+        "en": "Travel"
+      },
+      "icon": "travel"
+    },
+    {
+      "key": "shopping",
+      "name": {
+        "pt-BR": "Compras",
+        "en": "Shopping"
+      },
+      "icon": "shopping"
+    },
+    {
+      "key": "pets",
+      "name": {
+        "pt-BR": "Pet",
+        "en": "Pet"
+      },
+      "icon": "pets"
+    },
+    {
+      "key": "salary",
+      "name": {
+        "pt-BR": "Salário",
+        "en": "Salary"
+      },
+      "icon": "work"
+    },
+    {
+      "key": "extra",
+      "name": {
+        "pt-BR": "Trabalhos extras",
+        "en": "Side work"
+      },
+      "icon": "work"
+    },
+    {
+      "key": "yield",
+      "name": {
+        "pt-BR": "Rendimentos",
+        "en": "Earnings"
+      },
+      "icon": "finance"
+    },
+    {
+      "key": "other",
+      "name": {
+        "pt-BR": "Outros",
+        "en": "Other"
+      },
+      "icon": "other"
+    }
+  ],
+  "tags": [
+    {
+      "key": "family",
+      "name": {
+        "pt-BR": "Família",
+        "en": "Family"
+      }
+    },
+    {
+      "key": "refundable",
+      "name": {
+        "pt-BR": "Reembolsável",
+        "en": "Refundable"
+      }
+    }
+  ],
+  "entrySeries": [
+    {
+      "kind": "income",
+      "account": "main",
+      "category": "salary",
+      "description": {
+        "pt-BR": "Salário",
+        "en": "Salary"
+      },
+      "payee": "",
+      "days": [3],
+      "amounts": ["7860.00"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "transport",
+      "description": {
+        "pt-BR": "Estacionamento mensal",
+        "en": "Monthly parking"
+      },
+      "payee": "Garagem Central",
+      "days": [15],
+      "amounts": ["184.00", "184.00", "184.00", "192.00", "192.00", "192.00"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "groceries",
+      "description": {
+        "pt-BR": "Padaria",
+        "en": "Bakery"
+      },
+      "payee": "Padaria Ipê",
+      "days": [2, 9, 16, 23],
+      "amounts": ["28.40", "41.15", "19.90", "36.75", "24.60", "47.30", "31.20"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "transport",
+      "description": {
+        "pt-BR": "Corrida de aplicativo",
+        "en": "Ride-hailing trip"
+      },
+      "payee": "Vai de Carona",
+      "days": [4, 13, 22, 27],
+      "amounts": ["23.70", "31.45", "18.90", "42.10", "27.35"]
+    },
+    {
+      "kind": "expense",
+      "account": "wallet",
+      "category": "dining",
+      "description": {
+        "pt-BR": "Café da esquina",
+        "en": "Corner coffee"
+      },
+      "payee": "Café Manacá",
+      "days": [7, 21],
+      "amounts": ["12.50", "9.00", "15.00"]
+    },
+    {
+      "kind": "expense",
+      "account": "usd",
+      "category": "subscriptions",
+      "description": {
+        "pt-BR": "Software de ilustração",
+        "en": "Illustration software"
+      },
+      "payee": "Traço Studio",
+      "days": [14],
+      "amounts": ["24.00"]
+    }
+  ],
+  "entries": [
+    {
+      "kind": "income",
+      "account": "main",
+      "category": "extra",
+      "date": "2026-08-20",
+      "amount": "2400.00",
+      "description": {
+        "pt-BR": "Projeto de ilustração",
+        "en": "Illustration project"
+      },
+      "payee": "Editora Pau-Brasil"
+    },
+    {
+      "kind": "income",
+      "account": "main",
+      "category": "extra",
+      "date": "2026-10-16",
+      "amount": "1850.00",
+      "description": {
+        "pt-BR": "Revisão de portfólio",
+        "en": "Portfolio review"
+      },
+      "payee": "Estúdio Aroeira"
+    },
+    {
+      "kind": "income",
+      "account": "usd",
+      "category": "extra",
+      "date": "2026-09-11",
+      "amount": "650.00",
+      "description": {
+        "pt-BR": "Projeto para cliente no exterior",
+        "en": "Project for an overseas client"
+      },
+      "payee": "Northwind Paper Co."
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "health",
+      "date": "2026-07-09",
+      "amount": "340.00",
+      "description": {
+        "pt-BR": "Consulta odontológica",
+        "en": "Dental appointment"
+      },
+      "payee": "Clínica Sorriso do Vale",
+      "tags": ["family"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "leisure",
+      "date": "2026-09-19",
+      "amount": "218.00",
+      "description": {
+        "pt-BR": "Ingressos de teatro",
+        "en": "Theater tickets"
+      },
+      "payee": "Teatro Jabuticaba",
+      "tags": ["family"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "shopping",
+      "date": "2026-10-11",
+      "amount": "129.90",
+      "description": {
+        "pt-BR": "Presente de aniversário",
+        "en": "Birthday gift"
+      },
+      "payee": "",
+      "tags": ["family"]
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "health",
+      "date": "2026-11-03",
+      "amount": "86.40",
+      "description": {
+        "pt-BR": "Farmácia",
+        "en": "Pharmacy"
+      },
+      "payee": "Farmácia Bem-Te-Vi"
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "other",
+      "date": "2026-10-27",
+      "amount": "1500.00",
+      "description": {
+        "pt-BR": "Transferência enviada",
+        "en": "Transfer sent"
+      },
+      "payee": ""
+    },
+    {
+      "kind": "income",
+      "account": "reserve",
+      "category": "other",
+      "date": "2026-10-27",
+      "amount": "1500.00",
+      "description": {
+        "pt-BR": "Depósito recebido",
+        "en": "Deposit received"
+      },
+      "payee": ""
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "groceries",
+      "date": "2026-10-30",
+      "amount": "32.80",
+      "description": {
+        "pt-BR": "Padaria",
+        "en": "Bakery"
+      },
+      "payee": "Padaria do Largo"
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "groceries",
+      "date": "2026-10-31",
+      "amount": "32.80",
+      "description": {
+        "pt-BR": "Padaria",
+        "en": "Bakery"
+      },
+      "payee": "Padaria do Largo"
+    },
+    {
+      "kind": "income",
+      "account": "main",
+      "category": null,
+      "date": "2026-10-29",
+      "amount": "180.00",
+      "description": {
+        "pt-BR": "Pix recebido",
+        "en": "Pix received"
+      },
+      "payee": ""
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": null,
+      "date": "2026-10-31",
+      "amount": "68.40",
+      "description": {
+        "pt-BR": "Débito não identificado",
+        "en": "Unidentified debit"
+      },
+      "payee": ""
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": null,
+      "date": "2026-10-22",
+      "amount": "200.00",
+      "description": {
+        "pt-BR": "Saque em caixa eletrônico",
+        "en": "ATM withdrawal"
+      },
+      "payee": ""
+    },
+    {
+      "kind": "expense",
+      "account": "main",
+      "category": "health",
+      "date": "2026-10-03",
+      "amount": "72.80",
+      "description": {
+        "pt-BR": "Farmácia",
+        "en": "Pharmacy"
+      },
+      "payee": "Farmácia Bem-Te-Vi"
+    }
+  ],
+  "transferSeries": [
+    {
+      "from": "main",
+      "to": "reserve",
+      "day": 6,
+      "amount": "800.00",
+      "description": {
+        "pt-BR": "Aporte na reserva",
+        "en": "Reserve contribution"
+      }
+    },
+    {
+      "from": "main",
+      "to": "broker",
+      "day": 7,
+      "amount": "450.00",
+      "description": {
+        "pt-BR": "Aporte na corretora",
+        "en": "Brokerage contribution"
+      }
+    },
+    {
+      "from": "main",
+      "to": "trip",
+      "day": 8,
+      "amount": "350.00",
+      "description": {
+        "pt-BR": "Separar para a viagem",
+        "en": "Set aside for the trip"
+      }
+    }
+  ],
+  "recurrences": [
+    {
+      "key": "rent",
+      "name": {
+        "pt-BR": "Aluguel do apartamento",
+        "en": "Apartment rent"
+      },
+      "kind": "expense",
+      "amountType": "fixed",
+      "amount": "2650.00",
+      "account": "main",
+      "category": "housing",
+      "startDate": "2026-05-05",
+      "paid": ["2650.00", "2650.00", "2650.00", "2650.00", "2650.00", "2650.00"]
+    },
+    {
+      "key": "english",
+      "name": {
+        "pt-BR": "Curso de inglês",
+        "en": "English course"
+      },
+      "kind": "expense",
+      "amountType": "fixed",
+      "amount": "480.00",
+      "account": "main",
+      "category": "education",
+      "startDate": "2026-05-08",
+      "paid": ["480.00", "480.00", "480.00", "480.00", "480.00", "480.00"]
+    },
+    {
+      "key": "gym",
+      "name": {
+        "pt-BR": "Academia Movimento",
+        "en": "Movimento Gym"
+      },
+      "kind": "expense",
+      "amountType": "fixed",
+      "amount": "129.00",
+      "account": "main",
+      "category": "health",
+      "startDate": "2026-05-10",
+      "paid": ["129.00", "129.00", "129.00", "129.00", "129.00", "129.00"]
+    },
+    {
+      "key": "internet",
+      "name": {
+        "pt-BR": "Internet Conectamais",
+        "en": "Conectamais internet"
+      },
+      "kind": "expense",
+      "amountType": "fixed",
+      "amount": "119.90",
+      "account": "main",
+      "category": "utilities",
+      "startDate": "2026-05-12",
+      "paid": ["119.90", "119.90", "119.90", "119.90", "119.90", "119.90"]
+    },
+    {
+      "key": "power",
+      "name": {
+        "pt-BR": "Energia Luz do Vale",
+        "en": "Luz do Vale power"
+      },
+      "kind": "expense",
+      "amountType": "estimated",
+      "amount": "232.00",
+      "account": "main",
+      "category": "utilities",
+      "startDate": "2026-05-18",
+      "paid": ["218.37", "241.92", "256.08", "229.14", "211.65", "238.41"]
+    },
+    {
+      "key": "salary",
+      "name": {
+        "pt-BR": "Salário",
+        "en": "Salary"
+      },
+      "kind": "income",
+      "amountType": "fixed",
+      "amount": "7860.00",
+      "account": "main",
+      "category": null,
+      "startDate": "2026-12-03",
+      "paid": []
+    }
+  ],
+  "cards": [
+    {
+      "key": "daily",
+      "nickname": {
+        "pt-BR": "Cartão do dia a dia",
+        "en": "Everyday card"
+      },
+      "product": {
+        "pt-BR": "Crédito",
+        "en": "Credit"
+      },
+      "last4": "2048",
+      "creditLimit": "16000.00",
+      "closingDay": 28,
+      "dueDay": 8,
+      "chargeSeries": [
+        {
+          "category": "groceries",
+          "description": {
+            "pt-BR": "Compras do mercado",
+            "en": "Grocery run"
+          },
+          "merchant": "Mercado Alvorada",
+          "days": [4, 11, 18, 25],
+          "amounts": [
+            "387.42",
+            "214.90",
+            "462.18",
+            "176.35",
+            "298.77",
+            "341.06",
+            "225.64",
+            "412.30"
+          ]
+        },
+        {
+          "category": "dining",
+          "description": {
+            "pt-BR": "Jantar fora",
+            "en": "Dinner out"
+          },
+          "merchant": "Cantina Sabiá",
+          "days": [10, 24],
+          "amounts": ["128.50", "164.20", "97.80", "143.00"]
+        },
+        {
+          "category": "dining",
+          "description": {
+            "pt-BR": "Delivery",
+            "en": "Delivery"
+          },
+          "merchant": "Prato Feito Já",
+          "days": [6, 20, 29],
+          "amounts": ["54.90", "71.30", "46.75", "62.40", "58.10"]
+        },
+        {
+          "category": "transport",
+          "description": {
+            "pt-BR": "Combustível",
+            "en": "Fuel"
+          },
+          "merchant": "Posto Três Rios",
+          "days": [3, 19],
+          "amounts": ["238.60", "251.15", "226.40", "244.85"]
+        },
+        {
+          "category": "subscriptions",
+          "description": {
+            "pt-BR": "Streaming de filmes",
+            "en": "Movie streaming"
+          },
+          "merchant": "Cine Aurora",
+          "days": [1],
+          "amounts": ["44.90"]
+        },
+        {
+          "category": "subscriptions",
+          "description": {
+            "pt-BR": "Streaming de música",
+            "en": "Music streaming"
+          },
+          "merchant": "Onda Sonora",
+          "days": [2],
+          "amounts": ["23.90"]
+        }
+      ],
+      "charges": [
+        {
+          "category": "shopping",
+          "date": "2026-07-14",
+          "description": {
+            "pt-BR": "Notebook para trabalho",
+            "en": "Work laptop"
+          },
+          "merchant": "Loja Mirante",
+          "amount": "6490.00",
+          "installments": 10
+        },
+        {
+          "category": "housing",
+          "date": "2026-09-05",
+          "description": {
+            "pt-BR": "Geladeira nova",
+            "en": "New refrigerator"
+          },
+          "merchant": "Casa Jequitibá Utilidades",
+          "amount": "3299.00",
+          "installments": 6
+        },
+        {
+          "category": "health",
+          "date": "2026-10-13",
+          "description": {
+            "pt-BR": "Óculos de grau",
+            "en": "Prescription glasses"
+          },
+          "merchant": "Ótica Beija-Flor",
+          "amount": "780.00",
+          "installments": 4
+        }
+      ]
+    },
+    {
+      "key": "family",
+      "nickname": {
+        "pt-BR": "Cartão para viagens e projetos da família",
+        "en": "Card for travel and family projects"
+      },
+      "product": {
+        "pt-BR": "",
+        "en": ""
+      },
+      "last4": null,
+      "creditLimit": "18500.00",
+      "closingDay": 15,
+      "dueDay": 22,
+      "chargeSeries": [
+        {
+          "category": "pets",
+          "description": {
+            "pt-BR": "Ração e banho",
+            "en": "Pet food and grooming"
+          },
+          "merchant": "Pet Amigo",
+          "days": [9],
+          "amounts": ["186.90", "142.50", "201.30"]
+        }
+      ],
+      "charges": [
+        {
+          "key": "flights",
+          "category": "travel",
+          "date": "2026-08-18",
+          "description": {
+            "pt-BR": "Passagens para o Nordeste",
+            "en": "Flights to the Northeast"
+          },
+          "merchant": "Rota Azul Viagens",
+          "amount": "4380.00",
+          "installments": 6
+        },
+        {
+          "category": "travel",
+          "date": "2026-09-22",
+          "description": {
+            "pt-BR": "Pousada à beira-mar",
+            "en": "Seaside guesthouse"
+          },
+          "merchant": "Pousada Maré Alta",
+          "amount": "2760.00",
+          "installments": 5
+        },
+        {
+          "key": "jacket",
+          "category": "shopping",
+          "date": "2026-10-03",
+          "description": {
+            "pt-BR": "Roupas de frio",
+            "en": "Winter clothing"
+          },
+          "merchant": "Ateliê Jacarandá",
+          "amount": "418.70",
+          "installments": 1
+        },
+        {
+          "category": null,
+          "date": "2026-10-20",
+          "description": {
+            "pt-BR": "Compra sem categoria",
+            "en": "Uncategorized purchase"
+          },
+          "merchant": "",
+          "amount": "57.30",
+          "installments": 1
+        }
+      ],
+      "refunds": [
+        {
+          "of": "jacket",
+          "date": "2026-10-12",
+          "description": {
+            "pt-BR": "Estorno de uma peça",
+            "en": "Refund for one item"
+          },
+          "merchant": "Ateliê Jacarandá",
+          "amount": "129.90"
+        }
+      ]
+    }
+  ],
+  "budgets": [
+    {
+      "name": {
+        "pt-BR": "Orçamento geral do mês",
+        "en": "Overall monthly budget"
+      },
+      "category": null,
+      "limit": "11500.00",
+      "alertPercent": 85
+    },
+    {
+      "name": {
+        "pt-BR": "Mercado",
+        "en": "Groceries"
+      },
+      "category": "groceries",
+      "limit": "1500.00",
+      "alertPercent": 80
+    },
+    {
+      "name": {
+        "pt-BR": "Restaurantes e delivery",
+        "en": "Dining and delivery"
+      },
+      "category": "dining",
+      "limit": "650.00",
+      "alertPercent": 85
+    },
+    {
+      "name": {
+        "pt-BR": "Transporte",
+        "en": "Transport"
+      },
+      "category": "transport",
+      "limit": "950.00",
+      "alertPercent": 90
+    },
+    {
+      "name": {
+        "pt-BR": "Assinaturas",
+        "en": "Subscriptions"
+      },
+      "category": "subscriptions",
+      "limit": "180.00",
+      "alertPercent": 90
+    },
+    {
+      "name": {
+        "pt-BR": "Lazer",
+        "en": "Leisure"
+      },
+      "category": "leisure",
+      "limit": "400.00",
+      "alertPercent": 80
+    },
+    {
+      "name": {
+        "pt-BR": "Contas da casa",
+        "en": "Home utilities"
+      },
+      "category": "utilities",
+      "limit": "400.00",
+      "alertPercent": 90
+    }
+  ],
+  "goals": [
+    {
+      "kind": "emergency",
+      "name": {
+        "pt-BR": "Reserva para seis meses",
+        "en": "Six-month reserve"
+      },
+      "target": null,
+      "deadline": null,
+      "priority": 1,
+      "account": "reserve",
+      "category": null,
+      "emergencyMonths": 6,
+      "essentialCategories": ["housing", "utilities", "groceries", "health"],
+      "contributions": [
+        "800.00",
+        "800.00",
+        "800.00",
+        "800.00",
+        "800.00",
+        "800.00"
+      ]
+    },
+    {
+      "kind": "goal",
+      "name": {
+        "pt-BR": "Viagem em família ao Nordeste",
+        "en": "Family trip to the Northeast"
+      },
+      "target": "18000.00",
+      "deadline": "2027-07-15",
+      "priority": 2,
+      "account": "trip",
+      "category": null,
+      "emergencyMonths": null,
+      "essentialCategories": [],
+      "contributions": [
+        "950.40",
+        "350.00",
+        "350.00",
+        "350.00",
+        "350.00",
+        "350.00"
+      ]
+    },
+    {
+      "kind": "goal",
+      "name": {
+        "pt-BR": "Entrada do apartamento",
+        "en": "Apartment down payment"
+      },
+      "target": "120000.00",
+      "deadline": "2030-03-31",
+      "priority": 3,
+      "account": "broker",
+      "category": null,
+      "emergencyMonths": null,
+      "essentialCategories": [],
+      "contributions": [
+        "450.00",
+        "450.00",
+        "450.00",
+        "450.00",
+        "450.00",
+        "450.00"
+      ]
+    },
+    {
+      "kind": "provision",
+      "name": {
+        "pt-BR": "IPVA e seguro do carro",
+        "en": "Car tax and insurance"
+      },
+      "target": "4200.00",
+      "deadline": "2027-01-20",
+      "priority": 2,
+      "account": "reserve",
+      "category": "transport",
+      "emergencyMonths": null,
+      "essentialCategories": [],
+      "contributions": [
+        "350.00",
+        "350.00",
+        "350.00",
+        "350.00",
+        "350.00",
+        "350.00"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "name": {
+        "pt-BR": "Fundo Horizonte Renda Fixa",
+        "en": "Horizonte Fixed Income Fund"
+      },
+      "assetClass": "fund",
+      "operations": [
+        ["2026-05-08", "120", "12.10"],
+        ["2026-07-07", "80", "12.34"],
+        ["2026-09-08", "60", "12.58"]
+      ],
+      "quotes": ["12.14", "12.22", "12.36", "12.47", "12.60", "12.74"],
+      "incomes": []
+    },
+    {
+      "name": {
+        "pt-BR": "Imobiliário Cerrado",
+        "en": "Cerrado Real Estate"
+      },
+      "assetClass": "fii",
+      "operations": [
+        ["2026-05-12", "40", "96.20"],
+        ["2026-08-11", "25", "93.75"]
+      ],
+      "quotes": ["96.90", "95.10", "94.05", "94.80", "97.35", "98.60"],
+      "incomes": [
+        ["2026-06-15", "0.82"],
+        ["2026-07-15", "0.82"],
+        ["2026-08-14", "0.79"],
+        ["2026-09-15", "0.84"],
+        ["2026-10-15", "0.86"]
+      ]
+    },
+    {
+      "name": {
+        "pt-BR": "Índice Amplo Brasil",
+        "en": "Broad Brazil Index"
+      },
+      "assetClass": "etf",
+      "operations": [
+        ["2026-06-09", "18", "118.40"],
+        ["2026-10-07", "10", "124.15"]
+      ],
+      "quotes": ["116.80", "119.25", "121.70", "118.95", "122.40", "125.30"],
+      "incomes": []
+    },
+    {
+      "name": {
+        "pt-BR": "Cooperativa Serra Azul ON",
+        "en": "Serra Azul Cooperative ON"
+      },
+      "assetClass": "stock-on",
+      "operations": [
+        ["2026-06-16", "50", "21.35"],
+        ["2026-09-30", "20", "22.40", "sell"]
+      ],
+      "quotes": ["20.90", "21.60", "22.15", "21.40", "20.75", "22.85"],
+      "incomes": [["2026-09-25", "0.46"]]
+    }
+  ],
+  "netWorthItems": [
+    {
+      "side": "asset",
+      "kind": "vehicle",
+      "name": {
+        "pt-BR": "Carro da família",
+        "en": "Family car"
+      },
+      "value": "62000.00",
+      "valueDate": "2026-10-01",
+      "principal": null,
+      "debt": null
+    },
+    {
+      "side": "liability",
+      "kind": "financing",
+      "name": {
+        "pt-BR": "Financiamento do carro",
+        "en": "Car financing"
+      },
+      "value": "21840.50",
+      "valueDate": "2026-10-15",
+      "principal": "38000.00",
+      "debt": {
+        "installmentAmount": "1180.40",
+        "installmentsRemaining": 22,
+        "nextDue": "2026-11-15",
+        "annualRate": "14.9",
+        "nature": "estimated"
+      }
+    }
+  ],
+  "import": {
+    "fileName": "extrato-exemplo-outubro.csv",
+    "account": "main",
+    "rows": [
+      [
+        "2026-10-28",
+        {
+          "pt-BR": "Tarifa do pacote de serviços",
+          "en": "Service package fee"
+        },
+        "-24.90"
+      ],
+      [
+        "data-invalida",
+        {
+          "pt-BR": "Linha sem data válida",
+          "en": "Row without a valid date"
+        },
+        "-15.00"
+      ]
+    ]
+  }
+}

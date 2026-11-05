@@ -1,0 +1,76 @@
+import type { ReactElement, ReactNode } from "react";
+import { render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { vi } from "vitest";
+import { FinancialPrivacyProvider } from "@/components/financial/privacy-provider";
+import en from "@/messages/en.json";
+import pt from "@/messages/pt-BR.json";
+
+export const navigation = {
+  router: {
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    back: vi.fn(),
+    prefetch: vi.fn(),
+  },
+  pathname: "/app",
+  searchParams: new URLSearchParams(),
+  reset() {
+    for (const spy of Object.values(this.router)) spy.mockReset();
+    this.pathname = "/app";
+    this.searchParams = new URLSearchParams();
+  },
+};
+
+export type Locale = "pt-BR" | "en";
+/** The real catalogs, so a missing or misused key fails here instead of on the user's screen. */
+export function Providers({
+  children,
+  locale = "pt-BR",
+  hidden = false,
+}: {
+  children: ReactNode;
+  locale?: Locale;
+  hidden?: boolean;
+}) {
+  return (
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "en" ? en : pt}
+      timeZone="America/Sao_Paulo"
+      onError={(error) => {
+        throw error;
+      }}
+    >
+      <FinancialPrivacyProvider initialHidden={hidden}>
+        {children}
+      </FinancialPrivacyProvider>
+    </NextIntlClientProvider>
+  );
+}
+export function renderUi(
+  ui: ReactElement,
+  options: { locale?: Locale; hidden?: boolean } = {},
+) {
+  return render(<Providers {...options}>{ui}</Providers>);
+}
+/** Answers each `fetch` in turn; the last answer repeats. */
+export function stubFetch(...answers: (Response | Error)[]) {
+  const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    void input;
+    void init;
+    const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
+    if (answer instanceof Error) throw answer;
+    return answer.clone();
+  });
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+export const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+export const sentBody = (spy: ReturnType<typeof stubFetch>, call = 0) =>
+  JSON.parse(String(spy.mock.calls[call]![1]!.body));

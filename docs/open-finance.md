@@ -6,6 +6,8 @@ A integração usa BankDataConnector e adaptador Pluggy com SDK oficial Node; do
 
 ## Condições externas verificadas
 
+Revalidação em **02/11/2026**, na [mesma fonte oficial](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use): o uso gratuito permanece pessoal, até cinco conexões, sem uso comercial; produtos para usuários seguem a integração regular e contato comercial. A intenção futura de planos pagos do Vintilha não amplia essa permissão. O guia também informa que `GET /v2/items` não está disponível para Meu Pluggy: o operador fornece o itemId do Dashboard, sem descobrir todos os itens por esse endpoint. Nenhum vínculo real foi criado; a contratação/cobertura comercial continua pendente.
+
 - O guia da Pluggy descreve uso gratuito dos próprios dados, limitado a cinco conexões e sem uso comercial. O caminho passa pelo Meu Pluggy e pelo conector MeuPluggy no Dashboard.
 - Cada banco conectado é representado por um item; conexão, instituição e conta financeira precisam ser distinguidas.
 - A atualização do Meu Pluggy ocorre a cada 24 horas. Os itens espelham essas atualizações, aceitam webhooks e não podem ser atualizados manualmente pela API.

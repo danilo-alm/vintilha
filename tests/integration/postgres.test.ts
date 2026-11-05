@@ -1,0 +1,3275 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Pool } from "pg";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
+import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
+import { RecordEnvelope } from "@/adapters/crypto/envelope";
+import { TenantKeys } from "@/adapters/crypto/tenant-keys";
+import { PostgresDataKeys } from "@/adapters/postgres/data-keys";
+import type {
+  KeyProvider,
+  TenantKeyService,
+} from "@/modules/protection/application/encryption";
+import { TenantDatabase } from "@/adapters/postgres/tenant-database";
+import { PostgresAccounts } from "@/adapters/postgres/accounts";
+import { migrateSyntheticDatabase } from "@/adapters/postgres/migrate";
+import { Accounts } from "@/modules/accounts/application/accounts";
+import { PostgresLedger } from "@/adapters/postgres/ledger";
+import { PostgresStateStore } from "@/adapters/postgres/state-store";
+import type { SharedExpense } from "@/modules/sharing/domain/sharing";
+import { PostgresBalances } from "@/adapters/postgres/balances";
+import { Ledger } from "@/modules/transactions/application/ledger";
+import { Balances } from "@/modules/balances/application/balances";
+import { PostgresCards } from "@/adapters/postgres/cards";
+import { PostgresPlanning } from "@/adapters/postgres/planning";
+import { PostgresInvestments } from "@/adapters/postgres/investments";
+import { Cards } from "@/modules/cards/application/cards";
+import { Planning } from "@/modules/planning/application/planning";
+import { Investments } from "@/modules/investments/application/investments";
+import type { AccountDetails } from "@/modules/accounts/domain/account";
+import { hashPassword } from "better-auth/crypto";
+import { createOTP } from "@better-auth/utils/otp";
+import { base32 } from "@better-auth/utils/base32";
+import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
+import { createIdentityAuth } from "@/adapters/identity/better-auth";
+import { BetterAuthAccess } from "@/adapters/identity/access";
+import { Administration } from "@/modules/administration/application/administration";
+import { PostgresAdministration } from "@/adapters/identity/administration";
+import { Reconciliations } from "@/modules/reconciliation/application/reconciliations";
+import { Imports } from "@/modules/imports/application/imports";
+import { Review } from "@/modules/review/application/review";
+import { Sharing } from "@/modules/sharing/application/sharing";
+import { Notifications } from "@/modules/notifications/application/notifications";
+import { Reports } from "@/modules/reports/application/reports";
+import { Attachments } from "@/modules/attachments/application/attachments";
+import { ApiTokens } from "@/modules/api-tokens/application/tokens";
+import { FullExport } from "@/modules/portability/full-export";
+import { TenantObjectCipher } from "@/adapters/storage/object-storage";
+import {
+  PostgresNotifications,
+  PostgresReports,
+  PostgresSharing,
+} from "@/adapters/postgres/extended";
+import {
+  opaqueTokens,
+  PostgresTokens,
+  TokenVerifier,
+} from "@/adapters/identity/api-tokens";
+
+const adminUrl = process.env.VINTILHA_TEST_DATABASE_URL;
+if (
+  !adminUrl ||
+  new URL(adminUrl).hostname !== "127.0.0.1" ||
+  new URL(adminUrl).pathname !== "/vintilha_synthetic"
+)
+  throw new Error(
+    "Use npm run test:integration with its isolated synthetic database",
+  );
+const admin = new Pool({ connectionString: adminUrl, max: 1 });
+const workspace = new SyntheticWorkspace();
+const a = workspace.start().token,
+  b = workspace.start().token;
+const details: AccountDetails = {
+  nickname: "Identidade sintética protegida",
+  institutionId: "bb",
+  type: "checking",
+  currency: "BRL",
+  favorite: false,
+};
+let pool: Pool,
+  workerPool: Pool,
+  migratorUrl: string,
+  keys: LocalKeyProvider,
+  directory: string;
+let db: TenantDatabase, repository: PostgresAccounts, accounts: Accounts;
+let identityPool: Pool, migratorPool: Pool;
+const env = () => ({
+  DATABASE_MIGRATIONS_URL: migratorUrl,
+  VINTILHA_SYNTHETIC_DATABASE: "true",
+  NODE_ENV: "test",
+});
+const pools: Pool[] = [];
+/** Fixture-only: the product itself can never remove the administrator's row. */
+async function removeAdministratorRow(userId: string) {
+  await migratorPool.query(
+    "ALTER TABLE vintilha_identity.access_accounts DISABLE TRIGGER protect_administrator",
+  );
+  try {
+    await migratorPool.query(
+      "DELETE FROM vintilha_identity.access_accounts WHERE user_id=$1",
+      [userId],
+    );
+  } finally {
+    await migratorPool.query(
+      "ALTER TABLE vintilha_identity.access_accounts ENABLE TRIGGER protect_administrator",
+    );
+  }
+}
+
+beforeAll(async () => {
+  for (const name of ["vintilha_migrator", "vintilha_web", "vintilha_worker"]) {
+    const password = randomBytes(32).toString("hex");
+    const { rows } = await admin.query(
+      "SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $1::text, $2::text) AS ddl",
+      [name, password],
+    );
+    await admin.query(rows[0].ddl);
+    const url = new URL(adminUrl!);
+    url.username = name;
+    url.password = password;
+    if (name === "vintilha_migrator") {
+      migratorUrl = url.toString();
+      migratorPool = new Pool({ connectionString: migratorUrl, max: 1 });
+      pools.push(migratorPool);
+    } else {
+      const runtimePool = new Pool({
+        connectionString: url.toString(),
+        max: 1,
+      });
+      pools.push(runtimePool);
+      if (name === "vintilha_web") {
+        pool = runtimePool;
+        identityPool = new Pool({ connectionString: url.toString(), max: 1 });
+        pools.push(identityPool);
+      } else workerPool = runtimePool;
+    }
+  }
+  await admin.query(
+    "REVOKE ALL ON DATABASE vintilha_synthetic FROM PUBLIC; GRANT CONNECT ON DATABASE vintilha_synthetic TO vintilha_migrator, vintilha_web, vintilha_worker; GRANT CREATE ON DATABASE vintilha_synthetic TO vintilha_migrator; REVOKE ALL ON SCHEMA public FROM PUBLIC",
+  );
+  await migrateSyntheticDatabase(env(), resolve("migrations"));
+  for (const token of [a, b]) {
+    const context = await workspace.authorize(token, "accounts:read");
+    await admin.query(
+      "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+      [context.tenantId, context.actorId],
+    );
+  }
+  directory = await mkdtemp(join(tmpdir(), "vintilha-pg-"));
+  const path = join(directory, "key");
+  await writeFile(path, randomBytes(32), { mode: 0o600 });
+  keys = await LocalKeyProvider.fromFile(path);
+  db = new TenantDatabase(pool, workspace);
+  repository = new PostgresAccounts(db);
+  accounts = new Accounts(workspace, repository);
+});
+afterAll(async () => {
+  keys?.destroy();
+  await Promise.all([...pools, admin].map((item) => item.end()));
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+describe("real PostgreSQL, encrypted account adapter and execution roles", () => {
+  it("repairs the initial administration schema without the authorization epoch", async () => {
+    const client = await migratorPool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "ALTER TABLE vintilha_identity.access_accounts DROP COLUMN auth_valid_after",
+      );
+      await client.query("DROP INDEX vintilha_identity.identity_owner_model");
+      const repair = await readFile(
+        resolve("migrations/0010_auth_authorization_epoch.sql"),
+        "utf8",
+      );
+      await client.query(repair);
+      await client.query(repair);
+      const result = await client.query(
+        "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
+      );
+      expect(result.fields[0]?.dataTypeID).toBe(20);
+      const privilege = await client.query(
+        "SELECT has_column_privilege('vintilha_web', 'vintilha_identity.access_accounts', 'auth_valid_after', 'UPDATE') AS allowed",
+      );
+      expect(privilege.rows[0].allowed).toBe(true);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+  it("applies the versioned migration repeatedly without recreating data", async () => {
+    await migrateSyntheticDatabase(env(), resolve("migrations"));
+    const { rows } = await admin.query(
+      "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
+    );
+    expect(rows[0].count).toBe(13);
+    const epoch = await identityPool.query(
+      "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
+    );
+    expect(epoch.fields[0]?.dataTypeID).toBe(20); // PostgreSQL bigint
+    const privilege = await identityPool.query(
+      "SELECT has_column_privilege(current_user, 'vintilha_identity.access_accounts', 'auth_valid_after', 'UPDATE') AS allowed",
+    );
+    expect(privilege.rows[0].allowed).toBe(true);
+    await expect(
+      migrateSyntheticDatabase(
+        { DATABASE_URL: migratorUrl, VINTILHA_SYNTHETIC_DATABASE: "true" },
+        resolve("migrations"),
+      ),
+    ).rejects.toThrow("DATABASE_MIGRATIONS_URL");
+    await expect(
+      migrateSyntheticDatabase(
+        { ...env(), NODE_ENV: "production" },
+        resolve("migrations"),
+      ),
+    ).rejects.toThrow("NODE_ENV");
+  });
+  it("persists readable accounts across adapter recreation, with exclusive ownership", async () => {
+    const account = await accounts.create(a, details, randomUUID());
+    const reopened = new Accounts(
+      workspace,
+      new PostgresAccounts(new TenantDatabase(pool, workspace)),
+    );
+    expect(await reopened.get(a, account.id)).toEqual(account);
+    await expect(reopened.get(b, account.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    await expect(
+      reopened.update(b, account.id, 1, {
+        ...details,
+        nickname: "cross-tenant",
+      }),
+    ).rejects.toMatchObject({ code: "notFound" });
+    const raw = await admin.query(
+      "SELECT row_to_json(a)::text AS row FROM vintilha.accounts a WHERE id = $1",
+      [account.id],
+    );
+    // Account identification is not financial data: it stays readable and queryable.
+    expect(raw.rows[0].row).toContain(details.nickname);
+    expect(raw.rows[0].row).toContain('"currency"');
+    const ac = await workspace.authorize(a, "accounts:read");
+    const bc = await workspace.authorize(b, "accounts:read");
+    await expect(
+      admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [randomUUID(), ac.actorId],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+    const forged = { ...ac, actorId: bc.actorId };
+    await expect(repository.list(forged)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    const untrustedVerifier = { verify: async () => {} };
+    await expect(
+      new PostgresAccounts(new TenantDatabase(pool, untrustedVerifier)).list(
+        forged,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+  it("serializes concurrent retries and preserves subsequent corrections", async () => {
+    const requestId = randomUUID();
+    const [first, repeat] = await Promise.all([
+      accounts.create(a, details, requestId),
+      accounts.create(a, details, requestId),
+    ]);
+    expect(first.id).toBe(repeat.id);
+    const revised = await accounts.update(a, first.id, 1, {
+      ...details,
+      nickname: "Correção sintética preservada",
+      favorite: true,
+    });
+    expect(await accounts.create(a, details, requestId)).toEqual(revised);
+    await expect(
+      accounts.create(a, { ...details, nickname: "divergente" }, requestId),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(
+      accounts.update(a, first.id, 1, details),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const foreign = await accounts.create(b, details, requestId);
+    expect(foreign.id).not.toBe(first.id);
+    const archive = await accounts.archive(a, first.id, revised.version, true);
+    expect(await accounts.get(a, first.id)).toEqual(archive);
+    const restore = await accounts.archive(a, first.id, archive.version, false);
+    expect(restore).toMatchObject({
+      archived: false,
+      nickname: revised.nickname,
+    });
+  });
+  it("enforces RLS without explicit filters for both runtime identities and no context", async () => {
+    await accounts.create(b, { ...details, nickname: "Tenant B sintético" });
+    for (const runtimePool of [pool, workerPool]) {
+      const database = new TenantDatabase(runtimePool, workspace);
+      for (const token of [a, b]) {
+        const context = await workspace.authorize(token, "accounts:read");
+        const rows = await database.run(
+          context,
+          "accounts:read",
+          async (tx) =>
+            (await tx.execute(sql`SELECT tenant_id FROM vintilha.accounts`))
+              .rows,
+        );
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.every((row) => row.tenant_id === context.tenantId)).toBe(
+          true,
+        );
+        expect(
+          (await runtimePool.query("SELECT * FROM vintilha.accounts")).rows,
+        ).toEqual([]);
+      }
+    }
+  });
+  it("rejects cross-tenant inserts, updates, relationships and invalid context; rollback clears pool state", async () => {
+    const context = await workspace.authorize(a, "accounts:write");
+    const foreign = await workspace.authorize(b, "accounts:write");
+    const foreignAccount = await accounts.create(b, details);
+    const connection = await pool.connect();
+    try {
+      await connection.query("BEGIN");
+      await connection.query(
+        "SELECT set_config('vintilha.tenant_id', $1, true)",
+        [context.tenantId],
+      );
+      expect(
+        (
+          await connection.query(
+            "UPDATE vintilha.accounts SET version = version + 1 WHERE tenant_id = $1",
+            [foreign.tenantId],
+          )
+        ).rowCount,
+      ).toBe(0);
+      await expect(
+        connection.query(
+          "UPDATE vintilha.accounts SET tenant_id = $1 WHERE tenant_id = $2",
+          [foreign.tenantId, context.tenantId],
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await connection.query("ROLLBACK");
+      await connection.query("BEGIN");
+      await connection.query(
+        "SELECT set_config('vintilha.tenant_id', $1, true)",
+        [context.tenantId],
+      );
+      await expect(
+        connection.query(
+          "INSERT INTO vintilha.accounts VALUES ($1, $2, 1, '{}')",
+          [foreign.tenantId, randomUUID()],
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await connection.query("ROLLBACK");
+      await connection.query("BEGIN");
+      await connection.query(
+        "SELECT set_config('vintilha.tenant_id', $1, true)",
+        [context.tenantId],
+      );
+      await expect(
+        connection.query(
+          "INSERT INTO vintilha.account_requests VALUES ($1, $2, $3, '{}')",
+          [context.tenantId, randomUUID(), foreignAccount.id],
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+      await connection.query("ROLLBACK");
+      expect(
+        (await connection.query("SELECT * FROM vintilha.accounts")).rows,
+      ).toEqual([]);
+      await connection.query("BEGIN");
+      await connection.query(
+        "SELECT set_config('vintilha.tenant_id', 'malformed', true)",
+      );
+      await expect(
+        connection.query("SELECT * FROM vintilha.accounts"),
+      ).rejects.toMatchObject({ code: "22P02" });
+      await connection.query("ROLLBACK");
+      expect(
+        (await connection.query("SELECT * FROM vintilha.accounts")).rows,
+      ).toEqual([]);
+      await expect(
+        connection.query("SET ROLE vintilha_migrator"),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        connection.query("TRUNCATE vintilha.accounts"),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        connection.query("DELETE FROM vintilha.accounts"),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await connection.query("ROLLBACK");
+      connection.release();
+    }
+  });
+  it("rejects a privileged connection even with an authorized tenant context", async () => {
+    const context = await workspace.authorize(a, "accounts:read");
+    await expect(
+      new TenantDatabase(admin, workspace).run(
+        context,
+        "accounts:read",
+        async () => true,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("rejects table ownership even when schema CREATE has subsequently been revoked", async () => {
+    const context = await workspace.authorize(a, "accounts:read");
+    await admin.query(
+      "GRANT CREATE ON SCHEMA vintilha TO vintilha_web; ALTER TABLE vintilha.accounts OWNER TO vintilha_web; REVOKE CREATE ON SCHEMA vintilha FROM vintilha_web",
+    );
+    try {
+      await expect(
+        db.run(context, "accounts:read", async () => true),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    } finally {
+      await admin.query(
+        "ALTER TABLE vintilha.accounts OWNER TO vintilha_migrator; GRANT SELECT, INSERT, UPDATE ON vintilha.accounts TO vintilha_web",
+      );
+    }
+  });
+  const balancesWith = (enc: TenantKeyService) =>
+    new Balances(
+      workspace,
+      new PostgresBalances(db, enc),
+      new PostgresLedger(db, new TenantKeys(keys)),
+      repository,
+      () => "2026-11-02T12:00:00.000Z",
+    );
+  const reference = {
+    version: null,
+    date: "2026-11-01",
+    amount: "123.45",
+    note: "x",
+  };
+  it("rolls back when keys fail, preserving the previous ciphertext and refusing empty fallback", async () => {
+    const account = await accounts.create(a, details);
+    const tenantKeys = new TenantKeys(keys);
+    const good = balancesWith(tenantKeys);
+    await good.setReference(a, account.id, reference);
+    const read = async () =>
+      (
+        await admin.query(
+          "SELECT version, secret, data::text AS data FROM vintilha.balance_references WHERE id = $1",
+          [account.id],
+        )
+      ).rows[0];
+    const before = await read();
+    // Financial values are sealed; the readable date is not.
+    expect(before.secret).not.toContain("123.45");
+    expect(before.data).toContain("2026-11-01");
+    const failing = balancesWith({
+      rotate: (tenantId, registry) => tenantKeys.rotate(tenantId, registry),
+      cipher: (tenantId, registry) => ({
+        open: tenantKeys.cipher(tenantId, registry).open,
+        seal: async () => {
+          throw new Error("provider secret");
+        },
+      }),
+    });
+    await expect(
+      failing.setReference(a, account.id, {
+        ...reference,
+        version: 1,
+        amount: "999.00",
+      }),
+    ).rejects.toThrow("Persistence unavailable");
+    expect(await read()).toEqual(before);
+    expect(
+      (await good.summaries(a)).find((s) => s.accountId === account.id)
+        ?.reference?.amount,
+    ).toBe("123.45");
+    // A process without a cached DEK and without key access fails explicitly, never empty.
+    const missingKeys = balancesWith(
+      new TenantKeys({
+        wrap: async () => {
+          throw new Error();
+        },
+        unwrap: async () => {
+          throw new Error();
+        },
+      }),
+    );
+    await expect(missingKeys.summaries(a)).rejects.toThrow(
+      "Protection unavailable",
+    );
+  });
+  it("detects ciphertext copied between tenants or record revisions", async () => {
+    const first = await accounts.create(a, details),
+      second = await accounts.create(b, details);
+    const balances = balancesWith(new TenantKeys(keys));
+    await balances.setReference(a, first.id, reference);
+    await balances.setReference(b, second.id, {
+      ...reference,
+      amount: "999.00",
+    });
+    const original = (
+      await admin.query(
+        "SELECT secret FROM vintilha.balance_references WHERE id = $1",
+        [first.id],
+      )
+    ).rows[0].secret;
+    await admin.query(
+      "UPDATE vintilha.balance_references SET secret = $1 WHERE id = $2",
+      [original, second.id],
+    );
+    // Tenant A's key id is invisible to tenant B (RLS), so the moved value cannot be opened.
+    await expect(balances.summaries(b)).rejects.toThrow("Protection integrity");
+    await admin.query(
+      "UPDATE vintilha.balance_references SET version = 2 WHERE id = $1",
+      [first.id],
+    );
+    await expect(balances.summaries(a)).rejects.toThrow("Protection integrity");
+  });
+});
+
+describe("Better Auth with protected identity and actual financial authorization", () => {
+  it("closes signup, authenticates two provisioned users, isolates encrypted accounts and revokes issued contexts", async () => {
+    const indexKey = randomBytes(32),
+      installationId = randomUUID();
+    const encryption = new RecordEnvelope(keys);
+    const provisioner = new EncryptedIdentityStore(
+      migratorPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const store = new EncryptedIdentityStore(
+      identityPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const password = "Synthetic password only 2026!";
+    await provisioner.provision(
+      "a@synthetic.invalid",
+      "Nome sintético privado A",
+      await hashPassword(password),
+      { mustChangePassword: false },
+    );
+    await provisioner.provision(
+      "b@synthetic.invalid",
+      "Nome sintético privado B",
+      await hashPassword(password),
+      { mustChangePassword: false },
+    );
+    await expect(
+      store.provision("denied@synthetic.invalid", "denied", "invalid"),
+    ).rejects.toMatchObject({ problems: ["operationalIdentity"] });
+    const origin = "http://127.0.0.1:3199";
+    const auth = createIdentityAuth(store, {
+      origin,
+      secret: randomBytes(32).toString("hex"),
+    });
+    const access = new BetterAuthAccess(auth, store);
+    const cases = new Accounts(
+      access,
+      new PostgresAccounts(new TenantDatabase(pool, access)),
+    );
+    const request = (path: string, body: object, cookie?: string) =>
+      auth.handler(
+        new Request(`${origin}/api/auth/${path}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            origin,
+            ...(cookie ? { cookie } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const closed = await request("sign-up/email", {
+      email: "closed@synthetic.invalid",
+      password,
+      name: "Closed",
+    });
+    expect(closed.ok).toBe(false);
+    const loginA = await request("sign-in/email", {
+      email: "a@synthetic.invalid",
+      password,
+    });
+    expect(loginA.status).toBe(200);
+    const bodyA = await loginA.json();
+    const cookieA = loginA.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    expect(bodyA.user.name).toBe("Nome sintético privado A");
+    const loginB = await request("sign-in/email", {
+      email: "b@synthetic.invalid",
+      password,
+    });
+    expect(loginB.status).toBe(200);
+    const cookieB = loginB.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const account = await cases.create(cookieA, details);
+    expect(await cases.get(cookieA, account.id)).toEqual(account);
+    expect(await cases.list(cookieB)).toEqual([]);
+    await expect(cases.get(cookieB, account.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    const grant = await access.authorize(cookieA, "accounts:read");
+    await expect(
+      new PostgresAccounts(new TenantDatabase(pool, access)).list({
+        ...grant,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    const raw = (
+      await admin.query(
+        "SELECT row_to_json(r)::text AS row FROM vintilha_identity.records r",
+      )
+    ).rows
+      .map((row) => row.row)
+      .join("\n");
+    expect(raw).toContain("a@synthetic.invalid");
+    for (const secret of [
+      password,
+      bodyA.token,
+      "Nome sintético privado A",
+      "Nome sintético privado B",
+    ])
+      expect(raw).not.toContain(secret);
+    const logout = await request("sign-out", {}, cookieA);
+    expect(logout.ok).toBe(true);
+    await expect(access.verify(grant, "accounts:read")).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    await expect(cases.list(cookieA)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(await cases.list(cookieB)).toEqual([]);
+  });
+
+  it("enrolls TOTP, stores protected recovery material and requires the second factor before financial access", async () => {
+    const indexKey = randomBytes(32),
+      installationId = randomUUID(),
+      encryption = new RecordEnvelope(keys);
+    const store = new EncryptedIdentityStore(
+      identityPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const provisioner = new EncryptedIdentityStore(
+      migratorPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const password = "Another synthetic password 2026!";
+    await provisioner.provision(
+      "mfa@synthetic.invalid",
+      "MFA Sintético",
+      await hashPassword(password),
+      { mustChangePassword: false },
+    );
+    const origin = "http://127.0.0.1:3199",
+      auth = createIdentityAuth(store, {
+        origin,
+        secret: randomBytes(32).toString("hex"),
+      });
+    const request = (path: string, body: object, cookie?: string) =>
+      auth.handler(
+        new Request(`${origin}/api/auth/${path}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            origin,
+            ...(cookie ? { cookie } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const cookiesOf = (response: Response) =>
+      response.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+    const login = await request("sign-in/email", {
+      email: "mfa@synthetic.invalid",
+      password,
+    });
+    expect(login.ok).toBe(true);
+    const cookie = cookiesOf(login);
+    const enable = await request("two-factor/enable", { password }, cookie);
+    expect(enable.ok).toBe(true);
+    const enrollment = await enable.json();
+    const secret = new URL(enrollment.totpURI).searchParams.get("secret")!;
+    const code = await createOTP(base32.decode(secret)).totp();
+    const confirmed = await request("two-factor/verify-totp", { code }, cookie);
+    expect(confirmed.ok).toBe(true);
+    const confirmedCookie = cookiesOf(confirmed) || cookie;
+    await request("sign-out", {}, confirmedCookie);
+    const challenge = await request("sign-in/email", {
+      email: "mfa@synthetic.invalid",
+      password,
+    });
+    expect(challenge.ok).toBe(true);
+    expect((await challenge.json()).twoFactorRedirect).toBe(true);
+    const pending = cookiesOf(challenge);
+    const access = new BetterAuthAccess(auth, store);
+    await expect(
+      access.authorize(pending, "accounts:read"),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    const verify = await request(
+      "two-factor/verify-backup-code",
+      { code: enrollment.backupCodes[0] },
+      pending,
+    );
+    expect(verify.ok).toBe(true);
+    expect(
+      (await access.authorize(cookiesOf(verify), "accounts:read")).tenantId,
+    ).toBeTruthy();
+    const raw = (
+      await admin.query(
+        "SELECT envelope FROM vintilha_identity.records WHERE model='twoFactor'",
+      )
+    ).rows
+      .map((row) => row.envelope)
+      .join("");
+    expect(raw).not.toContain(secret);
+    expect(raw).not.toContain(enrollment.backupCodes[0]);
+  });
+});
+
+describe("persistent encrypted ledger and balance references", () => {
+  // Fresh tenants: earlier tamper tests intentionally leave corrupted rows for a/b.
+  const c = workspace.start().token,
+    d = workspace.start().token;
+  beforeAll(async () => {
+    for (const token of [c, d]) {
+      const context = await workspace.authorize(token, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+    }
+  });
+  const build = () => {
+    const database = new TenantDatabase(pool, workspace);
+    const enc = new TenantKeys(keys);
+    const accountRepo = new PostgresAccounts(database);
+    const ledgerRepo = new PostgresLedger(database, enc);
+    const clock = () => "2026-11-02T12:00:00.000Z";
+    return {
+      accounts: new Accounts(workspace, accountRepo),
+      ledger: new Ledger(workspace, ledgerRepo, accountRepo, {
+        id: randomUUID,
+        now: clock,
+      }),
+      balances: new Balances(
+        workspace,
+        new PostgresBalances(database, enc),
+        ledgerRepo,
+        accountRepo,
+        clock,
+      ),
+    };
+  };
+  const entry = (
+    accountId: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    kind: "expense",
+    amount: "100.00",
+    currency: "BRL",
+    accountId,
+    destinationAccountId: null,
+    date: "2026-11-02",
+    destinationDate: null,
+    description: "Compra sintética protegida",
+    payee: "Loja inventada",
+    notes: "",
+    categoryId: null,
+    tagIds: [],
+    status: "posted",
+    ...overrides,
+  });
+  it("persists entries, labels and idempotent requests without plaintext", async () => {
+    const app = build();
+    const account = await app.accounts.create(c, details, randomUUID());
+    const label = await app.ledger.saveLabel(c, {
+      name: "Mercado sintético",
+      type: "category",
+      parentId: null,
+    });
+    const body = {
+      requestId: randomUUID(),
+      details: entry(account.id, { categoryId: label.id }),
+    };
+    const [first, repeat] = await Promise.all([
+      app.ledger.create(c, body),
+      app.ledger.create(c, body),
+    ]);
+    expect(repeat.id).toBe(first.id);
+    // Reopen with new instances: durable across the adapter lifecycle.
+    const reopened = build();
+    const stored = await reopened.ledger.get(c, first.id);
+    expect(stored.amount).toBe("100.00");
+    expect(stored.history).toHaveLength(1);
+    const edited = await reopened.ledger.update(c, first.id, {
+      version: 1,
+      details: entry(account.id, {
+        categoryId: label.id,
+        description: "Descrição corrigida",
+      }),
+    });
+    expect(edited.version).toBe(2);
+    expect(edited.history).toHaveLength(2);
+    expect(edited.origin.original.description).toBe(
+      "Compra sintética protegida",
+    );
+    await expect(
+      reopened.ledger.update(c, first.id, {
+        version: 1,
+        details: entry(account.id),
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    // Repeating the creation returns the existing record, never a duplicate.
+    expect((await reopened.ledger.create(c, body)).id).toBe(first.id);
+    const rows = await admin.query(
+      "SELECT row_to_json(e)::text AS row FROM vintilha.ledger_entries e WHERE id = $1",
+      [first.id],
+    );
+    // Only the amount (and the audit snapshots that repeat it) is sealed.
+    expect(rows.rows[0].row).not.toContain("100.00");
+    expect(rows.rows[0].row).not.toContain("Compra sintética protegida");
+    // Dates, descriptions, categories and status are readable so SQL can filter them.
+    for (const readable of [
+      "Descrição corrigida",
+      "2026-11-02",
+      "Loja inventada",
+    ])
+      expect(rows.rows[0].row).toContain(readable);
+    const labels = await admin.query(
+      "SELECT row_to_json(l)::text AS row FROM vintilha.ledger_labels l",
+    );
+    expect(labels.rows.map((r) => r.row).join()).toContain("Mercado sintético");
+    // The date filter runs in SQL: an out-of-range window returns no entries and decrypts nothing.
+    const window = await admin.query(
+      "SELECT count(*)::int AS n FROM vintilha.ledger_entries WHERE entry_date BETWEEN '2026-01-01' AND '2026-01-31'",
+    );
+    expect(window.rows[0].n).toBe(0);
+    expect(
+      (await reopened.ledger.query(c, { from: "2026-01-01", to: "2026-01-31" }))
+        .entries,
+    ).toHaveLength(0);
+  });
+  it("isolates tenants and rejects cross-tenant accounts and deletes", async () => {
+    const app = build();
+    const mine = await app.accounts.create(c, details, randomUUID());
+    const theirs = await app.accounts.create(d, details, randomUUID());
+    const created = await app.ledger.create(c, {
+      requestId: randomUUID(),
+      details: entry(mine.id),
+    });
+    await expect(app.ledger.get(d, created.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    await expect(
+      app.ledger.create(c, {
+        requestId: randomUUID(),
+        details: entry(theirs.id),
+      }),
+    ).rejects.toMatchObject({ code: "notFound" });
+    expect((await app.ledger.query(d, {})).entries).toHaveLength(0);
+    await expect(
+      pool.query("DELETE FROM vintilha.ledger_entries"),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+  it("calculates balances from the D-28 reference and keeps revisions", async () => {
+    const app = build();
+    const account = await app.accounts.create(c, details, randomUUID());
+    const none = await app.balances.summary(c, account.id);
+    expect(none.status).toBe("unavailable");
+    expect(none.balance).toBeNull();
+    for (const [date, kind, amount, status] of [
+      ["2026-10-31", "expense", "40.00", "posted"],
+      ["2026-11-01", "income", "500.00", "posted"],
+      ["2026-11-01", "expense", "120.50", "posted"],
+      ["2026-11-02", "expense", "10.00", "pending"],
+    ])
+      await app.ledger.create(c, {
+        requestId: randomUUID(),
+        details: entry(account.id, { date, kind, amount, status }),
+      });
+    expect((await app.balances.summary(c, account.id)).balance).toBeNull();
+    const set = await app.balances.setReference(c, account.id, {
+      version: null,
+      date: "2026-11-01",
+      amount: "1000",
+      note: "extrato inventado",
+    });
+    // 1000 before the day's movements, +500 -120.50; earlier and pending are not counted.
+    expect(set.balance).toBe("1379.50");
+    expect(set.movementsBeforeReference).toBe(1);
+    expect(set.pendingCount).toBe(1);
+    await expect(
+      app.balances.setReference(c, account.id, {
+        version: null,
+        date: "2026-11-01",
+        amount: "1",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const revised = await app.balances.setReference(c, account.id, {
+      version: 1,
+      date: "2026-10-31",
+      amount: "-50.5",
+      note: "revisão",
+    });
+    expect(revised.balance).toBe("289.00");
+    expect(revised.movementsBeforeReference).toBe(0);
+    expect(await app.balances.history(c, account.id)).toHaveLength(1);
+    await expect(app.balances.summary(d, account.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    const raw = await admin.query(
+      "SELECT row_to_json(r)::text AS row FROM vintilha.balance_references r WHERE id = $1",
+      [account.id],
+    );
+    // The balance and the older revisions are sealed; the date and note stay readable.
+    expect(raw.rows[0].row).not.toContain('"amount"');
+    expect(raw.rows[0].row).not.toContain("history");
+    expect(raw.rows[0].row).toContain("revisão");
+    // The first note only survives inside the sealed history.
+    expect(raw.rows[0].row).not.toContain("extrato inventado");
+  });
+});
+
+describe("encrypted state store for cards, planning and investments", () => {
+  const e = workspace.start().token,
+    f = workspace.start().token;
+  beforeAll(async () => {
+    for (const token of [e, f]) {
+      const context = await workspace.authorize(token, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+    }
+  });
+  const build = () => {
+    const database = new TenantDatabase(pool, workspace);
+    const enc = new TenantKeys(keys);
+    const accountRepo = new PostgresAccounts(database);
+    const ledgerRepo = new PostgresLedger(database, enc);
+    const clock = () => "2026-11-10T12:00:00.000Z";
+    const ledger = new Ledger(workspace, ledgerRepo, accountRepo, {
+      id: randomUUID,
+      now: clock,
+    });
+    const balances = new Balances(
+      workspace,
+      new PostgresBalances(database, enc),
+      ledgerRepo,
+      accountRepo,
+      clock,
+    );
+    const cards = new Cards(
+      workspace,
+      new PostgresCards(database, enc),
+      ledgerRepo,
+      ledger,
+      accountRepo,
+      { id: randomUUID, today: () => "2026-11-12" },
+    );
+    return {
+      accounts: new Accounts(workspace, accountRepo),
+      ledger,
+      cards,
+      planning: new Planning(
+        workspace,
+        new PostgresPlanning(database, enc),
+        ledgerRepo,
+        accountRepo,
+        cards,
+        balances,
+        { id: randomUUID, today: () => "2026-11-12" },
+      ),
+      investments: new Investments(
+        workspace,
+        new PostgresInvestments(database, enc),
+        accountRepo,
+        ledgerRepo,
+        balances,
+        cards,
+        { id: randomUUID, today: () => "2026-11-12", now: clock },
+      ),
+    };
+  };
+  it("persists cards, invoices and payments encrypted, versioned and isolated", async () => {
+    const app = build();
+    const account = await app.accounts.create(e, details, randomUUID());
+    const card = await app.cards.create(e, {
+      nickname: "Cartão protegido sintético",
+      institutionId: null,
+      last4: "4321",
+      product: "Produto inventado",
+      closingDay: 10,
+      dueDay: 17,
+      creditLimit: "5000.00",
+      payAccountId: account.id,
+      currency: "BRL",
+    });
+    const request = {
+      requestId: randomUUID(),
+      details: {
+        kind: "purchase",
+        date: "2026-10-20",
+        description: "Compra cifrada sintética",
+        merchant: "",
+        amount: "100.00",
+        installments: 3,
+        installmentNumber: null,
+        firstCycle: "2026-11",
+        categoryId: null,
+        refundOf: null,
+      },
+    };
+    const first = await app.cards.addCharge(e, card.id, request);
+    expect(first.version).toBe(1);
+    // A fresh composition (new adapters) sees the same data and the retry stays idempotent.
+    const reopened = build();
+    expect((await reopened.cards.addCharge(e, card.id, request)).id).toBe(
+      first.id,
+    );
+    const { invoices } = await reopened.cards.invoices(e, card.id);
+    expect(invoices.find((i) => i.cycle === "2026-11")!.total).toBe("33.34");
+    await reopened.cards.pay(e, card.id, {
+      requestId: randomUUID(),
+      cycle: "2026-11",
+      accountId: account.id,
+      date: "2026-11-15",
+      amount: "33.34",
+    });
+    expect(
+      (await reopened.cards.invoices(e, card.id)).invoices.find(
+        (i) => i.cycle === "2026-11",
+      )!.status,
+    ).toBe("paid");
+    for (const table of ["cards", "card_charges"]) {
+      const raw = await admin.query(
+        `SELECT row_to_json(t)::text AS row FROM vintilha.${table} t`,
+      );
+      const text = raw.rows.map((r) => r.row).join();
+      // Only monetary values are sealed; names, last digits and descriptions stay readable.
+      expect(text).not.toContain("5000");
+      expect(text).not.toContain("100.00");
+      for (const readable of ["Cartão protegido", "4321"])
+        if (table === "cards") expect(text).toContain(readable);
+      if (table === "card_charges") expect(text).toContain("Compra cifrada");
+    }
+    await expect(app.cards.get(f, card.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    await expect(
+      pool.query("DELETE FROM vintilha.cards"),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      pool.query("DELETE FROM vintilha.card_charges"),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+  it("persists planning and investments encrypted and refuses tampered or moved ciphertext", async () => {
+    const app = build();
+    const account = await app.accounts.create(
+      e,
+      { ...details, type: "investment" },
+      randomUUID(),
+    );
+    const goal = await app.planning.createGoal(e, {
+      kind: "goal",
+      name: "Meta cifrada sintética",
+      target: "1200.00",
+      deadline: "2027-05-10",
+      priority: 1,
+      accountId: account.id,
+      categoryId: null,
+      emergencyMonths: null,
+      essentialCategoryIds: [],
+      essentialMonthly: null,
+    });
+    await app.planning.changeGoal(e, goal.id, {
+      action: "contribute",
+      version: goal.version,
+      requestId: randomUUID(),
+      date: "2026-11-01",
+      amount: "100.00",
+      note: "",
+    });
+    const asset = await app.investments.createAsset(e, {
+      name: "Ativo cifrado sintético",
+      ticker: "CIFR11",
+      assetClass: "fii",
+      listed: true,
+      currency: "BRL",
+    });
+    await app.investments.declare(e, {
+      accountId: account.id,
+      assetId: asset.id,
+      effectiveDate: "2026-10-01",
+      quantity: "10",
+      costTotal: null,
+      cause: "initial",
+      note: "",
+    });
+    await app.investments.addQuote(e, {
+      assetId: asset.id,
+      date: "2026-11-09",
+      price: "12.5",
+      nature: "close",
+      source: "",
+    });
+    expect((await build().investments.portfolio(e)).total).toBe("125.00");
+    expect((await build().planning.goals(e)).totalReserved).toBe("100.00");
+    const rawOf = async (table: string) =>
+      (
+        await admin.query(
+          `SELECT row_to_json(t)::text AS row FROM vintilha.${table} t`,
+        )
+      ).rows
+        .map((r) => r.row)
+        .join();
+    // Names, tickers and dates are readable; targets, contributions and quantities are sealed.
+    expect(await rawOf("planning_goals")).toContain("Meta cifrada");
+    expect(await rawOf("planning_goals")).not.toContain("1200.00");
+    expect(await rawOf("invest_assets")).toContain("CIFR11");
+    expect(await rawOf("invest_declarations")).toContain("2026-10-01");
+    expect(await rawOf("invest_declarations")).not.toContain('"quantity"');
+    // Public market prices are readable.
+    expect(await rawOf("invest_quotes")).toContain("12.5");
+    await expect(app.investments.portfolio(f)).resolves.toMatchObject({
+      holdings: [],
+    });
+    // Swapping the sealed values of two rows must fail authentication, never decrypt silently.
+    const second = await app.investments.declare(e, {
+      accountId: account.id,
+      assetId: asset.id,
+      effectiveDate: "2026-11-01",
+      quantity: "25",
+      costTotal: null,
+      cause: "buy",
+      note: "",
+    });
+    expect(second.declaration.version).toBe(1);
+    await admin.query(
+      `UPDATE vintilha.invest_declarations a SET secret = b.secret FROM vintilha.invest_declarations b
+       WHERE a.id <> b.id AND a.asset_id = b.asset_id AND a.id = $1`,
+      [second.declaration.id],
+    );
+    await expect(build().investments.portfolio(e)).rejects.toMatchObject({
+      name: "ProtectionFailure",
+    });
+  });
+});
+
+describe("tenant data keys for financial values", () => {
+  const g = workspace.start().token,
+    h = workspace.start().token,
+    k = workspace.start().token;
+  beforeAll(async () => {
+    for (const token of [g, h, k]) {
+      const context = await workspace.authorize(token, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+    }
+  });
+  /** Counts KeyProvider (KMS in production) calls made by one simulated process. */
+  const counting = (provider: KeyProvider = keys) => {
+    const calls = { wrap: 0, unwrap: 0 };
+    const counted: KeyProvider = {
+      wrap: (key, aad) => {
+        calls.wrap++;
+        return provider.wrap(key, aad);
+      },
+      unwrap: (key, aad) => {
+        calls.unwrap++;
+        return provider.unwrap(key, aad);
+      },
+    };
+    return { calls, tenantKeys: new TenantKeys(counted) };
+  };
+  const build = (tenantKeys: TenantKeyService, runtimePool = pool) => {
+    const database = new TenantDatabase(runtimePool, workspace);
+    const accountRepo = new PostgresAccounts(database);
+    const ledgerRepo = new PostgresLedger(database, tenantKeys);
+    const clock = () => "2026-11-02T12:00:00.000Z";
+    const ledger = new Ledger(workspace, ledgerRepo, accountRepo, {
+      id: randomUUID,
+      now: clock,
+    });
+    return {
+      database,
+      accounts: new Accounts(workspace, accountRepo),
+      ledger,
+      balances: new Balances(
+        workspace,
+        new PostgresBalances(database, tenantKeys),
+        ledgerRepo,
+        accountRepo,
+        clock,
+      ),
+      cards: new Cards(
+        workspace,
+        new PostgresCards(database, tenantKeys),
+        ledgerRepo,
+        ledger,
+        accountRepo,
+        { id: randomUUID, today: () => "2026-11-12" },
+      ),
+    };
+  };
+  const entry = (accountId: string, amount: string) => ({
+    kind: "expense" as const,
+    amount,
+    currency: "BRL",
+    accountId,
+    destinationAccountId: null,
+    date: "2026-11-02",
+    destinationDate: null,
+    description: "Lançamento sintético de chave",
+    payee: "",
+    notes: "",
+    categoryId: null,
+    tagIds: [],
+    status: "posted" as const,
+  });
+  const keyRows = async (tenantId: string) =>
+    (
+      await admin.query(
+        "SELECT id::text AS id, purpose, version FROM vintilha.data_keys WHERE tenant_id = $1 ORDER BY version",
+        [tenantId],
+      )
+    ).rows;
+  const sealedKeyIds = async (tenantId: string) =>
+    (
+      await admin.query(
+        "SELECT secret FROM vintilha.ledger_entries WHERE tenant_id = $1",
+        [tenantId],
+      )
+    ).rows.map((row) => {
+      const envelope = JSON.parse(row.secret);
+      expect(envelope.format).toBe(2);
+      expect(envelope).not.toHaveProperty("wrappedKey");
+      return String(envelope.keyId);
+    });
+
+  it("creates one DEK per tenant once, even under concurrent first use, and reuses it for every value", async () => {
+    const first = counting(),
+      second = counting();
+    const web = build(first.tenantKeys),
+      worker = build(second.tenantKeys, workerPool);
+    const gc = await workspace.authorize(g, "ledger:read");
+    const account = await web.accounts.create(g, details, randomUUID());
+    // Two simulated processes race to create the tenant's first key from different connections.
+    await Promise.all([
+      web.ledger.create(g, {
+        requestId: randomUUID(),
+        details: entry(account.id, "10.00"),
+      }),
+      worker.balances.setReference(g, account.id, {
+        version: null,
+        date: "2026-11-01",
+        amount: "500.00",
+        note: "",
+      }),
+      worker.cards.create(g, {
+        nickname: "Cartão de chave sintético",
+        institutionId: null,
+        last4: "1111",
+        product: "",
+        closingDay: 10,
+        dueDay: 17,
+        creditLimit: "900.00",
+        payAccountId: account.id,
+        currency: "BRL",
+      }),
+    ]);
+    for (let index = 0; index < 20; index++)
+      await web.ledger.create(g, {
+        requestId: randomUUID(),
+        details: entry(account.id, `${index + 1}.25`),
+      });
+    const rows = await keyRows(gc.tenantId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ purpose: "values", version: 1 });
+    const ids = await sealedKeyIds(gc.tenantId);
+    expect(ids).toHaveLength(21);
+    expect(new Set(ids)).toEqual(new Set([rows[0].id]));
+    for (const table of ["balance_references", "cards"]) {
+      const { rows: sealed } = await admin.query(
+        `SELECT secret FROM vintilha.${table} WHERE tenant_id = $1`,
+        [gc.tenantId],
+      );
+      expect(sealed.map((row) => JSON.parse(row.secret).keyId)).toEqual([
+        rows[0].id,
+      ]);
+    }
+    // The KMS wraps a new DEK only on creation; a lost race costs one unwrap of the winner.
+    expect(first.calls.wrap + second.calls.wrap).toBeLessThanOrEqual(2);
+    expect(first.calls.unwrap + second.calls.unwrap).toBeLessThanOrEqual(1);
+    // Another tenant receives its own, independent key.
+    const other = build(first.tenantKeys);
+    const hAccount = await other.accounts.create(h, details, randomUUID());
+    await other.ledger.create(h, {
+      requestId: randomUUID(),
+      details: entry(hAccount.id, "77.00"),
+    });
+    const hc = await workspace.authorize(h, "ledger:read");
+    const hRows = await keyRows(hc.tenantId);
+    expect(hRows).toHaveLength(1);
+    expect(hRows[0].id).not.toBe(rows[0].id);
+  });
+
+  it("unwraps a cached DEK once per process and makes no further KeyProvider calls", async () => {
+    const fresh = counting();
+    const app = build(fresh.tenantKeys);
+    const read = await app.ledger.query(g, {});
+    expect(read.entries).toHaveLength(21);
+    expect(fresh.calls).toEqual({ wrap: 0, unwrap: 1 });
+    for (let index = 0; index < 5; index++) {
+      await app.ledger.query(g, {});
+      await app.balances.summaries(g);
+      await app.cards.list(g);
+    }
+    const account = (await app.accounts.list(g))[0]!;
+    await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id, "3.50"),
+    });
+    expect(fresh.calls).toEqual({ wrap: 0, unwrap: 1 });
+    // After the cache window the DEK is unwrapped again, still once.
+    let now = Date.now(),
+      unwraps = 0;
+    const short = new TenantKeys(
+      {
+        wrap: (key, aad) => keys.wrap(key, aad),
+        unwrap: (key, aad) => {
+          unwraps++;
+          return keys.unwrap(key, aad);
+        },
+      },
+      { ttlMs: 1000, now: () => now },
+    );
+    const timed = build(short);
+    await timed.ledger.query(g, {});
+    await timed.ledger.query(g, {});
+    expect(unwraps).toBe(1);
+    now += 1001;
+    await timed.ledger.query(g, {});
+    expect(unwraps).toBe(2);
+  });
+
+  it("rotates to a new current version while older values stay readable", async () => {
+    const tenantKeys = new TenantKeys(keys);
+    const app = build(tenantKeys);
+    const gc = await workspace.authorize(g, "ledger:write");
+    const rotated = await app.database.run(gc, "ledger:write", (tx) =>
+      tenantKeys.rotate(gc.tenantId, new PostgresDataKeys(tx, gc.tenantId)),
+    );
+    expect(rotated.version).toBe(2);
+    const account = (await app.accounts.list(g))[0]!;
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id, "42.00"),
+    });
+    const rows = await keyRows(gc.tenantId);
+    expect(rows.map((row) => row.version)).toEqual([1, 2]);
+    const { rows: sealed } = await admin.query(
+      "SELECT secret FROM vintilha.ledger_entries WHERE id = $1",
+      [created.id],
+    );
+    expect(JSON.parse(sealed[0].secret).keyId).toBe(rotated.id);
+    expect(new Set(await sealedKeyIds(gc.tenantId))).toEqual(
+      new Set([rows[0].id, rows[1].id]),
+    );
+    // A new process opens both versions: one unwrap per key version, none per value.
+    const fresh = counting();
+    const entries = (await build(fresh.tenantKeys).ledger.query(g, {})).entries;
+    expect(entries).toHaveLength(23);
+    expect(entries.find((item) => item.id === created.id)?.amount).toBe(
+      "42.00",
+    );
+    expect(entries.some((item) => item.amount === "1.25")).toBe(true);
+    expect(fresh.calls).toEqual({ wrap: 0, unwrap: 2 });
+  });
+
+  it("keeps key rows append-only, tenant-scoped and under forced RLS", async () => {
+    const gc = await workspace.authorize(g, "ledger:read"),
+      hc = await workspace.authorize(h, "ledger:read");
+    const { rows: table } = await admin.query(
+      "SELECT relrowsecurity AND relforcerowsecurity AS forced FROM pg_class WHERE oid = 'vintilha.data_keys'::regclass",
+    );
+    expect(table[0].forced).toBe(true);
+    // Another tenant cannot see the key rows, even when asking for them explicitly.
+    const visible = await new TenantDatabase(pool, workspace).run(
+      hc,
+      "ledger:read",
+      async (tx) =>
+        (
+          await tx.execute(
+            sql`SELECT tenant_id::text AS tenant_id FROM vintilha.data_keys`,
+          )
+        ).rows,
+    );
+    expect(visible.length).toBeGreaterThan(0);
+    expect(visible.every((row) => row.tenant_id === hc.tenantId)).toBe(true);
+    for (const runtimePool of [pool, workerPool]) {
+      expect(
+        (await runtimePool.query("SELECT * FROM vintilha.data_keys")).rows,
+      ).toEqual([]);
+      const connection = await runtimePool.connect();
+      try {
+        for (const statement of [
+          "UPDATE vintilha.data_keys SET version = version",
+          "DELETE FROM vintilha.data_keys",
+          "TRUNCATE vintilha.data_keys",
+        ]) {
+          await connection.query("BEGIN");
+          await connection.query(
+            "SELECT set_config('vintilha.tenant_id', $1, true)",
+            [gc.tenantId],
+          );
+          await expect(connection.query(statement)).rejects.toMatchObject({
+            code: "42501",
+          });
+          await connection.query("ROLLBACK");
+        }
+        await connection.query("BEGIN");
+        await connection.query(
+          "SELECT set_config('vintilha.tenant_id', $1, true)",
+          [hc.tenantId],
+        );
+        await expect(
+          connection.query(
+            "INSERT INTO vintilha.data_keys (tenant_id, id, purpose, version, kek_reference, wrapped_key) VALUES ($1, $2, 'values', 9, 'local-v1', 'AAAA')",
+            [gc.tenantId, randomUUID()],
+          ),
+        ).rejects.toMatchObject({ code: "42501" });
+        await connection.query("ROLLBACK");
+      } finally {
+        await connection.query("ROLLBACK");
+        connection.release();
+      }
+    }
+    // A value of tenant G cannot be opened in tenant H's scope, even with H's own key at hand.
+    const { rows: sealed } = await admin.query(
+      "SELECT id::text AS id, version, secret FROM vintilha.ledger_entries WHERE tenant_id = $1 LIMIT 1",
+      [gc.tenantId],
+    );
+    const tenantKeys = new TenantKeys(keys);
+    await expect(
+      new TenantDatabase(pool, workspace).run(hc, "ledger:read", (tx) =>
+        tenantKeys
+          .cipher(hc.tenantId, new PostgresDataKeys(tx, hc.tenantId))
+          .open(
+            {
+              tenantId: hc.tenantId,
+              entityId: sealed[0].id,
+              purpose: "ledger-entry",
+              version: sealed[0].version,
+            },
+            sealed[0].secret,
+          ),
+      ),
+    ).rejects.toThrow("Protection integrity");
+  });
+
+  it("rolls back key creation and data when the key provider fails, without plaintext fallback", async () => {
+    const kc = await workspace.authorize(k, "ledger:read");
+    const unavailable: KeyProvider = {
+      wrap: async () => {
+        throw new Error("provider secret");
+      },
+      unwrap: async () => {
+        throw new Error("provider secret");
+      },
+    };
+    const failing = build(new TenantKeys(unavailable));
+    const account = await failing.accounts.create(k, details, randomUUID());
+    await expect(
+      failing.ledger.create(k, {
+        requestId: randomUUID(),
+        details: entry(account.id, "15.00"),
+      }),
+    ).rejects.toThrow(/^Protection unavailable$/);
+    expect(await keyRows(kc.tenantId)).toEqual([]);
+    const { rows } = await admin.query(
+      "SELECT count(*)::int AS n FROM vintilha.ledger_entries WHERE tenant_id = $1",
+      [kc.tenantId],
+    );
+    expect(rows[0].n).toBe(0);
+    const good = build(new TenantKeys(keys));
+    await good.ledger.create(k, {
+      requestId: randomUUID(),
+      details: entry(account.id, "15.00"),
+    });
+    expect(await keyRows(kc.tenantId)).toHaveLength(1);
+    // A process holding no cached DEK and no key access fails explicitly instead of reading empty.
+    await expect(failing.ledger.query(k, {})).rejects.toThrow(
+      /^Protection unavailable$/,
+    );
+  });
+});
+
+describe("password policy transactions", () => {
+  it("atomically changes once, rejects stale in-flight session issuance and preserves state when audit fails", async () => {
+    const indexKey = randomBytes(32),
+      installationId = randomUUID(),
+      encryption = new RecordEnvelope(keys);
+    const provisioner = new EncryptedIdentityStore(
+      migratorPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const store = new EncryptedIdentityStore(
+      identityPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const initial = "Transaction synthetic initial 2026!",
+      chosen = "Transaction synthetic chosen 2026!";
+    const { userId } = await provisioner.provision(
+      "policy@synthetic.invalid",
+      "Synthetic policy",
+      await hashPassword(initial),
+    );
+    const origin = "http://127.0.0.1:3196",
+      auth = createIdentityAuth(store, {
+        origin,
+        secret: randomBytes(32).toString("hex"),
+      }),
+      access = new BetterAuthAccess(auth, store);
+    const service = new Administration(
+      access,
+      new PostgresAdministration(store),
+    );
+    const signIn = async (password: string) =>
+      auth.handler(
+        new Request(`${origin}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: "policy@synthetic.invalid", password }),
+        }),
+      );
+    const cookieOf = (response: Response) =>
+      response.headers
+        .getSetCookie()
+        .map((v) => v.split(";")[0])
+        .join("; ");
+    const first = cookieOf(await signIn(initial)),
+      second = cookieOf(await signIn(initial));
+    await expect(
+      service.changePassword(first, {
+        currentPassword: initial,
+        newPassword: initial.replace("Transaction", "Ｔransaction"),
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect((await access.identity(first)).mustChangePassword).toBe(true);
+    const oldRequestStartedAt = Date.now();
+    const challengeId = randomUUID();
+    await store.transaction((client) =>
+      store.put(client, "verification", {
+        id: challengeId,
+        authorizationStartedAt: Date.now(),
+        identifier: `2fa-${randomUUID()}`,
+        value: userId,
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    expect(
+      (
+        await admin.query(
+          "SELECT owner_id FROM vintilha_identity.records WHERE id=$1",
+          [challengeId],
+        )
+      ).rows[0]?.owner_id,
+    ).toBe(userId);
+    // A trigger fails only this synthetic user's audit write, after all changes.
+    // A failed audit must roll back the hash, flag and session revocation together.
+    await migratorPool.query(
+      `CREATE FUNCTION vintilha_identity.reject_synthetic_password_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.target_id = '${userId}'::uuid AND NEW.action = 'password.changed' THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$`,
+    );
+    await migratorPool.query(
+      "CREATE TRIGGER synthetic_password_audit BEFORE INSERT ON vintilha_identity.audit_events FOR EACH ROW EXECUTE FUNCTION vintilha_identity.reject_synthetic_password_audit()",
+    );
+    try {
+      await expect(
+        service.changePassword(first, {
+          currentPassword: initial,
+          newPassword: chosen,
+        }),
+      ).rejects.toThrow("Identity persistence unavailable");
+      expect((await access.identity(first)).mustChangePassword).toBe(true);
+      expect(
+        (
+          await admin.query(
+            "SELECT id FROM vintilha_identity.records WHERE id=$1",
+            [challengeId],
+          )
+        ).rowCount,
+      ).toBe(1);
+      expect((await signIn(initial)).status).toBe(200);
+      expect((await signIn(chosen)).ok).toBe(false);
+    } finally {
+      await migratorPool.query(
+        "DROP TRIGGER synthetic_password_audit ON vintilha_identity.audit_events",
+      );
+      await migratorPool.query(
+        "DROP FUNCTION vintilha_identity.reject_synthetic_password_audit()",
+      );
+    }
+    const results = await Promise.allSettled([
+      service.changePassword(first, {
+        currentPassword: initial,
+        newPassword: chosen,
+      }),
+      service.changePassword(second, {
+        currentPassword: initial,
+        newPassword: "Concurrent synthetic password 2026!",
+      }),
+    ]);
+    expect(results.filter((v) => v.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((v) => v.status === "rejected")).toHaveLength(1);
+    await expect(access.identity(first)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    await expect(access.identity(second)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    await expect(
+      store.transaction((client) =>
+        store.put(client, "session", {
+          id: randomUUID(),
+          userId,
+          token: randomUUID(),
+          authorizationStartedAt: oldRequestStartedAt,
+          createdAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 60000).toISOString(),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      store.transaction((client) =>
+        store.put(client, "verification", {
+          id: randomUUID(),
+          identifier: `2fa-${randomUUID()}`,
+          value: userId,
+          authorizationStartedAt: oldRequestStartedAt,
+          expiresAt: new Date(Date.now() + 60000).toISOString(),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(
+      (
+        await admin.query(
+          "SELECT id FROM vintilha_identity.records WHERE id=$1",
+          [challengeId],
+        )
+      ).rowCount,
+    ).toBe(0);
+    const state = await store.account(userId);
+    expect(state.mustChangePassword).toBe(false);
+    const events = await admin.query(
+      "SELECT action FROM vintilha_identity.audit_events WHERE target_id=$1 AND action='password.changed'",
+      [userId],
+    );
+    expect(events.rowCount).toBe(1);
+  });
+});
+
+describe("administration console", () => {
+  const origin = "http://127.0.0.1:3197";
+  const ownerPassword = "Console owner synthetic 2026!";
+  const initial = "Console initial synthetic 2026!";
+  const chosen = "Console chosen synthetic 2026!";
+  const erased: string[] = [];
+  let ownerId: string;
+  let ownerCookie: string;
+  let store: EncryptedIdentityStore;
+  let auth: ReturnType<typeof createIdentityAuth>;
+  let access: BetterAuthAccess;
+  let service: Administration;
+  let financial: Accounts;
+
+  const cookieOf = (response: Response) =>
+    response.headers
+      .getSetCookie()
+      .map((v) => v.split(";")[0])
+      .join("; ");
+  const signIn = (email: string, password: string) =>
+    auth.handler(
+      new Request(`${origin}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      }),
+    );
+  async function participant(prefix = "console") {
+    const email = `${prefix}-${randomUUID()}@synthetic.invalid`;
+    await service.create(ownerCookie, {
+      email,
+      name: "Participante sintético",
+      password: initial,
+    });
+    const listed = await service.list(ownerCookie);
+    return { email, id: listed.find((v) => v.email === email)!.userId };
+  }
+  async function activeParticipant(prefix?: string) {
+    const person = await participant(prefix);
+    await service.changePassword(
+      cookieOf(await signIn(person.email, initial)),
+      {
+        currentPassword: initial,
+        newPassword: chosen,
+      },
+    );
+    return { ...person, cookie: cookieOf(await signIn(person.email, chosen)) };
+  }
+  const identityRows = async (id: string) =>
+    (
+      await admin.query(
+        "SELECT model FROM vintilha_identity.records WHERE id=$1 OR owner_id=$1",
+        [id],
+      )
+    ).rowCount;
+
+  beforeAll(async () => {
+    // Earlier suites signed in under index keys of their own. A real installation has one, and
+    // the console reads every session: a record it cannot authenticate is refused, not skipped.
+    await admin.query(
+      "DELETE FROM vintilha_identity.records WHERE model='session'",
+    );
+    const indexKey = randomBytes(32),
+      installationId = randomUUID(),
+      encryption = new RecordEnvelope(keys);
+    const provisioner = new EncryptedIdentityStore(
+      migratorPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    store = new EncryptedIdentityStore(
+      identityPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    ownerId = (
+      await provisioner.provision(
+        "console-owner@synthetic.invalid",
+        "Console owner",
+        await hashPassword(ownerPassword),
+        { role: "administrator", mustChangePassword: false },
+      )
+    ).userId;
+    auth = createIdentityAuth(store, {
+      origin,
+      secret: randomBytes(32).toString("hex"),
+    });
+    access = new BetterAuthAccess(auth, store);
+    service = new Administration(access, new PostgresAdministration(store), {
+      probes: [],
+      facts: null,
+      objects: { erase: async (tenantId) => void erased.push(tenantId) },
+    });
+    financial = new Accounts(
+      access,
+      new PostgresAccounts(new TenantDatabase(pool, access)),
+    );
+    ownerCookie = cookieOf(
+      await signIn("console-owner@synthetic.invalid", ownerPassword),
+    );
+  });
+  afterAll(async () => {
+    await removeAdministratorRow(ownerId);
+    await migratorPool.query(
+      "DELETE FROM vintilha_identity.records WHERE owner_id=$1",
+      [ownerId],
+    );
+    await migratorPool.query(
+      "DELETE FROM vintilha_identity.records WHERE model='user' AND id=$1",
+      [ownerId],
+    );
+  });
+
+  it("has every tenant table cascade from the tenant, so none can be left behind", async () => {
+    const { rows } = await admin.query(
+      `SELECT c.table_name FROM information_schema.columns c
+         JOIN information_schema.tables t USING (table_schema, table_name)
+        WHERE c.table_schema = 'vintilha' AND c.column_name = 'tenant_id' AND t.table_type = 'BASE TABLE'
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_constraint f
+             WHERE f.conrelid = format('vintilha.%I', c.table_name)::regclass
+               AND f.contype = 'f' AND f.confrelid = 'vintilha.tenants'::regclass AND f.confdeltype = 'c')`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("keeps refusing a partial delete inside the workspace", async () => {
+    const { rows } = await admin.query(
+      `SELECT conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'vintilha' AND c.contype = 'f'
+          AND c.confrelid <> 'vintilha.tenants'::regclass
+          AND (c.confdeltype <> 'a' OR c.condeferred OR NOT c.condeferrable)`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("gives the runtime no way to delete what it should not", async () => {
+    await expect(
+      pool.query(
+        "DELETE FROM vintilha_identity.access_accounts WHERE user_id=$1",
+        [ownerId],
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    for (const statement of [
+      "DELETE FROM vintilha.accounts",
+      "DELETE FROM vintilha_identity.audit_events",
+      "UPDATE vintilha_identity.audit_events SET action='password.changed'",
+      "TRUNCATE vintilha.tenants",
+    ])
+      await expect(pool.query(statement)).rejects.toMatchObject({
+        code: "42501",
+      });
+    // With no tenant in the transaction, RLS leaves nothing for the runtime to delete.
+    const person = await participant();
+    const tenants = await admin.query(
+      "SELECT count(*)::int AS total FROM vintilha.tenants WHERE owner_user_id=$1",
+      [person.id],
+    );
+    expect(tenants.rows[0].total).toBe(1);
+    expect((await pool.query("DELETE FROM vintilha.tenants")).rowCount).toBe(0);
+  });
+
+  it("edits name and e-mail, signing in by the new address only", async () => {
+    const person = await activeParticipant();
+    const email = `edited-${randomUUID()}@synthetic.invalid`;
+    await service.update(ownerCookie, person.id, {
+      action: "edit",
+      name: "  Nome editado  ",
+      email: email.toUpperCase(),
+    });
+    const edited = await service.get(ownerCookie, person.id);
+    expect(edited).toMatchObject({ name: "Nome editado", email });
+    expect(edited.events.map((v) => v.action)).toContain("participant.updated");
+    expect((await signIn(person.email, chosen)).ok).toBe(false);
+    expect((await signIn(email, chosen)).ok).toBe(true);
+    // Changing how the person is identified does not end what they are doing.
+    await expect(access.identity(person.cookie)).resolves.toBeTruthy();
+  });
+
+  it("refuses an e-mail in use, and audits nothing when nothing changed", async () => {
+    const first = await participant();
+    const second = await participant();
+    await expect(
+      service.update(ownerCookie, first.id, {
+        action: "edit",
+        name: "Outro",
+        email: second.email,
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await service.update(ownerCookie, first.id, {
+      action: "edit",
+      name: "Participante sintético",
+      email: first.email,
+    });
+    const { events } = await service.get(ownerCookie, first.id);
+    expect(events.map((v) => v.action)).toEqual(["participant.created"]);
+  });
+
+  it("reports access facts without tokens, and ends all sessions on request", async () => {
+    const person = await activeParticipant();
+    await signIn(person.email, chosen);
+    const detail = await service.get(ownerCookie, person.id);
+    expect(detail).toMatchObject({
+      activeSessions: 2,
+      twoFactorEnabled: false,
+      mustChangePassword: false,
+    });
+    expect(detail.lastSignInAt).not.toBeNull();
+    expect(JSON.stringify(detail)).not.toMatch(/"(token|password|hash)"/iu);
+    await service.update(ownerCookie, person.id, { action: "revokeSessions" });
+    await expect(access.identity(person.cookie)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    const after = await service.get(ownerCookie, person.id);
+    expect(after.activeSessions).toBe(0);
+    expect(after.blocked).toBe(false);
+    expect(after.events.map((v) => v.action)).toContain(
+      "participant.sessions_revoked",
+    );
+    expect((await signIn(person.email, chosen)).ok).toBe(true);
+  });
+
+  it("deletes the account and its whole workspace, keeping the trail and the neighbours", async () => {
+    const person = await activeParticipant("erased");
+    const neighbour = await activeParticipant("neighbour");
+    const account = await financial.create(
+      person.cookie,
+      details,
+      randomUUID(),
+    );
+    const kept = await financial.create(
+      neighbour.cookie,
+      details,
+      randomUUID(),
+    );
+    const tenantOf = async (id: string) =>
+      (
+        await admin.query(
+          "SELECT id FROM vintilha.tenants WHERE owner_user_id=$1",
+          [id],
+        )
+      ).rows[0]?.id as string | undefined;
+    const tenantId = await tenantOf(person.id);
+    expect(tenantId).toBeTruthy();
+
+    await expect(
+      service.delete(ownerCookie, person.id, {
+        password: chosen,
+        confirmation: person.email,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      service.delete(ownerCookie, person.id, {
+        password: ownerPassword,
+        confirmation: neighbour.email,
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      financial.get(person.cookie, account.id),
+    ).resolves.toBeTruthy();
+
+    await expect(
+      service.delete(ownerCookie, person.id, {
+        password: ownerPassword,
+        confirmation: person.email.toUpperCase(),
+      }),
+    ).resolves.toEqual({ objectCleanupPending: false });
+
+    expect(erased).toContain(tenantId);
+    expect(await identityRows(person.id)).toBe(0);
+    expect(await tenantOf(person.id)).toBeUndefined();
+    // Every table, not just the ones known today.
+    const { rows: tables } = await admin.query(
+      "SELECT table_name FROM information_schema.columns WHERE table_schema='vintilha' AND column_name='tenant_id'",
+    );
+    expect(tables.length).toBeGreaterThan(20);
+    for (const { table_name } of tables) {
+      const { rows } = await admin.query(
+        `SELECT count(*)::int AS total FROM vintilha.${table_name} WHERE tenant_id=$1`,
+        [tenantId],
+      );
+      expect([table_name, rows[0].total]).toEqual([table_name, 0]);
+    }
+    await expect(
+      financial.get(neighbour.cookie, kept.id),
+    ).resolves.toBeTruthy();
+    await expect(access.identity(person.cookie)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect((await signIn(person.email, chosen)).ok).toBe(false);
+    await expect(service.get(ownerCookie, person.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+
+    const trail = await service.audit(ownerCookie, { account: person.id });
+    expect(trail.events[0]).toMatchObject({
+      action: "participant.deleted",
+      actorName: "Console owner",
+      targetName: null,
+    });
+    expect(trail.events.map((v) => v.action)).toContain("participant.created");
+    // The address can be used again by someone new.
+    await service.create(ownerCookie, {
+      email: person.email,
+      name: "Nova pessoa",
+      password: initial,
+    });
+  });
+
+  it("deletes nothing when its audit event fails", async () => {
+    const person = await activeParticipant();
+    await migratorPool.query(
+      `CREATE FUNCTION vintilha_identity.reject_synthetic_delete_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action = 'participant.deleted' THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$`,
+    );
+    await migratorPool.query(
+      "CREATE TRIGGER synthetic_delete_audit BEFORE INSERT ON vintilha_identity.audit_events FOR EACH ROW EXECUTE FUNCTION vintilha_identity.reject_synthetic_delete_audit()",
+    );
+    try {
+      await expect(
+        service.delete(ownerCookie, person.id, {
+          password: ownerPassword,
+          confirmation: person.email,
+        }),
+      ).rejects.toThrow("Identity persistence unavailable");
+    } finally {
+      await migratorPool.query(
+        "DROP TRIGGER synthetic_delete_audit ON vintilha_identity.audit_events",
+      );
+      await migratorPool.query(
+        "DROP FUNCTION vintilha_identity.reject_synthetic_delete_audit()",
+      );
+    }
+    await expect(access.identity(person.cookie)).resolves.toBeTruthy();
+    expect(await identityRows(person.id)).toBeGreaterThan(1);
+  });
+
+  it("says the objects are pending when storage fails, with the account already gone", async () => {
+    const failing = new Administration(
+      access,
+      new PostgresAdministration(store),
+      {
+        probes: [],
+        facts: null,
+        objects: {
+          erase: async () => {
+            throw new Error("synthetic storage failure");
+          },
+        },
+      },
+    );
+    const person = await participant();
+    await expect(
+      failing.delete(ownerCookie, person.id, {
+        password: ownerPassword,
+        confirmation: person.email,
+      }),
+    ).resolves.toEqual({ objectCleanupPending: true });
+    expect(await identityRows(person.id)).toBe(0);
+  });
+
+  it("cannot reach the administrator, and stops guessing the password", async () => {
+    await expect(
+      service.delete(ownerCookie, ownerId, {
+        password: ownerPassword,
+        confirmation: "console-owner@synthetic.invalid",
+      }),
+    ).rejects.toMatchObject({ code: "notFound" });
+    const person = await participant();
+    const limited = new Administration(
+      access,
+      new PostgresAdministration(store),
+    );
+    const guess = () =>
+      limited.delete(ownerCookie, person.id, {
+        password: "wrong synthetic guess",
+        confirmation: person.email,
+      });
+    for (let attempt = 0; attempt < 5; attempt++)
+      await expect(guess()).rejects.toMatchObject({ code: "forbidden" });
+    await expect(guess()).rejects.toMatchObject({ code: "capacity" });
+    await expect(
+      limited.delete(ownerCookie, person.id, {
+        password: ownerPassword,
+        confirmation: person.email,
+      }),
+    ).rejects.toMatchObject({ code: "capacity" });
+    expect(await identityRows(person.id)).toBeGreaterThan(0);
+  });
+
+  it("filters the trail by account, category, action and period, one page at a time", async () => {
+    const person = await activeParticipant();
+    for (const action of ["block", "reactivate", "block", "reactivate"])
+      await service.update(ownerCookie, person.id, { action });
+    const page = await service.audit(ownerCookie, {
+      account: person.id,
+      category: "security",
+      limit: "3",
+    });
+    expect(page.events).toHaveLength(3);
+    expect(page.nextCursor).not.toBeNull();
+    const rest = await service.audit(ownerCookie, {
+      account: person.id,
+      category: "security",
+      limit: "3",
+      cursor: page.nextCursor!,
+    });
+    expect(rest.nextCursor).toBeNull();
+    expect(rest.events).toHaveLength(1);
+    expect(
+      new Set([...page.events, ...rest.events].map((v) => v.id)).size,
+    ).toBe(4);
+    expect(
+      [...page.events, ...rest.events].every((v) =>
+        ["participant.blocked", "participant.reactivated"].includes(v.action),
+      ),
+    ).toBe(true);
+    const only = await service.audit(ownerCookie, {
+      account: person.id,
+      action: "password.changed",
+    });
+    expect(only.events.map((v) => v.action)).toEqual(["password.changed"]);
+    expect(
+      (
+        await service.audit(ownerCookie, {
+          account: person.id,
+          category: "security",
+          action: "password.changed",
+        })
+      ).events,
+    ).toEqual([]);
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "America/Maceio",
+    });
+    expect(
+      (
+        await service.audit(ownerCookie, {
+          account: person.id,
+          from: "2020-01-01",
+          to: "2020-12-31",
+        })
+      ).events,
+    ).toEqual([]);
+    expect(
+      (await service.audit(ownerCookie, { account: person.id, from: today }))
+        .events.length,
+    ).toBeGreaterThan(0);
+    await expect(
+      service.audit(ownerCookie, { cursor: "not-a-cursor" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      service.audit(ownerCookie, { from: "2026-02-01", to: "2026-01-01" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("summarizes the platform in fourteen complete days", async () => {
+    await activeParticipant();
+    const overview = await service.overview(ownerCookie);
+    expect(overview.activity).toHaveLength(14);
+    const today = overview.activity.at(-1)!;
+    expect(today.accounts).toBeGreaterThan(0);
+    expect(today.access).toBeGreaterThan(0);
+    expect(new Set(overview.activity.map((v) => v.day)).size).toBe(14);
+    expect(overview.participants).toBeGreaterThan(0);
+    expect(overview.signInsLast7Days).toBeGreaterThan(0);
+    expect(overview.createdLast30Days).toBeGreaterThan(0);
+    expect(overview.activeSessions).toBeGreaterThan(0);
+    expect(overview.events.length).toBeLessThanOrEqual(8);
+    expect(overview.events[0]?.actorName).toBeTruthy();
+  });
+});
+
+describe("operational provisioning failure reasons", () => {
+  it("distinguishes wrong role, duplicate email and existing administrator without leaking inputs", async () => {
+    const indexKey = randomBytes(32),
+      installationId = randomUUID(),
+      encryption = new RecordEnvelope(keys);
+    const provisioner = new EncryptedIdentityStore(
+      migratorPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const runtimeStore = new EncryptedIdentityStore(
+      identityPool,
+      encryption,
+      indexKey,
+      installationId,
+    );
+    const email = "diagnostic-participant@synthetic.invalid",
+      hash = await hashPassword("Synthetic diagnostics password 2026!");
+    await expect(
+      runtimeStore.provision(
+        "diagnostic-denied@synthetic.invalid",
+        "Synthetic denied",
+        hash,
+      ),
+    ).rejects.toMatchObject({ problems: ["operationalIdentity"] });
+    const participant = await provisioner.provision(
+      email,
+      "Synthetic diagnostics",
+      hash,
+    );
+    await expect(
+      provisioner.provision(email, "Synthetic duplicate", hash),
+    ).rejects.toMatchObject({ problems: ["emailExists"] });
+    expect(
+      (
+        await admin.query(
+          "SELECT id FROM vintilha_identity.records WHERE model='user' AND lookup=$1",
+          [email],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await admin.query(
+          "SELECT id FROM vintilha_identity.audit_events WHERE target_id=$1",
+          [participant.userId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const existing = await admin.query(
+      "SELECT user_id FROM vintilha_identity.access_accounts WHERE role='administrator'",
+    );
+    let ownAdministrator: string | undefined;
+    try {
+      if (!existing.rows.length)
+        ownAdministrator = (
+          await provisioner.provision(
+            "diagnostic-admin@synthetic.invalid",
+            "Synthetic diagnostics admin",
+            hash,
+            { role: "administrator", mustChangePassword: false },
+          )
+        ).userId;
+      await expect(
+        provisioner.provision(
+          "diagnostic-second-admin@synthetic.invalid",
+          "Synthetic second admin",
+          hash,
+          { role: "administrator", mustChangePassword: false },
+        ),
+      ).rejects.toMatchObject({ problems: ["administratorExists"] });
+      expect(
+        (
+          await admin.query(
+            "SELECT id FROM vintilha_identity.records WHERE model='user' AND lookup='diagnostic-second-admin@synthetic.invalid'",
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS count FROM vintilha_identity.access_accounts WHERE role='administrator'",
+          )
+        ).rows[0].count,
+      ).toBe(1);
+    } finally {
+      // Fixture-only cleanup in the isolated synthetic DB. Never remove a prior admin.
+      if (ownAdministrator) {
+        await migratorPool.query(
+          "DELETE FROM vintilha_identity.audit_events WHERE target_id=$1",
+          [ownAdministrator],
+        );
+        await removeAdministratorRow(ownAdministrator);
+        await migratorPool.query(
+          "DELETE FROM vintilha_identity.records WHERE owner_id=$1",
+          [ownAdministrator],
+        );
+        await migratorPool.query(
+          "DELETE FROM vintilha_identity.records WHERE model='user' AND id=$1",
+          [ownAdministrator],
+        );
+      }
+    }
+  });
+});
+
+describe("pending modules on real PostgreSQL", () => {
+  const g = workspace.start().token,
+    h = workspace.start().token;
+  beforeAll(async () => {
+    for (const token of [g, h]) {
+      const context = await workspace.authorize(token, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+    }
+  });
+  const memoryStorage = () => {
+    const objects = new Map<string, Uint8Array>();
+    return {
+      objects,
+      put: async (key: string, body: Uint8Array) => {
+        objects.set(key, body);
+      },
+      get: async (key: string) => objects.get(key)!,
+      delete: async (key: string) => {
+        objects.delete(key);
+      },
+    };
+  };
+  const build = () => {
+    const database = new TenantDatabase(pool, workspace);
+    const enc = new TenantKeys(keys);
+    const accountRepo = new PostgresAccounts(database);
+    const ledgerRepo = new PostgresLedger(database, enc);
+    const balanceRepo = new PostgresBalances(database, enc);
+    const clock = () => "2026-11-10T12:00:00.000Z";
+    const runtime = { id: randomUUID, now: clock };
+    const ledger = new Ledger(workspace, ledgerRepo, accountRepo, runtime);
+    const reconciliations = new Reconciliations(
+      workspace,
+      ledgerRepo,
+      balanceRepo,
+      accountRepo,
+      runtime,
+    );
+    const balances = new Balances(
+      workspace,
+      balanceRepo,
+      ledgerRepo,
+      accountRepo,
+      clock,
+      reconciliations,
+    );
+    const today = () => "2026-11-12";
+    const cardRepo = new PostgresCards(database, enc);
+    const cards = new Cards(
+      workspace,
+      cardRepo,
+      ledgerRepo,
+      ledger,
+      accountRepo,
+      {
+        id: randomUUID,
+        today,
+      },
+    );
+    const investmentRepo = new PostgresInvestments(database, enc);
+    const investments = new Investments(
+      workspace,
+      investmentRepo,
+      accountRepo,
+      ledgerRepo,
+      balances,
+      cards,
+      { id: randomUUID, today, now: clock },
+    );
+    const planningRepo = new PostgresPlanning(database, enc);
+    const planning = new Planning(
+      workspace,
+      planningRepo,
+      ledgerRepo,
+      accountRepo,
+      cards,
+      balances,
+      { id: randomUUID, today },
+      ledger,
+    );
+    const imports = new Imports(
+      workspace,
+      ledgerRepo,
+      balanceRepo,
+      accountRepo,
+      cards,
+      investments,
+      runtime,
+    );
+    const review = new Review(
+      workspace,
+      ledgerRepo,
+      balances,
+      imports,
+      planning,
+      runtime,
+    );
+    const sharingRepo = new PostgresSharing(database, enc);
+    const reportsRepo = new PostgresReports(database, enc);
+    const notificationsRepo = new PostgresNotifications(database, enc);
+    const storage = memoryStorage();
+    return {
+      storage,
+      accounts: new Accounts(workspace, accountRepo),
+      ledger,
+      balances,
+      reconciliations,
+      cards,
+      investments,
+      planning,
+      imports,
+      review,
+      sharing: new Sharing(
+        workspace,
+        sharingRepo,
+        ledgerRepo,
+        ledger,
+        randomUUID,
+      ),
+      reports: new Reports(
+        workspace,
+        reportsRepo,
+        {
+          ledger,
+          accounts: new Accounts(workspace, accountRepo),
+          balances,
+          cards,
+          planning,
+          investments,
+        },
+        { id: randomUUID, now: clock, today },
+      ),
+      notifications: new Notifications(
+        workspace,
+        notificationsRepo,
+        ledgerRepo,
+        planning,
+        review,
+        { id: randomUUID, now: clock, today },
+      ),
+      attachments: new Attachments(
+        workspace,
+        ledgerRepo,
+        storage,
+        new TenantObjectCipher(database, enc),
+        runtime,
+      ),
+      tokens: new ApiTokens(
+        workspace,
+        new PostgresTokens(database, enc),
+        opaqueTokens,
+        runtime,
+      ),
+      fullExport: new FullExport(
+        workspace,
+        {
+          accounts: accountRepo,
+          ledger: ledgerRepo,
+          balances: balanceRepo,
+          cards: cardRepo,
+          planning: planningRepo,
+          investments: investmentRepo,
+          sharing: sharingRepo,
+          reports: reportsRepo,
+          notifications: notificationsRepo,
+        },
+        clock,
+      ),
+    };
+  };
+  const entry = (
+    accountId: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    kind: "expense",
+    amount: "1234.56",
+    currency: "BRL",
+    accountId,
+    destinationAccountId: null,
+    date: "2026-11-02",
+    destinationDate: null,
+    description: "Compra sintética",
+    payee: "Loja inventada",
+    notes: "",
+    categoryId: null,
+    tagIds: [],
+    status: "posted",
+    ...overrides,
+  });
+  const rowText = async (table: string, id: string) =>
+    String(
+      (
+        await admin.query(
+          `SELECT row_to_json(r)::text AS row FROM vintilha.${table} r WHERE id = $1`,
+          [id],
+        )
+      ).rows[0]?.row,
+    );
+
+  it("keeps every new table under forced RLS with no DELETE for runtime roles", async () => {
+    const tables = [
+      "ledger_rules",
+      "ledger_views",
+      "ledger_batches",
+      "fx_rates",
+      "reconciliations",
+      "import_batches",
+      "review_dismissals",
+      "attachments",
+      "card_obligations",
+      "planning_envelopes",
+      "invest_operations",
+      "invest_events",
+      "shared_expenses",
+      "personal_obligations",
+      "notifications",
+      "notification_preferences",
+      "report_versions",
+      "report_schedules",
+      "period_closings",
+      "api_tokens",
+    ];
+    for (const table of tables) {
+      const { rows } = await admin.query(
+        `SELECT relrowsecurity AND relforcerowsecurity AS forced,
+           has_table_privilege('vintilha_web', oid, 'DELETE') AS web_delete,
+           has_table_privilege('vintilha_worker', oid, 'DELETE') AS worker_delete,
+           has_table_privilege('vintilha_web', oid, 'TRUNCATE') AS web_truncate
+         FROM pg_class WHERE oid = $1::regclass`,
+        [`vintilha.${table}`],
+      );
+      expect(rows[0], table).toEqual({
+        forced: true,
+        web_delete: false,
+        worker_delete: false,
+        web_truncate: false,
+      });
+    }
+  });
+
+  it("removes an entry as a tombstone: gone from reads, still in the table, value still sealed", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id),
+    });
+    await app.ledger.remove(g, created.id, { version: created.version });
+    await expect(app.ledger.get(g, created.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    const row = await rowText("ledger_entries", created.id);
+    expect(row).toContain("deletedAt");
+    expect(row).not.toContain("1234.56");
+    // A later write of this tenant still loads and saves cleanly around the tombstone.
+    await expect(
+      app.ledger.create(g, {
+        requestId: randomUUID(),
+        details: entry(account.id),
+      }),
+    ).resolves.toBeTruthy();
+  });
+
+  it("does not rewrite or version entries that an unrelated write did not change", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id),
+    });
+    const stored = async () =>
+      (
+        await admin.query(
+          "SELECT version, secret FROM vintilha.ledger_entries WHERE id = $1",
+          [created.id],
+        )
+      ).rows[0];
+    const before = await stored();
+    await app.ledger.saveView(g, {
+      name: `Visão sintética ${randomUUID()}`,
+      filters: { accountId: account.id },
+    });
+    await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id),
+    });
+    // Same version and same ciphertext: jsonb's key order must not count as a change.
+    expect(await stored()).toEqual(before);
+    await expect(
+      app.ledger.remove(g, created.id, { version: created.version }),
+    ).resolves.toEqual({ id: created.id });
+  });
+
+  it("keeps the category of a part readable and only its value sealed (D-36)", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const home = await app.ledger.saveLabel(g, {
+      name: "Casa sintética",
+      type: "category",
+      parentId: null,
+    });
+    const fun = await app.ledger.saveLabel(g, {
+      name: "Lazer sintético",
+      type: "category",
+      parentId: null,
+    });
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id, {
+        amount: "777.77",
+        splits: [
+          { categoryId: home.id, amount: "700.70", note: "Parte um" },
+          { categoryId: fun.id, amount: "77.07", note: "" },
+        ],
+      }),
+    });
+    const row = await rowText("ledger_entries", created.id);
+    expect(row).toContain(home.id);
+    expect(row).toContain("Parte um");
+    expect(row).not.toContain("700.70");
+    expect(row).not.toContain("777.77");
+    const again = await app.ledger.get(g, created.id);
+    expect(again.splits?.map((part) => part.amount)).toEqual([
+      "700.70",
+      "77.07",
+    ]);
+  });
+
+  it("conciliates: compares, previews, adjusts, protects, and keeps the bank figure sealed", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    await app.balances.setReference(g, account.id, {
+      version: null,
+      date: "2026-10-01",
+      amount: "1000.00",
+      note: "",
+    });
+    const spent = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id, { amount: "100.00", date: "2026-10-05" }),
+    });
+    const started = await app.reconciliations.start(g, {
+      requestId: randomUUID(),
+      accountId: account.id,
+      from: "2026-10-01",
+      to: "2026-10-31",
+      statementBalance: "850.25",
+      note: "",
+    });
+    expect(await rowText("reconciliations", started.id)).not.toContain(
+      "850.25",
+    );
+    const detail = await app.reconciliations.get(g, started.id);
+    expect(detail).toMatchObject({
+      calculated: "900.00",
+      difference: "-49.75",
+      canClose: false,
+    });
+    await expect(
+      app.reconciliations.close(g, started.id, { version: detail.version }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const summary = await app.balances.summary(g, account.id);
+    expect(summary.balance).toBe("900.00");
+    expect(summary.statement).toMatchObject({ difference: "-49.75" });
+    const preview = await app.reconciliations.adjustmentPreview(g, started.id);
+    expect(preview).toMatchObject({
+      direction: "out",
+      amount: "49.75",
+      balanceAfter: "850.25",
+    });
+    const { entry: adjustment } = await app.reconciliations.adjust(
+      g,
+      started.id,
+      {
+        version: detail.version,
+        justification: "Tarifa não lançada, sintética",
+      },
+    );
+    expect(adjustment).toMatchObject({ kind: "adjustment", direction: "out" });
+    expect(adjustment.origin.type).toBe("reconciliation");
+    const ready = await app.reconciliations.get(g, started.id);
+    expect(ready.canClose).toBe(true);
+    await app.reconciliations.close(g, started.id, { version: ready.version });
+    // Conciliated records ask for confirmation, and the edit leaves the conciliation.
+    const protectedEntry = await app.ledger.get(g, spent.id);
+    await expect(
+      app.ledger.remove(g, spent.id, { version: protectedEntry.version }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const edited = await app.ledger.update(g, spent.id, {
+      version: protectedEntry.version,
+      confirmReconciled: true,
+      details: entry(account.id, { amount: "90.00", date: "2026-10-05" }),
+    });
+    expect(edited.reconciliationId).toBeNull();
+    const after = await app.balances.summary(g, account.id);
+    expect(after.statement?.difference).toBe("-10.00");
+  });
+
+  it("imports without duplicating on repeat, keeps rejected lines and seals their content", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const file = {
+      format: "csv",
+      fileName: "extrato.csv",
+      target: { type: "account", id: account.id },
+      content:
+        "Data;Descricao;Valor\n01/10/2026;Café sintético;-12,34\n01/10/2026;Café sintético;-12,34\nquebrada;Linha ruim;-1,00\n",
+      options: {
+        hasHeader: true,
+        dateFormat: "dd/mm/yyyy",
+        decimalSeparator: ",",
+        mapping: { date: 0, description: 1, amount: 2 },
+      },
+    };
+    const preview = await app.imports.preview(g, file);
+    expect(preview.counts).toMatchObject({ new: 2, rejected: 1, duplicate: 0 });
+    const first = await app.imports.commit(g, {
+      ...file,
+      requestId: randomUUID(),
+    });
+    expect(first.counts).toMatchObject({ imported: 2, rejected: 1 });
+    expect(await rowText("import_batches", first.id)).not.toContain("12.34");
+    const second = await app.imports.commit(g, {
+      ...file,
+      requestId: randomUUID(),
+    });
+    expect(second.counts).toMatchObject({
+      imported: 0,
+      duplicate: 2,
+      rejected: 1,
+    });
+    const fixed = await app.imports.reprocess(g, first.id, {
+      corrections: [
+        {
+          line: 4,
+          date: "2026-10-02",
+          amount: "-1,00",
+          description: "Linha corrigida",
+        },
+      ],
+    });
+    expect(fixed.counts).toMatchObject({ imported: 3, rejected: 0 });
+    const listed = await app.ledger.query(g, { accountId: account.id });
+    expect(
+      listed.entries.filter((e) => e.origin.type === "import"),
+    ).toHaveLength(3);
+  });
+
+  it("corrects card charges, finances an invoice and imports a statement once", async () => {
+    const app = build();
+    const card = await app.cards.create(g, {
+      nickname: "Cartão sintético",
+      institutionId: null,
+      last4: null,
+      product: "",
+      closingDay: 10,
+      dueDay: 20,
+      creditLimit: null,
+      payAccountId: null,
+      currency: "BRL",
+    });
+    const charge = await app.cards.addCharge(g, card.id, {
+      requestId: randomUUID(),
+      details: {
+        kind: "purchase",
+        date: "2026-09-05",
+        description: "Compra sintética",
+        merchant: "Loja",
+        amount: "4321.09",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: "2026-09",
+        categoryId: null,
+        refundOf: null,
+      },
+    });
+    const obligation = await app.cards.addObligation(g, card.id, {
+      requestId: randomUUID(),
+      type: "invoice-installment",
+      cycle: "2026-09",
+      financedAmount: "4000.00",
+      installments: 2,
+      installmentAmount: "2100.00",
+      firstCycle: "2026-10",
+      note: "Parcelamento sintético",
+    });
+    expect(await rowText("card_obligations", obligation.id)).not.toContain(
+      "2100.00",
+    );
+    const { invoices } = await app.cards.invoices(g, card.id);
+    expect(invoices.find((i) => i.cycle === "2026-09")?.outstanding).toBe(
+      "321.09",
+    );
+    expect(invoices.find((i) => i.cycle === "2026-11")?.total).toBe("2100.00");
+    await app.cards.removeCharge(g, card.id, charge.id, {
+      version: charge.version,
+    });
+    expect(await rowText("card_charges", charge.id)).toContain("deletedAt");
+    const lines = {
+      format: "csv",
+      fileName: "fatura.csv",
+      target: { type: "card", id: card.id, cycle: "2026-11" },
+      content:
+        "D;H;V\n01/11/2026;LOJA PARC 02/06;50,00\n02/11/2026;Estorno;-10,00\n",
+      options: {
+        hasHeader: true,
+        dateFormat: "dd/mm/yyyy",
+        decimalSeparator: ",",
+        invertSign: true,
+        mapping: { date: 0, description: 1, amount: 2 },
+      },
+    };
+    const first = await app.imports.commit(g, {
+      ...lines,
+      requestId: randomUUID(),
+    });
+    expect(first.counts.imported).toBe(2);
+    const second = await app.imports.commit(g, {
+      ...lines,
+      requestId: randomUUID(),
+    });
+    expect(second.counts).toMatchObject({ imported: 0, duplicate: 2 });
+    const after = await app.cards.invoices(g, card.id);
+    const imported = after.charges.filter((item) => item.externalId);
+    expect(imported.map((item) => item.installmentNumber).sort()).toEqual([
+      2,
+      null,
+    ]);
+  });
+
+  it("derives positions from sealed operations and reaches shared expenses, reports and alerts", async () => {
+    const app = build();
+    const broker = await app.accounts.create(
+      g,
+      { ...details, type: "investment" },
+      randomUUID(),
+    );
+    const asset = await app.investments.createAsset(g, {
+      name: "Ativo sintético",
+      ticker: "SINT3",
+      assetClass: "stock-on",
+      listed: true,
+      currency: "BRL",
+    });
+    await app.investments.addQuote(g, {
+      assetId: asset.id,
+      date: "2026-11-01",
+      price: "20.00",
+      nature: "manual",
+      source: "Sintética",
+    });
+    const operation = await app.investments.addOperation(g, {
+      assetId: asset.id,
+      accountId: broker.id,
+      type: "buy",
+      date: "2026-10-01",
+      quantity: "7777",
+      unitPrice: "10.00",
+      costs: "5.00",
+      note: "",
+    });
+    expect(await rowText("invest_operations", operation.id)).not.toContain(
+      "7777",
+    );
+    await expect(
+      app.investments.addOperation(g, {
+        assetId: asset.id,
+        accountId: broker.id,
+        type: "sell",
+        date: "2026-10-02",
+        quantity: "9999",
+        unitPrice: "10.00",
+        costs: "0.00",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const portfolio = await app.investments.portfolio(g, {
+      date: "2026-11-02",
+    });
+    expect(portfolio.holdings[0]).toMatchObject({
+      quantity: "7777",
+      value: "155540.00",
+    });
+    const shared = await app.sharing.create(g, {
+      requestId: randomUUID(),
+      entryId: null,
+      description: "Jantar sintético",
+      date: "2026-11-01",
+      total: "98.76",
+      method: "equal",
+      paidBy: "__me__",
+      participants: [
+        { person: "__me__", value: null },
+        { person: "Pessoa Sintética", value: null },
+      ],
+    });
+    expect(await rowText("shared_expenses", shared.id)).not.toContain("98.76");
+    expect(await rowText("shared_expenses", shared.id)).toContain(
+      "Pessoa Sintética",
+    );
+    const version = await app.reports.saveVersion(g, {
+      type: "summary",
+      from: "2026-10-01",
+      to: "2026-11-30",
+    });
+    expect(version.number).toBe(1);
+    const center = await app.notifications.center(g);
+    expect(center.unread).toBeGreaterThanOrEqual(0);
+    await expect(app.notifications.unread(g)).resolves.toBe(center.unread);
+    const exported = await app.fullExport.build(g);
+    expect(exported.operations.some((item) => item.id === operation.id)).toBe(
+      true,
+    );
+    expect(exported.sharedExpenses.some((item) => item.id === shared.id)).toBe(
+      true,
+    );
+    expect(JSON.stringify(exported)).not.toContain('"hash"');
+  });
+
+  it("isolates the new collections between tenants", async () => {
+    const app = build();
+    expect(await app.reconciliations.list(h)).toEqual([]);
+    expect(await app.imports.list(h)).toEqual([]);
+    expect(await app.ledger.rules(h)).toEqual([]);
+    expect((await app.sharing.overview(h)).expenses).toEqual([]);
+    expect(await app.reports.versions(h)).toEqual([]);
+    expect(await app.investments.operations(h)).toEqual([]);
+    const target = (await app.reconciliations.list(g))[0]!;
+    await expect(app.reconciliations.get(h, target.id)).rejects.toMatchObject({
+      code: "notFound",
+    });
+  });
+
+  it("persists direct obligations separately and settles both directions atomically without changing income or expenses", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const foreignAccount = await app.accounts.create(h, details, randomUUID());
+    await app.balances.setReference(g, account.id, {
+      version: null,
+      date: "2026-11-01",
+      amount: "0.00",
+      note: "",
+    });
+    const before = (await app.ledger.query(g, {})).totals;
+    const requestId = randomUUID();
+    const input = {
+      requestId,
+      debtor: "Pessoa avulsa sintética",
+      creditor: "__me__",
+      amount: "9876.54",
+      date: "2026-11-04",
+      description: "Obrigação sintética independente",
+    };
+    const obligation = await app.sharing.createObligation(g, input);
+    expect(
+      (await build().sharing.overview(g)).obligations.find(
+        (item) => item.id === obligation.id,
+      ),
+    ).toMatchObject({
+      debtor: input.debtor,
+      creditor: input.creditor,
+      amount: input.amount,
+      open: "9876.54",
+    });
+    expect(
+      (await app.sharing.overview(g)).expenses.some(
+        (item) => item.id === obligation.id,
+      ),
+    ).toBe(false);
+    expect((await app.ledger.query(g, {})).totals).toEqual(before);
+    const payment = (amount: string, accountId = account.id) => ({
+      requestId: randomUUID(),
+      person: input.debtor,
+      amount,
+      accountId,
+      date: "2026-11-04",
+    });
+    await expect(
+      app.sharing.settle(h, obligation.id, payment("1", foreignAccount.id)),
+    ).rejects.toMatchObject({ code: "notFound" });
+    await expect(
+      app.sharing.settle(g, obligation.id, payment("1", foreignAccount.id)),
+    ).rejects.toMatchObject({ code: "notFound" });
+    const part = payment("1234.56");
+    const settled = await app.sharing.settle(g, obligation.id, part);
+    await expect(app.sharing.settle(g, obligation.id, part)).resolves.toEqual(
+      settled,
+    );
+    const concurrent = await Promise.allSettled([
+      app.sharing.settle(g, obligation.id, payment("8000")),
+      build().sharing.settle(g, obligation.id, payment("8000")),
+    ]);
+    expect(
+      concurrent.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(
+      concurrent.filter((result) => result.status === "rejected"),
+    ).toHaveLength(1);
+    expect(
+      (await app.sharing.overview(g)).obligations.find(
+        (item) => item.id === obligation.id,
+      )?.open,
+    ).toBe("641.98");
+    await app.sharing.settle(g, obligation.id, payment("641.98"));
+    const outgoing = await app.sharing.createObligation(g, {
+      ...input,
+      requestId: randomUUID(),
+      debtor: "__me__",
+      creditor: "Credor sintético",
+      amount: "75.00",
+    });
+    const paid = await app.sharing.settle(g, outgoing.id, {
+      ...payment("25"),
+      person: "Credor sintético",
+    });
+    const cash = await app.ledger.get(g, paid.entryId);
+    expect(cash).toMatchObject({
+      kind: "reimbursement",
+      direction: "out",
+      accountId: account.id,
+      amount: "25.00",
+    });
+    expect(
+      (await app.sharing.overview(g)).balances.find(
+        (item) => item.person === "Credor sintético",
+      )?.balance,
+    ).toBe("-50.00");
+    expect(
+      (await app.sharing.overview(g)).obligations.find(
+        (item) => item.id === obligation.id,
+      )?.open,
+    ).toBe("0.00");
+    expect((await app.ledger.query(g, {})).totals).toMatchObject({
+      income: before?.income,
+      expense: before?.expense,
+      result: before?.result,
+    });
+    expect((await app.balances.summary(g, account.id)).balance).toBe("9851.54");
+    const atomicRepository = new PostgresSharing(
+      new TenantDatabase(pool, workspace),
+      new TenantKeys(keys),
+    );
+    await expect(
+      atomicRepository.changeWithLedger(
+        await workspace.authorize(g, "sharing:write"),
+        await workspace.authorize(h, "ledger:write"),
+        () => null,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      atomicRepository.changeWithLedger(
+        await workspace.authorize(g, "sharing:write"),
+        await workspace.authorize(g, "ledger:read"),
+        () => null,
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    const row = (
+      await admin.query(
+        "SELECT data, secret FROM vintilha.personal_obligations WHERE id=$1",
+        [obligation.id],
+      )
+    ).rows[0];
+    expect(JSON.stringify(row)).not.toContain("9876.54");
+    expect(JSON.stringify(row)).not.toContain("1234.56");
+    expect(row.data).toMatchObject({
+      debtor: input.debtor,
+      creditor: input.creditor,
+      date: input.date,
+      description: input.description,
+    });
+    expect(row.data.settlements[0]).toMatchObject({
+      person: input.debtor,
+      date: input.date,
+      entryId: settled.entryId,
+    });
+    expect(row.data.settlements[0]).not.toHaveProperty("amount");
+    expect(
+      (await app.fullExport.build(g)).personalObligations.some(
+        (item) => item.id === obligation.id,
+      ),
+    ).toBe(true);
+    expect((await app.sharing.overview(h)).obligations).toEqual([]);
+    for (const runtime of [pool, workerPool]) {
+      expect(
+        (await runtime.query("SELECT * FROM vintilha.personal_obligations"))
+          .rows,
+      ).toEqual([]);
+      const client = await runtime.connect();
+      try {
+        await client.query("BEGIN");
+        const scope = await workspace.authorize(h, "sharing:read");
+        await client.query("SELECT set_config('vintilha.tenant_id',$1,true)", [
+          scope.tenantId,
+        ]);
+        expect(
+          (await client.query("SELECT * FROM vintilha.personal_obligations"))
+            .rows,
+        ).toEqual([]);
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    }
+  });
+
+  it("preserves legacy split settlements while separating payment metadata from encrypted values", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const entry = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: {
+        kind: "reimbursement",
+        direction: "in",
+        amount: "20",
+        currency: "BRL",
+        accountId: account.id,
+        destinationAccountId: null,
+        date: "2026-11-04",
+        destinationDate: null,
+        description: "Acerto antigo sintético",
+        payee: "Pessoa antiga sintética",
+        notes: "",
+        categoryId: null,
+        tagIds: [],
+        status: "posted",
+      },
+    });
+    const legacy = new PostgresStateStore<{ expenses: SharedExpense[] }>(
+      new TenantDatabase(pool, workspace),
+      new TenantKeys(keys),
+      {
+        expenses: {
+          table: "shared_expenses",
+          purpose: "shared-expense",
+          secret: ["total", "shares", "settlements"],
+          softDelete: true,
+        },
+      },
+      { read: "sharing:read", write: "sharing:write" },
+      "sharing",
+    );
+    const id = randomUUID();
+    await legacy.change(
+      await workspace.authorize(g, "sharing:write"),
+      (state) =>
+        state.expenses.push({
+          id,
+          version: 0,
+          entryId: null,
+          description: "Divisão antiga sintética",
+          date: "2026-11-04",
+          total: "100.00",
+          method: "equal",
+          paidBy: "__me__",
+          people: ["__me__", "Pessoa antiga sintética"],
+          shares: { __me__: "50.00", "Pessoa antiga sintética": "50.00" },
+          settlements: [
+            {
+              id: randomUUID(),
+              person: "Pessoa antiga sintética",
+              amount: "20.00",
+              date: "2026-11-04",
+              entryId: entry.id,
+            },
+          ],
+        }),
+    );
+    expect(
+      (await app.sharing.overview(g)).expenses.find((item) => item.id === id)
+        ?.open,
+    ).toEqual([{ person: "Pessoa antiga sintética", amount: "30.00" }]);
+    await app.sharing.settle(g, id, {
+      requestId: randomUUID(),
+      person: "Pessoa antiga sintética",
+      amount: "10",
+      date: "2026-11-04",
+      accountId: account.id,
+    });
+    expect(
+      (await build().sharing.overview(g)).expenses.find(
+        (item) => item.id === id,
+      ),
+    ).toMatchObject({
+      disbursed: "100.00",
+      myShare: "50.00",
+      open: [{ person: "Pessoa antiga sintética", amount: "20.00" }],
+      settlements: [
+        { entryId: entry.id, amount: "20.00" },
+        { amount: "10.00" },
+      ],
+    });
+    const stored = (
+      await admin.query(
+        "SELECT data FROM vintilha.shared_expenses WHERE id=$1",
+        [id],
+      )
+    ).rows[0].data;
+    expect(stored.settlements[0]).toMatchObject({
+      person: "Pessoa antiga sintética",
+      date: "2026-11-04",
+      entryId: entry.id,
+    });
+    expect(stored.settlements[0]).not.toHaveProperty("amount");
+    expect(stored).not.toHaveProperty("settlementAmounts");
+  });
+
+  it("rolls back a reimbursement when saving the obligation fails", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const obligation = await app.sharing.createObligation(g, {
+      requestId: randomUUID(),
+      debtor: "Falha sintética",
+      creditor: "__me__",
+      amount: "100",
+      date: "2026-11-04",
+      description: "Teste atômico sintético",
+    });
+    const before = (await app.ledger.query(g, {})).entries.map(
+      (item) => item.id,
+    );
+    await admin.query(
+      `CREATE FUNCTION vintilha.reject_synthetic_obligation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = '${obligation.id}'::uuid THEN RAISE EXCEPTION 'synthetic failure'; END IF; RETURN NEW; END $$`,
+    );
+    await admin.query(
+      "CREATE TRIGGER reject_synthetic_obligation BEFORE UPDATE ON vintilha.personal_obligations FOR EACH ROW EXECUTE FUNCTION vintilha.reject_synthetic_obligation()",
+    );
+    try {
+      await expect(
+        app.sharing.settle(g, obligation.id, {
+          requestId: randomUUID(),
+          person: "Falha sintética",
+          amount: "20",
+          date: "2026-11-04",
+          accountId: account.id,
+        }),
+      ).rejects.toThrow("Persistence unavailable");
+      expect(
+        (await app.ledger.query(g, {})).entries.map((item) => item.id),
+      ).toEqual(before);
+      expect(
+        (await app.sharing.overview(g)).obligations.find(
+          (item) => item.id === obligation.id,
+        ),
+      ).toMatchObject({ open: "100.00", settlements: [] });
+    } finally {
+      await admin.query(
+        "DROP TRIGGER reject_synthetic_obligation ON vintilha.personal_obligations",
+      );
+      await admin.query("DROP FUNCTION vintilha.reject_synthetic_obligation()");
+    }
+  });
+
+  it("seals attachment files under the tenant and binds them to the attachment", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id),
+    });
+    const secret = "%PDF-1.4 conteúdo sintético sensível";
+    const attachment = await app.attachments.upload(g, created.id, {
+      name: "comprovante.pdf",
+      type: "application/pdf",
+      bytes: new Uint8Array(Buffer.from(secret)),
+    });
+    const stored = app.storage.objects.get(attachment.objectKey)!;
+    expect(Buffer.from(stored).toString()).not.toContain("sensível");
+    const context = await workspace.authorize(g, "accounts:read");
+    expect(attachment.objectKey).toContain(context.tenantId);
+    const { bytes } = await app.attachments.download(g, attachment.id);
+    expect(Buffer.from(bytes).toString()).toBe(secret);
+    await expect(
+      app.attachments.download(h, attachment.id),
+    ).rejects.toMatchObject({
+      code: "notFound",
+    });
+    await expect(
+      app.attachments.upload(g, created.id, {
+        name: "falso.pdf",
+        type: "application/pdf",
+        bytes: new Uint8Array(Buffer.from("not a pdf")),
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await app.attachments.remove(g, attachment.id);
+    expect(app.storage.objects.has(attachment.objectKey)).toBe(false);
+  });
+
+  it("verifies API tokens against the tenant they name, and revocation takes effect", async () => {
+    const app = build();
+    const verifier = new TokenVerifier(pool);
+    const { token, record } = await app.tokens.create(g, {
+      name: "Token sintético",
+      scopes: ["accounts"],
+      expiresAt: null,
+    });
+    expect(await rowText("api_tokens", record.id)).not.toContain(token);
+    const context = await workspace.authorize(g, "accounts:read");
+    await expect(verifier.verify(token)).resolves.toEqual({
+      userId: context.actorId,
+      tenantId: context.tenantId,
+      scopes: ["accounts"],
+    });
+    await expect(
+      verifier.verify(`${token.slice(0, -2)}xx`),
+    ).resolves.toBeNull();
+    const other = await workspace.authorize(h, "accounts:read");
+    const moved = token.replace(
+      context.tenantId.replaceAll("-", ""),
+      other.tenantId.replaceAll("-", ""),
+    );
+    await expect(verifier.verify(moved)).resolves.toBeNull();
+    await app.tokens.revoke(g, record.id);
+    await expect(verifier.verify(token)).resolves.toBeNull();
+    expect((await app.tokens.list(g))[0]).not.toHaveProperty("hash");
+  });
+});
