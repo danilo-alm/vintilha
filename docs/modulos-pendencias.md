@@ -2,7 +2,7 @@
 
 Atualização em **05/11/2026**: o [worker](worker.md) substitui o cálculo de notificações e relatórios agendados ao abrir páginas; PDFs passam por Chromium e storage cifrado. O comportamento descrito abaixo para essas rotinas é o registro anterior ao worker. Desenvolvimento sintético e D-41 continuam vigentes.
 
-Entrega de 02–03/11/2026, a pedido do usuário, a partir do levantamento "Pendências do Vintilha". Complementa os [módulos persistentes](modulos-persistentes.md). Continua valendo o limite de lá: **somente desenvolvimento, com dados inventados**. Requisitos de produção (KMS real, backup, worker, aceite operacional) não entraram, como o próprio levantamento separava.
+Entrega de 02–03/11/2026, a pedido do usuário, a partir do levantamento "Pendências do Vintilha". Complementa os [módulos persistentes](modulos-persistentes.md). Continua valendo o limite de lá: **somente desenvolvimento, com dados inventados**. Requisitos de produção (KMS real, worker e aceite operacional) não entraram, como o próprio levantamento separava. Backup e restauração são operação de infraestrutura/provedor, não módulo da aplicação; ver [operação self hosted](operacao-self-hosted.md).
 
 IA, brapi e Pluggy entraram só como [conectores](conectores-externos.md), com o aviso "Serviço indisponível" nas ações que dependem deles (D-41).
 
@@ -112,7 +112,7 @@ Limitações conhecidas da verificação:
 ## O que continua pendente
 
 - Provedores reais: Pluggy, brapi e OpenAI, inclusive a sincronização que preserva edições do usuário e a configuração de IA (RF-22).
-- Requisitos de produção: KMS, backup e restauração, worker, área de administração completa.
+- Requisitos de produção: KMS, worker e área de administração completa. Backup e restauração são tratados como operação de infraestrutura/provedor, fora da lista de módulos incompletos da aplicação.
 - Limite de requisições por token de API. Precisa existir antes de a API sair do desenvolvimento.
 - Código QR na ativação da verificação em duas etapas: a chave é copiada e colada no aplicativo.
 - Associar conta manual a conta importada e tratar sobreposição com sincronização bancária, que dependem do Pluggy.
