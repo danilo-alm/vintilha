@@ -2,6 +2,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Portaled menus can lock body scrolling; keep responsive breakpoints steady while they are open. */
+html {
+  scrollbar-gutter: stable;
+}
+
 /* Palette B: approved sRGB tokens. Layout/type/radius remain a scaffold proposal. */
 :root {
   color-scheme: light;
@@ -212,6 +217,12 @@
     background: var(--primary);
     color: var(--primary-foreground);
   }
+}
+
+/* react-remove-scroll adds the measured scrollbar gap as a body margin. The stable root gutter
+   already preserves that space, so the extra margin would shift centered page content left. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
 }
 
 /* Native scrolling everywhere, including nested menus, dialogs and textareas.

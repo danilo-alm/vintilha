@@ -1,4 +1,4 @@
-import { beforeAll, describe, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext } from "@playwright/test";
 import { todayInBrazil } from "@/lib/brazil-date";
 import {
@@ -14,6 +14,73 @@ import { seedAccount, seedEntry } from "./support/seed";
 setupBrowser();
 
 const english = { locale: "en", theme: "light", width: 1440 } as const;
+
+it("keeps the movement cards in place while filters and institution menu open", async () => {
+  const { context, page } = await signedIn();
+  const account = await seedAccount(context);
+  await seedEntry(context, account.id);
+  await applyDisplay(context, page, {
+    locale: "en",
+    theme: "light",
+    width: 1285,
+  });
+  await page.goto(`${e2e().origin}/app/transactions`);
+
+  const summary = page.getByRole("region", { name: "Known movements" });
+  await ui(summary).toBeVisible();
+
+  const captureFrames = (count: number) =>
+    summary.evaluate(async (region, frameCount) => {
+      const header = document.querySelector("header");
+      const main = document.querySelector("#main");
+      const grid = region.querySelector("div.grid");
+      const card = region.querySelector('[data-slot="card"]');
+      if (!header || !main || !grid || !card)
+        throw new Error("Transaction summary layout was not rendered");
+
+      const measure = () => {
+        const box = (element: Element) => {
+          const { x, width } = element.getBoundingClientRect();
+          return { x, width };
+        };
+        return {
+          header: box(header),
+          main: box(main),
+          card: box(card),
+          columns: getComputedStyle(grid)
+            .gridTemplateColumns.trim()
+            .split(/\s+/u).length,
+        };
+      };
+
+      const frames = [measure()];
+      for (let frame = 0; frame < frameCount; frame++) {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        frames.push(measure());
+      }
+      return frames;
+    }, count);
+
+  const reference = (await captureFrames(0))[0]!;
+  const expectStable = (frames: Awaited<ReturnType<typeof captureFrames>>) => {
+    for (const frame of frames) {
+      expect(frame.columns).toBe(reference.columns);
+      for (const area of ["header", "main", "card"] as const) {
+        expect(frame[area].x).toBeCloseTo(reference[area].x, 0);
+        expect(frame[area].width).toBeCloseTo(reference[area].width, 0);
+      }
+    }
+  };
+
+  await page.getByText("Filters", { exact: true }).click();
+  expectStable(await captureFrames(24));
+
+  await page.getByRole("combobox", { name: "Institution" }).click();
+  await ui(page.getByRole("listbox")).toBeVisible();
+  expectStable(await captureFrames(24));
+});
 
 describe("creating from a filtered list", () => {
   it("saves in a dialog and stays on the same filtered list, without edit buttons", async () => {
