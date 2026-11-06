@@ -43,6 +43,7 @@ import {
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
+import { NotificationUnreadCountContext } from "@/modules/notifications/components/unread-count-context";
 
 export interface NavigationItem {
   href: string;
@@ -514,6 +515,17 @@ export function AppShell({
   const t = useTranslations("TopBar");
   const common = useTranslations("Common");
   const pathname = usePathname();
+  const serverUnread = notifications?.count ?? null;
+  const [notificationCountState, setNotificationCountState] = useState({
+    source: serverUnread,
+    count: serverUnread,
+  });
+  const unreadCount =
+    notificationCountState.source === serverUnread
+      ? notificationCountState.count
+      : serverUnread;
+  const setUnreadCount = (count: number | null) =>
+    setNotificationCountState({ source: serverUnread, count });
   const brand = (
     <Link
       href={homeHref}
@@ -603,7 +615,7 @@ export function AppShell({
               {notifications && (
                 <NotificationsBell
                   href={notifications.href}
-                  count={notifications.count}
+                  count={unreadCount}
                   active={pathname.startsWith(notifications.href)}
                 />
               )}
@@ -624,7 +636,9 @@ export function AppShell({
           tabIndex={-1}
           className="page-stage mx-auto max-w-[1280px] px-4 pt-4 pb-6 sm:px-5 lg:px-6 lg:pt-5 lg:pb-8"
         >
-          {children}
+          <NotificationUnreadCountContext.Provider value={setUnreadCount}>
+            {children}
+          </NotificationUnreadCountContext.Provider>
         </main>
       </div>
     </div>

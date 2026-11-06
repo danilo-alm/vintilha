@@ -14,9 +14,14 @@ import {
   ui,
   type Display,
 } from "./support/harness";
-import { seedAccount, seedEntry } from "./support/seed";
+import { seedAccount, seedEntry, seedFinancialSpace } from "./support/seed";
 
 setupBrowser();
+const notificationLabel = (count: number) =>
+  count === 0
+    ? "Notificações, nenhuma não lida"
+    : `Notificações, ${count} não lida${count === 1 ? "" : "s"}`;
+
 it("generates a scheduled version and alerts before either area is opened", async () => {
   const { context, page } = await signedIn();
   const today = todayInBrazil();
@@ -60,6 +65,53 @@ it("generates a scheduled version and alerts before either area is opened", asyn
     await context.request.get(`${e2e().origin}/api/reports/versions`)
   ).json();
   expect(versions.versions).toHaveLength(1);
+});
+
+it("updates the notification badge when an alert is opened or marked read", async () => {
+  const { context, page } = await signedIn();
+  await seedFinancialSpace(context);
+  const today = todayInBrazil();
+  await api(context).post("/api/reports/schedules", {
+    type: "summary",
+    frequency: "weekly",
+    nextRun: today,
+  });
+
+  await expect
+    .poll(
+      async () => {
+        const response = await context.request.get(
+          `${e2e().origin}/api/notifications`,
+        );
+        return (await response.json()).unread;
+      },
+      { timeout: 45000, interval: 500 },
+    )
+    .toBeGreaterThanOrEqual(2);
+
+  const center = await (
+    await context.request.get(`${e2e().origin}/api/notifications`)
+  ).json();
+  const initial = center.unread as number;
+  await page.goto(`${e2e().origin}/app/notifications`);
+  const bell = page.getByRole("link", { name: /Notificações/u });
+  await ui(bell).toHaveAttribute("aria-label", notificationLabel(initial));
+
+  await page
+    .getByRole("button", { name: /Marcar como lida:/u })
+    .first()
+    .click();
+  await ui(bell).toHaveAttribute("aria-label", notificationLabel(initial - 1));
+  await ui(
+    page.getByRole("button", { name: /Marcar como lida:/u }),
+  ).toHaveCount(initial - 1);
+
+  const nextUnread = page
+    .getByRole("button", { name: /Marcar como lida:/u })
+    .first();
+  const cardLink = nextUnread.locator("..").getByRole("link");
+  await cardLink.click();
+  await ui(bell).toHaveAttribute("aria-label", notificationLabel(initial - 2));
 });
 
 const displays: Display[] = [

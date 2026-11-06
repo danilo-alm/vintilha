@@ -201,6 +201,7 @@ Atualizado por D-29 em 01/11/2026, substituindo a proposta de colaboração/part
 - Central no aplicativo para vencimentos, saldo projetado insuficiente, orçamento, anomalias, falhas e renovação de autorização.
 - Preferências por tipo, frequência, horário, resumo e silenciamento.
 - Agrupar eventos repetidos; um problema inalterado não deve gerar novos alertas a cada sincronização.
+- Ao abrir um alerta ou marcá-lo como lido, atualizar dinamicamente no menu superior o total de não lidas, sem exigir recarga manual da página.
 - Identificar possível cobrança suspeita como hipótese de revisão, sem concluir fraude apenas com um padrão estatístico.
 - Não expor valores ou dados sensíveis em prévias quando o modo de privacidade estiver ativo.
 - Canais externos e serviço de envio serão discutidos; a central interna é requisito. Configurar um canal futuro exige escolha explícita do usuário.

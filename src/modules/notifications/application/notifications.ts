@@ -226,7 +226,14 @@ export class Notifications {
       for (const item of state.notifications)
         if (!item.readAt && (ids === "all" || ids.includes(item.id)))
           item.readAt = now;
-      return { ok: true };
+      return {
+        ok: true,
+        unread: visibleNotifications(
+          state.notifications,
+          this.preferencesOf(state),
+          now,
+        ).filter((item) => !item.readAt).length,
+      };
     });
   }
   async savePreferences(session: string | undefined, input: unknown) {

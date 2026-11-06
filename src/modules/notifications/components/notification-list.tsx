@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { cn } from "@/lib/utils";
+import { useNotificationUnreadCount } from "./unread-count-context";
 import {
   MutationError,
   useMutation,
@@ -45,9 +46,25 @@ const icons: Record<NotificationType, LucideIcon> = {
 };
 const review = "/app/notifications";
 
+function syncUnreadCount(
+  response: unknown,
+  setUnreadCount: ReturnType<typeof useNotificationUnreadCount>,
+) {
+  if (
+    typeof response === "object" &&
+    response !== null &&
+    "unread" in response &&
+    typeof response.unread === "number" &&
+    Number.isInteger(response.unread) &&
+    response.unread >= 0
+  )
+    setUnreadCount?.(response.unread);
+}
+
 export function MarkAllRead() {
   const t = useTranslations("Notifications");
   const router = useRouter();
+  const setUnreadCount = useNotificationUnreadCount();
   const { pending, error, send } = useMutation();
   return (
     <>
@@ -56,8 +73,11 @@ export function MarkAllRead() {
         disabled={pending}
         aria-busy={pending}
         onClick={async () => {
-          if (await send("/api/notifications/read", "POST", {}))
+          const result = await send("/api/notifications/read", "POST", {});
+          if (result) {
+            syncUnreadCount(result, setUnreadCount);
             router.refresh();
+          }
         }}
       >
         <Check aria-hidden="true" />
@@ -72,6 +92,7 @@ export function MarkAllRead() {
 export function NotificationCard({ item }: { item: NotificationView }) {
   const t = useTranslations("Notifications");
   const router = useRouter();
+  const setUnreadCount = useNotificationUnreadCount();
   const { pending, error, send } = useMutation();
   return (
     <Card
@@ -108,7 +129,14 @@ export function NotificationCard({ item }: { item: NotificationView }) {
                   keepalive: true,
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ ids: [item.id] }),
-                }).catch(() => undefined);
+                })
+                  .then(async (response) => {
+                    if (response.ok) {
+                      syncUnreadCount(await response.json(), setUnreadCount);
+                      router.refresh();
+                    }
+                  })
+                  .catch(() => undefined);
             }}
             className={cn(
               "min-w-0 text-[13px] leading-5 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-xl hover:underline",
@@ -139,10 +167,13 @@ export function NotificationCard({ item }: { item: NotificationView }) {
           aria-label={t("markOne", { title: item.title })}
           title={t("markOneShort")}
           onClick={async () => {
-            if (
-              await send("/api/notifications/read", "POST", { ids: [item.id] })
-            )
+            const result = await send("/api/notifications/read", "POST", {
+              ids: [item.id],
+            });
+            if (result) {
+              syncUnreadCount(result, setUnreadCount);
               router.refresh();
+            }
           }}
         >
           <Check aria-hidden="true" />

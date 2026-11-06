@@ -747,9 +747,14 @@ describe("notification center", () => {
     });
     const { items, unread } = await notifications.refresh(session);
     expect(unread).toBe(3);
-    await notifications.markRead(session, [items[0]!.id]);
+    await expect(
+      notifications.markRead(session, [items[0]!.id]),
+    ).resolves.toEqual({ ok: true, unread: 2 });
     await expect(notifications.unread(session)).resolves.toBe(2);
-    await notifications.markRead(session, "all");
+    await expect(notifications.markRead(session, "all")).resolves.toEqual({
+      ok: true,
+      unread: 0,
+    });
     await expect(notifications.unread(session)).resolves.toBe(0);
   });
   it("does not repeat an alert already read while its data is the same", async () => {

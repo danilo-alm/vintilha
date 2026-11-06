@@ -2,6 +2,8 @@
 
 Atualização em **05/11/2026**: o [worker](worker.md) substitui o cálculo de notificações e relatórios agendados ao abrir páginas; PDFs passam por Chromium e storage cifrado. O comportamento descrito abaixo para essas rotinas é o registro anterior ao worker. Desenvolvimento sintético e D-41 continuam vigentes.
 
+Refinamento de notificações em **05/11/2026**: após abrir um alerta ou marcá-lo como lido, o menu superior recebe a contagem confirmada pelo servidor e se atualiza na mesma navegação, sem recarga manual.
+
 Entrega de 02–03/11/2026, a pedido do usuário, a partir do levantamento "Pendências do Vintilha". Complementa os [módulos persistentes](modulos-persistentes.md). Continua valendo o limite de lá: **somente desenvolvimento, com dados inventados**. Requisitos de produção (KMS real, worker e aceite operacional) não entraram, como o próprio levantamento separava. Backup e restauração são operação de infraestrutura/provedor, não módulo da aplicação; ver [operação self hosted](operacao-self-hosted.md).
 
 IA, brapi e Pluggy entraram só como [conectores](conectores-externos.md), com o aviso "Serviço indisponível" nas ações que dependem deles (D-41).
@@ -20,7 +22,7 @@ IA, brapi e Pluggy entraram só como [conectores](conectores-externos.md), com o
 | Importação | RF-12 | `/app/imports` | CSV e OFX com prévia e mapeamento, repetição sem duplicar, correção de rejeitadas, fatura, operações de corretora, [exportação integral](exportacao-integral.md), relatórios em PDF |
 | Acertos | RF-13 | `/app/sharing` | Despesas divididas por partes iguais, proporção ou valor; valores avulsos com devedor/recebedor; saldos e pagamentos parciais sem inflar receita ou despesa |
 | Multimoeda | RF-14 | contas e câmbio | Contas e movimentos em outras moedas, consolidação com taxa, fonte e data, variação cambial explícita, criptoativos no patrimônio |
-| Notificações | RF-15 | `/app/notifications` | Central no app, preferências, agrupamento, hipótese de cobrança suspeita |
+| Notificações | RF-15 | `/app/notifications` | Central no app, preferências, agrupamento, hipótese de cobrança suspeita e contador dinâmico ao abrir/marcar alertas como lidos |
 | Relatórios | RF-21 | `/app/reports` | Interativos e exportáveis, fechamento periódico, versões, agendamento, PDF, sem IA |
 | Conta | RF-25/28 | `/app/settings` | Nome, senha, verificação em duas etapas, [tokens de API](api-publica.md) |
 | API e MCP | RF-30 | `/api/v1/*`, `/api/mcp` | Leitura documentada, tokens com escopo e revogação, MCP |
@@ -87,7 +89,6 @@ Nenhuma destas foi discutida com o usuário. Cada uma está isolada para ser tro
 - **Linha importada** se reconhece pelo identificador da origem (FITID) ou por data, valor, descrição e posição entre iguais. Possível duplicado de um lançamento manual fica de fora, salvo se o usuário marcar.
 - **Venda** usa custo médio. Declaração de posição posterior prevalece sobre as operações anteriores a ela.
 - **Fechamento ou vencimento alterado** vale a partir da fatura atual, salvo escolha na prévia. Faturas anteriores guardam os dias em que foram confirmadas.
-- **Notificações** são recalculadas ao abrir a central, porque não há worker. Horários usam UTC−3.
 - **Agendamento de relatórios** gera a versão quando a área é aberta, pelo mesmo motivo.
 - **Limite de lançamentos por tenant** subiu de 1.000 para 20.000, para caber importação de histórico. Toda leitura ainda carrega todos os lançamentos; isso não foi medido com volume alto.
 
