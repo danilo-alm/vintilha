@@ -26,7 +26,8 @@ it("keeps the movement cards in place while filters and institution menu open", 
   });
   await page.goto(`${e2e().origin}/app/transactions`);
 
-  const summary = page.getByRole("region", { name: "Known movements" });
+  // The open select makes the background inert; keep measuring its layout through the DOM.
+  const summary = page.locator('section[aria-label="Known movements"]');
   await ui(summary).toBeVisible();
 
   const captureFrames = (count: number) =>
@@ -74,7 +75,9 @@ it("keeps the movement cards in place while filters and institution menu open", 
     }
   };
 
-  await page.getByText("Filters", { exact: true }).click();
+  const filters = page.locator("form details");
+  await filters.locator("summary").click();
+  await ui(filters).toHaveAttribute("open", "");
   expectStable(await captureFrames(24));
 
   await page.getByRole("combobox", { name: "Institution" }).click();

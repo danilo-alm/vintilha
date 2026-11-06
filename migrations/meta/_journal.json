@@ -106,6 +106,13 @@
       "when": 1793577600014,
       "tag": "0015_email",
       "breakpoints": false
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793577600015,
+      "tag": "0016_market_data",
+      "breakpoints": false
     }
   ]
 }

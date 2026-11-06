@@ -2,17 +2,20 @@
 
 Decisão do usuário em 02/11/2026: IA (OpenAI), preços de mercado (brapi) e Open Finance (Meu Pluggy) entram agora **apenas como interfaces**. Nenhuma chamada a provedor foi escrita. As ações que dependem deles aparecem na interface, desabilitadas, com o aviso "Serviço indisponível". Esse aviso é sobre ações; a regra de zero neutro para valores (D-37) continua igual.
 
-Atualização em 05/11/2026: o [e-mail transacional](email-transacional.md) é o primeiro conector com adaptador real, o Brevo. Ele fica só no worker e nenhum fluxo do produto o usa. Os três conectores acima continuam sem chamada a provedor.
+Atualização em 05/11/2026: o [e-mail transacional](email-transacional.md) é o primeiro conector com adaptador real, o Brevo. Ele fica só no worker e nenhum fluxo do produto o usa.
+
+Atualização em 05/11/2026 (D-51): os **dados de mercado** ganharam o adaptador brapi, lido por um cache compartilhado Redis → PostgreSQL. Ver [dados de mercado](dados-de-mercado.md). Somente desenvolvimento com dados inventados. IA e Open Finance continuam sem chamada a provedor.
 
 ## Como está montado
 
 | Parte | Onde | Papel |
 | --- | --- | --- |
 | Portas | `src/modules/connectors/ports.ts` | `OpenFinanceConnector`, `MarketDataConnector`, `AiConnector`: contratos sem nenhum tipo de fornecedor |
-| Adaptador atual | `src/adapters/connectors/unavailable.ts` | Responde `status() = { available: false }` e falha com `serviceUnavailable` em tudo. Nunca inventa resposta |
+| Adaptador indisponível | `src/adapters/connectors/unavailable.ts` | Responde `status() = { available: false }` e falha com `serviceUnavailable` em tudo. Nunca inventa resposta. Atende IA e Open Finance, e o mercado quando não há token |
+| Adaptador de mercado | `src/adapters/connectors/brapi-market-data.ts` | brapi REST v2, composto em `src/bootstrap/market-data.ts` |
 | Casos de uso | `src/modules/connectors/application.ts` | `ExternalServices`: autoriza e só então chama a porta |
 | Composição | `src/bootstrap/application.ts` | Único lugar a mudar para ligar um adaptador real |
-| HTTP | `/api/external/*` | `status` e ações, que hoje respondem 503 |
+| HTTP | `/api/external/*` | `status` e ações de IA/Open Finance, que hoje respondem 503. Mercado: `/api/investments/assets/[id]/market` e `/api/investments/market-quotes` |
 
 ## Para implementar um provedor
 
@@ -24,7 +27,7 @@ Atualização em 05/11/2026: o [e-mail transacional](email-transacional.md) é o
 As regras que cada contrato já impõe:
 
 - **Open Finance.** `SyncPage` deixa claro que uma página vazia não prova que o histórico sumiu. `ExternalTransaction.externalId` é estável, para que sincronizar de novo atualize o mesmo registro. `categoryHint` é só sugestão: escolha manual e regra confirmada vencem. `disconnect` só remove o vínculo; o histórico local fica. A lógica de sincronização que preserva edições do usuário ainda precisa ser escrita junto com o adaptador.
-- **Mercado.** `MarketQuote` traz data, natureza e fonte, porque o valor na tela sempre mostra esses dados. Eventos corporativos chegam como `MarketEvent`.
+- **Mercado.** `MarketQuote` traz o instante do preço, e o cache acrescenta fonte e hora da consulta, porque o valor na tela sempre mostra esses dados. Falhas usam códigos fechados (`MarketDataFailure`). A série diária pode vir ajustada pelo provedor e nunca entra nas avaliações. Eventos corporativos chegam como `MarketEvent`, ainda indisponíveis no adaptador.
 - **IA.** `answer` e `insights` recebem fatos já calculados pela aplicação, cada um com o link da evidência. O modelo explica; não calcula. `suggestCategories` só sugere, e regra confirmada tem precedência. Hipóteses vêm separadas de dados.
 
 ## Ainda por escrever com cada adaptador

@@ -35,6 +35,7 @@ O [e-mail transacional](email-transacional.md#persistência-e-o-que-fica-guardad
 - Buckets de anexos e relatórios são privados. A aplicação verifica tenant e permissão antes de ler, excluir ou preparar acesso a um arquivo.
 - Fluxos de URL assinada, se adotados, têm escopo e duração limitados e precisam ser compatíveis com a criptografia escolhida. Uma URL assinada não cifra o conteúdo.
 - Decidir depois se entrega ocorre por streaming autenticado, URL assinada de conteúdo protegido ou outro fluxo adequado. Não impor agora um caminho que exija salvar cópia em claro no storage.
+- **Exceção explícita (D-51):** o cache de dados públicos de mercado é compartilhado entre tenants por desenho, no schema `vintilha_market` e no Redis. Não tem `tenant_id` nem RLS, porque não guarda nada de uma pessoa: chaves por fonte e símbolo, colunas restritas por `CHECK`, web sem `DELETE` e worker sem acesso. O acesso continua passando por um caso de uso autorizado no tenant, que resolve o ativo da pessoa e consulta o cache só com o símbolo. Quantidades, custos e cotações registradas ficam nas tabelas privadas. Ver [dados de mercado](dados-de-mercado.md#persistência-e-isolamento).
 
 ## Fluxo de RLS aprovado
 

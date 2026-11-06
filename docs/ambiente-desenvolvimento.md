@@ -1,4 +1,4 @@
-# Ambiente local: PostgreSQL, RustFS, web e worker
+# Ambiente local: PostgreSQL, RustFS, Redis, web e worker
 
 Atualização em **05/11/2026**: o [worker](worker.md) integra `dev:up`/`dev:watch`/`dev:check`, com configuração própria, sem nova web local ou mudança de chaves/volumes.
 
@@ -21,6 +21,7 @@ npm run dev:check
 | `web` | [Aplicação](http://localhost:3000/login) | Usa o PostgreSQL, sem armazenamento financeiro no filesystem web |
 | `postgres` | `postgres:5432`, somente rede interna do Compose | Volume `postgres_data`, montado em `/var/lib/postgresql` conforme PostgreSQL 18 |
 | `rustfs` | [S3/health](http://localhost:9000/health), [console](http://localhost:9001) | Volume `rustfs_data` em `/data` |
+| `redis` | `redis:6379`, somente rede interna do Compose | Nenhuma: tmpfs de 16 MiB, sem RDB/AOF. Primeira camada do [cache de mercado](dados-de-mercado.md), só com dados públicos |
 
 As portas publicadas ficam em loopback por padrão. Os parâmetros públicos vêm do [.env.example](../.env.example) e podem ser sobrescritos pelo ambiente antes do comando; `APP_URL` precisa coincidir com a origem usada no navegador. O script passa essa configuração explicitamente ao Compose, sem carregar o `.env` operacional de outro contexto. O nome do projeto permanece `finances` neste checkout; `COMPOSE_PROJECT_NAME` permite isolamento quando escolhido antes da primeira instalação.
 
@@ -37,16 +38,18 @@ Não executar remoção de volumes como rotina de atualização. Recriar contain
 
 O arquivo privado opcional `.secrets/development/email.env` entrega a configuração do [e-mail transacional](email-transacional.md#configuração) somente ao worker. Sem ele, o e-mail fica "Não configurado" e nada é enviado.
 
+Da mesma forma, `.secrets/development/market-data.env` (0600, opcional) entrega `BRAPI_API_TOKEN` e os demais parâmetros de [dados de mercado](dados-de-mercado.md#configuração) somente à web. Sem ele, as ações de mercado mostram "Serviço indisponível" e nenhuma consulta sai. A web recebe `REDIS_URL=redis://redis:6379/0` do próprio Compose. O Redis roda como usuário `redis` (999:1000), sem capabilities, com disco somente leitura e sem porta publicada. Reiniciá-lo só esvazia a primeira camada, e o PostgreSQL continua atendendo.
+
 ## Inicialização controlada
 
-Além dos três serviços contínuos, o Compose tem tarefas que terminam com `Exited (0)` depois de cumprir seu papel:
+Além dos serviços contínuos, o Compose tem tarefas que terminam com `Exited (0)` depois de cumprir seu papel:
 
 1. `prepare-keys`: copia as duas chaves locais para o volume `development_keys`, com ownership do usuário Node e modo 0600. Compara arquivos existentes e falha se forem diferentes; nunca substitui uma chave para fazer a aplicação iniciar.
 2. `database-bootstrap`: recebe a conexão administrativa **somente nesse processo**, cria as roles restritas ausentes e concede os privilégios mínimos do banco de desenvolvimento. Não rotaciona senhas existentes por inferência; uma divergência impede a inicialização.
 3. `migrate`: usa exclusivamente `DATABASE_MIGRATIONS_URL`, como `vintilha_migrator`, e aplica as migrations versionadas. Não usa fallback para a conexão web.
 4. `storage-bootstrap`: cria o bucket privado se ausente, não substitui políticas existentes e verifica leitura/gravação/remoção S3 e negação de acesso anônimo usando apenas bytes aleatórios temporários.
 
-Healthchecks de PostgreSQL/RustFS e condições de conclusão das tarefas precedem a web. Web não recebe `DATABASE_ADMIN_URL`, `DATABASE_MIGRATIONS_URL`, senhas de roles operacionais ou o arquivo de configuração do bootstrap. Sua role `vintilha_web` não é owner, superuser ou BYPASSRLS, não assume roles administrativas e continua sujeita às políticas transacionais de tenant. `vintilha_worker` executa o worker com grants próprios e verificação de elegibilidade, sem acesso direto às tabelas de identidade.
+Healthchecks de PostgreSQL/RustFS/Redis e condições de conclusão das tarefas precedem a web. Web não recebe `DATABASE_ADMIN_URL`, `DATABASE_MIGRATIONS_URL`, senhas de roles operacionais ou o arquivo de configuração do bootstrap. Sua role `vintilha_web` não é owner, superuser ou BYPASSRLS, não assume roles administrativas e continua sujeita às políticas transacionais de tenant. `vintilha_worker` executa o worker com grants próprios e verificação de elegibilidade, sem acesso direto às tabelas de identidade.
 
 Correção de login em 02/11/2026: bancos que já tinham aplicado a versão inicial de `0009_administration` podiam estar sem `auth_valid_after`, causando erro interno no login e na troca de senha. A migration incremental `0010_auth_authorization_epoch` acrescenta a coluna e o grant restrito, garante o índice de proprietário e revoga sessões/desafios antigos sem alterar usuários, senhas ou dados financeiros. Atualizações devem aplicar as migrations pelo processo operacional; sincronizar somente `src/` não atualiza o esquema persistente. Depois da atualização é necessário entrar novamente.
 

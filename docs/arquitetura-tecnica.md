@@ -50,6 +50,7 @@ D-28 define saldo inicial anterior aos movimentos da data. D-29 define um espaç
 | Dados de mercado      | Adaptador brapi por MarketDataConnector                           | Instrumentos, cotações e histórico conforme cobertura/plano; posições e proventos manuais no domínio. |
 | IA                    | Adaptador OpenAI usando SDK oficial e Responses API               | Function calling e Structured Outputs validados pelo servidor.                                        |
 | Object storage        | Interface S3 e adaptador com AWS SDK for JavaScript v3            | RustFS local e serviço S3 compatível externo em produção.                                             |
+| Cache de mercado      | Redis (`@redis/client`) e PostgreSQL `vintilha_market`            | Dados públicos de mercado compartilhados, sem tenant; Redis opcional. Ver [dados de mercado](dados-de-mercado.md) (D-51). |
 | PDF                   | Adaptador Playwright/Chromium com templates HTML/CSS              | Geração no worker e armazenamento do resultado no object storage.                                     |
 | Testes                | Vitest, Playwright e fast-check                                   | Regras, integração, jornadas e propriedades financeiras.                                              |
 | Distribuição          | Docker e Docker Compose                                           | Aplicação/worker; dependências locais opcionais por ambiente.                                         |
@@ -86,7 +87,7 @@ Domínio e casos de uso dependem de interfaces próprias. SDKs, chamadas HTTP a 
 | ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | BankDataConnector               | Consultar contas, cartões, movimentos e situação do vínculo externo.                           | Meu Pluggy / SDK Pluggy.                                                       |
 | InvestmentPositionsConnector    | Obter custódia e operações privadas quando cobertas.                                           | Pluggy, após prova de cobertura.                                               |
-| MarketDataConnector             | Consultar instrumentos, preços, histórico e eventos públicos conforme capacidades disponíveis. | brapi; plano, transporte/SDK e cobertura a validar.                            |
+| MarketDataConnector             | Consultar instrumentos, preços, histórico e eventos públicos conforme capacidades disponíveis. | brapi REST v2 sem SDK, desde 05/11/2026 (D-51); eventos e busca ainda não ligados. |
 | AIConnector                     | Gerar respostas estruturadas, solicitar ferramentas permitidas e transmitir conteúdo.          | OpenAI / Responses API.                                                        |
 | Repositórios de domínio         | Persistir e consultar entidades e projeções autorizadas, com unidade transacional.             | PostgreSQL / Drizzle.                                                          |
 | ObjectStorage                   | Armazenar, ler, inspecionar e remover objetos com contexto e escopo autorizados.               | S3 / AWS SDK v3.                                                               |

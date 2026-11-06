@@ -68,6 +68,103 @@ export function keyProviderConfiguration(env: Environment) {
   return { provider: "local" as const, path: env.LOCAL_KEK_PATH };
 }
 
+export const marketDataVariables = ["MARKET_DATA_PROVIDER", "BRAPI_API_TOKEN"];
+const brapiRanges = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"];
+/** https, or http on loopback for a test double only. No credentials or query in the address. */
+function providerBaseUrl(value: string | undefined, fallback: string) {
+  if (!value?.trim()) return fallback;
+  const url = new URL(value);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !(url.protocol === "https:" || (url.protocol === "http:" && loopback))
+  )
+    throw new Error();
+  return url.href.replace(/\/+$/u, "");
+}
+const boundedInteger = (
+  value: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+) => {
+  if (!value?.trim()) return fallback;
+  if (!/^\d+$/u.test(value.trim())) return null;
+  const parsed = Number(value.trim());
+  return parsed >= min && parsed <= max ? parsed : null;
+};
+export type MarketDataConfiguration =
+  | { provider: "none" }
+  | { provider: "invalid"; variables: string[] }
+  | {
+      provider: "brapi";
+      token: string;
+      baseUrl: string;
+      historyRange: "1mo" | "3mo" | "6mo" | "1y" | "2y" | "5y" | "10y" | "max";
+      concurrency: number;
+      quoteSeconds: number;
+    };
+/**
+ * Never throws: market data complements the portfolio, so a broken setup leaves the screens
+ * saying the service is unavailable instead of taking the web down.
+ */
+export function marketDataConfiguration(
+  env: Environment,
+): MarketDataConfiguration {
+  const provider = env.MARKET_DATA_PROVIDER?.trim();
+  const token = env.BRAPI_API_TOKEN?.trim() ?? "";
+  if (!provider || provider === "none") return { provider: "none" };
+  if (provider !== "brapi")
+    return { provider: "invalid", variables: ["MARKET_DATA_PROVIDER"] };
+  // The documented default: the provider is chosen, the key is not there yet.
+  if (!token) return { provider: "none" };
+  const invalid: string[] = [];
+  if (!/^[\x21-\x7e]{8,512}$/u.test(token)) invalid.push("BRAPI_API_TOKEN");
+  let baseUrl = "";
+  try {
+    baseUrl = providerBaseUrl(env.BRAPI_API_BASE_URL, "https://brapi.dev");
+  } catch {
+    invalid.push("BRAPI_API_BASE_URL");
+  }
+  const historyRange = env.BRAPI_HISTORY_RANGE?.trim() || "3mo";
+  if (!brapiRanges.includes(historyRange)) invalid.push("BRAPI_HISTORY_RANGE");
+  const concurrency = boundedInteger(env.BRAPI_MAX_CONCURRENCY, 1, 1, 16);
+  if (concurrency === null) invalid.push("BRAPI_MAX_CONCURRENCY");
+  // Below the plan's delay a new request returns the same figure: 15 minutes is the fastest plan.
+  const quoteSeconds = boundedInteger(
+    env.MARKET_QUOTE_TTL_SECONDS,
+    1800,
+    900,
+    86_400,
+  );
+  if (quoteSeconds === null) invalid.push("MARKET_QUOTE_TTL_SECONDS");
+  if (invalid.length) return { provider: "invalid", variables: invalid };
+  return {
+    provider: "brapi",
+    token,
+    baseUrl,
+    historyRange: historyRange as "3mo",
+    concurrency: concurrency!,
+    quoteSeconds: quoteSeconds!,
+  };
+}
+/** Null without Redis: the durable archive alone still avoids repeated provider calls. */
+export function marketCacheUrl(env: Environment) {
+  const value = env.REDIS_URL?.trim();
+  if (!value) return { url: null };
+  try {
+    const url = new URL(value);
+    if (!["redis:", "rediss:"].includes(url.protocol) || !url.hostname)
+      throw new Error();
+    return { url: value };
+  } catch {
+    return { url: null, invalid: true as const };
+  }
+}
+
 export const emailVariables = [
   "EMAIL_PROVIDER",
   "BREVO_API_KEY",

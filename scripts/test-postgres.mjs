@@ -22,8 +22,11 @@ function docker(args, env = process.env) {
     throw new Error("Temporary PostgreSQL operation failed");
   return result.stdout.trim();
 }
+const redisImage =
+  "redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005";
 let container;
 let storageContainer;
+let cacheContainer;
 try {
   container = docker(
     [
@@ -114,6 +117,45 @@ try {
     await new Promise((done) => setTimeout(done, 500));
   }
   if (!storageReady) throw new Error("Temporary storage not ready");
+  // Market-data first layer: public data only, loopback-bound, nothing persisted.
+  cacheContainer = docker([
+    "run",
+    "--rm",
+    "--detach",
+    "--user",
+    "999:1000",
+    "--read-only",
+    "--tmpfs",
+    "/data:uid=999,gid=1000,mode=0700,size=16m",
+    "--publish",
+    "127.0.0.1::6379",
+    redisImage,
+    "redis-server",
+    "--save",
+    "",
+    "--appendonly",
+    "no",
+    "--protected-mode",
+    "no",
+  ]);
+  const cachePort = docker(["port", cacheContainer, "6379/tcp"])
+    .split(":")
+    .at(-1);
+  let cacheReady = false;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const probe = spawnSync(
+      "docker",
+      ["exec", cacheContainer, "redis-cli", "ping"],
+      { encoding: "utf8" },
+    );
+    if (probe.status === 0 && probe.stdout.trim() === "PONG") {
+      cacheReady = true;
+      break;
+    }
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  if (!cacheReady || !/^\d+$/u.test(cachePort ?? ""))
+    throw new Error("Temporary Redis not ready");
   const client = new S3Client({
     endpoint: storageEndpoint,
     region: "us-east-1",
@@ -160,6 +202,7 @@ try {
         OBJECT_STORAGE_ACCESS_KEY_ID: storageId,
         OBJECT_STORAGE_SECRET_ACCESS_KEY: storageSecret,
         OBJECT_STORAGE_FORCE_PATH_STYLE: "true",
+        VINTILHA_TEST_REDIS_URL: `redis://127.0.0.1:${cachePort}/0`,
       },
     },
   );
@@ -180,6 +223,10 @@ try {
 } finally {
   if (storageContainer)
     spawnSync("docker", ["rm", "--force", storageContainer], {
+      stdio: "ignore",
+    });
+  if (cacheContainer)
+    spawnSync("docker", ["rm", "--force", cacheContainer], {
       stdio: "ignore",
     });
   if (container) {

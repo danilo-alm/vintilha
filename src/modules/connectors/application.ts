@@ -49,11 +49,6 @@ export class ExternalServices {
       itemExternalId,
     );
   }
-  async refreshQuotes(session: string | undefined, tickers: readonly string[]) {
-    await this.guard(session);
-    if (!tickers.length) throw new ApplicationFailure("invalid");
-    return this.connectors.marketData.quotes(tickers);
-  }
   async suggestCategories(
     session: string | undefined,
     items: Parameters<Connectors["ai"]["suggestCategories"]>[0],

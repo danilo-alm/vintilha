@@ -144,7 +144,7 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 
 ## RF-11 — Patrimônio, investimentos e dívidas
 
-Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial de mercado, por conector substituível; plano/cobertura serão validados.
+Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial de mercado, por conector substituível; desde 05/11/2026 a cotação é consultada em desenvolvimento com cache compartilhado ([dados de mercado](dados-de-mercado.md)). Plano contratado e cobertura ainda serão validados.
 
 - Consolidar ativos e passivos: caixa, investimentos, imóveis, veículos, empréstimos, financiamentos e dívidas de cartão.
 - Permitir posição manual ou sincronizada conforme cobertura; mostrar data e fonte da avaliação.
@@ -152,6 +152,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Guardar cada declaração de quantidade com data efetiva e histórico de revisões; nova posição não apaga a anterior. Permitir começar o acompanhamento pela cotação de referência, sem exigir custo de aquisição antigo.
 - Diferenciar evolução do valor da carteira, variação de preço desde uma referência e ganho/rentabilidade. Mudança de quantidade sem operação/valor informado permanece não explicada para os cálculos afetados, sem inventar compra, venda, aporte ou lucro.
 - Permitir dividendos e outros proventos manuais por valor unitário ou total, com ativo de origem, moeda, data de recebimento e escopo de conta(s). Converter pela quantidade elegível na data de direito confirmada, preservando dado digitado, base, bruto/líquido e arredondamentos; base desconhecida não impede guardar o valor conhecido.
+- Mostrar o preço de mercado com ativo, fonte, instante do preço, hora da consulta e aviso de atraso, sem sugerir acompanhamento ao vivo. Preço de mercado só entra na carteira quando a pessoa o registra como cotação, sem sobrescrever cotação existente no mesmo dia.
 - Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial; os cálculos não tratam ausência como zero. Na tela, o valor ausente aparece como zero neutro com o próximo passo (D-37, [redesign](redesign-interface.md)).
 - Registrar operações, proventos e eventos com proveniência; reconciliar histórico com posição inicial, ajustes manuais e registros externos antes de atualizar a carteira.
 - Separar aportes/resgates de valorização e rendimentos; transferência para investimento não é automaticamente despesa de consumo.

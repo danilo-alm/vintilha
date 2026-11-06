@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "better-auth/crypto";
 import type { BrowserContext } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { fakeBrapiToken } from "./support/fake-brapi";
 import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
 import { RecordEnvelope } from "@/adapters/crypto/envelope";
 import { BetterAuthAccess } from "@/adapters/identity/access";
@@ -1056,6 +1057,8 @@ describe("administration console", () => {
     await ui(card("Inteligência artificial").last()).toContainText(
       "Não implementado",
     );
+    // The harness configures brapi against a loopback double; its status spends no request.
+    await ui(card("Preços de mercado").last()).toContainText("Operacional");
     await page.getByRole("button", { name: "Verificar agora" }).click();
     await ui(
       page.getByRole("button", { name: "Verificar agora" }),
@@ -1069,6 +1072,8 @@ describe("administration console", () => {
       process.env.OBJECT_STORAGE_ENDPOINT!,
       process.env.OBJECT_STORAGE_ACCESS_KEY_ID!,
       process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY!,
+      fakeBrapiToken,
+      e2e().brapiOrigin,
     ])
       expect(html).not.toContain(secret);
   });

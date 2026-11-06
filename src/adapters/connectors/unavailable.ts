@@ -27,10 +27,14 @@ const openFinance: OpenFinanceConnector = {
   requestSync: unavailable,
   disconnect: unavailable,
 };
+/** Used when no provider is configured: the screens say so and nothing is looked up. */
 const marketData: MarketDataConnector = {
   id: "market-data",
-  status,
-  quotes: unavailable,
+  source: "none",
+  configured: false,
+  status: async () => ({ available: false, reason: "not-configured" }),
+  quote: unavailable,
+  dailyHistory: unavailable,
   events: unavailable,
 };
 const ai: AiConnector = {

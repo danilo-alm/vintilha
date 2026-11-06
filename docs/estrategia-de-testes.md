@@ -2,6 +2,8 @@
 
 Atualização em **05/11/2026**: o [worker](worker.md#resultado-da-validação--05112026) acrescenta testes de serviço por tenant, fila real, publicação/recuperação de PDF e isolamento das chaves. Integração prepara PostgreSQL/RustFS e usa Chromium como adaptador de geração de PDF, sem jornadas de interface. A suíte E2E continua exclusivamente local, com worker separado e dados criados pela API; o CI não executa essas jornadas.
 
+Atualização em **05/11/2026** ([dados de mercado](dados-de-mercado.md#verificação)): `test:integration` e `test:e2e` também sobem um **Redis** descartável em loopback (`VINTILHA_TEST_REDIS_URL`). O E2E fornece à web um dublê da brapi em loopback (`tests/e2e/support/fake-brapi.ts`), com tickers sintéticos e contagem de chamadas por símbolo. Nenhum teste chama a brapi real.
+
 D-47, a pedido do usuário em 04/11/2026: **toda feature ou correção vem acompanhada de teste na mesma alteração**. A regra operacional está no [AGENTS.md](../AGENTS.md#testes); aqui ficam as camadas, as convenções e o estado medido.
 
 O [e-mail transacional](email-transacional.md#testes) usa dublê de fornecedor em loopback na integração. Nenhuma camada envia e-mail real.

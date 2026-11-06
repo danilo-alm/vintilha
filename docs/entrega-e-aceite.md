@@ -69,7 +69,7 @@ A [matriz da interface funcional](interface-funcional.md) cobre a composição v
 - Validação do Meu Pluggy com duas instituições distintas efetivamente disponíveis ao proprietário.
 - Conferência de cobertura de conta/cartão, representação de parcelas/faturas, período disponível e identidade institucional.
 - Definição de dados monetários, saldos, datas, proveniência, tratamento de duplicações e relações entre produtos.
-- Prova do adaptador brapi e cobertura de posições de investimentos conforme [avaliação do módulo](investimentos.md), sem presumir plano pago ou sincronização de custódia.
+- Prova do adaptador brapi: implementada em desenvolvimento em 05/11/2026 com dublê em loopback ([dados de mercado](dados-de-mercado.md)), sem chamada real nem plano pago. Falta validar contra a API real com token e amostra de ações, FIIs, ETF/BDR e ativo sem preço. Cobertura de posições de investimentos segue conforme [avaliação do módulo](investimentos.md), sem sincronização de custódia.
 - Proposta de design com identidade própria, estados, temas e exemplos em celular/desktop, pt-BR/inglês.
 - Plano de proteção de segredos, recuperação e execução por Docker/Compose.
 
@@ -161,6 +161,10 @@ Usar dados sintéticos ou dados reais somente no ambiente pessoal autorizado. Es
 | Série histórica ajustada e provento explícito                                               | Método de rentabilidade não soma duas vezes o mesmo efeito; base da série e cobertura permanecem visíveis.                                                                               | RF-11, RF-21                      |
 | Transferência de custódia e mudança de ticker                                               | Histórico e custo conhecido preservados; não cria venda/compra ou dois ativos por renome.                                                                                                | RF-03, RF-11                      |
 | Cotação nova com posição antiga ou API indisponível                                         | Datas de quantidade/preço diferenciadas; última informação válida preservada e cobertura parcial explícita.                                                                              | RF-11, RF-17                      |
+| Mesmo ticker consultado por duas pessoas ou em dois processos (dados de mercado, D-51) | Uma chamada à brapi; as demais leem Redis ou PostgreSQL. Cache sem tenant, sem quantidade ou custo; nada identifica quem consultou. | RF-11, RF-17 |
+| Cotação de mercado registrada em dia que já tem cotação da pessoa (sintético) | A cotação da pessoa é mantida e nada é sobrescrito; repetir não duplica. Sem cotação no dia, entra com data, natureza (`close`/`delayed`) e fonte `brapi`. | RF-11 |
+| brapi sem dados, com limite (429), fora do ar ou sem token | Sem dados: próximo passo, sem zero. Falha: último dado guardado como desatualizado, com motivo; espera o `Retry-After` antes de nova chamada. Sem token: "Serviço indisponível", sem chamada. | RF-11, RF-17 |
+| Série diária do provedor ajustada por desdobramento | Mostrada só como contexto, com fonte e período; não entra em avaliação. Revisão detectada inicia nova série sem apagar sessões guardadas. | RF-11 |
 | Carteira em celular/tablet/desktop e pt-BR/inglês                                           | Cadastro e revisão completos por toque/teclado, leitura acessível, temas e privacidade; tradução não muda regra brasileira.                                                              | RF-11, RF-23, RF-24, RF-25        |
 | Consulta por usuário sem acesso à carteira                                                  | Interface, exportação, API e IA não revelam posições, quantidades ou custos do espaço sem permissão.                                                                                     | RF-11, RF-13, RF-19, RF-28        |
 | Conta em moeda estrangeira                                                                  | Conversão mostra fonte/data; valor original permanece e moedas não são somadas diretamente.                                                                                              | RF-14                             |
@@ -222,7 +226,7 @@ Usar dados sintéticos ou dados reais somente no ambiente pessoal autorizado. Es
 8. Capacidade S3 exigida, uploads/downloads criptografados, retenção, consistência de banco/objetos e restauração; RustFS local/S3 externo já definidos.
 9. Hospedagem da aplicação, acesso remoto, diagnóstico e versões exatas.
 10. Visão financeira padrão do dashboard e critérios para aceitar automações sugeridas.
-11. Plano/capacidades da brapi, cobertura da custódia/eventos, convenção de referência no dia e métodos de rentabilidade; provedor inicial, histórico de quantidades e proventos manuais já aprovados.
+11. Plano contratado da brapi (o código assume o gratuito; janela e simultaneidade configuráveis), cobertura da custódia/eventos, convenção de referência no dia e métodos de rentabilidade; provedor inicial, histórico de quantidades e proventos manuais já aprovados.
 
 Não criar configurações executáveis que assumam essas respostas antes de discuti-las.
 

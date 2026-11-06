@@ -60,6 +60,7 @@ O Compose local usa volumes persistentes e tarefas operacionais separadas da web
 - [Redesign da interface](docs/redesign-interface.md): sistema visual, D-37 (zero neutro), estados vazios e estrutura de cada página.
 - [Pendências implementadas](docs/modulos-pendencias.md): conciliação, importação, multimoeda, acertos, notificações, relatórios, API e o que continua pendente.
 - [E-mail transacional](docs/email-transacional.md): conector Brevo, outbox cifrado, fila, painel, configuração e limites; nenhum fluxo do produto envia e-mail.
+- [Dados de mercado](docs/dados-de-mercado.md): conector brapi, cache compartilhado Redis → PostgreSQL sem tenant, registro de cotações pela pessoa, fontes e limites do plano.
 - [Conectores externos](docs/conectores-externos.md), [API pública e MCP](docs/api-publica.md) e [exportação integral](docs/exportacao-integral.md).
 - [Módulos persistentes](docs/modulos-persistentes.md): saldos, lançamentos, cartões, planejamento e investimentos, mapa físico, escolhas provisórias e verificação; indica o commit onde a interface demo/sandbox pode ser consultada.
 - [Inventário RF-01 a RF-30](docs/evolucao-produto.md): lacunas, dependências e sequência.

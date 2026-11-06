@@ -1,5 +1,7 @@
 # Investimentos — avaliação técnica e requisitos
 
+> **Atualização de 05/11/2026 (D-51):** a cotação de mercado da brapi está implementada em desenvolvimento, com cache compartilhado Redis → PostgreSQL; ver [dados de mercado](dados-de-mercado.md), que traz as condições atuais da brapi e substitui a linha correspondente da tabela de fontes abaixo.
+>
 > **Atualização:** as páginas preparatórias `/demo/investments` e `/sandbox/investments` foram removidas em 02/11/2026. A implementação atual está em [módulos persistentes](modulos-persistentes.md) e [pendências implementadas](modulos-pendencias.md); este documento segue como avaliação técnica e catálogo de requisitos.
 
 Pesquisa em **31/10/2026**. Detalha RF-11 e sua relação com RF-01, RF-03, RF-04, RF-12, RF-14, RF-16, RF-17 e RF-23 a RF-29. Estado: **definição documental; nenhuma integração ou cálculo implementado/testado**.

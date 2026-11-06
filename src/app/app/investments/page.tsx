@@ -11,6 +11,7 @@ import {
   DecimalValue,
   PercentValue,
 } from "@/modules/investments/components/values";
+import { RecordMarketQuotesButton } from "@/modules/investments/components/market-panel";
 import { dateFormatters } from "@/modules/planning/components/format";
 import {
   CircleDollarSign,
@@ -35,13 +36,14 @@ import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { TableFrame } from "@/components/ui/table-frame";
 
 export default async function InvestmentsPage() {
-  const { investments, cookie } = await privatePage();
+  const { investments, investmentMarket, cookie } = await privatePage();
   const t = await getTranslations("Investments");
   const extras = await getTranslations("InvestmentsExtras");
   const { day } = await dateFormatters();
-  const [view, series] = await Promise.all([
+  const [view, series, market] = await Promise.all([
     investments.portfolio(cookie),
     investments.series(cookie),
+    investmentMarket.status(cookie),
   ]);
   const asset = (id: string) => view.assets.find((a) => a.id === id)!;
   const archived = view.assets.filter((a) => a.archived);
@@ -182,12 +184,16 @@ export default async function InvestmentsPage() {
           className="mt-3"
           title={extras("positionsTitle")}
           actions={
-            <ServiceUnavailableAction
-              service="market-data"
-              label={extras("updateQuotes")}
-              icon={<RefreshCw aria-hidden="true" />}
-              size="sm"
-            />
+            market.configured ? (
+              <RecordMarketQuotesButton source={market.source} />
+            ) : (
+              <ServiceUnavailableAction
+                service="market-data"
+                label={extras("updateQuotes")}
+                icon={<RefreshCw aria-hidden="true" />}
+                size="sm"
+              />
+            )
           }
         >
           <TableFrame label={t("portfolio")}>

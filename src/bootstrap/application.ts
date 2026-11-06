@@ -10,6 +10,7 @@ import {
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
 import { objectStorageApplication } from "./storage";
+import { composeMarketData } from "./market-data";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import { createIdentityAuth } from "@/adapters/identity/better-auth";
 import { BetterAuthAccess } from "@/adapters/identity/access";
@@ -25,6 +26,7 @@ import {
 import { ApiTokens } from "@/modules/api-tokens/application/tokens";
 import { unavailableConnectors } from "@/adapters/connectors/unavailable";
 import { ExternalServices } from "@/modules/connectors/application";
+import { InvestmentMarket } from "@/modules/investments/application/market";
 import { Overview } from "@/modules/overview/application/overview";
 import { Attachments } from "@/modules/attachments/application/attachments";
 import { TenantObjectCipher } from "@/adapters/storage/object-storage";
@@ -85,6 +87,14 @@ async function composeApplication() {
     new TokenVerifier(identityPool),
   );
   const database = new TenantDatabase(financialPool, access);
+  // Public market data has no tenant: its own small pool, outside the tenant transaction.
+  const marketPool = new Pool({
+    connectionString,
+    max: 2,
+    connectionTimeoutMillis: 5000,
+  });
+  const { connector: marketData, market } = composeMarketData(marketPool);
+  const connectors = { ...unavailableConnectors, marketData };
   const { repositories, ...services } = financialServices(
     access,
     database,
@@ -112,7 +122,7 @@ async function composeApplication() {
           ),
           new JobQueueProbe(identityPool),
           new ConnectorProbe(unavailableConnectors.openFinance, process.env),
-          new ConnectorProbe(unavailableConnectors.marketData, process.env),
+          new ConnectorProbe(marketData, process.env),
           new ConnectorProbe(unavailableConnectors.ai, process.env),
           new EmailServiceProbe(identityPool),
         ],
@@ -153,10 +163,12 @@ async function composeApplication() {
       opaqueTokens,
       { id: randomUUID, now },
     ),
-    external: new ExternalServices(
+    external: new ExternalServices(access, repositories.accounts, connectors),
+    investmentMarket: new InvestmentMarket(
       access,
-      repositories.accounts,
-      unavailableConnectors,
+      repositories.investments,
+      market,
+      { id: randomUUID, today: () => todayInBrazil() },
     ),
   };
 }

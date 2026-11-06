@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyDisplay,
@@ -15,16 +17,17 @@ setupBrowser();
 
 const displays: Display[] = [
   { locale: "en", theme: "dark", width: 1440 },
+  { locale: "en", theme: "light", width: 768 },
   { locale: "pt-BR", theme: "light", width: 360 },
 ];
 
-// Real creation and editing, nested modal focus and parent selection, on desktop and on a phone.
+// Real creation and editing, nested modal focus and parent selection across screen sizes.
 describe("organization", () => {
   it.each(displays.map((display) => [displayName(display), display] as const))(
     "manages categories and tags (%s)",
     async (_, display) => {
       const { origin } = e2e();
-      const { locale, width } = display;
+      const { locale, theme, width } = display;
       const { context, page } = await signedIn();
       await applyDisplay(context, page, display);
       const pt = locale === "pt-BR";
@@ -72,6 +75,12 @@ describe("organization", () => {
       expect(iconBounds!.x + iconBounds!.width).toBeLessThanOrEqual(width);
       expect(iconBounds!.x + iconBounds!.width / 2).toBeCloseTo(width / 2, 0);
       await expectAccessible(page);
+      await mkdir(resolve("test-results/e2e"), { recursive: true });
+      await page.screenshot({
+        path: resolve(
+          `test-results/e2e/label-icon-picker-${locale}-${theme}-${width}.png`,
+        ),
+      });
       await picker
         .getByRole("button", { name: copy.travel, exact: true })
         .click();

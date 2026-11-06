@@ -37,7 +37,7 @@ export function LabelIconPicker({
       ref={setDialog}
       data-state={closing ? "closing" : "open"}
       aria-labelledby="label-icon-picker-title"
-      className="modal-backdrop motion-dialog fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-sm overflow-y-auto rounded-2xl border border-divider bg-card p-4 text-foreground shadow-xl"
+      className="modal-backdrop motion-dialog fixed inset-y-0 left-[50vw] my-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100vw_-_2rem)] max-w-sm -translate-x-1/2 overflow-y-auto rounded-2xl border border-divider bg-card p-4 text-foreground shadow-xl"
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();

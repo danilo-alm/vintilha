@@ -34,6 +34,11 @@ import {
 } from "@/modules/investments/components/investment-forms";
 import { DeleteRecord } from "@/modules/investments/components/delete-record";
 import {
+  MarketIneligibleNote,
+  MarketPanel,
+} from "@/modules/investments/components/market-panel";
+import { marketIneligibility } from "@/modules/investments/application/market";
+import {
   eventEffectKey,
   formatDecimal,
 } from "@/modules/investments/components/format-decimal";
@@ -48,7 +53,8 @@ export default async function AssetPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { investments, accounts, ledger, cookie } = await privatePage();
+  const { investments, investmentMarket, accounts, ledger, cookie } =
+    await privatePage();
   const t = await getTranslations("Investments");
   const extras = await getTranslations("InvestmentsExtras");
   const locale = await getLocale();
@@ -74,11 +80,13 @@ export default async function AssetPage({
     view.incomes.map((i) => i.ledgerEntryId).filter(Boolean),
   );
   const { asset } = view;
-  const [operations, events, portfolio] = await Promise.all([
+  const [operations, events, portfolio, market] = await Promise.all([
     investments.operations(cookie, id),
     investments.events(cookie, id),
     investments.portfolio(cookie),
+    investmentMarket.status(cookie),
   ]);
+  const ineligible = marketIneligibility(asset);
   const holding = portfolio.holdings.find((h) => h.assetId === id);
   // The portfolio's realized result covers every asset; this page needs this asset's alone.
   const { realized } = positionsAt(
@@ -146,6 +154,77 @@ export default async function AssetPage({
       </div>
       {op.note && <p className="mt-0.5 text-xs">{op.note}</p>}
     </li>
+  );
+  // The market price sits right above the person's quotes: it only becomes one when recorded.
+  const quotesPanel = (
+    <Panel
+      flush={view.quotes.length > 0}
+      icon={Tag}
+      tone="teal"
+      title={t("quotes")}
+      description={crypto ? extras("cryptoNote") : t("quotesNote")}
+      actions={
+        <>
+          {crypto ? (
+            <Badge>{extras("cryptoQuoteSource")}</Badge>
+          ) : (
+            !market.configured && (
+              <ServiceUnavailableAction
+                service="market-data"
+                label={extras("updateQuotes")}
+                icon={<RefreshCw aria-hidden="true" />}
+                size="sm"
+              />
+            )
+          )}
+          <FormDialog
+            title={t("addQuote")}
+            triggerLabel={t("addQuote")}
+            triggerVariant="soft"
+          >
+            <QuoteForm assetId={asset.id} today={today} />
+          </FormDialog>
+        </>
+      }
+    >
+      {view.quotes.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <MoneyValue value={null} />
+          <Badge tone="warning">{t("noPrice")}</Badge>
+        </div>
+      ) : (
+        <ul className="divide-y divide-divider">
+          {view.quotes.slice(0, 10).map((q) => (
+            <li
+              key={q.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-2 text-[13px]"
+            >
+              <span>
+                {day(q.date)}
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  · {t(`nature_${q.nature}`)}
+                  {q.source ? ` · ${q.source}` : ""}
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-medium">
+                  <MoneyValue value={q.price} />
+                </span>
+                <FormDialog
+                  title={`${t("editQuote")} · ${day(q.date)}`}
+                  triggerLabel={t("editQuote")}
+                  triggerVariant="ghost"
+                  triggerIcon="pencil"
+                >
+                  <QuoteForm assetId={asset.id} today={today} quote={q} />
+                </FormDialog>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
   return (
     <>
@@ -417,6 +496,17 @@ export default async function AssetPage({
           </Panel>
         </div>
         <div className="min-w-0 space-y-3">
+          {market.configured &&
+            (ineligible ? (
+              <MarketIneligibleNote reason={ineligible} />
+            ) : (
+              <MarketPanel
+                assetId={asset.id}
+                source={market.source}
+                recordable={!asset.archived}
+              />
+            ))}
+          {quotesPanel}
           <Panel
             flush={events.length > 0}
             icon={Split}
@@ -469,72 +559,6 @@ export default async function AssetPage({
                         confirmLabel={extras("confirmDelete")}
                         reviewHref={reviewHref}
                       />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          <Panel
-            flush={view.quotes.length > 0}
-            icon={Tag}
-            tone="teal"
-            title={t("quotes")}
-            description={crypto ? extras("cryptoNote") : t("quotesNote")}
-            actions={
-              <>
-                {crypto ? (
-                  <Badge>{extras("cryptoQuoteSource")}</Badge>
-                ) : (
-                  <ServiceUnavailableAction
-                    service="market-data"
-                    label={extras("updateQuotes")}
-                    icon={<RefreshCw aria-hidden="true" />}
-                    size="sm"
-                  />
-                )}
-                <FormDialog
-                  title={t("addQuote")}
-                  triggerLabel={t("addQuote")}
-                  triggerVariant="soft"
-                >
-                  <QuoteForm assetId={asset.id} today={today} />
-                </FormDialog>
-              </>
-            }
-          >
-            {view.quotes.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <MoneyValue value={null} />
-                <Badge tone="warning">{t("noPrice")}</Badge>
-              </div>
-            ) : (
-              <ul className="divide-y divide-divider">
-                {view.quotes.slice(0, 10).map((q) => (
-                  <li
-                    key={q.id}
-                    className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-2 text-[13px]"
-                  >
-                    <span>
-                      {day(q.date)}
-                      <span className="text-xs text-muted-foreground">
-                        {" "}
-                        · {t(`nature_${q.nature}`)}
-                        {q.source ? ` · ${q.source}` : ""}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">
-                        <MoneyValue value={q.price} />
-                      </span>
-                      <FormDialog
-                        title={`${t("editQuote")} · ${day(q.date)}`}
-                        triggerLabel={t("editQuote")}
-                        triggerVariant="ghost"
-                        triggerIcon="pencil"
-                      >
-                        <QuoteForm assetId={asset.id} today={today} quote={q} />
-                      </FormDialog>
                     </div>
                   </li>
                 ))}

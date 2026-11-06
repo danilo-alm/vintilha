@@ -71,7 +71,9 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | PLUGGY_CLIENT_SECRET | Segredo da aplicação Pluggy. |
 | MARKET_DATA_PROVIDER | Seleção do adaptador de mercado registrado; valor inicial `brapi`. Não aceita URL/código arbitrário como implementação. |
 | EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_REPLY_TO, BREVO_API_BASE_URL | [E-mail transacional](email-transacional.md#configuração). Somente no worker; a web recusa iniciar com `BREVO_API_KEY`. |
-| BRAPI_API_TOKEN | Token da brapi, restrito ao adaptador no servidor. Ausência limita consultas que exigem autenticação, sem impedir cadastro de posições/proventos manuais. |
+| BRAPI_API_TOKEN | Token da brapi, somente na web, nunca na URL nem no navegador. Vazio = mercado não configurado: ações de mercado mostram "Serviço indisponível", sem impedir cadastro de posições/proventos manuais. |
+| BRAPI_API_BASE_URL, BRAPI_HISTORY_RANGE, BRAPI_MAX_CONCURRENCY, MARKET_QUOTE_TTL_SECONDS | Endereço (HTTP só em loopback), janela histórica do plano, simultaneidade e validade da cotação. Ver [dados de mercado](dados-de-mercado.md#configuração). |
+| REDIS_URL | Opcional: primeira camada do cache de mercado, só com dados públicos. Sem ela, o PostgreSQL atende. Fora do Compose de desenvolvimento, `rediss://` com autenticação. |
 
 IDs de conexão autorizada e vínculo com tenant são dados da aplicação, não uma lista global hardcoded no cliente. Contas diferentes não compartilham vínculos privados por usarem o mesmo provedor.
 

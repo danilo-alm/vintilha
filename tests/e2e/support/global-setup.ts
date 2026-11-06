@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrateSyntheticDatabase } from "@/adapters/postgres/migrate";
 import { apiRoutes, concrete, pageRoutes } from "./routes";
+import { fakeBrapiToken, startFakeBrapi } from "./fake-brapi";
 
 export interface E2EEnvironment {
   origin: string;
@@ -18,6 +19,8 @@ export interface E2EEnvironment {
   keyPath: string;
   indexKeyHex: string;
   installationId: string;
+  /** Loopback double of brapi; `GET /__calls` counts provider calls per endpoint and symbol. */
+  brapiOrigin: string;
 }
 declare module "vitest" {
   export interface ProvidedContext {
@@ -139,6 +142,7 @@ export default async function setup(project: TestProject) {
   const indexPath = join(directory, "identity-index");
   await writeFile(indexPath, indexKey, { mode: 0o600 });
 
+  const brapi = await startFakeBrapi();
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const authSecret = randomBytes(32).toString("hex");
@@ -200,6 +204,12 @@ export default async function setup(project: TestProject) {
       LOCAL_KEK_PATH: keyPath,
       AUTH_INDEX_KEY_PATH: indexPath,
       INSTALLATION_ID: installationId,
+      MARKET_DATA_PROVIDER: "brapi",
+      BRAPI_API_TOKEN: fakeBrapiToken,
+      BRAPI_API_BASE_URL: brapi.origin,
+      ...(process.env.VINTILHA_TEST_REDIS_URL
+        ? { REDIS_URL: process.env.VINTILHA_TEST_REDIS_URL }
+        : {}),
       NEXT_FONT_GOOGLE_MOCKED_RESPONSES: resolve(
         "tests/e2e/support/google-fonts-mock.cjs",
       ),
@@ -228,6 +238,7 @@ export default async function setup(project: TestProject) {
       await stopped;
     }
     closeSync(log);
+    await brapi.close();
     await rm(directory, { recursive: true, force: true });
   };
   try {
@@ -245,6 +256,7 @@ export default async function setup(project: TestProject) {
     keyPath,
     indexKeyHex: indexKey.toString("hex"),
     installationId,
+    brapiOrigin: brapi.origin,
   });
   return teardown;
 }

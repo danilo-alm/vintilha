@@ -49,6 +49,12 @@ import { Balances } from "@/modules/balances/application/balances";
 import { PostgresCards } from "@/adapters/postgres/cards";
 import { PostgresPlanning } from "@/adapters/postgres/planning";
 import { PostgresInvestments } from "@/adapters/postgres/investments";
+import { PostgresMarketArchive } from "@/adapters/postgres/market-archive";
+import {
+  noMarketCache,
+  RedisMarketCache,
+} from "@/adapters/market-data/redis-cache";
+import { MarketData } from "@/modules/market-data/application/market-data";
 import { Cards } from "@/modules/cards/application/cards";
 import { Planning } from "@/modules/planning/application/planning";
 import { Investments } from "@/modules/investments/application/investments";
@@ -276,7 +282,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(15);
+    expect(rows[0].count).toBe(16);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -3463,6 +3469,19 @@ describe("persistent worker, service authorization and protected report files", 
       workerPool.query("CREATE TABLE vintilha_queue.unsafe(id integer)"),
     ).rejects.toThrow();
     await expect(
+      workerPool.query(
+        "UPDATE vintilha_queue.version SET flow_on = vintilha_queue.job_now(), monitor_backoff_on = NULL RETURNING flow_on",
+      ),
+    ).resolves.toMatchObject({ rowCount: 1 });
+    await expect(
+      workerPool.query("DELETE FROM vintilha_queue.job_dependency WHERE false"),
+    ).resolves.toMatchObject({ rowCount: 0 });
+    await expect(
+      workerPool.query(
+        "DELETE FROM vintilha_queue.instance WHERE id IN (SELECT id FROM vintilha_queue.instance WHERE false FOR UPDATE SKIP LOCKED)",
+      ),
+    ).resolves.toMatchObject({ rowCount: 0 });
+    await expect(
       workerPool.query("SET ROLE vintilha_migrator"),
     ).rejects.toThrow();
     const boss = new PgBoss({
@@ -4407,5 +4426,276 @@ describe("transactional e-mail outbox and worker", () => {
       WHERE contype='f' AND confrelid='vintilha.tenants'::regclass AND confdeltype='c'
         AND conrelid::regclass::text LIKE '%email_%'`);
     expect(cascades.rows).toHaveLength(2);
+  });
+});
+
+describe("shared market-data cache", () => {
+  const source = "brapi";
+  const quote = (price: string) => ({
+    symbol: "SINT3",
+    name: "Empresa Sintética S.A.",
+    currency: "BRL",
+    price,
+    previousClose: "40.5",
+    changePercent: "-1.2345",
+    marketTime: "2026-11-04T19:58:00.000Z",
+  });
+  const day = (date: string, close: string) => ({
+    date,
+    close,
+    adjustedClose: close,
+  });
+  const archive = () => new PostgresMarketArchive(pool);
+  const provider = (price: string) => ({
+    id: "market-data" as const,
+    source,
+    configured: true,
+    status: async () => ({ available: true as const }),
+    quote: vi.fn(async () => ({ ...quote(price), symbol: "PART3" })),
+    dailyHistory: vi.fn(async () => []),
+    events: vi.fn(async () => []),
+  });
+
+  it("keeps public market data apart from private finances, with no tenant", async () => {
+    const { rows } = await admin.query(`
+      SELECT table_name, column_name FROM information_schema.columns
+       WHERE table_schema='vintilha_market'`);
+    expect(new Set(rows.map((r) => r.table_name))).toEqual(
+      new Set(["quotes", "daily_prices", "lookups"]),
+    );
+    expect(
+      rows.filter((r) => /tenant|owner|actor|user/u.test(r.column_name)),
+    ).toEqual([]);
+    // The private schema keeps its invariant: every table there is tenant-scoped under RLS.
+    const leaked = await admin.query(
+      "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='vintilha' AND c.relname IN ('quotes','daily_prices','lookups')",
+    );
+    expect(leaked.rows).toEqual([]);
+  });
+
+  it("lets the web add and update entries but never delete or truncate them", async () => {
+    await archive().saveQuote(
+      source,
+      "SINT3",
+      quote("41.18"),
+      "2026-11-04T20:30:00.000Z",
+    );
+    for (const statement of [
+      "DELETE FROM vintilha_market.quotes",
+      "TRUNCATE vintilha_market.daily_prices",
+      "DELETE FROM vintilha_market.lookups",
+      "DROP TABLE vintilha_market.quotes",
+    ])
+      await expect(pool.query(statement)).rejects.toThrow();
+    // The worker has no reason to reach the provider's cache today.
+    await expect(
+      workerPool.query("SELECT * FROM vintilha_market.quotes"),
+    ).rejects.toThrow();
+  });
+
+  it("round-trips exact decimals and remembers a later not-found without erasing the quote", async () => {
+    const store = archive();
+    await store.saveQuote(
+      source,
+      "SINT3",
+      quote("41.180000"),
+      "2026-11-04T20:30:00.000Z",
+    );
+    expect(await store.quote(source, "SINT3")).toEqual({
+      quote: quote("41.18"),
+      fetchedAt: "2026-11-04T20:30:00.000Z",
+      lookup: { outcome: "found", checkedAt: "2026-11-04T20:30:00.000Z" },
+    });
+    await store.saveQuote(source, "SINT3", null, "2026-11-04T21:30:00.000Z");
+    expect(await store.quote(source, "SINT3")).toMatchObject({
+      quote: { price: "41.18" },
+      lookup: { outcome: "not-found", checkedAt: "2026-11-04T21:30:00.000Z" },
+    });
+    // A late, older answer never replaces a newer one.
+    await store.saveQuote(
+      source,
+      "SINT3",
+      quote("1"),
+      "2026-11-04T19:00:00.000Z",
+    );
+    expect(await store.quote(source, "SINT3")).toMatchObject({
+      quote: { price: "41.18" },
+      lookup: { outcome: "not-found" },
+    });
+  });
+
+  it("refuses rows outside the shape of public market data", async () => {
+    const store = archive();
+    for (const bad of [
+      quote("0"),
+      quote("-1"),
+      quote("1.1234567"),
+      { ...quote("1"), currency: "real" },
+    ])
+      await expect(
+        store.saveQuote(source, "SINT3", bad, "2026-11-04T22:00:00.000Z"),
+      ).rejects.toThrow();
+    await expect(
+      store.saveQuote(source, "sint3", quote("1"), "2026-11-04T22:00:00.000Z"),
+    ).rejects.toThrow();
+  });
+
+  it("accumulates daily sessions, keeps them on empty answers and starts a new series on revision", async () => {
+    const store = archive();
+    await store.saveHistory(
+      source,
+      "HIST3",
+      [day("2026-11-03", "40.5"), day("2026-11-04", "41.18")],
+      "2026-11-04T20:30:00.000Z",
+      null,
+    );
+    await store.saveHistory(
+      source,
+      "HIST3",
+      [day("2026-11-04", "41.18"), day("2026-11-05", "41.9")],
+      "2026-11-05T20:30:00.000Z",
+      null,
+    );
+    expect(
+      (await store.history(source, "HIST3")).prices.map((p) => p.date),
+    ).toEqual(["2026-11-03", "2026-11-04", "2026-11-05"]);
+    await store.saveHistory(
+      source,
+      "HIST3",
+      [],
+      "2026-11-06T20:30:00.000Z",
+      null,
+    );
+    await store.saveHistory(
+      source,
+      "HIST3",
+      null,
+      "2026-11-07T20:30:00.000Z",
+      null,
+    );
+    const kept = await store.history(source, "HIST3");
+    expect(kept.prices).toHaveLength(3);
+    expect(kept.lookup).toEqual({
+      outcome: "not-found",
+      checkedAt: "2026-11-07T20:30:00.000Z",
+    });
+    await store.saveHistory(
+      source,
+      "HIST3",
+      [day("2026-11-04", "20.59"), day("2026-11-05", "20.95")],
+      "2026-11-08T20:30:00.000Z",
+      "2026-11-04",
+    );
+    expect((await store.history(source, "HIST3")).prices).toEqual([
+      day("2026-11-04", "20.59"),
+      day("2026-11-05", "20.95"),
+    ]);
+    // The older session stays stored, outside the current series.
+    const { rows } = await admin.query(
+      "SELECT count(*)::int AS n FROM vintilha_market.daily_prices WHERE symbol='HIST3'",
+    );
+    expect(rows[0].n).toBe(3);
+  });
+
+  it("serves one provider call to a second process sharing only the database", async () => {
+    const source = provider("12.34");
+    await new MarketData(source, archive(), noMarketCache).quote("PART3");
+    await expect(
+      new MarketData(source, archive(), noMarketCache).quote("PART3"),
+    ).resolves.toMatchObject({ status: "found", quote: { price: "12.34" } });
+    expect(source.quote).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Redis first layer", () => {
+  const url = process.env.VINTILHA_TEST_REDIS_URL;
+  if (!url)
+    throw new Error(
+      "Use npm run test:integration, which starts a disposable Redis",
+    );
+  const cache = new RedisMarketCache(url);
+  afterAll(() => cache.close());
+
+  it("expires entries with the given lifetime", async () => {
+    await cache.set("market:test:ttl", '{"status":"found"}', 1);
+    expect(await cache.get("market:test:ttl")).toBe('{"status":"found"}');
+    await new Promise((done) => setTimeout(done, 1200));
+    expect(await cache.get("market:test:ttl")).toBeNull();
+  });
+
+  it("gives the lock to one holder and only that holder releases it", async () => {
+    const token = await cache.lock("market:test:lock", 5000);
+    expect(token).toEqual(expect.any(String));
+    expect(await cache.lock("market:test:lock", 5000)).toBeNull();
+    await cache.unlock("market:test:lock", "someone-else");
+    expect(await cache.lock("market:test:lock", 5000)).toBeNull();
+    await cache.unlock("market:test:lock", token!);
+    expect(await cache.lock("market:test:lock", 5000)).toEqual(
+      expect.any(String),
+    );
+  });
+
+  it("shares cached answers between two processes", async () => {
+    const other = new RedisMarketCache(url);
+    const source = {
+      id: "market-data" as const,
+      source: "brapi",
+      configured: true,
+      status: async () => ({ available: true as const }),
+      quote: vi.fn(async () => ({
+        symbol: "REDS3",
+        name: null,
+        currency: "BRL",
+        price: "7.5",
+        previousClose: null,
+        changePercent: null,
+        marketTime: "2026-11-04T19:58:00.000Z",
+      })),
+      dailyHistory: vi.fn(async () => []),
+      events: vi.fn(async () => []),
+    };
+    const archive = new PostgresMarketArchive(pool);
+    await new MarketData(source, archive, cache).quote("REDS3");
+    await expect(
+      new MarketData(source, archive, other).quote("REDS3"),
+    ).resolves.toMatchObject({ quote: { price: "7.5" } });
+    expect(source.quote).toHaveBeenCalledTimes(1);
+    expect(await other.get("market:v1:brapi:quote:REDS3")).toContain('"7.5"');
+    await other.close();
+  });
+
+  it("fails fast when Redis is unreachable, so the archive answers instead", async () => {
+    const down = new RedisMarketCache("redis://127.0.0.1:9/0", 300);
+    const started = Date.now();
+    await expect(down.get("market:test:any")).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2000);
+    const source = {
+      id: "market-data" as const,
+      source: "brapi",
+      configured: true,
+      status: async () => ({ available: true as const }),
+      quote: vi.fn(async () => ({
+        symbol: "DOWN3",
+        name: null,
+        currency: "BRL",
+        price: "5",
+        previousClose: null,
+        changePercent: null,
+        marketTime: "2026-11-04T19:58:00.000Z",
+      })),
+      dailyHistory: vi.fn(async () => []),
+      events: vi.fn(async () => []),
+    };
+    const market = new MarketData(
+      source,
+      new PostgresMarketArchive(pool),
+      down,
+    );
+    await market.quote("DOWN3");
+    await expect(market.quote("DOWN3")).resolves.toMatchObject({
+      status: "found",
+    });
+    expect(source.quote).toHaveBeenCalledTimes(1);
+    await down.close();
   });
 });

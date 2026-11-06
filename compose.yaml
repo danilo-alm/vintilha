@@ -53,6 +53,39 @@ services:
       retries: 30
       start_period: 15s
 
+  # First market-data cache layer: public quotes only, volatile by design. Internal network only:
+  # no published port. Losing it costs a PostgreSQL read, never a wrong figure.
+  redis:
+    image: redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - volatile-lru
+      # Reachable only from this Compose network, which publishes no Redis port.
+      - --protected-mode
+      - "no"
+    # The image's own redis user: without capabilities, root could not read its data directory.
+    user: "999:1000"
+    read_only: true
+    tmpfs:
+      - /data:uid=999,gid=1000,mode=0700,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
   prepare-keys:
     <<: *application
     user: "0:0"
@@ -101,8 +134,12 @@ services:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     env_file:
       - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/web.env
+      # Optional and private: the brapi token. Only the web asks the market-data provider.
+      - path: ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/market-data.env
+        required: false
     environment:
       APP_URL: ${APP_URL:-http://localhost:3000}
+      REDIS_URL: redis://redis:6379/0
       # next dev restarts itself near the heap limit, dropping requests. The default (about 2 GB
       # here) is too small to compile every route; development only.
       NODE_OPTIONS: --max-old-space-size=5120
@@ -114,6 +151,8 @@ services:
       postgres:
         condition: service_healthy
       rustfs:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       prepare-keys:
         condition: service_completed_successfully

@@ -18,7 +18,7 @@ Os protótipos `/demo` e `/sandbox` foram removidos no commit `fbd5dcf` ("adicio
 | Agenda e recorrências (RF-08) | `/app/planning/agenda` | Séries (dia/semana/mês/ano), pular/alterar uma ocorrência, alterar a série futura, vínculo com o lançamento realizado, sugestões do histórico, vencimentos e fechamentos de cartão, dias úteis bancários | Mudança de preço/frequência, assinaturas semelhantes, notificações (RF-15) |
 | Metas e reserva (RF-09) | `/app/planning/goals` | Metas, provisões anuais, reserva de emergência por meses de despesas essenciais, aportes/retiradas idempotentes, sobrealocação por conta, impacto de adiar/antecipar | — |
 | Projeções (RF-10) | `/app/planning/projection` | Disponível até uma data/próximo recebimento com componentes e déficit, cenários salvos sem criar movimentos | Sazonalidade e extrapolação do histórico (não prometidas) |
-| Investimentos e patrimônio (RF-11) | `/app/investments` | Ativos, posições declaradas por data efetiva com revisões, cotações manuais datadas, proventos por unidade/total, patrimônio e dívidas sem dupla contagem | Preços automáticos (brapi), operações com custos, eventos corporativos, rentabilidade (TWR/XIRR), importação, custódia automática |
+| Investimentos e patrimônio (RF-11) | `/app/investments` | Ativos, posições declaradas por data efetiva com revisões, cotações manuais datadas, proventos por unidade/total, patrimônio e dívidas sem dupla contagem | Busca de ativos e eventos do provedor (a cotação de mercado da brapi existe desde 05/11/2026, ver [dados de mercado](dados-de-mercado.md)), operações com custos, eventos corporativos, rentabilidade (TWR/XIRR), importação, custódia automática |
 
 Os módulos RF-04, 12 (importação/portabilidade/PDF), 13 (acertos), 14 (multimoeda), 15, 16–22 e 27–30 não foram implementados nesta entrega. A coluna "Ainda pendente" descreve aquele momento: boa parte foi entregue em seguida, nas [pendências implementadas](modulos-pendencias.md).
 
@@ -54,6 +54,7 @@ Rotação: `TenantKeys.rotate` cria a versão N+1 e a torna atual; os valores an
 | `planning_recurrences` | valor e exceções de valor | nome, periodicidade, datas, conta, categoria, vínculos |
 | `planning_scenarios`, `planning_dismissals` | ajustes (valores); assinatura da sugestão | nome, horizonte; chave da sugestão |
 | `invest_assets`, `invest_quotes` | — | ativos e cotações de mercado (preço público) |
+| `vintilha_market.quotes`, `daily_prices`, `lookups` (schema próprio, sem tenant) | — | cache compartilhado de dados públicos da brapi; ver [dados de mercado](dados-de-mercado.md#persistência-e-isolamento) |
 | `invest_declarations` | quantidade, custo, revisões | conta, ativo, data, motivo |
 | `invest_incomes` | valor unitário, total, quantidade elegível | tipo, datas, situação, conta |
 | `networth_items` | valor, valor original, histórico | tipo, nome, data do valor |

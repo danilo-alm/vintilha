@@ -1,8 +1,9 @@
 /**
  * Ports for external providers. Domain and use cases depend only on these interfaces: provider SDKs
- * and types stay in the adapters, wired by the bootstrap. Open Finance, market data and AI have no
- * real adapter yet: they answer "unavailable" through `unavailableConnectors` and the interface says
- * so. E-mail has a Brevo adapter, reachable only through `EmailConnector`.
+ * and types stay in the adapters, wired by the bootstrap. Open Finance and AI have no real adapter yet: they answer "unavailable" through
+ * `unavailableConnectors` and the interface says so. Market data has a brapi adapter, read through
+ * the shared cache in `@/modules/market-data`. E-mail has a Brevo adapter, reachable only through
+ * `EmailConnector`.
  */
 export type ConnectorId = "open-finance" | "market-data" | "ai" | "email";
 /** Providers a participant's feature depends on. E-mail is composed only in the worker. */
@@ -87,14 +88,27 @@ export interface OpenFinanceConnector extends Connector {
 }
 
 // ---- Market data (RF-11): brapi ----
+/**
+ * Public data about a listed instrument. Carries no tenant, quantity or cost: a lookup needs the
+ * symbol only. Prices are exact decimal strings; a missing figure is null, never zero.
+ */
 export interface MarketQuote {
-  ticker: string;
-  price: string;
+  /** As the provider answers it; it may differ from the one asked after a renaming. */
+  symbol: string;
+  name: string | null;
   currency: string;
-  /** When the provider says the price refers to, and whether it is delayed. */
+  price: string;
+  previousClose: string | null;
+  changePercent: string | null;
+  /** Instant the price refers to (ISO 8601). Delayed data: never presented as live. */
+  marketTime: string;
+}
+/** One trading session. `close` may be adjusted by the provider; `adjustedClose` says by how much. */
+export interface MarketDailyPrice {
+  /** Session date in the exchange's calendar (YYYY-MM-DD). */
   date: string;
-  nature: "close" | "delayed" | "nav";
-  source: string;
+  close: string;
+  adjustedClose: string | null;
 }
 export interface MarketEvent {
   ticker: string;
@@ -105,9 +119,40 @@ export interface MarketEvent {
   factorTo: string | null;
   unitValue: string | null;
 }
+export const marketDataFailureCodes = [
+  "authentication",
+  /** The contracted plan does not cover the request (range, interval, feature). */
+  "plan-restricted",
+  "rate-limited",
+  "provider-unavailable",
+  "invalid-response",
+  "timeout",
+  "network",
+] as const;
+export type MarketDataFailureCode = (typeof marketDataFailureCodes)[number];
+/** Carries a closed code only: a vendor's message is never shown, stored or logged. */
+export class MarketDataFailure extends Error {
+  constructor(
+    readonly code: MarketDataFailureCode,
+    readonly retryAfterSeconds: number | null = null,
+  ) {
+    super(`Market data failure: ${code}`);
+    this.name = "MarketDataFailure";
+  }
+}
 export interface MarketDataConnector extends Connector {
   readonly id: "market-data";
-  quotes(tickers: readonly string[], date?: string): Promise<MarketQuote[]>;
+  /** Stable name of the source, stored with every cached figure and shown next to it. */
+  readonly source: string;
+  /** Answers without a network call: the screens read it on every visit. */
+  readonly configured: boolean;
+  /** Null when the provider has no quote for the symbol; failures throw `MarketDataFailure`. */
+  quote(symbol: string): Promise<MarketQuote | null>;
+  /**
+   * Daily sessions over the whole window the plan allows, oldest first. One request whatever the
+   * window, so it is never split in increments. Null when the provider has no such symbol.
+   */
+  dailyHistory(symbol: string): Promise<MarketDailyPrice[] | null>;
   events(
     ticker: string,
     range: { from: string; to: string },

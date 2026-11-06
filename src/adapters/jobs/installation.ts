@@ -35,7 +35,11 @@ export async function installJobQueue(pool: Pool) {
       GRANT USAGE ON SCHEMA vintilha_queue TO vintilha_worker;
       GRANT SELECT ON ALL TABLES IN SCHEMA vintilha_queue TO vintilha_worker;
       GRANT INSERT, UPDATE, DELETE ON vintilha_queue.job, vintilha_queue.job_common TO vintilha_worker;
+      GRANT DELETE ON vintilha_queue.job_dependency TO vintilha_worker;
+      GRANT DELETE ON vintilha_queue.instance TO vintilha_worker;
+      GRANT UPDATE(id) ON vintilha_queue.instance TO vintilha_worker;
       GRANT UPDATE ON vintilha_queue.queue TO vintilha_worker;
+      GRANT UPDATE(flow_on, monitor_backoff_on) ON vintilha_queue.version TO vintilha_worker;
       GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA vintilha_queue TO vintilha_worker`);
     await pool.query(`CREATE OR REPLACE FUNCTION vintilha_jobs.healthy() RETURNS boolean
       LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$

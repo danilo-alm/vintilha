@@ -37,7 +37,7 @@ Não se instalam políticas RLS genéricas no schema de terceiros. Metadados nov
 
 As agendas persistidas e `report_files` são as fontes recuperáveis de trabalho. A solicitação de PDF é inserida atomicamente no banco, sob RLS, e funciona como outbox: o despachante a redescobre caso o processo caia antes do envio ao pg-boss. Não há escrita dupla banco/fila na requisição HTTP nem necessidade de a web acessar diretamente a fila.
 
-Migração/instalação das filas usa `DATABASE_MIGRATIONS_URL` por processo operacional. O runtime usa `migrate: false`, sem criação de filas/partições nem reindexação automática; as três filas são preparadas antecipadamente. Instalação repetida preserva jobs e dados. A role worker tem DML nos jobs e permissões limitadas de supervisão, sem DDL, ownership ou acesso às tabelas de identidade. O bootstrap do worker não importa o instalador.
+Migração/instalação das filas usa `DATABASE_MIGRATIONS_URL` por processo operacional. O runtime usa `migrate: false`, sem criação de filas/partições nem reindexação automática; as três filas são preparadas antecipadamente. Instalação repetida preserva jobs e dados. A role worker tem DML nos jobs e permissões limitadas de supervisão: `DELETE` em `vintilha_queue.job_dependency` para remover referências órfãs; `DELETE` e somente `UPDATE(id)` em `vintilha_queue.instance`, usados pela limpeza com `FOR UPDATE`; e somente `UPDATE(flow_on, monitor_backoff_on)` em `vintilha_queue.version` para cadência do resolver e recuo do monitor. Não recebe DDL, ownership ou acesso às tabelas de identidade. O bootstrap do worker não importa o instalador.
 
 ## PDF e arquivos
 

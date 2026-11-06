@@ -1309,7 +1309,6 @@ describe("external connectors", () => {
     for (const call of [
       external.connectAccount(session),
       external.connections(session),
-      external.refreshQuotes(session, ["ABCD3"]),
       external.ask(session, "Quanto gastei?"),
       external.suggestCategories(session, [], []),
       external.insights(session),

@@ -3,6 +3,8 @@ import {
   assertRuntimeIsolation,
   databaseConfiguration,
   keyProviderConfiguration,
+  marketCacheUrl,
+  marketDataConfiguration,
 } from "@/bootstrap/runtime-config";
 
 const database = "postgresql://synthetic:invented@localhost:5432/synthetic";
@@ -104,5 +106,81 @@ describe("process configuration boundaries", () => {
         LOCAL_KEK_PATH: "relative",
       }),
     ).toThrow("LOCAL_KEK_PATH");
+  });
+});
+
+describe("market data configuration", () => {
+  const token = "synthetic-brapi-token-0001";
+  it("is off without a provider or while the documented token is still empty", () => {
+    expect(marketDataConfiguration({})).toEqual({ provider: "none" });
+    expect(marketDataConfiguration({ MARKET_DATA_PROVIDER: "brapi" })).toEqual({
+      provider: "none",
+    });
+  });
+  it("applies the free plan's defaults", () => {
+    expect(
+      marketDataConfiguration({
+        MARKET_DATA_PROVIDER: "brapi",
+        BRAPI_API_TOKEN: token,
+      }),
+    ).toEqual({
+      provider: "brapi",
+      token,
+      baseUrl: "https://brapi.dev",
+      historyRange: "3mo",
+      concurrency: 1,
+      quoteSeconds: 1800,
+    });
+  });
+  it("names the invalid variables without ever throwing or echoing values", () => {
+    const result = marketDataConfiguration({
+      MARKET_DATA_PROVIDER: "brapi",
+      BRAPI_API_TOKEN: "has space inside",
+      BRAPI_API_BASE_URL: "http://brapi.dev",
+      BRAPI_HISTORY_RANGE: "1d",
+      BRAPI_MAX_CONCURRENCY: "0",
+      MARKET_QUOTE_TTL_SECONDS: "60",
+    });
+    expect(result).toEqual({
+      provider: "invalid",
+      variables: [
+        "BRAPI_API_TOKEN",
+        "BRAPI_API_BASE_URL",
+        "BRAPI_HISTORY_RANGE",
+        "BRAPI_MAX_CONCURRENCY",
+        "MARKET_QUOTE_TTL_SECONDS",
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("space");
+    expect(marketDataConfiguration({ MARKET_DATA_PROVIDER: "other" })).toEqual({
+      provider: "invalid",
+      variables: ["MARKET_DATA_PROVIDER"],
+    });
+  });
+  it("accepts a loopback test double over HTTP and nothing else", () => {
+    for (const [value, ok] of [
+      ["http://127.0.0.1:4010", true],
+      ["https://brapi.example.invalid/", true],
+      ["http://brapi.example.invalid", false],
+      ["https://user:pass@brapi.dev", false],
+      ["https://brapi.dev/?token=x", false],
+    ] as const)
+      expect(
+        marketDataConfiguration({
+          MARKET_DATA_PROVIDER: "brapi",
+          BRAPI_API_TOKEN: token,
+          BRAPI_API_BASE_URL: value,
+        }).provider,
+      ).toBe(ok ? "brapi" : "invalid");
+  });
+  it("uses Redis only with a redis address", () => {
+    expect(marketCacheUrl({})).toEqual({ url: null });
+    expect(marketCacheUrl({ REDIS_URL: "redis://redis:6379/0" })).toEqual({
+      url: "redis://redis:6379/0",
+    });
+    expect(marketCacheUrl({ REDIS_URL: "http://redis:6379" })).toEqual({
+      url: null,
+      invalid: true,
+    });
   });
 });
