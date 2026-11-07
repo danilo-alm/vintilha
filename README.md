@@ -43,7 +43,7 @@ Não use `docker compose down --volumes` para parar o ambiente: isso apaga os da
 
 ## Homologação
 
-Homologação usa Compose, volumes, credenciais e chaves separados de desenvolvimento. A web e o worker rodam builds otimizados. O ambiente é exclusivo para testes com dados sintéticos; as flags de homologação não detectam dados reais.
+Homologação usa Compose, volumes, credenciais e chaves separados de desenvolvimento. Web e worker são baixados do GHCR; somente a imagem local de ferramentas operacionais é construída no servidor. Fixe `VINTILHA_IMAGE_TAG` em `sha-<commit>` para usar a mesma versão publicada nos dois serviços. O ambiente é exclusivo para testes com dados sintéticos; as flags de homologação não detectam dados reais.
 
 Use um checkout dedicado: a instalação abaixo substitui `node_modules` e instala apenas a ferramenta operacional de homologação.
 
@@ -52,7 +52,7 @@ npm ci --workspace=@vintilha/homolog-cli --include-workspace-root=false
 cp homolog.env.example .env.homolog
 ```
 
-Edite `.env.homolog`: defina `APP_URL` com a origem HTTPS pública e ajuste `WEB_BIND_ADDRESS`/`WEB_PORT` para o proxy reverso. O padrão publica a web em `127.0.0.1:3001`; proxy, domínio, TLS e firewall ficam fora do Compose.
+Edite `.env.homolog`: defina `APP_URL` com a origem HTTPS pública e ajuste `WEB_BIND_ADDRESS`/`WEB_PORT` para o proxy reverso. O padrão publica a web em `127.0.0.1:3001`; proxy, domínio, TLS e firewall ficam fora do Compose. Se o pacote GHCR for privado, autentique com `docker login ghcr.io`.
 
 ```sh
 npm run homolog:up
@@ -114,4 +114,4 @@ Produção privada ainda não está liberada para dados financeiros reais. Antes
 
 ## Atualizações e parada
 
-Em desenvolvimento e homologação, os comandos `dev:up` e `homolog:up` reconstroem as imagens e preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
+Em desenvolvimento, `dev:up` reconstrói as imagens locais. Em homologação, `homolog:up` baixa web/worker do GHCR e reconstrói apenas a imagem local de ferramentas; ambos preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
