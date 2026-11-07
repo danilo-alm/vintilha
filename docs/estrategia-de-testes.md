@@ -1,65 +1,37 @@
 # Estratégia de testes
 
-Atualização em **05/11/2026**: o [worker](worker.md#resultado-da-validação--05112026) acrescenta testes de serviço por tenant, fila real, publicação/recuperação de PDF e isolamento das chaves. Integração prepara PostgreSQL/RustFS e usa Chromium como adaptador de geração de PDF, sem jornadas de interface. A suíte E2E continua exclusivamente local, com worker separado e dados criados pela API; o CI não executa essas jornadas.
-
-Atualização em **05/11/2026** ([dados de mercado](dados-de-mercado.md#verificação)): `test:integration` e `test:e2e` também sobem um **Redis** descartável em loopback (`VINTILHA_TEST_REDIS_URL`). O E2E fornece à web um dublê da brapi em loopback (`tests/e2e/support/fake-brapi.ts`), com tickers sintéticos e contagem de chamadas por símbolo. Nenhum teste chama a brapi real.
-
-D-47, a pedido do usuário em 04/11/2026: **toda feature ou correção vem acompanhada de teste na mesma alteração**. A regra operacional está no [AGENTS.md](../AGENTS.md#testes); aqui ficam as camadas, as convenções e o estado medido.
-
-O [e-mail transacional](email-transacional.md#testes) usa dublê de fornecedor em loopback na integração. Nenhuma camada envia e-mail real.
+Toda feature ou correção acompanha testes na mesma alteração (D-47). As instruções de execução e cobertura obrigatória estão em [AGENTS.md](../AGENTS.md#testes); este guia descreve a organização da suíte.
 
 ## Camadas
 
-| Camada | Pasta | Ambiente | Como rodar | Serve para |
-| --- | --- | --- | --- | --- |
-| Unidade | `tests/unit` | Node | `npm test` | Domínio, casos de uso (com `SyntheticWorkspace` e `MemoryState`), helpers, convenções |
-| Contrato de API | `tests/api` | Node | `npm test` | Handlers de `src/app/api` com a aplicação substituída por um dublê |
-| Componentes | `tests/components` | jsdom | `npm test` | Formulários, diálogos, navegação e exibição de valores, com os catálogos reais |
-| Integração | `tests/integration` | PostgreSQL temporário | `npm run test:integration` | RLS, cifra, chaves, migrações e adaptadores reais, sem navegador |
-| Navegador | `tests/e2e` | PostgreSQL temporário, `next dev` e Chrome | `npm run test:e2e` | Comportamento na tela, autenticação real, acessibilidade (axe) e responsividade |
+| Camada | Pasta | Comando | Escopo |
+| --- | --- | --- | --- |
+| Unidade | `tests/unit` | `npm test -- <arquivos>` | Domínio, casos de uso, helpers e convenções |
+| API | `tests/api` | `npm test -- <arquivos>` | Handlers com aplicação dublê e contrato comum de rotas |
+| Componentes | `tests/components` | `npm test -- <arquivos>` | Formulários, diálogos, navegação, acessibilidade e valores |
+| Integração | `tests/integration` | `npm run test:integration -- <arquivo>` | PostgreSQL, RLS, cifra, migrações e adaptadores |
+| Navegador | `tests/e2e` | `npm run test:e2e -- <arquivos>` | Jornadas, autenticação, responsividade e acessibilidade |
 
-`npm run test:coverage` roda as três primeiras e aplica os limites de `vitest.config.mts`. Integração e navegador não entram nesse número.
+A integração usa PostgreSQL, RustFS e Redis descartáveis. E2E usa servidor Next, worker e Chromium locais, com dados criados pela API. Adaptadores de fornecedores usam dublês em loopback; nenhuma suíte chama provedores externos. A CI não executa navegador; rode os E2E relevantes localmente.
 
-## O que existe para não ser repetido
+## Contratos compartilhados
 
-- **`tests/api/route-contract.test.ts`** descobre as rotas pelo disco. Uma rota nova entra sozinha nas verificações: sem credencial responde 401 sem chegar ao caso de uso; mutação com cookie exige a própria origem; a sessão do chamador é o primeiro argumento de todo caso de uso; erro inesperado não vaza detalhe; corpo inválido é recusado; a API por token é só leitura, restrita por escopo e igual ao OpenAPI publicado.
-- **`tests/unit/app-conventions.test.ts`** verifica catálogos pt-BR/en (chaves, placeholders ICU, toda chave literal usada no código), `loading.tsx` por rota de `/app` (D-46), fronteiras de arquitetura (fornecedores fora de domínio e aplicação; nada de servidor em componente cliente), conexões hard-coded e existência dos logos (D-38).
-- **`tests/components/render.tsx`** oferece `renderUi` (catálogos reais; chave ausente derruba o teste), `stubFetch`, `sentBody` e o dublê de navegação. `setup.tsx` simula `<dialog>` e popover, que o jsdom não implementa. Foco preso, top layer e animação reais ficam em `tests/e2e`.
+- `tests/api/route-contract.test.ts` cobre autenticação, origem, sessão, validação do corpo, erros sanitizados e escopos da API pública. Rota nova entra automaticamente pelo discovery do filesystem.
+- `tests/unit/app-conventions.test.ts` verifica paridade pt-BR/en, `loading.tsx` por rota de `/app` (D-46), fronteiras de arquitetura, ausência de conexões hardcoded e logos existentes.
+- `tests/components/render.tsx` fornece catálogos reais, dublê de fetch e navegação. Foco, top layer e animações reais ficam nos E2E.
+- `tests/e2e/support/seed.ts` cria dados sintéticos pela API. `signedIn()` cria pessoa e tenant próprios; o teste de administração é o único que cria admin.
+- `tests/e2e/page-audit.test.ts` audita páginas listadas em `pageUrls`. Rota nova precisa ser adicionada à cobertura e aos dados de seed.
 
-## Testes de navegador
+## Cobertura e confiabilidade
 
-Cada arquivo de `tests/e2e` trata de um assunto, e cada teste verifica um comportamento: uma falha não impede os outros de rodar, e um teste pode ser repetido sozinho com `npm run test:e2e tests/e2e/cards.test.ts`.
+`npm run test:coverage` aplica os limites de `vitest.config.mts` às suítes unitária, API e de componentes. Os limites são catraca contra regressão e só sobem; não representam correção dos comportamentos executados.
 
-- **Um servidor por rodada, já compilado.** `support/global-setup.ts` cria o banco, sobe o servidor e compila todas as rotas antes do primeiro teste. Uma compilação lenta falha como compilação, e os testes medem só a aplicação. Não usa build de produção porque, sem as flags exclusivas de homologação, o runtime privado é bloqueado de propósito com `NODE_ENV=production`.
-- **Isolamento por pessoa.** `signedIn()` cria uma pessoa com tenant próprio. Dados vêm de `support/seed.ts`, pela API real, com datas relativas a hoje. Só `administration.test.ts` cria o administrador, porque a instalação admite um único.
-- **Sem repetição automática.** `retry: 0` de propósito: um teste instável deve ser corrigido, não escondido.
-- **Erro no navegador reprova o teste.** Exceção não tratada e erro de hidratação fazem falhar o teste em que ocorreram.
-- **Evidência.** Em caso de falha, a tela vai para `test-results/e2e/failures/` e o log do servidor para `test-results/e2e/server-<porta>.log`.
-- **Sem rede externa.** `support/google-fonts-mock.cjs` substitui o download da fonte, usando o mecanismo de teste do próprio Next. Nas telas de teste a Inter é trocada pela fonte alternativa.
-- **Todas as páginas são auditadas.** `page-audit.test.ts` visita cada página de `/app` com dados e vazia. Uma página nova faz o teste falhar até entrar em `pageUrls`, em `support/seed.ts`.
-- **Um `notFound()` responde 200 em página com `loading.tsx`**, porque o streaming já começou. Por isso os testes verificam o conteúdo, não o status.
+Não configure repetição automática para esconder instabilidade. Erros de navegador e hidratação reprovam o cenário. Guarde capturas e logs em `test-results/`, nunca dados privados ou segredos.
 
-## Integração contínua
+Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído.
 
-O workflow [CI](../.github/workflows/ci.yml) roda as verificações e os testes de unidade, API, componentes e integração em pull requests para `main`, pushes em `main` e tags `v*`. Pull requests também constroem a imagem Docker de produção sem publicá-la; pushes publicam no GHCR após os checks passarem, usando `GITHUB_TOKEN` com permissão restrita ao job. Não são necessários segredos configurados pelo usuário. Commits em `dev` não disparam o CI.
+## Open Finance sandbox — 07/11/2026
 
-A pedido do usuário, por causa da cota de Actions, **os testes de navegador não rodam no CI**. Devem ser executados localmente com `npm run test:e2e` antes de levar para a `main` qualquer mudança em tela, fluxo ou autenticação; nada no repositório impede que isso seja esquecido.
+`tests/unit/open-finance.test.ts` cobre configuração fechada, prévia sem gravação financeira, associação, confirmação, repetição, preservação de edições e tombstones, pendente→efetivado, conflitos, revogação, backoff e retomada de cursor. `tests/unit/polp-connector.test.ts` exercita REST v2 em loopback, normalização exata, campos ausentes, erro sanitizado, vínculo de recurso, recuperação por referência opaca, cartão e investimentos. O harness E2E injeta o transporte na cópia descartável e exige exatamente uma substituição; mudanças de formatação/bootstrap que impeçam a injeção encerram a preparação. O teste `e2e-polp-transport.test.ts` protege essa fronteira.
 
-## Limites do que é medido
-
-- A cobertura é um catraca contra regressão, não uma meta: os limites ficam logo abaixo do valor medido e só sobem.
-- `app/api` aparece alto porque o contrato percorre todo handler. Isso prova autenticação e propagação de sessão, não a lógica de cada rota, que é testada nos casos de uso.
-- Os testes de navegador rodam em um servidor Next separado, então páginas e componentes que eles exercitam não contam na medição.
-- `adapters/postgres` e `adapters/identity` são exercitados na integração e aparecem baixos na medição unitária.
-
-## Lacunas conhecidas
-
-Medido em 04/11/2026. Nada disso está coberto de forma automatizada:
-
-- **Componentes de módulo**: cerca de 95 de 112 arquivos sem teste, com destaque para o assistente de importação, planejamento, investimentos e compartilhamento.
-- **Rotas com arquivo**: PDF e CSV de relatório e exportação integral têm cabeçalhos testados, não o conteúdo pela rota.
-- **Sensibilidade a carga**: `provisioning.test.ts` falhou uma vez com a máquina ocupada e passou nas repetições.
-
-## Defeitos conhecidos
-
-Nenhum em aberto. Um defeito ainda não corrigido entra como `it.fails`, para a suíte acusar quando for resolvido, e o teste passa a ser `it` junto com a correção. Os três encontrados na análise de 04/11/2026 foram corrigidos no mesmo dia: edição de operação de investimento sem validar a conta de destino, edição que deixava posição negativa na conta de origem e fórmula iniciada por sinal e dígito no CSV de relatório.
+A seleção `Open Finance|applies the versioned migration repeatedly` em `tests/integration/postgres.test.ts` valida migração, prévia cifrada, RLS com dois tenants, importação de contas/cartões/investimentos, revogação após cascata e sync autônoma do worker com dados novos, mantendo correções manuais. O teste de navegador `tests/e2e/open-finance.test.ts` usa o provedor falso `support/fake-polp.ts`; nenhum teste usa credenciais ou dados bancários reais. A UI também tem testes de componente com catálogos reais pt-BR/en e capturas em celular, tablet e desktop.

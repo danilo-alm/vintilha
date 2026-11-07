@@ -1,6 +1,6 @@
 # Ambiente de homologação
 
-Atualizado em **06/11/2026**. O Compose `compose.homolog.yaml` cria uma instalação separada para o beta fechado em um servidor próprio. Ela usa builds otimizados da web e do worker, PostgreSQL, RustFS e Redis locais, com volumes, credenciais e chaves diferentes do ambiente de desenvolvimento. O beta continua **somente com dados sintéticos**; o aceite operacional e a recuperação de dados privados ainda não foram liberados.
+O Compose `compose.homolog.yaml` cria uma instalação separada para o beta fechado em um servidor próprio. Ela usa builds otimizados da web e do worker, PostgreSQL, RustFS e Redis locais, com volumes, credenciais e chaves diferentes do ambiente de desenvolvimento. O beta continua **somente com dados sintéticos**; o aceite operacional e a recuperação de dados privados ainda não foram liberados.
 
 ## Preparar e iniciar
 
@@ -37,7 +37,7 @@ Cadastro público permanece fechado. Para criar uma conta administrativa sintét
 npm run homolog:provision-admin < .secrets/homolog/admin-sintetico.json
 ```
 
-Crie esse JSON manualmente, com identidade e senha inventadas, e restrinja-o ao operador (`chmod 600`); não o envie ao chat nem o versione. O painel administrativo permite provisionar os participantes do beta. Não use conexões Pluggy, chaves de IA, e-mail ou contas financeiras reais nesta instalação enquanto os critérios de produção estiverem pendentes.
+Crie esse JSON manualmente, com identidade e senha inventadas, e restrinja-o ao operador (`chmod 600`); não o envie ao chat nem o versione. O painel administrativo permite provisionar os participantes do beta. Quando o adaptador Polp estiver implementado, use somente o sandbox. Não conecte instituições reais nem habilite IA ou e-mail enquanto os critérios de produção estiverem pendentes.
 
 Comandos operacionais:
 

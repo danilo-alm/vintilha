@@ -1,43 +1,48 @@
 # Conectores externos
 
-Decisão do usuário em 02/11/2026: IA (OpenAI), preços de mercado (brapi) e Open Finance (Meu Pluggy) entram agora **apenas como interfaces**. Nenhuma chamada a provedor foi escrita. As ações que dependem deles aparecem na interface, desabilitadas, com o aviso "Serviço indisponível". Esse aviso é sobre ações; a regra de zero neutro para valores (D-37) continua igual.
+## Estado atual
 
-Atualização em 05/11/2026: o [e-mail transacional](email-transacional.md) é o primeiro conector com adaptador real, o Brevo. Ele fica só no worker e nenhum fluxo do produto o usa.
+- **Mercado:** brapi está ativa para dados públicos, pelo cache compartilhado Redis/PostgreSQL. Cotações são consultadas sob demanda; o worker atualiza diariamente apenas o catálogo de tickers.
+- **Open Finance:** Polp/Celcoin v2 tem adaptador REST, consentimentos, prévia, confirmação e sincronização em sandbox. O bootstrap usa credenciais específicas; modo inválido ou produção real falham fechados. Sem credenciais, fica não configurado. Não houve chamadas externas nesta implementação; testes usam loopback.
+- **IA:** OpenAI é o provedor escolhido, mas não há chamadas de produto nem adaptador ativo.
+- **E-mail:** o adaptador Brevo existe no worker; nenhum fluxo está autorizado a enviar e-mail.
 
-Atualização em 05/11/2026 (D-51): os **dados de mercado** ganharam o adaptador brapi, lido por um cache compartilhado Redis → PostgreSQL. Ver [dados de mercado](dados-de-mercado.md). Somente desenvolvimento com dados inventados. IA e Open Finance continuam sem chamada a provedor.
+Dados financeiros pessoais permanecem sintéticos em desenvolvimento/homologação. Produção privada depende do [aceite operacional](entrega-e-aceite.md). Limites específicos estão nos guias de [mercado](dados-de-mercado.md), [Open Finance](open-finance.md), [IA](ia-insights-relatorios.md) e [e-mail](email-transacional.md).
 
-## Como está montado
+## Arquitetura
 
-| Parte | Onde | Papel |
+| Parte | Local | Responsabilidade |
 | --- | --- | --- |
-| Portas | `src/modules/connectors/ports.ts` | `OpenFinanceConnector`, `MarketDataConnector`, `AiConnector`: contratos sem nenhum tipo de fornecedor |
-| Adaptador indisponível | `src/adapters/connectors/unavailable.ts` | Responde `status() = { available: false }` e falha com `serviceUnavailable` em tudo. Nunca inventa resposta. Atende IA e Open Finance, e o mercado quando não há token |
-| Adaptador de mercado | `src/adapters/connectors/brapi-market-data.ts` | brapi REST v2, composto em `src/bootstrap/market-data.ts` |
-| Casos de uso | `src/modules/connectors/application.ts` | `ExternalServices`: autoriza e só então chama a porta |
-| Composição | `src/bootstrap/application.ts` | Único lugar a mudar para ligar um adaptador real |
-| HTTP | `/api/external/*` | `status` e ações de IA/Open Finance, que hoje respondem 503. Mercado: `/api/investments/assets/[id]/market` e `/api/investments/market-quotes` |
+| Portas | `src/modules/connectors/ports.ts` | Contratos internos, sem tipos de fornecedores |
+| Adaptadores indisponíveis | `src/adapters/connectors/unavailable.ts` | Retornam estado fechado e erro sanitizado; nunca simulam resposta |
+| Adaptador de mercado | `src/adapters/connectors/brapi-market-data.ts` | REST brapi v2, selecionado em `src/bootstrap/market-data.ts` |
+| Casos de uso | `src/modules/connectors/application.ts` | Autoriza o ator/tenant antes de chamar portas externas |
+| Composição | `src/bootstrap/application.ts` | Instancia adaptadores; fornecedor não é escolhido por entrada HTTP |
+| HTTP | `/api/external/*` e rotas de mercado | Autenticação, origem, autorização e erros usam contratos do servidor |
 
-## Para implementar um provedor
+## Regras para novos adaptadores
 
-1. Criar o adaptador em `src/adapters/connectors/`, com SDK e tipos do fornecedor só ali.
-2. Trocar a entrada correspondente de `unavailableConnectors` na composição.
-3. Verificar as condições atuais do provedor e registrar fonte e data, como pede o `AGENTS.md`.
-4. Ler a credencial de variável de ambiente (`PLUGGY_*`, `BRAPI_API_TOKEN`, `OPENAI_*` já constam em `.env.example`), sem nunca enviá-la ao navegador.
+1. Colocar SDKs, URLs, tipos e respostas do fornecedor em `src/adapters/connectors/`.
+2. Ligar o adaptador somente na composição; domínio e casos de uso dependem da porta interna.
+3. Manter credenciais no processo servidor apropriado. Polp lê somente as credenciais do modo selecionado no bootstrap, com produção bloqueada; OpenAI permanece sem adaptador. Não aceitar seleção de fornecedor/ambiente pelo navegador.
+4. Validar condições vigentes do provedor e registrar fonte/data no guia do domínio.
+5. Testar falhas, timeout, resposta incompleta, repetição/idempotência, autorização e ausência de credencial sem chamar a internet.
 
-As regras que cada contrato já impõe:
+## Contratos do produto
 
-- **Open Finance.** `SyncPage` deixa claro que uma página vazia não prova que o histórico sumiu. `ExternalTransaction.externalId` é estável, para que sincronizar de novo atualize o mesmo registro. `categoryHint` é só sugestão: escolha manual e regra confirmada vencem. `disconnect` só remove o vínculo; o histórico local fica. A lógica de sincronização que preserva edições do usuário ainda precisa ser escrita junto com o adaptador.
-- **Mercado.** `MarketQuote` traz o instante do preço, e o cache acrescenta fonte e hora da consulta, porque o valor na tela sempre mostra esses dados. Falhas usam códigos fechados (`MarketDataFailure`). A série diária pode vir ajustada pelo provedor e nunca entra nas avaliações. Eventos corporativos chegam como `MarketEvent`, ainda indisponíveis no adaptador.
-- **IA.** `answer` e `insights` recebem fatos já calculados pela aplicação, cada um com o link da evidência. O modelo explica; não calcula. `suggestCategories` só sugere, e regra confirmada tem precedência. Hipóteses vêm separadas de dados.
+- **Open Finance:** uma página vazia não prova que o histórico foi removido. ID externo identifica a operação importada; sugestões de categoria não substituem escolha manual/regra confirmada. Desconectar integração não apaga histórico local.
+- **Mercado:** preço e consulta incluem origem/data; falhas usam códigos fechados. Séries diárias ajustadas não entram em avaliações; eventos corporativos permanecem indisponíveis.
+- **IA:** recebe fatos já calculados, contexto mínimo e evidências autorizadas. Explica os resultados; não inventa valores nem executa ações sem confirmação.
+- **E-mail:** conteúdo vem de modelos do catálogo e segredos ficam no worker. Nenhum fluxo envia até nova autorização do usuário.
 
-## Ainda por escrever com cada adaptador
+A interface administrativa distingue `not-configured`, `not-implemented`, indisponibilidade e falha sanitizada. Não exibe segredos nem apresenta um conector ausente como saudável.
 
-A configuração de IA (ligar e desligar cada uso, limite e consumo estimado, RF-22) não foi criada: sem provedor, não haveria o que medir. `AiConnector.usage` já prevê o consumo.
 
-## Painel administrativo — 04/11/2026
+## Polp v2/Celcoin — implementação de 07/11/2026
 
-A porta ganhou a razão `not-implemented`, que o adaptador atual passa a responder no lugar de `not-configured`, pois nenhuma credencial mudaria o resultado. O [painel](painel-administrativo.md#integrações) mostra essa razão e quais variáveis estão definidas, sem valores. Ao escrever um adaptador, responda `not-configured` quando faltar credencial. O adaptador do Pluggy também precisa desconectar os itens da pessoa quando a conta for excluída; hoje a exclusão só alcança o banco e o bucket.
-
-## Interface de conversa — 04/11/2026
-
-O Assistente tem uma [interface de conversa](ia-insights-relatorios.md#interface-de-conversa--04112026), com mensagens acima do campo de escrita. Ela consulta `/api/external/status` e mantém o envio bloqueado quando `ai` é falso ou quando a disponibilidade não pôde ser confirmada. O aviso operacional permanece visível. O endpoint `/api/external/ask` e suas verificações de autorização/origem continuam os mesmos; o adaptador atual segue respondendo 503 e nenhuma chamada a provedor foi acrescentada. Os estados de resposta e falha são verificáveis com doubles de teste, sem expor uma demonstração na aplicação.
+- Porta interna específica em `src/modules/open-finance/ports.ts`, reexportada pelo catálogo de conectores. Consentimento, instituição, produto, recurso e página têm significados próprios; foram removidos os métodos de token/item do contrato antigo.
+- `src/adapters/connectors/polp-open-finance.ts` resolve autenticação, endpoints fixos, cursores, schemas e códigos fechados de falha. CPF, documentos retornados, contrapartes fiscais, URLs de autorização e payload bruto não saem do adaptador para a persistência/interface. O CPF de entrada é efêmero.
+- `src/modules/open-finance/application.ts` exige ator/tenant e vínculo local antes de usar referências externas. O adaptador não recebe uma alegação de tenant como prova de pertencimento.
+- `PostgresOpenFinance` aplica RLS e envelope existente. Metadados de prévia/checkpoint ficam legíveis; valores, quantidades, custos e preços ficam no envelope. Locks serializam importação, sync e revogação por tenant; a exclusão adquire o mesmo lock.
+- Casos internos `Accounts`, `Ledger`, `Cards` e `Investments` validam referências e registram entidades. Não há passagem pelo importador JSON. Marcadores de origem impedem reimportar movimentos excluídos localmente.
+- Worker `finance.sync` possui capacidades financeiras explícitas e verifica elegibilidade. Exclusão por cascata gera retry operacional mínimo, sem payload financeiro, até confirmação de revogação. Ver [Open Finance](open-finance.md) para cobertura e limites atuais.

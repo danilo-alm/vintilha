@@ -1,12 +1,8 @@
 # Criptografia e gestão de chaves
 
-Atualização em **06/11/2026**: o runtime otimizado aceita o provedor local somente quando a instalação é explicitamente marcada como homologação e usa o banco sintético. Isso permite validar a imagem standalone; não satisfaz o aceite de chaves, backup ou recuperação para dados privados reais.
+AES-256-GCM e envelope estão implementados para dados sintéticos; Google Cloud KMS está aprovado para produção, mas ainda não tem configuração/aceite operacional. Desenvolvimento e homologação usam provedor local controlado, que não pode ser usado para habilitar dados financeiros pessoais reais. Este documento descreve o modelo atual e as pendências de produção.
 
-Atualização em 02/11/2026: o usuário delegou seleção técnica e foi implementado o [formato v1 de registros e adaptadores](fundacao-persistente.md#formato-criptográfico-e-limites), com DEK nova por revisão, Node/OpenSSL, provedor local restrito e cliente Google isolado. A prova local não libera produção, arquivos, IAM/ADC, rotação ou recuperação. A referência física atual está no novo documento; as pendências correspondentes permanecem.
-
-Atualização posterior no mesmo dia: a pedido do usuário ("cada tenant teria apenas uma chave de criptografia para seus valores"), os valores financeiros passaram a usar **uma DEK por tenant, finalidade e versão** (D-30), com cache em memória e sem chamada KMS por registro. O formato v1 com DEK por revisão ficou restrito aos registros de identidade. Detalhes em [implementação atual](#implementação-atual-02112026).
-
-Estado: **modelo aprovado; implementação exercitada em desenvolvimento e homologação sintética, sem validação de produção privada**. Escolhas: criptografia simétrica na aplicação, AES-256-GCM para conteúdo privado, criptografia por envelope e Google Cloud KMS em produção. Complementa [segurança multi-tenant](seguranca-multitenant.md), [metadados consultáveis](metadados-consultaveis.md) e [configuração](configuracao.md).
+Complementa [segurança multi-tenant](seguranca-multitenant.md), [fundação persistente](fundacao-persistente.md), [módulos persistentes](modulos-persistentes.md) e [configuração](configuracao.md).
 
 ## Objetivo e fronteira de confiança
 
@@ -16,7 +12,7 @@ O backend é parte confiável: pode decifrar dados autorizados para sincronizaç
 
 A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadamente consultáveis continuam visíveis e permitem inferir volumes, relações e atividade. Nem vazamento zero de informação, nem proteção de conteúdo em memória contra controle total do backend são prometidos.
 
-## Implementação atual (02/11/2026)
+## Valores financeiros
 
 Desenvolvimento e homologação explícita com dados sintéticos; não libera produção privada.
 
@@ -27,7 +23,6 @@ Desenvolvimento e homologação explícita com dados sintéticos; não libera pr
 - **Cache:** DEKs em claro só na memória do processo, por tenant e ID de chave, por até 5 minutos e no máximo 1.000 entradas; buffers zerados ao sair do cache (melhor esforço). Acerto no cache não chama KMS nem banco; uma falta faz uma consulta à tabela dentro da transação do tenant (RLS) e um `unwrap`. `TenantKeys.clear()` esvazia o cache.
 - **Rotação:** `TenantKeys.rotate` cria a versão N+1 e a torna atual, sem recifrar os valores existentes. Não há comando, agenda nem política de rotação periódica.
 - **Falha:** sem chave, a operação falha (`Protection unavailable`) e a transação é desfeita; não há fallback em claro nem leitura vazia.
-- **Dados antigos:** a `0008` apagou os valores de desenvolvimento cifrados no formato anterior.
 - **Código:** interfaces `TenantKeyService` e `DataKeyRegistry` em `src/modules/protection/application/encryption.ts`; serviço `TenantKeys` em `src/adapters/crypto/tenant-keys.ts`; registro PostgreSQL em `src/adapters/postgres/data-keys.ts`; uso em `PostgresStateStore`.
 
 Pendentes: política e comando de rotação periódica, recifragem de valores após comprometimento de uma DEK, rewrap após rotação da KEK, medição real de latência/custo do KMS, ajuste dos parâmetros de cache, arquivos, IAM/ADC, backup e recuperação.
@@ -49,7 +44,7 @@ Pendentes: política e comando de rotação periódica, recifragem de valores ap
 | Registro de chave | Identificar tenant, propósito, versão, KEK de referência e DEK protegida. | PostgreSQL, com metadados mínimos e acesso controlado. |
 | Envelope de conteúdo | Identificar formato/algoritmo, versão de chave, nonce, tag e ciphertext. | Registro ou objeto correspondente. |
 
-Granularidade aprovada por D-30 em 01/11/2026: DEKs independentes por tenant, propósito e versão; avaliar DEKs próprias para arquivos e seus limites de tamanho/segmentação. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca. Quantidade de KEKs e isolamento de projetos/key rings são decisões operacionais a dimensionar; não é necessário criar uma KEK KMS paga por usuário apenas para ter DEKs independentes.
+Granularidade aprovada por D-30: DEKs independentes por tenant, propósito e versão; avaliar DEKs próprias para arquivos e seus limites de tamanho/segmentação. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca. Quantidade de KEKs e isolamento de projetos/key rings são decisões operacionais a dimensionar; não é necessário criar uma KEK KMS paga por usuário apenas para ter DEKs independentes.
 
 O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a KEK permanece no serviço. A granularidade foi aprovada pelo usuário; formato, limites e estratégia de arquivos ainda precisam de desenho e validação. [Google Cloud: envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption)
 
@@ -121,8 +116,8 @@ O Google distingue rotação de recriptografia dos dados e preserva a necessidad
 - Definir alertas para falhas, uso de chaves fora do padrão e exportações excessivas, sem logar os dados exportados. Regras e limiares serão ajustados ao uso real.
 - Proteger deploy, host, dependências, sessões administrativas, comunicação TLS e acesso ao storage. Esses controles reduzem risco e alcance; não alteram a fronteira de confiança do backend.
 
-## Pendências antes da implementação com dados reais
+## Pendências antes de produção privada
 
 Formato criptográfico de arquivos; política de rotação periódica e recifragem (a granularidade tenant/finalidade/versão, o formato 2 de valores e o limite de nonce estão implementados em desenvolvimento); ajuste dos parâmetros de cache; recursos Google/IAM/ADC; custos; retenção; recuperação e migração do esquema.
 
-Nenhum recurso Google foi criado e nenhuma credencial obtida. As implementações citadas acima estão no código e restritas a desenvolvimento.
+Nenhum recurso Google foi criado nem credencial obtida neste ciclo. As implementações locais estão restritas a dados sintéticos; veja o gate completo em [entrega e aceite](entrega-e-aceite.md).

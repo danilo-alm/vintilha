@@ -2,11 +2,11 @@
 
 Detalha RF-26. Objetivo: reconhecer rapidamente cada instituição de uma conta ou cartão por **logo, cor e nome**. Todas as instituições cadastradas recebem o mesmo tratamento; nenhuma é padrão ou prioritária.
 
-## Recorte da primeira interface
+## Regras de apresentação
 
-D-38 (02/11/2026): os logos ficam na própria aplicação, em `public/institutions/`, e valem também para contas e cartões criados manualmente. O logo aparece inalterado, sempre com o nome visível e sobre uma base branca fixa, para que marcas escuras continuem visíveis no tema escuro. A cor da instituição é só um acento: faixa no cartão, nunca fundo inteiro ou cor de texto. O layout do cartão é do Vintilha e não imita o cartão físico. O seletor das 18 instituições mostra o logo; isso não promete cobertura bancária.
+D-38: os logos ficam na própria aplicação, em `public/institutions/`, e valem também para contas e cartões criados manualmente. O logo aparece inalterado, sempre com o nome visível e sobre uma base branca fixa, para que marcas escuras continuem visíveis no tema escuro. A cor da instituição é só um acento: faixa no cartão, nunca fundo inteiro ou cor de texto. O layout do cartão é do Vintilha e não imita o cartão físico. O seletor das 18 instituições mostra o logo; isso não promete cobertura bancária.
 
-Logos em SVG copiados em 02/11/2026 do repositório comunitário [Tgentil/Bancos-em-SVG](https://github.com/Tgentil/Bancos-em-SVG), somente para as 18 instituições deste catálogo. Os arquivos foram mantidos sem alterações e renomeados para identificadores estáveis da aplicação. A presença no repositório não confirma autoria, autorização de uso, atualidade ou caráter oficial; as condições de redistribuição de cada marca não foram verificadas.
+Logos em SVG copiados do repositório comunitário [Tgentil/Bancos-em-SVG](https://github.com/Tgentil/Bancos-em-SVG), somente para as 18 instituições deste catálogo. Os arquivos foram mantidos sem alterações e renomeados para identificadores estáveis da aplicação. A presença no repositório não confirma autoria, autorização de uso, atualidade ou caráter oficial; as condições de redistribuição de cada marca não foram verificadas.
 
 | Instituição | Arquivo local | Arquivo de origem no repositório |
 | --- | --- | --- |
@@ -31,11 +31,11 @@ Logos em SVG copiados em 02/11/2026 do repositório comunitário [Tgentil/Bancos
 
 As cores de acento abaixo preservam as referências anteriormente documentadas; algumas foram amostradas de favicon e não representam paleta oficial validada.
 
-Os valores são amostras de reconhecimento, não um manual de marca, e os ícones podem mudar sem aviso: revalidar antes de abrir ao público. Os cartões não identificam variante comercial. O amarelo e o roxo decorativos não são controles nem a única identificação. As condições de uso de cada marca continuam pendentes. A aplicação não carrega marcas de servidores externos durante o uso. Ver [fundação visual](fundacao-visual.md).
+As cores são referências de reconhecimento, não um manual de marca, e os ícones podem mudar: revalidar ativos e condições de uso antes de ampliar a distribuição. Os cartões não identificam variante comercial; cor decorativa não é controle nem a única identificação. A aplicação não carrega marcas de servidores externos durante o uso. Ver [interface e I18n](interface-i18n.md).
 
 ## RF-26 — Catálogo inicial proposto
 
-A lista prioriza instituições relevantes para finanças pessoais no Brasil; não é um ranking oficial nem uma promessa de cobertura pela Pluggy. Inclui bancos, cooperativas, corretoras e instituições de pagamento.
+A lista prioriza instituições relevantes para finanças pessoais no Brasil; não é um ranking oficial nem uma promessa de cobertura pela Polp/Celcoin. Inclui bancos, cooperativas, corretoras e instituições de pagamento.
 
 As cores abaixo são referências qualitativas de reconhecimento para orientar a implementação; os logos SVG estão incorporados conforme a tabela acima. Variantes e valores hexadecimais ainda precisam ser conferidos em ativos oficiais ou nos metadados do provedor; não há paleta oficial completa.
 
@@ -64,9 +64,7 @@ Também deve ser possível usar qualquer outra instituição e contas sem instit
 
 ## Metadados e fontes
 
-O objeto de conector da Pluggy documenta nome, site institucional, `imageUrl` e `primaryColor`, úteis para identificação. Isso não garante que o proxy MeuPluggy exponha todos os bancos subjacentes com os mesmos campos; esse comportamento precisa ser validado.
-
-Fonte: [referência oficial do objeto de conector em um item](https://v2.docs.pluggy.ai/en/reference/items/items-create).
+A cobertura de conexão e os campos de identidade retornados pela Polp/Celcoin ainda precisam ser validados por instituição e produto. O catálogo visual local não indica que uma instituição possa ser conectada.
 
 Cada entrada do catálogo deve permitir registrar:
 

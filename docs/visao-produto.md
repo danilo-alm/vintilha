@@ -26,7 +26,7 @@ A arquitetura é multi-tenant desde a base, com isolamento e criptografia obriga
 
 ### Começar com contas conectadas
 
-Definir idioma, moeda de referência e fuso; configurar Meu Pluggy; selecionar contas e cartões; conferir saldo inicial e período importado; revisar sugestões de categorias. Configurar OpenAI é uma etapa opcional e independente.
+Definir idioma, moeda de referência e fuso; conectar instituições via Open Finance com consentimento; selecionar contas e cartões; conferir saldo inicial e período importado; revisar sugestões de categorias. Configurar OpenAI é uma etapa opcional e independente.
 
 ### Reconhecer a instituição e o produto
 

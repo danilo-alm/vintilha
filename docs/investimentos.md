@@ -1,22 +1,14 @@
 # Investimentos — avaliação técnica e requisitos
 
-> **Atualização de 05/11/2026 (D-51):** a cotação de mercado da brapi está implementada em desenvolvimento, com cache compartilhado Redis → PostgreSQL; ver [dados de mercado](dados-de-mercado.md), que traz as condições atuais da brapi e substitui a linha correspondente da tabela de fontes abaixo.
->
-> **Em 06/11/2026**, a página do ativo passou a destacar o preço de mercado, que também aparece como sugestão editável no registro de operação. Compras podem ser registradas pelo total negociado, com cotação manual derivada. O cadastro usa busca de tickers e um único tipo por ativo, com ON e PN na mesma classe. A natureza atrasada é atribuída pelo registro de mercado. Ver [dados de mercado](dados-de-mercado.md#ajustes-de-06112026) e RF-11.
->
-> **Atualização:** as páginas preparatórias `/demo/investments` e `/sandbox/investments` foram removidas em 02/11/2026. A implementação atual está em [módulos persistentes](modulos-persistentes.md) e [pendências implementadas](modulos-pendencias.md); este documento segue como avaliação técnica e catálogo de requisitos.
+Este documento detalha RF-11 e suas relações com contas, lançamentos, conciliação, importação, multimoeda e relatórios. O estado entregue e as pendências estão em [módulos persistentes](modulos-persistentes.md) e [módulos complementares](modulos-pendencias.md). O módulo persiste posições, cotações e operações manuais; dados públicos de mercado usam a [brapi](dados-de-mercado.md). Produção privada continua bloqueada pelo gate operacional.
 
-Pesquisa em **31/10/2026**. Detalha RF-11 e sua relação com RF-01, RF-03, RF-04, RF-12, RF-14, RF-16, RF-17 e RF-23 a RF-29. Estado: **definição documental; nenhuma integração ou cálculo implementado/testado**.
+## Estado e limites atuais
 
-A [navegação por área](navegacao-por-area.md) acrescenta páginas próprias `/demo/investments` e `/sandbox/investments` com estado explícito de preparação e descrição dos fluxos previstos. Isso não implementa cadastro de posições, cotações, proventos, cálculo ou integração. D-27 confirma a separação em página para aprofundar informações e insights específicos.
+O módulo permite acompanhar posições e operações manuais sem depender de Open Finance. A cotação pública de mercado usa a integração brapi descrita em [dados de mercado](dados-de-mercado.md).
 
-## Conclusão da avaliação
+**Decisão confirmada: brapi como provedor inicial de dados de mercado, encapsulado em conector substituível.** A integração de dados públicos está implementada em desenvolvimento; validar termos, capacidades e condições antes de ampliar distribuição. Polp/Celcoin v2 tem adaptador Open Finance exclusivamente sandbox, com posições datadas e operações cujos campos/custos estejam completos, após prévia e confirmação. Lacunas e eventos sem equivalência ficam para revisão; produção depende de validação de cobertura e aceite operacional. A stack está na [arquitetura](arquitetura-tecnica.md).
 
-A aba é viável e aprofunda um módulo já previsto. O usuário quer informar quantas ações e cotas possui e acompanhar sua carteira de bolsa. O cadastro manual deve funcionar independentemente de integração com corretora; a consulta de preços pode ser automatizada separadamente.
-
-**Decisão confirmada: brapi como provedor inicial de dados de mercado, encapsulado em conector substituível.** Plano comercial e capacidades efetivas ainda serão validados; não houve contratação nem integração. HG Finance permanece como alternativa pesquisada. Pluggy é uma origem opcional de posições conforme cobertura. A stack geral aprovada está na [arquitetura](arquitetura-tecnica.md).
-
-Cotações e custódia usam interfaces internas distintas, MarketDataConnector e InvestmentPositionsConnector. SDKs/HTTP ficam nos adaptadores. Posições, custos, operações, relatórios e documentos privados respeitam multi-tenancy e criptografia da persistência; a representação física será definida no esquema de [segurança](seguranca-multitenant.md).
+Cotações e custódia usam interfaces internas distintas, MarketDataConnector e InvestmentPositionsConnector. SDKs/HTTP ficam nos adaptadores. Posições, custos, operações, relatórios e documentos privados respeitam multi-tenancy e criptografia da persistência; os valores são cifrados conforme D-36; o mapa físico está em [módulos persistentes](modulos-persistentes.md).
 
 MarketDataConnector normaliza instrumentos, preços, datas, moeda, ajustes e erros; informa capacidades e cobertura, sem obrigar todo fornecedor/plano a entregar dividendos. Dados privados e regras não usam tipos da brapi. A troca de adaptador preserva ativos locais, posições, declarações de proventos e avaliações históricas, com mapeamento de códigos e origem de cada preço; eventuais revisões históricas são explícitas. O cadastro manual não depende da API.
 
@@ -30,7 +22,7 @@ MarketDataConnector normaliza instrumentos, preços, datas, moeda, ajustes e err
 4. Mostrar valor de mercado quando houver preço válido, com fonte e data. Sem custo conhecido, mostrar resultado sobre custo como indisponível.
 5. Exibir visão por conta e consolidada por ativo, classe e instituição, preservando os vínculos de origem.
 
-O foco confirmado é ações e cotas. Diferenciar ações, units, FIIs, ETFs, BDRs e outros fundos conforme seu cadastro (desde 06/11/2026 ON e PN são uma só classe, identificada pelo ticker); esses tipos complementam o módulo de investimentos existente. “FI” pode significar fundo de investimento em geral: **FII negociado na bolsa e fundo não listado precisam de identificação e avaliação distintas**. Um ticker terminado em `11` não determina sozinho a classe.
+O foco confirmado é ações e cotas. Diferenciar ações, units, FIIs, ETFs, BDRs e outros fundos conforme seu cadastro; ações ON e PN usam uma só classe e tickers distintos; esses tipos complementam o módulo de investimentos existente. “FI” pode significar fundo de investimento em geral: **FII negociado na bolsa e fundo não listado precisam de identificação e avaliação distintas**. Um ticker terminado em `11` não determina sozinho a classe.
 
 ### Manter e revisar a carteira
 
@@ -114,40 +106,14 @@ Separar **dados públicos de mercado** de **dados privados da carteira**. A cons
 - Cotação ausente não vale zero. Preservar última avaliação identificada e indicar ativos sem preço, subtotais parciais e datas diferentes. Falha ou resposta vazia não apaga posição.
 - Organização para declaração fiscal continua prevista em RF-11. Motor tributário, DARF e apuração fiscal completa não estão definidos por esta avaliação; nenhum limite, alíquota ou regra fiscal foi presumido.
 
-## APIs e fontes disponíveis
+## Integrações externas e limites
 
-Condições abaixo foram consultadas em 31/10/2026 em fontes dos próprios fornecedores. Não houve autenticação, chamada de integração ou comparação de respostas reais. Cobertura documentada não garante cobertura de cada ativo ou conexão.
+- **Mercado:** a brapi fornece cotações públicas por consulta sob demanda e cache compartilhado; não atualiza posições nem executa polling. A série diária pode vir ajustada e não participa das avaliações. Regras técnicas, fontes e limites estão em [dados de mercado](dados-de-mercado.md).
+- **Open Finance:** Polp/Celcoin v2 tem adaptador sandbox com prévia/associação, confirmação e sincronização de posições e operações com cobertura efetiva. Campos e eventos incompatíveis ficam para revisão, sem inferir zero. Desenvolvimento/homologação usam sandbox no servidor; credenciais de produção não habilitam chamadas reais antes dos aceites. Consulte [Open Finance](open-finance.md).
+- **Custódia:** endpoints documentados não comprovam cobertura por instituição, produto ou campo. Antes de importar posições, validar dados de sandbox e condições atuais do provedor; manter cadastro e correção manual disponíveis.
+- **Portabilidade:** regras de armazenamento, histórico/cache, logos, exportação e redistribuição de dados externos devem respeitar os termos atuais de cada fonte.
 
-| Fonte | Dados e acesso | Adequação e limites |
-| --- | --- | --- |
-| **brapi** | REST com cotações brasileiras de ações, FIIs, ETFs e BDRs, histórico e recursos adicionais por plano. Documentação recomenda `/api/v2/stocks/*` para integrações novas; `/api/quote/{tickers}` permanece disponível. | Provedor inicial aprovado. Gratuito: 15.000 requisições/mês, 1 ticker/chamada, atraso aproximado de 30 min, histórico até 3 meses, sem dividendos. Cotação simples de FII é acessível em todos os planos; endpoints detalhados de FIIs exigem Pro. Não consulta a custódia do usuário. |
-| **HG Finance / HG Brasil** | REST para preços de ações, FIIs, BDRs e outros ativos; também documenta proventos e histórico. Preços em `/finance/stock_price`; histórico em `/v2/finance/historical`. | Alternativa brasileira. Consulta por ativo exige Member Premium ou superior; histórico depende de plano compatível. Documenta atraso entre 15 min e 1 h e campo `updated_at`. Conferir cobertura, eventos e preço do plano aplicável na prova. |
-| **Pluggy** | `GET /investments?itemId=…` e `GET /investments/{id}/transactions`, paginados. Modelo prevê código/ISIN, quantidade, preço, valor e datas, conforme produto/origem. | Candidata para posições privadas. Suporte a tipos de investimento na API geral não confirma sua presença no Meu Pluggy ou em cada instituição/corretora. Campos podem faltar, inclusive métricas de desempenho em Open Finance. Mantêm-se as condições do caminho pessoal já escolhido. |
-| **B3 — Área do Investidor** | Catálogo oficial com posição, negociações, movimentações e eventos provisionados, em geral até D-1. | Portal informa expressamente acesso destinado a clientes B2B, sem acesso direto a pessoas físicas. Não é integração gratuita direta presumida para esta instalação pessoal. Dependeria de elegibilidade, contratação e autorização; não é dependência do cadastro manual. |
-| **CVM — Dados Abertos** | Cadastro e documentos de fundos; Informe Diário disponibiliza valor de cota e outros dados em arquivos CSV/ZIP. | Complemento para fundos não listados abrangidos pela base. Não informa a posição privada do usuário, nem substitui cotação de negociação de FII. Exige processamento, identificação de fundo/classe, datas e reapresentações; não é feed de bolsa em tempo real. |
-| **B3 — cotações históricas** | Arquivos de séries históricas com preços sem ajustes por inflação/proventos. | Referência de histórico, distinta da API de custódia. A página consultada veda coleta automatizada; não propor scraping/download periódico como integração autorizada. Qualquer uso/importação depende das condições aplicáveis. |
-
-### Fontes e condições comerciais
-
-- brapi: [API de ações](https://brapi.dev/docs/acoes), [FIIs](https://brapi.dev/docs/fiis), [dividendos de FIIs](https://brapi.dev/docs/fiis/dividendos), [limites gratuitos](https://brapi.dev/faq/api-e-gratis-mesmo) e [preços](https://brapi.dev/pricing).
-- HG Finance: [documentação oficial](https://console.hgbrasil.com/documentation/finance).
-- Pluggy: [investimentos](https://docs.pluggy.ai/en/docs/products/investments), [listagem](https://v2.docs.pluggy.ai/en/reference/investment/investments-list), [movimentações](https://v2.docs.pluggy.ai/en/reference/investment/investment-transactions-list) e [uso pessoal](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use).
-- B3: [APIs da Área do Investidor](https://developers.b3.com.br/apis/api-area-do-investidor?sort=nd) e [cotações históricas](https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/).
-- CVM: [Informe Diário](https://dados.cvm.gov.br/dataset/fi-doc-inf_diario).
-
-A página de preços da brapi exibiu ofertas **anuais** de R$ 1.199,90 no Startup e R$ 1.399,90 no Pro, equivalentes a cerca de R$ 99,99 e R$ 116,66 por mês. Isso não é confirmação do preço da assinatura mensal. Oferta, cobrança e permissões devem ser reconfirmadas antes de qualquer contratação. Esta proposta não usa a IA do fornecedor; permanece a decisão de OpenAI com chave própria para IA do app.
-
-Verificar separadamente termos de uso pessoal, armazenamento de histórico/cache, logos, exportação e eventual redistribuição. Cobertura e frequência de atualização variam por endpoint; frequência de consulta local não garante preço novo nem tempo real. Este levantamento prioriza o mercado brasileiro e não valida provedores internacionais ou todas as classes possíveis.
-
-## Consulta, disponibilidade e consumo
-
-- Proposta: atualizar avaliações em segundo plano com cadência configurável compatível com plano e necessidade. Fechamento diário pode bastar para acompanhamento patrimonial; intradiário é opção a validar.
-- Reaproveitar a mesma cotação entre posições do mesmo ativo na instalação. Não repetir chamada por corretora, tela ou dispositivo.
-- Separar atualização de preços de atualização das quantidades. Uma cotação nova não comprova que a posição privada continua atual.
-- Respeitar limites, paginação, falhas parciais, tempo de espera e orientação de nova tentativa. Mostrar última referência válida durante indisponibilidade e registrar fonte, data e política de ajuste ao mudar de fornecedor.
-- Estimativa sintética para 20 ativos, 1 por chamada e 22 pregões: 1 avaliação/dia = **440 consultas/mês**; 4/dia = **1.760**; 16/dia = **7.040**. Busca, histórico, eventos e novas tentativas somam consumo. As premissas não são calendário real nem orçamento fechado.
-- O gratuito é candidato para avaliar carteira básica, não compromisso de todos os dados de proventos/histórico sem custo. Manter entrada manual e importação para lacunas sem remover funcionalidades desejadas.
-- Provento informado pelo usuário não exige endpoint de dividendos nem plano pago. Seu valor não é substituído silenciosamente por evento do provedor; eventual associação é revisável. Habilitar proventos externos futuramente preserva o cadastro manual.
+Uma cotação nova não altera a quantidade ou a custódia da pessoa. Posição sem preço continua registrada e fora de avaliações completas; dado externo vazio nunca apaga histórico local.
 
 ## Interface, acesso e localização
 
@@ -158,17 +124,11 @@ Verificar separadamente termos de uso pessoal, armazenamento de histórico/cache
 - Idioma não muda BRL, mercado, identificação ou regras brasileiras. Números decimais, datas de negócio e fuso de negociação têm interpretação explícita.
 - Restringir posições, operações, exportações e explicações de IA ao titular/espaço autorizado. Dados públicos do ativo não tornam a carteira pública.
 
-## Complexidade e prova de viabilidade
+## Decisões em aberto
 
-| Parte | Avaliação relativa | Principal trabalho |
-| --- | --- | --- |
-| Cadastro manual e avaliação atual | Moderada | Identidade, quantidades, custos opcionais, preço e integração com patrimônio. |
-| Histórico, proventos e eventos | Alta | Referência inicial, fluxos, elegibilidade, ajustes, versões e ausência de dados. |
-| Sincronização de custódia | Alta | Cobertura real, múltiplas contas, importação repetida e conciliação com registros manuais. |
-| Indicadores de rentabilidade | Alta | Método acordado, entradas/saídas, custos, proventos e séries de preços consistentes. |
+- Confirmar campos, cobertura por instituição e histórico no sandbox Polp antes de implementar a sincronização de custódia.
+- Definir método e premissas de rentabilidade, convenção de posição/cotação no mesmo dia, custos e tratamento de eventos corporativos.
+- Definir formatos de importação de carteira/operações e mapeamento revisável com registros manuais, sem sobrescrever correções.
+- Validar escalas, arredondamentos e retenção de origem ao persistir novos tipos de operação.
 
-Antes de implementar o adaptador brapi: validar contrato, plano e termos; consultar amostra de ações, FIIs, ETF/BDR e ativo sem preço; comparar referências, histórico e eventos; confirmar cotação bruta/ajustada e metadados; medir consumo. Testar troca por adaptador falso, com dados normalizados equivalentes, preservando resultados e histórico privado; testar também ausência de capacidades. Usar amostra sintética e sandbox onde disponível. Só a prova específica de custódia depende de dados próprios autorizados, em ambiente seguro, sem versionar dados pessoais.
-
-Validar no Meu Pluggy se a instituição realmente usada entrega posições, quantidades, custos, operações e datas, sem assumir que “produto disponível” significa histórico completo. Investigar como associar conta/corretora quando faltar identificador. Importação CSV de carteira e operações deve ter mapeamento/revisão; OFX bancário não garante suporte a todos os registros de investimento. Formatos de notas de corretagem e extratos B3 exigem avaliação própria.
-
-Permanecem abertos: plano/capacidades da brapi, atualização diária/intradiária, cobertura de eventos externos, convenção de referência no dia, política de avaliação/custos, métodos de rentabilidade, formatos de importação, escalas/arredondamentos e representação física compatível com o esquema criptográfico. Histórico de posições e proventos manuais por unidade/total são requisitos aprovados. decimal.js e PostgreSQL já foram escolhidos na arquitetura geral. A sequência proposta em [entrega e aceite](entrega-e-aceite.md) continua abrangendo todo o produto.
+Cadastro manual, proventos declarados e cotações de mercado seguem disponíveis sem sincronização bancária. O escopo integral de RF-11 permanece no [catálogo funcional](requisitos-funcionais.md); fases de entrega não removem requisitos.

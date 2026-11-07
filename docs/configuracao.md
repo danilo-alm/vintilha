@@ -1,12 +1,10 @@
 # Configuração e ambientes
 
-Atualização em **05/11/2026**: [worker](worker.md) usa `DATABASE_WORKER_URL` restrita, cifra/S3 e `WORKER_DISPATCH_INTERVAL_MS` (padrão 60.000 ms). O ambiente local gera `worker.env` separado, inclusive em bundles existentes, sem segredos de autenticação nem credenciais operacionais. O Compose normal de produção não ativa o runtime privado.
+O Compose de desenvolvimento inicia PostgreSQL, RustFS, Redis, web e worker, com volumes persistentes e bootstrap/migrations separados dos runtimes. O worker usa `DATABASE_WORKER_URL` restrita e `WORKER_DISPATCH_INTERVAL_MS` (padrão 60.000 ms); sua configuração fica em arquivo privado separado.
 
-Atualização em **06/11/2026**: o Compose seleciona builds otimizados para web e worker. Na homologação, `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` libera o runtime privado da web/worker e a KEK local; não seleciona o build nem identifica o conteúdo digitado por uma pessoa.
+O Compose de homologação usa builds otimizados e infraestrutura própria. `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` permite o runtime privado da web/worker e KEK local. Essas flags não selecionam o build nem detectam se os dados inseridos são reais. O Compose normal de produção não recebe essa exceção. Ver [ambiente de homologação](ambiente-homologacao.md).
 
-Correção do ambiente local em 02/11/2026: [PostgreSQL + RustFS + web](ambiente-desenvolvimento.md) agora fazem parte do Compose de desenvolvimento, com healthchecks, volumes e tarefas separadas de bootstrap/migration. `dev:up` gera credenciais locais por processo sem sobrescrever arquivos existentes; não há fallback para Supabase ou criação de recursos externos. S3 é consumido pelo bootstrap/check operacional; anexos e PDFs seguem pendentes.
-
-Em 02/11/2026, a aplicação persistente era habilitada somente em desenvolvimento. `INSTALLATION_ID` é UUID estável; `AUTH_INDEX_KEY_PATH` aponta a chave independente de lookup de identidade (32 bytes, arquivo privado). Desde 06/11, o runtime otimizado de homologação exige `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` para iniciar web/worker privados com KEK local; esses flags não comprovam que entradas são fictícias. Migrations e provisionamento operacional continuam restritos a desenvolvimento. Web recusa URLs administrativas preenchidas. As descrições de configuração exclusivamente sintética abaixo são históricas.
+`INSTALLATION_ID` é UUID estável e `AUTH_INDEX_KEY_PATH` aponta uma chave independente de lookup de identidade (32 bytes, arquivo privado). A web recusa URLs administrativas preenchidas. Migrations e manutenção usam processos/credenciais separados; provisionamento de usuários está disponível nos ambientes local e homologação conforme seus runbooks.
 
 O fluxo atual de desenvolvimento persistente usa o wrapper `scripts/development.mjs` (`npm run dev:up`, `dev:watch`, `dev:down`, `dev:status`), que valida a configuração pública e prepara `.secrets/development` antes de invocar Compose. O `.env.example` contém valores públicos locais e contratos documentais; não coloque nele credenciais ou chaves. Compose recebe os arquivos privados específicos de cada serviço a partir daquela pasta, sem um `env_file` de segredos compartilhado.
 
@@ -14,9 +12,9 @@ A instalação do servidor de homologação reutiliza esse gerador em [.secrets/
 
 O wrapper passa `--env-file /dev/null` para desabilitar a interpolação automática do `.env` pelo Compose e fornece apenas as configurações públicas validadas. Se alterar endereço/porta, ajuste `APP_URL` para coincidir com a origem do navegador. Alterações de ambiente exigem recriar o serviço; Compose Watch não recarrega ambiente. `scripts/development.mjs` também verifica volumes existentes antes de preparar arquivos: se a configuração ou chaves originais estiverem ausentes, interrompe a inicialização em vez de gerar novas chaves para dados persistidos.
 
-O [.env.example](../.env.example) distingue variáveis consumidas por banco/auth/chaves e bootstrap S3 dos contratos futuros de fila/provedores. `DEV_POSTGRES_*`, `DEV_OBJECT_STORAGE_*` e portas RustFS definem os parâmetros públicos iniciais do ambiente local. Credenciais são geradas em arquivos privados específicos por serviço, sem inserir valores no exemplo. Configuração dos módulos restantes continua pendente.
+O [.env.example](../.env.example) lista parâmetros públicos e contratos de infraestrutura. `DEV_POSTGRES_*`, `DEV_OBJECT_STORAGE_*` e portas RustFS definem os parâmetros do ambiente local. Credenciais são geradas em arquivos privados específicos por serviço, sem inserir valores no exemplo. Configurações de cada integração estão nos respectivos guias.
 
-A [navegação por área](navegacao-por-area.md) usa também `vintilha-visual-privacy`, cookie de sessão da preferência visual com valores `hidden`/`visible`. É lido no servidor para a apresentação inicial e não é credencial, configuração de infraestrutura ou prova de acesso.
+O cookie `vintilha-visual-privacy` guarda a preferência de exibição `hidden`/`visible` e é lido no servidor para a apresentação inicial. Não é credencial nem prova de acesso; detalhes de interface estão em [I18n e responsividade](interface-i18n.md).
 
 ## Princípios
 
@@ -43,7 +41,7 @@ Supabase distingue conexão direta, session pooling e transaction pooling. Proce
 
 `DATABASE_URL` usa role restrita, sujeita a RLS, sem ownership das tabelas, superusuário, BYPASSRLS ou capacidade de assumir roles administrativas. Uma conexão dedicada do worker preserva essas restrições no domínio; permissões necessárias no schema da fila serão validadas separadamente.
 
-As variáveis de migração/manutenção podem estar ausentes durante a execução normal, mas a ferramenta correspondente deve exigir sua configuração própria. Não elevar a role da aplicação para preencher essa ausência. Segregar arquivos de ambiente e injeção por processo conforme [administração e manutenção](administracao-e-manutencao.md). Grants finais, ownership e políticas ainda serão implementados e testados; o fluxo está em [RLS](rls.md).
+As variáveis de migração/manutenção podem estar ausentes durante a execução normal, mas a ferramenta correspondente exige sua configuração própria. Não elevar a role da aplicação para preencher essa ausência. Segregar arquivos de ambiente e injeção por processo conforme [administração e manutenção](administracao-e-manutencao.md). Roles, grants e políticas RLS aplicáveis estão descritos no [guia de RLS](rls.md).
 
 ## Object storage
 
@@ -72,8 +70,9 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | AI_ENABLED | Habilitação explícita da integração inicial com IA. |
 | OPENAI_API_KEY | Chave própria, somente no servidor. |
 | OPENAI_MODEL | Modelo a escolher; sem seleção implícita na documentação. |
-| PLUGGY_CLIENT_ID | Identificação da aplicação Pluggy. |
-| PLUGGY_CLIENT_SECRET | Segredo da aplicação Pluggy. |
+| POLP_MODE | `sandbox` (padrão) ou `production`, com seleção apenas no bootstrap. Valores diferentes falham com erro sanitizado. `production` é reconhecido, mas permanece bloqueado até aceite operacional/recuperação, inclusive fora de desenvolvimento. Não depende de `NODE_ENV`. |
+| POLP_SANDBOX_CLIENT_ID, POLP_SANDBOX_CLIENT_SECRET | Credenciais exclusivas do sandbox, lidas por web/worker. Se qualquer uma faltar, o conector fica não configurado e os módulos locais continuam utilizáveis. |
+| POLP_PRODUCTION_CLIENT_ID, POLP_PRODUCTION_CLIENT_SECRET | Nomes reservados para produção, isolados do sandbox. Não são usados como fallback; não configurar antes dos gates de produção. |
 | MARKET_DATA_PROVIDER | Seleção do adaptador de mercado registrado; valor inicial `brapi`. Não aceita URL/código arbitrário como implementação. |
 | EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_REPLY_TO, BREVO_API_BASE_URL | [E-mail transacional](email-transacional.md#configuração). Somente no worker; a web recusa iniciar com `BREVO_API_KEY`. |
 | BRAPI_API_TOKEN | Token da brapi, somente na web, nunca na URL nem no navegador. Vazio = mercado não configurado: ações de mercado mostram "Serviço indisponível", sem impedir cadastro de posições/proventos manuais. |
@@ -113,3 +112,12 @@ O Compose normal de produção rejeita o provedor local e bloqueia web/worker pr
 ## Idioma do provisionamento operacional
 
 `VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
+
+
+### Open Finance sintético
+
+Não há `POLP_BASE_URL`: o adaptador resolve constantes oficiais por modo e recusa redirecionamentos HTTP. Nunca escolha ambiente por parâmetro HTTP ou preferência da pessoa. O Compose carrega o `.env` operacional existente; não versionar credenciais. Sem as duas credenciais sandbox, as demais funções permanecem acessíveis. O modo `production` permanece recusado pelo bootstrap, mesmo que suas credenciais existam.
+
+A migration `0018_open_finance.sql` deve ser aplicada pelo processo separado de migração. Depois, `/app/connections` inicia consentimentos sandbox. Use somente CPF fictício; ele passa pela requisição ao provedor e não é persistido, auditado, enfileirado nem usado como identificador local. A pessoa seleciona os produtos, revisa a prévia e confirma antes de gravar entidades financeiras locais. O worker habilita sincronização somente para vínculos confirmados; sem credenciais, não agenda chamadas Polp.
+
+Testes injetam o transporte por código. A cópia descartável de fonte E2E recebe um destino loopback verificado pelo harness; o runtime distribuído não aceita URL Polp por ambiente. Nenhuma suíte usa a Polp, Celcoin ou bancos reais.

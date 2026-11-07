@@ -1,8 +1,8 @@
 # Worker: execução e operação
 
-Implementação de **05/11/2026**, autorizada pelo usuário a partir do [plano](plano-worker.md). O worker é uma segunda entrada Node.js do monólito modular, com os mesmos casos de uso financeiros da web e pg-boss **12.38.0**. Opera na instalação de desenvolvimento/homologação sintética, sem contas, extratos ou valores pessoais reais. Isso não abrange dados públicos de mercado: a sincronização autorizada consulta somente metadados de tickers, não cotações.
+O worker é uma entrada Node.js do monólito modular, com os mesmos casos de uso financeiros da web e pg-boss **12.38.0**. Desenvolvimento e homologação processam somente dados financeiros pessoais sintéticos. Dados públicos de mercado podem ser consultados separadamente.
 
-Atualização em **06/11/2026**: o Compose de homologação seleciona o target otimizado do worker e injeta `VINTILHA_HOMOLOGATION=true` com `VINTILHA_SYNTHETIC_DATABASE=true`, permitindo que o worker processe dados da instalação sintética com a KEK local. As flags são uma confirmação operacional, não uma classificação automática dos dados. O Compose normal de produção não recebe essa exceção.
+Homologação usa build otimizado e flags `VINTILHA_HOMOLOGATION=true` e `VINTILHA_SYNTHETIC_DATABASE=true` para permitir o runtime privado e KEK local. As flags não selecionam o build nem identificam os dados inseridos. Produção normal não recebe essa exceção e permanece bloqueada para uso financeiro privado.
 
 ## Responsabilidades implementadas
 
@@ -15,9 +15,9 @@ Atualização em **06/11/2026**: o Compose de homologação seleciona o target o
 
 CSV, importação e exportação integral mantêm os fluxos existentes. Recorrências continuam previsões até a confirmação de pagamento. O worker não executa backup privilegiado, migrações, provisionamento ou tarefas arbitrárias recebidas por HTTP.
 
-Desde 05/11/2026, o worker também executa `email.send`, para mensagens do [e-mail transacional](email-transacional.md). É o único processo com a chave do provedor. Nenhum fluxo do produto pede e-mail, e `notifications.refresh` continua sem enviar nada.
+O worker também executa `email.send`, para mensagens do [e-mail transacional](email-transacional.md). É o único processo com a chave do provedor. Nenhum fluxo do produto pede e-mail, e `notifications.refresh` continua sem enviar nada.
 
-Desde 06/11/2026, o worker também mantém o catálogo de tickers da bolsa. A tarefa usa a rota pública da brapi, sem token, e grava apenas símbolo, nome, classe, condição ativa e timestamps no schema compartilhado `vintilha_market`. A atualização acontece no máximo a cada 24 horas, com lease entre instâncias, nova tentativa após uma hora quando o provedor falha e substituição atômica apenas após receber um snapshot completo. Ela não consulta nem atualiza preços. A web busca sugestões no PostgreSQL e não faz uma requisição externa por termo digitado.
+O worker também mantém o catálogo de tickers da bolsa. A tarefa usa a rota pública da brapi, sem token, e grava apenas símbolo, nome, classe, condição ativa e timestamps no schema compartilhado `vintilha_market`. A atualização acontece no máximo a cada 24 horas, com lease entre instâncias, nova tentativa após uma hora quando o provedor falha e substituição atômica apenas após receber um snapshot completo. Ela não consulta nem atualiza preços. A web busca sugestões no PostgreSQL e não faz uma requisição externa por termo digitado.
 
 ## Fluxo e autorização
 
@@ -87,7 +87,7 @@ Targets Docker `worker-development` e `worker` incluem Chromium/fontes; a imagem
 
 O CI constrói web/worker em PR e publica imagens separadas (`<repository>` e `<repository>-worker`) com a mesma referência de commit em pushes aprovados. Não faz deploy. O Compose de produção continua independente e prepara o worker em perfil explícito `private-worker`, com serviços externos. Sem as flags exclusivas de homologação, o runtime recusa `NODE_ENV=production`; homologação não libera uso privado real, KMS/IAM nem recuperação de produção.
 
-## Verificação
+## Cobertura dos testes
 
 Testes incluem autorização emitida/revogada, capacidades por tipo, RLS, privilégios reais, concorrência de agenda, pausa durante cálculo, commit versus bloqueio, deduplicação/lease/tentativa antiga de PDF, chaves separadas, RustFS privado com conteúdo cifrado, Chromium real, reinício e notificações sem abertura da central. APIs/componente cobrem solicitação, consulta, download, idioma, pendência, erro e retry. E2E executa worker separado no mesmo ambiente descartável, com dados criados pela API, cobrindo celular/tablet/desktop e pt-BR/en.
 
@@ -97,19 +97,9 @@ Testes incluem autorização emitida/revogada, capacidades por tipo, RLS, privil
 
 Consultadas em **05/11/2026**: [pg-boss/requisitos](https://github.com/timgit/pg-boss), [construtor](https://pgboss.io/api/constructor), [operações](https://pgboss.io/api/ops), [workers](https://pgboss.io/api/workers) e [transações](https://pgboss.io/api/adapters), confrontados com os arquivos da release instalada; [Playwright Docker](https://playwright.dev/docs/docker) e [perfil seccomp Moby v0.3.0](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json). A imagem Node 22.22.3 e PostgreSQL local 18 atendem aos requisitos da release escolhida; compatibilidade com infraestrutura externa ainda exige validação operacional.
 
-## Resultado da validação — 05/11/2026
 
-Revisão independente solicitada pelo usuário após a implementação, sem bloqueios pendentes ao término. Quatro defeitos encontrados nessa revisão foram corrigidos com regressão: limpeza de tentativa antiga, confirmação perdida após commit do PDF, healthcheck mascarado por outra réplica e timeout S3 que apenas emitia aviso.
+## Open Finance sintético — 07/11/2026
 
-| Verificação                                | Resultado                                                                                                                                                  |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unidade/API/componentes e cobertura        | 2.187 testes em 50 arquivos passaram; limiares mantidos.                                                                                                   |
-| Integração PostgreSQL/RustFS/Chromium      | 60 testes passaram, incluindo commit com confirmação perdida, duas réplicas e servidor S3 que não responde.                                                |
-| E2E integral                               | 19 arquivos, 415 testes: 414 passaram e uma expectativa antiga falhou porque o harness agora fornece storage real.                                         |
-| Repetição E2E após correção da expectativa | Arquivos completos de administração e worker: 161/161 passaram com ambiente novo; os outros 254 cenários já tinham passado na rodada integral.             |
-| Verificações estáticas                     | Typecheck, lint, format:check, check:messages (2.869 chaves) e diff sem whitespace inválido passaram.                                                      |
-| Distribuição                               | Builds Docker web/worker e sintaxe dos dois Compose; Chromium no container com UID 1000, sandbox ativo, rede desativada e todas as capabilities removidas. |
-| Bootstrap de chaves                        | Repetido no container: worker recebe só `kek.bin`, UID 1000/modo 0600; material preservado.                                                                |
-| Inspeção visual                            | Capturas 360/768/1440 px, claro/escuro, pt-BR/en, nome longo e valor extremo; PDF sintético A4 de 11 páginas, com texto acentuado e tabela continuada.     |
+A tarefa `finance.sync` revalida proprietário/tenant e capacidades de contas, ledger, cartões e investimentos. Só vínculos com confirmação inicial aplicam dados; consultas usam a lógica compartilhada, IDs estáveis, checkpoints e preservação de edições. Periodicidade local mínima de três horas, sem forçar atualização bancária; falhas mantêm resultado parcial e backoff. O conector usa sandbox e as mesmas credenciais específicas de servidor, sem dados/credenciais em payloads da fila.
 
-As correções preservam todas as verificações anteriores; a expectativa de storage foi atualizada para `Operacional` e ganhou uma verificação adicional de ausência de endpoint/chaves no HTML. Não houve redução de cobertura, `skip` no código, implantação externa ou liberação de produção privada.
+Exclusão do tenant produz retry de revogação em `vintilha_jobs.finance_revocations`: somente referência opaca/modo, tentativas, próxima execução e confirmação. O worker pode revogar sem ler os dados financeiros excluídos; falha não é desconexão concluída. Tentativas são horárias e confirmações são removidas após sete dias. Ver [contrato e cobertura](open-finance.md).

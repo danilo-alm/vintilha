@@ -1,12 +1,6 @@
 # Requisitos funcionais
 
-Este documento detalha os grupos RF-01 a RF-15 e RF-30 do [contrato funcional](../agent.md). Todos são escopo desejado; a sequência de implementação está em [entrega e aceite](entrega-e-aceite.md).
-
-**Implementação local em 01/11/2026:** o [ciclo de contas/lançamentos](ciclo-local-contas-lancamentos.md) atende parcialmente RF-01/02/03/06 em memória, com BRL e dados inventados. Os itens abaixo continuam sendo o catálogo completo; sua presença não indica implementação. Saldos e os módulos dependentes permanecem pendentes.
-
-**Incremento em 02/11/2026:** as [melhorias mantidas do comparativo](melhorias-comparativo.md) acrescentam consultas rápidas e CSV filtrado sintético, atendendo partes de RF-06/12. A categorização em lote foi retirada da implementação por solicitação do usuário; edição em lote segue como requisito futuro de RF-02. Importação, backup, conciliação e persistência real continuam pendentes.
-
-**Incremento em 03/11/2026:** as [pendências implementadas](modulos-pendencias.md) atendem boa parte de RF-01 a RF-15, RF-21 e RF-30, em desenvolvimento e com dados inventados. RF-16 a RF-20 e RF-22 existem só como [conectores](conectores-externos.md). Este catálogo continua descrevendo o escopo completo.
+Este documento detalha o catálogo RF-01 a RF-30 do [contrato funcional](../agent.md). Todos os requisitos continuam no escopo, mesmo quando a entrega é parcial. O estado e as limitações atuais estão em [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [conectores](conectores-externos.md). Produção privada segue bloqueada pelos [critérios de aceite](entrega-e-aceite.md).
 
 ## Apresentação pública — RF-23, RF-24 e RF-25
 
@@ -29,7 +23,7 @@ A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio
 - Guardar valor, moeda, descrição original, nome legível do favorecido, datas relevantes, conta/cartão, categoria, tags, notas, status e origem.
 - Categorias e subcategorias editáveis, com possibilidade de reorganizar sem apagar o histórico. Tags atendem recortes como viagem, casa e trabalho.
 - Cada categoria, subcategoria e tag tem um ícone do catálogo Lucide local, selecionável na organização; o identificador é validado e a interface preserva o nome textual junto ao símbolo.
-- Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [revisão da interface](redesign-interface.md#revisão-de-organização--02112026) e seus critérios de aceite.
+- Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [design da interface](redesign-interface.md).
 - Dividir um lançamento entre categorias, pessoas ou projetos sem alterar o total original. Evitar erro no ajuste dos centavos.
 - Buscar por texto e combinar filtros de data, conta, instituição, cartão, categoria, valor, status, tag e origem; salvar visões úteis.
 - Oferecer edição em lote com prévia dos itens afetados e opção de desfazer quando aplicável.
@@ -60,7 +54,7 @@ A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio
 - Fila única com filtros para categorias incertas, transferências sem par, diferenças de saldo, importações incompletas, recorrências sugeridas e possíveis duplicações.
 - Na conciliação aberta com diferença de saldo, oferecer “Adicionar movimentação” no próprio contexto, usando o formulário completo com a conta conferida fixa. Manter outras contas como destino de transferências, conservar o período e atualizar movimentos/diferença ao salvar. Não assumir que a diferença é o valor de um movimento faltante. “Registrar ajuste” permanece como alternativa.
 - Apresentar o impacto antes de criar ajuste de saldo; registrar origem e justificativa quando informada. Não usar ajuste automático para esconder dados faltantes.
-- Justificativa de ajuste é opcional, com limite de 300 caracteres validado na interface e no servidor e contador atual/máximo. Se estiver vazia (inclusive só espaços), pedir confirmação explícita antes de enviar; cancelar mantém o formulário. Todos os campos de texto livre seguem os [limites de texto e redimensionamento](interface-i18n.md#limites-de-texto-livre--03112026).
+- Justificativa de ajuste é opcional, com limite de 300 caracteres validado na interface e no servidor e contador atual/máximo. Se estiver vazia (inclusive só espaços), pedir confirmação explícita antes de enviar; cancelar mantém o formulário. Todos os campos de texto livre seguem os [limites de texto e redimensionamento](interface-i18n.md#entrada-e-formatação).
 - Proteger registros conciliados contra alterações acidentais; uma revisão deve ficar no histórico.
 - Uma conta com dados incompletos ou falha de sincronização não pode aparecer como integralmente conferida por inferência.
 
@@ -144,7 +138,7 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 
 ## RF-11 — Patrimônio, investimentos e dívidas
 
-Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial de mercado, por conector substituível; desde 05/11/2026 a cotação é consultada em desenvolvimento com cache compartilhado ([dados de mercado](dados-de-mercado.md)). Plano contratado e cobertura ainda serão validados.
+Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial de mercado, por conector substituível. Cotações públicas usam cache compartilhado em desenvolvimento ([dados de mercado](dados-de-mercado.md)). Plano contratado e cobertura ainda serão validados.
 
 - Consolidar ativos e passivos: caixa, investimentos, imóveis, veículos, empréstimos, financiamentos e dívidas de cartão.
 - Permitir posição manual ou sincronizada conforme cobertura; mostrar data e fonte da avaliação.
@@ -177,12 +171,12 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 
 ## RF-13 — Espaço pessoal exclusivo, isolamento e acertos
 
-Atualizado por D-29 em 01/11/2026, substituindo a proposta de colaboração/participação em vários espaços.
+D-29 define um tenant pessoal exclusivo por usuário, sem colaboração ou participação em outros espaços.
 
 - Cada usuário possui exatamente um espaço pessoal exclusivo. Um usuário não participa nem obtém permissão sobre o espaço de outro. Sem convites ou papéis de leitor/editor entre usuários.
 - Tenant continua fronteira de isolamento desde a base, incluindo consultas, relações, agregações, objetos, jobs, IA e exportações.
 - Admin gerencia contas de acesso, estados e conexões operacionais sanitizadas; não lê nem edita contas bancárias, movimentos ou conteúdo privado alheio, nem assume outra identidade.
-- Em `/app/sharing`, **Novo acerto** oferece dois tipos separados no domínio e na interface: **Dividir uma despesa** e **Registrar um valor entre pessoas** (refinamento solicitado em 04/11/2026). A escolha inicial leva somente ao formulário selecionado; trocar tipo preserva o rascunho enquanto aberto. O avulso usa Vou receber/Vou pagar e um campo para a outra pessoa, mantendo devedor/recebedor explícitos no domínio. Ver [simplificação do pop-up](redesign-interface.md#simplificação-de-novo-acerto--04112026).
+- Em `/app/sharing`, **Novo acerto** oferece dois tipos separados no domínio e na interface: **Dividir uma despesa** e **Registrar um valor entre pessoas** (D-45). A escolha inicial leva somente ao formulário selecionado; trocar tipo preserva o rascunho enquanto aberto. O avulso usa Vou receber/Vou pagar e um campo para a outra pessoa, mantendo devedor/recebedor explícitos no domínio. Ver [design da interface](redesign-interface.md) e [estado dos módulos](modulos-pendencias.md#acertos).
 - Divisões mantêm partes iguais, proporção ou valores, sempre incluindo o usuário. Quem pagou é quem desembolsou o total; as partes definem responsabilidades. Desembolso e Minha parte continuam exclusivos de despesas divididas, com os mesmos significados.
 - Valores avulsos registram diretamente quem deve, quem recebe, valor positivo em reais, data e descrição. Exatamente uma das partes é o usuário; a outra é um nome local do espaço pessoal. Não exigem despesa dividida, participantes artificiais ou lançamento ligado e não criam caixa, receita ou despesa ao serem cadastrados.
 - Os dois tipos atualizam os saldos por pessoa de Quem me deve e A quem devo, com a direção explícita. Coleção e detalhes distinguem o tipo; o filtro por pessoa considera ambos.
@@ -220,8 +214,15 @@ Atualizado por D-29 em 01/11/2026, substituindo a proposta de colaboração/part
 
 ## Infraestrutura de e-mail transacional (D-50)
 
-Implementada em 05/11/2026 para desenvolvimento, sem uso pelo produto. Critérios de aceite: o pedido persiste antes de qualquer envio; destinatário e conteúdo ficam só cifrados e são apagados ao concluir; falhas transitórias têm limite e backoff; reinício do worker não perde mensagens; o painel não mostra destinatário nem conteúdo; nenhum fluxo existente envia e-mail. Ver [e-mail transacional](email-transacional.md).
+Disponível como infraestrutura de desenvolvimento, sem fluxo do produto autorizado a enviar e-mail. Critérios de aceite: o pedido persiste antes de qualquer envio; destinatário e conteúdo ficam só cifrados e são apagados ao concluir; falhas transitórias têm limite e backoff; reinício do worker não perde mensagens; o painel não mostra destinatário nem conteúdo; nenhum fluxo existente envia e-mail. Ver [e-mail transacional](email-transacional.md).
 
 ## RF-28 — Administração do beta fechado (D-39)
 
-Entregue parcialmente em desenvolvimento: administrador único com e-mail/conta separados e navegação exclusiva, autenticação por e-mail/senha sem MFA obrigatório, bootstrap operacional explícito; cadastro público fechado. O [painel](painel-administrativo.md) cria/lista/consulta/edita/bloqueia/reativa/exclui participantes, define senha temporária, encerra sessões, verifica integrações e consulta a auditoria. Credenciais são entregues pessoalmente, sem envio de e-mail. Senha inicial/temporária exige troca por flag persistente, verificada no servidor antes de páginas, APIs e operações financeiras. Troca exige senha atual e nova diferente, revoga sessões e só então libera novo login. Auditoria sanitizada registra ações concluídas. Sem impersonação, acesso financeiro administrativo ou exclusão definitiva. [Implementação e limites](administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta); recuperação do próprio administrador, retenção e aceite operacional permanecem pendentes.
+Entregue parcialmente em desenvolvimento: administrador único com e-mail/conta separados e navegação exclusiva, autenticação por e-mail/senha sem MFA obrigatório, bootstrap operacional explícito; cadastro público fechado. O [painel](painel-administrativo.md) cria, consulta, edita, bloqueia, reativa e exclui participantes; também define senhas temporárias, encerra sessões, verifica integrações e consulta a auditoria. Credenciais são entregues pessoalmente, sem envio de e-mail. Senha inicial/temporária exige troca por flag persistente, verificada no servidor antes de páginas, APIs e operações financeiras. Troca exige senha atual e nova diferente, revoga sessões e só então libera novo login. Auditoria sanitizada registra ações concluídas. Sem impersonação ou acesso financeiro administrativo; a exclusão definitiva segue D-49 e apaga o tenant por cascata, sem leitura administrativa. [Procedimentos e limites](administracao-e-manutencao.md); recuperação do próprio administrador, retenção e aceite operacional permanecem pendentes.
+
+
+### Aceite RF-16/RF-17 — sandbox Polp v2 (07/11/2026)
+
+A implementação sandbox oferece consentimento explícito, consulta de instituições/produtos, acompanhamento, prévia, associação/criação de destinos, confirmação, resultado, sync e revogação. Nenhuma entidade financeira é criada antes da confirmação. Idempotência, isolamento, proteção da persistência e preservação de correções se aplicam à primeira importação e ao worker. A janela e a cobertura efetiva aparecem na prévia; campos e produtos ausentes não equivalem a zero.
+
+Cobertura parcial permanece explícita: BRL/pessoa física, termos de cartão informados, posições datadas e operações de investimentos com campos completos; eventos incompatíveis e reconciliação ambígua exigem revisão. A jornada de autorização real, webhooks públicos e produção não são declarados concluídos. Ver [cobertura e gates](open-finance.md#cobertura-conservadora-e-pendências-de-produção).

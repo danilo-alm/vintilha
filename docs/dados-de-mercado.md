@@ -1,8 +1,8 @@
 # Dados de mercado (brapi)
 
-Implementação de **05/11/2026**, a pedido do usuário (D-51). A área de Investimentos consulta a brapi por um conector interno, com cache compartilhado em duas camadas: Redis e depois PostgreSQL. A instalação continua somente em desenvolvimento: contas, extratos e valores pessoais de teste são sintéticos. Cotações e tickers são dados públicos de mercado e podem ser reais. A [avaliação do módulo](investimentos.md) segue como catálogo de requisitos. Os demais conectores continuam como descritos em [conectores externos](conectores-externos.md).
+A área de Investimentos consulta dados públicos da brapi por conector interno, com cache compartilhado Redis → PostgreSQL. Contas, extratos e valores pessoais de teste continuam sintéticos; cotações e tickers podem ser reais. Os demais conectores estão descritos em [conectores externos](conectores-externos.md).
 
-## Primeira versão — 05/11/2026
+## Comportamento atual
 
 - **Detalhe do ativo.** Um painel de mercado mostra o último preço público, com o ticker, a fonte (brapi) e o aviso de atraso. Ao lado ficam a variação sobre o fechamento anterior, o instante a que o preço se refere e quando foi consultado. Abaixo, a série de fechamentos diários disponível. O painel carrega depois da página, para que um provedor lento não bloqueie o resto.
 - **Registrar como cotação.** O preço de mercado só entra na carteira quando a pessoa pede. Vira uma cotação própria, com data, natureza e fonte `brapi`: `close` quando o pregão daquele dia já acabou (data anterior a hoje no calendário de São Paulo) e `delayed` quando é do pregão de hoje. Se já existe cotação naquele dia, a da pessoa é mantida e nada é sobrescrito. Repetir a ação não duplica o registro.
@@ -14,9 +14,9 @@ Implementação de **05/11/2026**, a pedido do usuário (D-51). A área de Inves
 
 A brapi informa que, em intervalos diários, `open/high/low/close` "podem vir ajustados", e que `adjustedClose` "considera proventos, desdobramentos e grupamentos". Os preços originais (`raw*`) exigem o plano Pro. Uma série ajustada após um desdobramento poria preços na escala nova ao lado de quantidades declaradas na escala antiga, e a avaliação histórica sairia errada. Por isso a série é só contexto visual. A carteira continua avaliada pelas cotações da pessoa (RF-11), e a que vem do mercado é o preço da cotação, que se refere a um instante e não é ajustado.
 
-## Ajustes de 06/11/2026
+## Regras de cadastro e cotação (D-52)
 
-A pedido do usuário (D-52). Documentação da brapi consultada em **06/11/2026**. [Histórico v2](https://brapi.dev/docs/acoes/historico), [cotação v2](https://brapi.dev/docs/acoes/cotacao), [lista de tickers v2](https://brapi.dev/docs/tickers), [lista v1](https://brapi.dev/docs/acoes/list), [cotação v1](https://brapi.dev/docs/acoes), [cotação de criptomoedas](https://brapi.dev/docs/criptomoedas), [lista de criptomoedas](https://brapi.dev/docs/criptomoedas/available) e [preços e planos](https://brapi.dev/pricing).
+A documentação da brapi foi consultada em **06/11/2026**; as fontes constam ao final desta página. [Histórico v2](https://brapi.dev/docs/acoes/historico), [cotação v2](https://brapi.dev/docs/acoes/cotacao), [lista de tickers v2](https://brapi.dev/docs/tickers), [lista v1](https://brapi.dev/docs/acoes/list), [cotação v1](https://brapi.dev/docs/acoes), [cotação de criptomoedas](https://brapi.dev/docs/criptomoedas), [lista de criptomoedas](https://brapi.dev/docs/criptomoedas/available) e [preços e planos](https://brapi.dev/pricing).
 
 ### O que a brapi confirma e o que não confirma
 
@@ -135,35 +135,6 @@ Configuração inválida nunca derruba a web: o painel administrativo mostra a i
 
 Consultadas em **06/11/2026**: [visão geral](https://brapi.dev/docs), [autenticação](https://brapi.dev/docs/authentication), [cotação v2](https://brapi.dev/docs/acoes/cotacao), [cotação v1](https://brapi.dev/docs/acoes), [histórico v2](https://brapi.dev/docs/acoes/historico), [lista de tickers](https://brapi.dev/docs/tickers), [erros e solução de problemas](https://brapi.dev/docs/troubleshooting), [versionamento](https://brapi.dev/docs/versioning), [FIIs](https://brapi.dev/docs/fiis), [preços e planos](https://brapi.dev/pricing), [FAQ do plano gratuito](https://brapi.dev/faq/api-e-gratis-mesmo), [FAQ de limitações](https://brapi.dev/faq/quais-as-limitacoes) e [termos de uso](https://brapi.dev/terms-of-use). A página de tickers documenta paginação e até 2.000 itens por página; a rota pública não exige token. Os termos publicados em 07/06/2025 restringem revenda, redistribuição e sublicenciamento.
 
-Mudanças relevantes em relação à pesquisa de 31/10/2026: a documentação recomenda `/api/v2/...` para integrações novas (`/api/quote` segue sem data de remoção). Dados ausentes ficam fora de `results` e só há 404 quando nenhum ticker tem cotação. `historicalDataPrice.date` é inteiro em segundos Unix. Os planos pagos têm 150.000 (Startup) e 500.000 (Pro) requisições/mês, 4 e 16 simultâneas, 10 e 20 tickers por requisição, atraso de 15 e 5 min e histórico de 1 e mais de 10 anos. O 429 cobre cota mensal e concorrência, com `Retry-After`. Preços anuais exibidos: R$ 1.199,90 (Startup) e R$ 1.399,90 (Pro), também cobráveis por mês. Não houve contratação.
+## Cobertura automatizada
 
-Também consultados: [@redis/client 6.3.0](https://www.npmjs.com/package/@redis/client) (30/09/2026, sem dependências) e a imagem `redis:8.8.0-alpine` (22/06/2026), fixada por digest.
-
-## Verificação
-
-- **Unidade** (`tests/unit/market-data.test.ts`): contrato do adaptador com fetch dublê (endpoint, cabeçalho, decimais exatos, renomeação, 404/ausência, códigos fechados sem mensagem do fornecedor, `Retry-After`, timeout/rede, resposta malformada, data no calendário da B3, limite de simultaneidade). Também a seleção entre camadas, reaproveitamento e acúmulo do histórico, deduplicação no processo e entre processos, espera após limite, dado desatualizado preservado, provedor não configurado e o caso de uso (autorização, isolamento entre tenants, natureza `close`/`delayed`, cotação existente preservada, idempotência, elegibilidade). O catálogo testa paginação completa, classificação, símbolos duplicados, lista incompleta, intervalo de sincronização, falha com preservação do snapshot e busca sem consulta ao provedor. A configuração fica em `runtime-config.test.ts`.
-- **API** (`tests/api/market-data.test.ts`, mais o contrato comum): sessão, origem, `no-store`, 503 com código fechado e erro inesperado sem detalhes.
-- **Integração** (`tests/integration/postgres.test.ts`): PostgreSQL e Redis reais e descartáveis. Cobrem schema sem tenant, privilégios da web e do worker, `CHECK`, decimais, gravação atrasada, acúmulo e nova série, Redis com TTL, lock com token, compartilhamento entre processos e queda rápida para o banco. Para o catálogo, verifica privilégios separados, snapshot transacional, desativação dos símbolos ausentes e fencing de leases antigos.
-- **Componentes e E2E:** painel de mercado, cadastro de ativo e registro em lote, com o dublê de brapi em loopback (`tests/e2e/support/fake-brapi.ts`), Redis real e contagem de chamadas. O cadastro prova que a busca usa o snapshot e que consultas repetidas não voltam ao provedor.
-
-### Resultado da primeira versão, medido em 06/11/2026
-
-| Verificação | Resultado |
-| --- | --- |
-| Unidade, API e componentes com cobertura | 2.428 testes em 59 arquivos passaram; limiares mantidos |
-| Integração (PostgreSQL e Redis reais) | 86/86 |
-| E2E integral | 438/441. As 3 falhas (`organization`: centralização de ícone com 4 px de diferença; `transactions`: cards com filtros abertos) se repetem no commit-base sem esta alteração e não tocam em investimentos. Os 5 cenários de mercado passaram |
-| Estáticas | typecheck, lint, format:check e check:messages (3.001 chaves) |
-| Inspeção visual | Painel em 360/768/1440 px, claro/escuro, pt-BR/en e nome longo; estados sem dados e com falha; resumo do registro em lote na carteira |
-
-O e2e expôs um defeito que a unidade não pegava: o registro em lote lia o repositório com a autorização de escrita, e o repositório real exige uma autorização por operação (403). O dublê dos testes de unidade passou a impor a mesma regra; com ele, o teste falhava antes da correção.
-
-### Validação da sincronização do catálogo — 06/11/2026
-
-| Verificação | Resultado |
-| --- | --- |
-| Vitest com cobertura (unidade, API e componentes) | 2.534 testes em 62 arquivos passaram; Statements 52,94%, branches 43,40%, functions 50,79% e lines 53,50% |
-| Integração (PostgreSQL, Redis e RustFS descartáveis) | 89/89 passaram, incluindo snapshot transacional, desativação de tickers ausentes e fencing de lease antigo |
-| E2E pertinente a Investimentos e mercado | 18/18 passaram em `investments.test.ts`, `market-data.test.ts` e `investment-forms.test.ts`; busca pelo catálogo sem nova chamada à brapi após a sincronização |
-| E2E integral | Interrompida após identificar que excedia o escopo da mudança; sem total integral. `AGENTS.md` foi atualizado para orientar suítes focadas em mudanças localizadas |
-| Verificações estáticas | Typecheck, lint, format:check, check:messages (3.058 chaves) e `git diff --check` passaram |
+Os testes cobrem o adaptador, cache Redis/PostgreSQL, limites e falhas do provedor, autorização por tenant, snapshot do catálogo, APIs, componentes e fluxos de cadastro/registro. Referências: `tests/unit/market-data.test.ts`, `tests/api/market-data.test.ts`, `tests/integration/postgres.test.ts` e `tests/e2e/market-data.test.ts`/`investments.test.ts`. Siga a [estratégia de testes](estrategia-de-testes.md) para validar alterações; resultados de execuções pertencem ao CI ou ao relato da tarefa, não a este guia.

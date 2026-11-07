@@ -1,6 +1,6 @@
 # IA, insights e relatórios
 
-Detalha RF-18 a RF-22. Provedor inicial: **OpenAI com chave própria**, encapsulado pelo AIConnector, com SDK oficial e Responses API. Modelo específico e detalhes de implementação continuam abertos; ver [arquitetura](arquitetura-tecnica.md).
+Detalha RF-18 a RF-22. OpenAI é o provedor inicial escolhido, mas o adaptador ainda não está implementado e não há chamadas de produto. O desenho prevê chave própria e contrato interno AIConnector; validar SDK, API, modelo e demais condições ao implementar. Ver [arquitetura](arquitetura-tecnica.md).
 
 ## RF-22 — Configuração e controle
 
@@ -54,9 +54,9 @@ O resultado deve permitir abrir transações, cartões, categorias ou séries us
 
 Se o período ou a conta estiverem ambíguos, usar o contexto visível e explicitar a interpretação; pedir esclarecimento quando a ambiguidade mudar materialmente a resposta.
 
-### Interface de conversa — 04/11/2026
+### Interface de conversa
 
-A pedido do usuário, `/app/assistant` passa a apresentar as mensagens em sequência, acima de um campo de escrita ancorado na base da conversa. A lista tem rolagem própria; o campo permanece acessível em celular, tablet e desktop. Enter envia e Shift+Enter insere uma quebra de linha; composição de caracteres não envia uma mensagem acidentalmente. Perguntas vazias e envios simultâneos são bloqueados, com o limite existente de 1.000 caracteres.
+`/app/assistant` apresenta as mensagens em sequência, acima de um campo de escrita ancorado na base da conversa. A lista tem rolagem própria; o campo permanece acessível em celular, tablet e desktop. Enter envia e Shift+Enter insere uma quebra de linha; composição de caracteres não envia uma mensagem acidentalmente. Perguntas vazias e envios simultâneos são bloqueados, com o limite existente de 1.000 caracteres.
 
 O estado atual continua limitado por D-41: consulta-se a disponibilidade pelo endpoint privado existente, e o conector ausente mantém o envio bloqueado com o aviso **Serviço indisponível**. É possível escrever um rascunho; a interface não gera respostas de exemplo. Estados de envio, resposta, erro e nova tentativa estão preparados para o contrato interno `AssistantAnswer`, sem ativar um provedor. Textos de resposta, evidências e hipóteses vêm desse contrato, com hipóteses identificadas e links de evidência restritos à aplicação.
 
@@ -112,7 +112,7 @@ Critérios RF-19/RF-23/RF-24/RF-25: conversa vazia identificada; campo acessíve
 - Conteúdo arquivado e links para registros atuais devem indicar quando os dados foram corrigidos depois do fechamento.
 - Gráficos e textos não podem esconder que o mês está em andamento ou que uma instituição está sem atualização.
 
-## Validação da experiência de IA
+## Critérios para validar IA
 
 Usar dados sintéticos com resultados financeiros conhecidos para verificar consistência dos valores, períodos, filtros e fontes. Avaliar respostas sem dados, cobertura parcial, tentativas de acessar outro espaço, instruções maliciosas em descrições e sugestões que poderiam duplicar parcelas.
 
