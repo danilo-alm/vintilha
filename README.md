@@ -5,9 +5,15 @@ Aplicação financeira self hosted. Este README reúne os comandos para iniciar 
 ## Pré-requisitos
 
 - Docker Engine com Docker Compose v2.
-- Node.js `22.22.3` (versão em `.nvmrc`) e npm `10.9.8`.
-- Para desenvolvimento: dependências completas instaladas com `npm ci`.
-- Para homologação: use um clone/checkout dedicado no servidor.
+- Quando necessário no host, use Node.js `22.22.3` (versão em `.nvmrc`) e npm `10.9.8`.
+
+| Ambiente | Requisitos no host | Imagens |
+| --- | --- | --- |
+| Desenvolvimento | Docker, Node.js/npm e dependências completas com `npm ci` | Construídas localmente pelo Compose |
+| Homologação | Docker e Node.js; npm é opcional. Sem instalação de dependências npm | Web, worker e ferramentas operacionais baixados do GHCR |
+| Produção | Docker Compose; dispensa Node.js/npm no host | Imagens publicadas no GHCR |
+
+Use um clone/checkout dedicado no servidor de homologação para separar configuração e versões. Dentro dos containers, Node.js e as dependências necessárias já fazem parte das imagens.
 
 ## Desenvolvimento local
 
@@ -43,16 +49,17 @@ Não use `docker compose down --volumes` para parar o ambiente: isso apaga os da
 
 ## Homologação
 
-Homologação usa Compose, volumes, credenciais e chaves separados de desenvolvimento. A web e o worker rodam builds otimizados. O ambiente é exclusivo para testes com dados sintéticos; as flags de homologação não detectam dados reais.
+Homologação usa Compose, volumes, credenciais e chaves separados de desenvolvimento. Web, worker e ferramentas operacionais são baixados do GHCR. Fixe `VINTILHA_IMAGE_TAG` em `sha-<commit>` para usar a mesma versão publicada nas três imagens. O ambiente é exclusivo para testes com dados sintéticos; as flags de homologação não detectam dados reais.
 
-Use um checkout dedicado: a instalação abaixo substitui `node_modules` e instala apenas a ferramenta operacional de homologação.
+**Não execute `npm ci` para homologação.** O lançador usa apenas módulos nativos do Node, baixa a imagem `-tools` da tag configurada e extrai dela a CLI JavaScript com os validadores incluídos. Não instala pacotes nem altera `node_modules` no host. A imagem precisa ter sido publicada com esse bundle; mantenha checkout e imagens na mesma versão.
+
+O Node.js no host executa a CLI para validar configuração e entrada de provisionamento, gerar credenciais e chaves na primeira execução e acionar o Docker Compose. Nas execuções seguintes, preserva os arquivos privados existentes. A aplicação, o worker e os comandos operacionais de banco/storage executam nos containers. Cada comando do lançador requer acesso ao GHCR, inclusive `prepare`, `status` e `down`.
 
 ```sh
-npm ci --workspace=@vintilha/homolog-cli --include-workspace-root=false
 cp homolog.env.example .env.homolog
 ```
 
-Edite `.env.homolog`: defina `APP_URL` com a origem HTTPS pública e ajuste `WEB_BIND_ADDRESS`/`WEB_PORT` para o proxy reverso. O padrão publica a web em `127.0.0.1:3001`; proxy, domínio, TLS e firewall ficam fora do Compose.
+Edite `.env.homolog`: defina `APP_URL` com a origem HTTPS pública e ajuste `WEB_BIND_ADDRESS`/`WEB_PORT` para o proxy reverso. O padrão publica a web em `127.0.0.1:3001`; proxy, domínio, TLS e firewall ficam fora do Compose. Se o pacote GHCR for privado, autentique com `docker login ghcr.io`.
 
 ```sh
 npm run homolog:up
@@ -60,13 +67,17 @@ npm run homolog:status
 npm run homolog:check
 ```
 
+O npm apenas fornece os atalhos: sem ele, use `node scripts/homolog.mjs up`, `node scripts/homolog.mjs status` ou `node scripts/homolog.mjs check`. Os demais comandos aceitam a mesma substituição.
+
 Na primeira inicialização, credenciais e chaves são geradas em `.secrets/homolog/`. Preserve essa pasta junto dos volumes. Provisione a conta administrativa depois que os serviços estiverem prontos:
 
 ```sh
 npm run homolog:provision-admin < /caminho/privado/admin-sintetico.json
 ```
 
-Para atualizar, rode novamente `npm run homolog:up`; ele reconstrói e inicia os serviços. Para parar sem apagar dados:
+O workspace antigo `@vintilha/homolog-cli` foi removido. Se uma instalação enxuta anterior apagou dependências de desenvolvimento, rode `npm ci` na raiz para restaurá-las; veja [recuperação do ambiente local](docs/ambiente-desenvolvimento.md#recuperar-dependências-locais).
+
+Para atualizar, rode novamente `npm run homolog:up`; ele baixa as imagens publicadas e inicia os serviços. Para parar sem apagar dados:
 
 ```sh
 npm run homolog:down
@@ -114,4 +125,6 @@ Produção privada ainda não está liberada para dados financeiros reais. Antes
 
 ## Atualizações e parada
 
-Em desenvolvimento e homologação, os comandos `dev:up` e `homolog:up` reconstroem as imagens e preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
+O CI valida e publica as três imagens no GHCR após push em `main` ou em tags `v*`. Pull requests apenas validam os builds, sem publicação. Alterações locais só ficam disponíveis no servidor depois que o commit correspondente for publicado com sucesso; fixe essa versão em `VINTILHA_IMAGE_TAG` e mantenha o checkout de homologação no mesmo commit.
+
+Em desenvolvimento, `dev:up` reconstrói as imagens locais. Em homologação, `homolog:up` baixa web, worker e ferramentas do GHCR; ambos preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.

@@ -31,10 +31,7 @@ try {
   }
   const defaults = parseEnv(
     await readFile(
-      new URL(
-        isHomolog ? "../homolog.env.example" : "../.env.example",
-        import.meta.url,
-      ),
+      resolve(isHomolog ? "homolog.env.example" : ".env.example"),
       "utf8",
     ),
   );
@@ -42,7 +39,7 @@ try {
   if (isHomolog) {
     try {
       operatorConfig = parseEnv(
-        await readFile(new URL("../.env.homolog", import.meta.url), "utf8"),
+        await readFile(resolve(".env.homolog"), "utf8"),
       );
     } catch {
       throw new Error(
@@ -85,8 +82,8 @@ try {
   }
   await prepareDevelopmentConfig(directory, config, !!volumes.stdout.trim());
   const env = {
-    ...process.env,
     ...operatorConfig,
+    ...process.env,
     ...Object.fromEntries(
       Object.entries(config).map(([key, value]) => [key, String(value)]),
     ),
@@ -129,7 +126,10 @@ try {
       `${isHomolog ? "Private homologation" : "Private development"} configuration ready; existing keys and credentials preserved.`,
     );
   else {
-    const child = spawn("docker", [...prefix, ...commands[action]], {
+    const command = isHomolog
+      ? commands[action].filter((argument) => argument !== "--build")
+      : commands[action];
+    const child = spawn("docker", [...prefix, ...command], {
       env,
       stdio: provisioning ? ["pipe", "inherit", "inherit"] : "inherit",
     });

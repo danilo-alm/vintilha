@@ -2,9 +2,6 @@
   "name": "vintilha",
   "version": "0.1.0",
   "private": true,
-  "workspaces": [
-    "tools/homolog-cli"
-  ],
   "engines": {
     "node": "22.x || 24.x || 26.x"
   },
@@ -18,13 +15,13 @@
     "dev:prepare": "node --import tsx scripts/development.mjs prepare",
     "dev:provision": "node --import tsx scripts/development.mjs provision",
     "dev:check": "node --import tsx scripts/development.mjs check",
-    "homolog:up": "node --import tsx scripts/development.mjs homolog up",
-    "homolog:down": "node --import tsx scripts/development.mjs homolog down",
-    "homolog:status": "node --import tsx scripts/development.mjs homolog status",
-    "homolog:prepare": "node --import tsx scripts/development.mjs homolog prepare",
-    "homolog:provision": "node --import tsx scripts/development.mjs homolog provision",
-    "homolog:provision-admin": "node --import tsx scripts/development.mjs homolog provision-admin",
-    "homolog:check": "node --import tsx scripts/development.mjs homolog check",
+    "homolog:up": "node scripts/homolog.mjs up",
+    "homolog:down": "node scripts/homolog.mjs down",
+    "homolog:status": "node scripts/homolog.mjs status",
+    "homolog:prepare": "node scripts/homolog.mjs prepare",
+    "homolog:provision": "node scripts/homolog.mjs provision",
+    "homolog:provision-admin": "node scripts/homolog.mjs provision-admin",
+    "homolog:check": "node scripts/homolog.mjs check",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
@@ -43,6 +40,7 @@
     "dev:provision-admin": "node --import tsx scripts/development.mjs provision-admin",
     "worker:dev": "tsx scripts/worker.mts",
     "worker:build": "node scripts/build-worker.mjs",
+    "homolog-tools:build": "node scripts/build-homolog-tools.mjs",
     "worker:start": "node dist/worker.mjs",
     "worker:check": "node --import tsx scripts/check-worker.mts",
     "email:diagnostic": "node --import tsx scripts/email-diagnostic.mts"

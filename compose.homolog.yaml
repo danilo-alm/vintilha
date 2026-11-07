@@ -1,12 +1,13 @@
 # Separate test installation. Production-built app/worker require explicit synthetic homologation mode.
 x-application: &application
-  image: vintilha-homologation-ops:local
-  build:
-    context: .
-    target: development
   init: true
   security_opt:
     - no-new-privileges:true
+
+x-application-tools: &application-tools
+  <<: *application
+  image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
+  pull_policy: always
 
 services:
   postgres:
@@ -85,11 +86,11 @@ services:
       start_period: 5s
 
   prepare-keys:
-    <<: *application
+    <<: *application-tools
     user: "0:0"
     environment:
       VINTILHA_SYNTHETIC_DATABASE: "true"
-    command: [node, --import, tsx, scripts/prepare-development-keys.mjs]
+    command: [node, dist/homolog-tools/prepare-development-keys.mjs]
     secrets:
       - source: local-kek
         target: kek.bin
@@ -100,38 +101,36 @@ services:
       - homolog_worker_keys:/run/vintilha-worker-keys
 
   database-bootstrap:
-    <<: *application
+    <<: *application-tools
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/database-bootstrap.env
-    command: [node, --import, tsx, scripts/bootstrap-development.mts, database]
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, database]
     depends_on:
       postgres:
         condition: service_healthy
 
   migrate:
-    <<: *application
+    <<: *application-tools
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/migrations.env
-    command: [npm, run, "db:migrate:synthetic"]
+    command: [node, dist/homolog-tools/migrate-synthetic.mjs]
     depends_on:
       database-bootstrap:
         condition: service_completed_successfully
 
   storage-bootstrap:
-    <<: *application
+    <<: *application-tools
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/storage.env
-    command: [node, --import, tsx, scripts/bootstrap-development.mts, storage]
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, storage]
     depends_on:
       rustfs:
         condition: service_healthy
 
   web:
     <<: *application
-    image: vintilha-homologation:local
-    build:
-      context: .
-      target: production
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3001}:3000"
@@ -176,10 +175,8 @@ services:
       start_period: 30s
   worker:
     <<: *application
-    image: vintilha-homologation-worker:local
-    build:
-      context: .
-      target: worker
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-worker:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: always
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/worker.env
       # Optional and private: the only place the provider's key enters. Not read by any other service.
@@ -212,31 +209,35 @@ services:
       storage-bootstrap:
         condition: service_completed_successfully
   provision-user:
-    <<: *application
+    <<: *application-tools
     profiles: [tools]
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/provision.env
-    command: [npm, run, "access:provision"]
+    command: [node, dist/homolog-tools/provision-user.mjs]
     environment:
       VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
+      VINTILHA_HOMOLOGATION: "true"
+      VINTILHA_SYNTHETIC_DATABASE: "true"
     stdin_open: true
     volumes:
       - homolog_web_keys:/run/vintilha-keys:ro
 
   provision-admin:
-    <<: *application
+    <<: *application-tools
     profiles: [tools]
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/provision.env
-    command: [npm, run, "access:provision-admin"]
+    command: [node, dist/homolog-tools/provision-admin.mjs]
     environment:
       VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
+      VINTILHA_HOMOLOGATION: "true"
+      VINTILHA_SYNTHETIC_DATABASE: "true"
     stdin_open: true
     volumes:
       - homolog_web_keys:/run/vintilha-keys:ro
 
   check-development:
-    <<: *application
+    <<: *application-tools
     profiles: [tools]
     env_file:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/web.env
@@ -244,7 +245,7 @@ services:
     environment:
       APP_URL: ${APP_URL:-http://localhost:3001}
       DEVELOPMENT_WEB_ENDPOINT: http://web:3000
-    command: [node, --import, tsx, scripts/bootstrap-development.mts, check]
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, check]
     volumes:
       - homolog_web_keys:/run/vintilha-keys:ro
 
