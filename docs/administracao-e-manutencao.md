@@ -24,6 +24,8 @@ O painel pode apresentar identificadores opacos, provedor, estado e saúde opera
 | Identidade de execução Google Cloud | Operações criptográficas do KeyProvider em produção. | Acesso mínimo ao recurso KMS necessário, sem administração, alteração de IAM ou destruição de chaves. |
 | Operador de infraestrutura | Provisionar recursos, gerir permissões e executar recuperação excepcional. | Acesso humano protegido; ações cloud/storage/banco seguem permissões próprias, sem distribuir esses poderes ao runtime. |
 
+Em produção, execute `npm run prod:migrate` com a credencial exclusiva de migrator montada somente no serviço `migrate` da imagem `-tools`, antes de atualizar web/worker. Veja o [procedimento operacional](operacao-self-hosted.md#migrações-de-produção-sob-demanda). Isso não habilita o runtime financeiro privado.
+
 Uma pessoa pode operar essas identidades sem compartilhar uma credencial irrestrita entre processos. As identidades técnicas não são novos administradores humanos.
 
 Privilégio administrativo no banco pode permitir ler ciphertext e metadados de vários tenants ou modificar as políticas. Isso não fornece, por si só, permissão KMS para decifrar o conteúdo. Quem controla o backend e suas permissões de decifragem continua dentro da fronteira de confiança; este modelo não é E2EE.

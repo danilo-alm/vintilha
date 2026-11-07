@@ -38,7 +38,10 @@ import type {
 } from "@/modules/protection/application/encryption";
 import { TenantDatabase } from "@/adapters/postgres/tenant-database";
 import { PostgresAccounts } from "@/adapters/postgres/accounts";
-import { migrateSyntheticDatabase } from "@/adapters/postgres/migrate";
+import {
+  migrateProductionDatabase,
+  migrateSyntheticDatabase,
+} from "@/adapters/postgres/migrate";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { PostgresLedger } from "@/adapters/postgres/ledger";
 import { PostgresStateStore } from "@/adapters/postgres/state-store";
@@ -113,6 +116,7 @@ const details: AccountDetails = {
 };
 let pool: Pool,
   workerUrl: string,
+  webUrl: string,
   workerPool: Pool,
   migratorUrl: string,
   keys: LocalKeyProvider,
@@ -215,6 +219,7 @@ beforeAll(async () => {
       });
       pools.push(runtimePool);
       if (name === "vintilha_web") {
+        webUrl = url.toString();
         pool = runtimePool;
         identityPool = new Pool({ connectionString: url.toString(), max: 1 });
         pools.push(identityPool);
@@ -276,6 +281,32 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
       await client.query("ROLLBACK");
       client.release();
     }
+  });
+  it("runs explicit production migrations repeatedly with a dedicated safe role only", async () => {
+    const production = {
+      NODE_ENV: "production",
+      DATABASE_MIGRATIONS_URL: migratorUrl,
+    };
+    for (let attempt = 0; attempt < 2; attempt++)
+      await migrateProductionDatabase(production, resolve("migrations"));
+    const { rows } = await migratorPool.query(
+      "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
+    );
+    expect(rows[0].count).toBe(18);
+    for (const connectionString of [webUrl, workerUrl]) {
+      await expect(
+        migrateProductionDatabase(
+          { ...production, DATABASE_MIGRATIONS_URL: connectionString },
+          resolve("migrations"),
+        ),
+      ).rejects.toThrow("Database migration failed");
+    }
+    await expect(
+      migrateProductionDatabase(
+        { NODE_ENV: "production", DATABASE_URL: migratorUrl },
+        resolve("migrations"),
+      ),
+    ).rejects.toThrow("DATABASE_MIGRATIONS_URL");
   });
   it("applies the versioned migration repeatedly without recreating data", async () => {
     await migrateSyntheticDatabase(env(), resolve("migrations"));

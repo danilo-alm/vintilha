@@ -1,5 +1,20 @@
 # Independent model: never merge this with the development Compose file.
 services:
+  migrate:
+    profiles: [migrations]
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: always
+    init: true
+    restart: "no"
+    command: [node, dist/homolog-tools/migrate-production.mjs]
+    environment:
+      NODE_ENV: production
+    secrets:
+      - database_migrations_url
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
   web:
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}:${VINTILHA_IMAGE_TAG:-latest}
     pull_policy: always
@@ -15,7 +30,7 @@ services:
       - ALL
 
   # Prepared distribution target only. The private worker refuses production until operational
-  # acceptance, just as the private web runtime does; the tools profile avoids a restart loop.
+  # acceptance, just as the private web runtime does; the opt-in worker profile avoids a restart loop.
   worker:
     profiles: [private-worker]
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-worker:${VINTILHA_IMAGE_TAG:-latest}
@@ -46,3 +61,8 @@ services:
       OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
       OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+
+# Only the opt-in migration process can read this file; never inject it into web/worker.
+secrets:
+  database_migrations_url:
+    file: ${DATABASE_MIGRATIONS_SECRET_FILE:-./.env.production.migrations}

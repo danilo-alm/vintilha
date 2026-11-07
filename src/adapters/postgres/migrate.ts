@@ -17,6 +17,23 @@ export async function migrateSyntheticDatabase(
     env.VINTILHA_SYNTHETIC_DATABASE !== "true"
   )
     throw new ConfigurationFailure(["VINTILHA_SYNTHETIC_DATABASE", "NODE_ENV"]);
+  await migrateDatabase(env, folder);
+}
+
+/** Explicit production schema operation; does not enable the private runtime. */
+export async function migrateProductionDatabase(
+  env: Readonly<Record<string, string | undefined>>,
+  folder: string,
+) {
+  if (env.NODE_ENV !== "production")
+    throw new ConfigurationFailure(["NODE_ENV"]);
+  await migrateDatabase(env, folder);
+}
+
+async function migrateDatabase(
+  env: Readonly<Record<string, string | undefined>>,
+  folder: string,
+) {
   const { connectionString } = databaseConfiguration("migrations", env);
   const pool = new Pool({
     connectionString,
@@ -35,7 +52,7 @@ export async function migrateSyntheticDatabase(
     await installJobQueue(pool);
   } catch {
     throw new Error(
-      "Synthetic migration failed; verify operational configuration and migration compatibility",
+      "Database migration failed; verify operational configuration and migration compatibility",
     );
   } finally {
     await pool.end();

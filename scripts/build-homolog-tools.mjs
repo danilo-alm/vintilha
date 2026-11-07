@@ -5,6 +5,7 @@ await build({
     "scripts/prepare-development-keys.mjs",
     "scripts/bootstrap-development.mts",
     "scripts/migrate-synthetic.mts",
+    "scripts/migrate-production.mts",
     "scripts/provision-user.mts",
     "scripts/provision-admin.mts",
   ],

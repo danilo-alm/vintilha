@@ -9,6 +9,7 @@ const entries = [
   "prepare-development-keys",
   "bootstrap-development",
   "migrate-synthetic",
+  "migrate-production",
   "provision-user",
   "provision-admin",
 ];
@@ -38,6 +39,24 @@ describe("homologation tools distribution", () => {
         expect(Object.keys(manifest.dependencies)).toContain(packageName);
       }
     }
+  });
+
+  it("production bundle refuses missing secret without credential fallback", () => {
+    const result = spawnSync(
+      process.execPath,
+      [resolve(output, "migrate-production.mjs")],
+      {
+        env: {
+          NODE_ENV: "production",
+          DATABASE_URL: "synthetic-secret",
+          DATABASE_MIGRATIONS_URL: "synthetic-secret",
+        },
+        encoding: "utf8",
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Production migrations failed");
+    expect(result.stderr).not.toContain("synthetic-secret");
   });
 
   it.each([

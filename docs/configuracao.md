@@ -121,3 +121,7 @@ Não há `POLP_BASE_URL`: o adaptador resolve constantes oficiais por modo e rec
 A migration `0018_open_finance.sql` deve ser aplicada pelo processo separado de migração. Depois, `/app/connections` inicia consentimentos sandbox. Use somente CPF fictício; ele passa pela requisição ao provedor e não é persistido, auditado, enfileirado nem usado como identificador local. A pessoa seleciona os produtos, revisa a prévia e confirma antes de gravar entidades financeiras locais. O worker habilita sincronização somente para vínculos confirmados; sem credenciais, não agenda chamadas Polp.
 
 Testes injetam o transporte por código. A cópia descartável de fonte E2E recebe um destino loopback verificado pelo harness; o runtime distribuído não aceita URL Polp por ambiente. Nenhuma suíte usa a Polp, Celcoin ou bancos reais.
+
+## Migração explícita de produção
+
+`npm run prod:migrate` usa somente o secret `DATABASE_MIGRATIONS_URL` (arquivo de URL pura, padrão `.env.production.migrations`) no serviço opt-in `migrate` da imagem `-tools`. `DATABASE_MIGRATIONS_SECRET_FILE` em `.env.production` permite configurar o caminho privado; não contém a credencial. Não há fallback para conexões de runtime/manutenção nem migração automática no Compose. Veja [pré-requisitos, configuração e falhas](operacao-self-hosted.md#migrações-de-produção-sob-demanda). Produção financeira privada permanece bloqueada.

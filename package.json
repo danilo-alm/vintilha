@@ -28,6 +28,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check:messages": "node scripts/check-messages.mjs",
     "check:runtime": "node --experimental-strip-types scripts/check-runtime-config.mjs",
+    "prod:migrate": "node scripts/production-migrate.mjs",
     "db:migrate:synthetic": "tsx scripts/migrate-synthetic.mts",
     "access:provision": "tsx scripts/provision-user.mts",
     "test:integration": "node scripts/test-postgres.mjs",

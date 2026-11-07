@@ -101,6 +101,14 @@ VINTILHA_IMAGE_REPOSITORY=ghcr.io/danilo-alm/vintilha
 VINTILHA_IMAGE_TAG=sha-<commit>
 ```
 
+Configure também o arquivo privado de migração conforme o [procedimento de produção](docs/operacao-self-hosted.md#migrações-de-produção-sob-demanda). Ele contém somente a URL de `vintilha_migrator`, fica fora do Git e não é entregue à web/worker. No checkout da mesma versão das imagens, execute antes de atualizar os serviços (Node suportado e Docker Compose; sem `npm ci`):
+
+```sh
+npm run prod:migrate
+```
+
+Só prossiga se o comando encerrar com código zero. `pull` e `up` não executam migrações automaticamente.
+
 ```sh
 docker compose --env-file .env.production --project-name vintilha \
   --file compose.production.yaml config
@@ -121,10 +129,10 @@ docker compose --env-file .env.production --project-name vintilha \
   --file compose.production.yaml down
 ```
 
-Produção privada ainda não está liberada para dados financeiros reais. Antes de habilitá-la, faltam o aceite operacional de KMS/IAM, configuração de serviços externos, processos separados de migração/manutenção e backup/restauração testados para banco, objetos e chaves. O runtime atual falha fechado para a aplicação privada em produção; não use a configuração de homologação como atalho.
+Produção privada ainda não está liberada para dados financeiros reais. Antes de habilitá-la, faltam o aceite operacional de KMS/IAM, configuração de serviços externos, validação operacional dos processos separados de migração/manutenção e backup/restauração testados para banco, objetos e chaves. O runtime atual falha fechado para a aplicação privada em produção; não use a configuração de homologação como atalho.
 
 ## Atualizações e parada
 
 O CI valida e publica as três imagens no GHCR após push em `main` ou em tags `v*`. Pull requests apenas validam os builds, sem publicação. Alterações locais só ficam disponíveis no servidor depois que o commit correspondente for publicado com sucesso; fixe essa versão em `VINTILHA_IMAGE_TAG` e mantenha o checkout de homologação no mesmo commit.
 
-Em desenvolvimento, `dev:up` reconstrói as imagens locais. Em homologação, `homolog:up` baixa web, worker e ferramentas do GHCR; ambos preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
+Em desenvolvimento, `dev:up` reconstrói as imagens locais. Em homologação, `homolog:up` baixa web, worker e ferramentas do GHCR; ambos preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e execute `npm run prod:migrate` com sucesso antes de `docker compose pull` e `docker compose up --detach` (usando os parâmetros de produção acima). `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
