@@ -78,7 +78,7 @@ Outros comandos: `npm run homolog:prepare` prepara a configuração; `npm run ho
 
 O Compose de produção é independente e não cria PostgreSQL, storage ou Redis locais: esses serviços precisam ser externos. Hoje, ele só inicia a web otimizada com a aplicação financeira privada desativada. O worker de produção é apenas um target preparado para distribuição; não o habilite.
 
-Para subir o site público em um servidor, crie `.env.production` fora do Git com a origem pública e a porta/endereço de publicação. O arquivo é usado para interpolar o Compose; no estado atual, somente `APP_URL` é passado ao container web. O Compose publica em `127.0.0.1:3000` por padrão, para um proxy TLS no host.
+Para subir o site público em um servidor, crie `.env.production` fora do Git com a origem pública, a porta/endereço de publicação e a referência das imagens publicadas pelo CI no GHCR. O Compose publica em `127.0.0.1:3000` por padrão, para um proxy TLS no host. `VINTILHA_IMAGE_TAG` aceita `latest`, uma versão ou a tag imutável `sha-<commit>` criada pelo CI; prefira fixar o SHA no servidor.
 
 Exemplo de `.env.production`:
 
@@ -86,6 +86,8 @@ Exemplo de `.env.production`:
 APP_URL=https://vintilha.seudominio.com
 WEB_BIND_ADDRESS=127.0.0.1
 WEB_PORT=3000
+VINTILHA_IMAGE_REPOSITORY=ghcr.io/danilo-alm/vintilha
+VINTILHA_IMAGE_TAG=sha-<commit>
 ```
 
 ```sh
@@ -93,7 +95,10 @@ docker compose --env-file .env.production --project-name vintilha \
   --file compose.production.yaml config
 
 docker compose --env-file .env.production --project-name vintilha \
-  --file compose.production.yaml up --build --detach
+  --file compose.production.yaml pull
+
+docker compose --env-file .env.production --project-name vintilha \
+  --file compose.production.yaml up --detach
 
 docker compose --env-file .env.production --project-name vintilha \
   --file compose.production.yaml ps
@@ -109,4 +114,4 @@ Produção privada ainda não está liberada para dados financeiros reais. Antes
 
 ## Atualizações e parada
 
-Em desenvolvimento e homologação, os comandos `dev:up` e `homolog:up` reconstroem as imagens e preservam volumes e chaves. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.
+Em desenvolvimento e homologação, os comandos `dev:up` e `homolog:up` reconstroem as imagens e preservam volumes e chaves. Em produção, atualize `VINTILHA_IMAGE_TAG` para um SHA publicado e rode `docker compose pull` seguido de `docker compose up --detach`. `dev:down` e `homolog:down` param containers e redes sem apagar esses dados. Faça cópia protegida das configurações privadas e dos volumes antes de qualquer manutenção; não remova chaves usadas por dados persistidos.

@@ -1,9 +1,8 @@
 # Independent model: never merge this with the development Compose file.
 services:
   web:
-    build:
-      context: .
-      target: production
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: always
     init: true
     restart: unless-stopped
     ports:
@@ -19,9 +18,8 @@ services:
   # acceptance, just as the private web runtime does; the tools profile avoids a restart loop.
   worker:
     profiles: [private-worker]
-    build:
-      context: .
-      target: worker
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-worker:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: always
     init: true
     stop_grace_period: 60s
     security_opt:
