@@ -30,7 +30,7 @@ O [e-mail transacional](email-transacional.md#testes) usa dublê de fornecedor e
 
 Cada arquivo de `tests/e2e` trata de um assunto, e cada teste verifica um comportamento: uma falha não impede os outros de rodar, e um teste pode ser repetido sozinho com `npm run test:e2e tests/e2e/cards.test.ts`.
 
-- **Um servidor por rodada, já compilado.** `support/global-setup.ts` cria o banco, sobe o servidor e compila todas as rotas antes do primeiro teste. Uma compilação lenta falha como compilação, e os testes medem só a aplicação. Não usa build de produção porque o runtime privado é bloqueado de propósito com `NODE_ENV=production`.
+- **Um servidor por rodada, já compilado.** `support/global-setup.ts` cria o banco, sobe o servidor e compila todas as rotas antes do primeiro teste. Uma compilação lenta falha como compilação, e os testes medem só a aplicação. Não usa build de produção porque, sem as flags exclusivas de homologação, o runtime privado é bloqueado de propósito com `NODE_ENV=production`.
 - **Isolamento por pessoa.** `signedIn()` cria uma pessoa com tenant próprio. Dados vêm de `support/seed.ts`, pela API real, com datas relativas a hoje. Só `administration.test.ts` cria o administrador, porque a instalação admite um único.
 - **Sem repetição automática.** `retry: 0` de propósito: um teste instável deve ser corrigido, não escondido.
 - **Erro no navegador reprova o teste.** Exceção não tratada e erro de hidratação fazem falhar o teste em que ocorreram.

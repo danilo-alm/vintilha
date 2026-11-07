@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { BrapiMarketData } from "@/adapters/connectors/brapi-market-data";
+import { BrapiTickerCatalog } from "@/adapters/connectors/brapi-ticker-catalog";
 import { unavailableConnectors } from "@/adapters/connectors/unavailable";
 import { noMarketCache } from "@/adapters/market-data/redis-cache";
 import {
@@ -12,17 +13,20 @@ import {
   type MarketDailyPrice,
   type MarketDataConnector,
   type MarketQuote,
+  type MarketTicker,
 } from "@/modules/connectors/ports";
 import {
   defaultMarketCachePolicy,
   MarketData,
   revisedFrom,
+  type MarketSearchView,
 } from "@/modules/market-data/application/market-data";
 import type {
   MarketArchive,
   MarketFastCache,
   MarketLookup,
 } from "@/modules/market-data/application/ports";
+import { MarketTickerCatalogSync } from "@/modules/market-data/application/ticker-catalog";
 import type { InvestmentsState } from "@/modules/investments/application/investments";
 import {
   InvestmentMarket,
@@ -308,6 +312,119 @@ describe("brapi connector", () => {
   });
 });
 
+describe("brapi ticker catalog connector", () => {
+  const page = (
+    current: number,
+    totalPages: number,
+    totalItems: number,
+    results: unknown[],
+  ) => ({
+    pagination: {
+      page: current,
+      totalPages,
+      totalItems,
+      hasNextPage: current < totalPages,
+    },
+    results,
+  });
+  const ticker = (symbol: string, over: Record<string, unknown> = {}) => ({
+    symbol,
+    name: `Ativo sintético ${symbol}`,
+    assetType: "stock",
+    subType: "stock",
+    currency: "BRL",
+    isActive: true,
+    quote: { regularMarketPrice: 123.45 },
+    ...over,
+  });
+  function catalog(answer: (url: URL) => Response | Promise<Response>) {
+    const calls: { url: URL; init: RequestInit }[] = [];
+    const fetcher = vi.fn(
+      async (input: URL | RequestInfo, init?: RequestInit) => {
+        const url = new URL(String(input));
+        calls.push({ url, init: init! });
+        return answer(url);
+      },
+    ) as unknown as typeof fetch;
+    return {
+      connector: new BrapiTickerCatalog(
+        "https://brapi.example.invalid",
+        fetcher,
+      ),
+      calls,
+    };
+  }
+
+  it("loads every page without a token and stores only active BRL identity and class", async () => {
+    const { connector, calls } = catalog((url) => {
+      const current = Number(url.searchParams.get("page"));
+      return respond(
+        200,
+        current === 1
+          ? page(1, 2, 4, [
+              ticker("SINT3"),
+              ticker("FICT11", {
+                assetType: "fund",
+                subType: "fii",
+                quote: { regularMarketPrice: 9.99 },
+              }),
+            ])
+          : page(2, 2, 4, [
+              ticker("OLD3", { isActive: false }),
+              ticker("USD3", { currency: "USD" }),
+            ]),
+      );
+    });
+
+    await expect(connector.listTickers()).resolves.toEqual([
+      { symbol: "FICT11", name: "Ativo sintético FICT11", category: "fii" },
+      { symbol: "SINT3", name: "Ativo sintético SINT3", category: "stock" },
+    ]);
+    expect(calls).toHaveLength(2);
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({
+      limit: "2000",
+      page: "1",
+      sortBy: "symbol",
+      sortOrder: "asc",
+    });
+    expect(new Headers(calls[0]!.init.headers).has("authorization")).toBe(
+      false,
+    );
+  });
+
+  it("rejects partial, changing, duplicate or malformed catalog snapshots", async () => {
+    const broken = [
+      { results: [ticker("SINT3")] },
+      page(1, 2, 3, [ticker("SINT3")]),
+      page(1, 1, 2, [ticker("SINT3")]),
+      page(1, 1, 1, [ticker("sint3")]),
+      page(1, 1, 1, [ticker("SINT3", { isActive: "yes" })]),
+      page(1, 1, 1, [ticker("SINT3", { currency: undefined })]),
+      page(1, 1, 1, [ticker("SINT3"), ticker("SINT3")]),
+    ];
+    for (const body of broken) {
+      const { connector } = catalog(() => respond(200, body));
+      await expect(connector.listTickers()).rejects.toMatchObject({
+        code: "invalid-response",
+      });
+    }
+  });
+
+  it("does not turn an empty provider result into a valid snapshot", async () => {
+    const { connector } = catalog(() => respond(200, page(1, 1, 0, [])));
+    await expect(connector.listTickers()).rejects.toMatchObject({
+      code: "invalid-response",
+    });
+  });
+
+  it("maps provider errors to closed failures", async () => {
+    const { connector } = catalog(() => respond(503, { message: "private" }));
+    await expect(connector.listTickers()).rejects.toMatchObject({
+      code: "provider-unavailable",
+    });
+  });
+});
+
 // ---- cache layers ----
 const syntheticQuote = (price = "41.18"): MarketQuote => ({
   symbol: "SINT3",
@@ -356,6 +473,16 @@ class MemoryArchive implements MarketArchive {
   quotes = new Map<string, { quote: MarketQuote; fetchedAt: string }>();
   lookups = new Map<string, MarketLookup & { seriesFrom?: string | null }>();
   prices = new Map<string, Map<string, MarketDailyPrice>>();
+  catalogs = new Map<
+    string,
+    {
+      tickers: MarketTicker[];
+      checkedAt: string | null;
+      nextAttemptAt: string;
+      leaseUntil: string | null;
+      leaseToken: string | null;
+    }
+  >();
   reads = 0;
   async quote(source: string, symbol: string) {
     this.reads += 1;
@@ -411,6 +538,74 @@ class MemoryArchive implements MarketArchive {
       seriesFrom: restartAt ?? previous?.seriesFrom ?? null,
     });
   }
+  async searchTickers(source: string, query: string, limit: number) {
+    this.reads += 1;
+    const catalog = this.catalogs.get(source);
+    if (!catalog?.checkedAt)
+      return { source: null, checkedAt: null, tickers: [] };
+    const matches = catalog.tickers.filter(
+      ({ symbol, name }) =>
+        symbol.includes(query) || name?.toUpperCase().includes(query),
+    );
+    return {
+      source,
+      checkedAt: catalog.checkedAt,
+      tickers: matches.slice(0, limit),
+    };
+  }
+  async claimTickerCatalogSync(
+    source: string,
+    now: string,
+    leaseUntil: string,
+  ) {
+    const state = this.catalogs.get(source) ?? {
+      tickers: [],
+      checkedAt: null,
+      nextAttemptAt: "1970-01-01T00:00:00.000Z",
+      leaseUntil: null,
+      leaseToken: null,
+    };
+    if (
+      Date.parse(state.nextAttemptAt) > Date.parse(now) ||
+      (state.leaseUntil && Date.parse(state.leaseUntil) > Date.parse(now))
+    )
+      return null;
+    state.leaseUntil = leaseUntil;
+    state.leaseToken = `lease-${source}-${now}`;
+    this.catalogs.set(source, state);
+    return state.leaseToken;
+  }
+  async saveTickerCatalog(
+    source: string,
+    tickers: readonly MarketTicker[],
+    at: string,
+    nextAttemptAt: string,
+    leaseToken: string,
+  ) {
+    const state = this.catalogs.get(source);
+    if (!state?.leaseUntil || state.leaseToken !== leaseToken)
+      throw new Error("No ticker catalog lease");
+    this.catalogs.set(source, {
+      tickers: [...tickers],
+      checkedAt: at,
+      nextAttemptAt,
+      leaseUntil: null,
+      leaseToken: null,
+    });
+  }
+  async failTickerCatalogSync(
+    source: string,
+    _failure: MarketDataFailure["code"],
+    nextAttemptAt: string,
+    leaseToken: string,
+  ) {
+    const state = this.catalogs.get(source);
+    if (state?.leaseToken === leaseToken) {
+      state.leaseUntil = null;
+      state.nextAttemptAt = nextAttemptAt;
+      state.leaseToken = null;
+    }
+  }
 }
 function provider(over: Partial<MarketDataConnector> = {}) {
   return {
@@ -444,6 +639,122 @@ function layers(over: Partial<MarketDataConnector> = {}) {
   );
   return { clock, cache, archive, source, market };
 }
+
+describe("ticker catalog worker sync", () => {
+  const now = "2026-11-04T20:30:00.000Z";
+  const tickers: MarketTicker[] = [
+    { symbol: "SINT3", name: "Empresa Sintética", category: "stock" },
+  ];
+  const connector = (listTickers: () => Promise<MarketTicker[]>) => ({
+    source: "brapi",
+    listTickers: vi.fn(listTickers),
+  });
+
+  it("writes one complete daily snapshot and skips until its next due time", async () => {
+    const { archive } = layers();
+    const provider = connector(async () => tickers);
+    const sync = new MarketTickerCatalogSync(
+      provider,
+      archive,
+      () => new Date(now),
+    );
+    await expect(sync.runIfDue()).resolves.toEqual({
+      status: "updated",
+      count: 1,
+    });
+    await expect(sync.runIfDue()).resolves.toEqual({ status: "skipped" });
+    expect(provider.listTickers).toHaveBeenCalledTimes(1);
+    await expect(
+      archive.searchTickers("brapi", "SINT", 8),
+    ).resolves.toMatchObject({
+      source: "brapi",
+      checkedAt: now,
+      tickers,
+    });
+  });
+
+  it("serializes concurrent workers with a database lease", async () => {
+    const { archive } = layers();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const provider = connector(async () => {
+      await held;
+      return tickers;
+    });
+    const sync = new MarketTickerCatalogSync(
+      provider,
+      archive,
+      () => new Date(now),
+    );
+    const first = sync.runIfDue();
+    await expect(sync.runIfDue()).resolves.toEqual({ status: "skipped" });
+    release();
+    await expect(first).resolves.toMatchObject({ status: "updated" });
+    expect(provider.listTickers).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the last good catalog when the provider fails and retries later", async () => {
+    const { archive } = layers();
+    const lease = await archive.claimTickerCatalogSync(
+      "brapi",
+      "2026-11-03T20:30:00.000Z",
+      "2026-11-03T20:40:00.000Z",
+    );
+    await archive.saveTickerCatalog(
+      "brapi",
+      tickers,
+      "2026-11-03T20:30:00.000Z",
+      now,
+      lease!,
+    );
+    const sync = new MarketTickerCatalogSync(
+      connector(async () => {
+        throw new MarketDataFailure("timeout");
+      }),
+      archive,
+      () => new Date(now),
+    );
+    await expect(sync.runIfDue()).resolves.toEqual({
+      status: "failed",
+      failure: "timeout",
+    });
+    await expect(
+      archive.searchTickers("brapi", "SINT", 8),
+    ).resolves.toMatchObject({
+      checkedAt: "2026-11-03T20:30:00.000Z",
+      tickers,
+    });
+    await expect(sync.runIfDue()).resolves.toEqual({ status: "skipped" });
+  });
+
+  it("rejects empty, duplicate and malformed snapshots without replacing data", async () => {
+    const invalid: MarketTicker[][] = [
+      [],
+      [...tickers, tickers[0]!],
+      [{ symbol: "invalid", name: null, category: "stock" }],
+    ];
+    for (const answer of invalid) {
+      const { archive } = layers();
+      const sync = new MarketTickerCatalogSync(
+        connector(async () => answer),
+        archive,
+        () => new Date(now),
+      );
+      await expect(sync.runIfDue()).resolves.toEqual({
+        status: "failed",
+        failure: "invalid-response",
+      });
+      await expect(
+        archive.searchTickers("brapi", "SINT", 8),
+      ).resolves.toMatchObject({
+        source: null,
+        tickers: [],
+      });
+    }
+  });
+});
 
 describe("market data cache layers", () => {
   it("asks the provider once, then serves the first layer without touching the archive", async () => {
@@ -637,6 +948,74 @@ describe("market data cache layers", () => {
   });
 });
 
+describe("ticker catalog search", () => {
+  const found = [
+    { symbol: "SINT3", name: "Sintética ON", category: "stock" as const },
+  ];
+  it("searches the last complete database snapshot without querying the provider", async () => {
+    const { market, source, archive } = layers();
+    const lease = await archive.claimTickerCatalogSync(
+      "brapi",
+      "2026-11-04T20:30:00.000Z",
+      "2026-11-04T20:40:00.000Z",
+    );
+    await archive.saveTickerCatalog(
+      "brapi",
+      found,
+      "2026-11-04T20:30:00.000Z",
+      "2026-11-05T20:30:00.000Z",
+      lease!,
+    );
+    await expect(market.search(" sint ")).resolves.toEqual({
+      status: "found",
+      source: "brapi",
+      tickers: found,
+    });
+    await expect(market.search("SINT")).resolves.toMatchObject({
+      tickers: found,
+    });
+    expect(source.quote).not.toHaveBeenCalled();
+    expect(archive.reads).toBe(2);
+  });
+  it("keeps search available when quote data is not configured", async () => {
+    const { market, archive } = layers({ configured: false });
+    const lease = await archive.claimTickerCatalogSync(
+      "brapi",
+      "2026-11-04T20:30:00.000Z",
+      "2026-11-04T20:40:00.000Z",
+    );
+    await archive.saveTickerCatalog(
+      "brapi",
+      found,
+      "2026-11-04T20:30:00.000Z",
+      "2026-11-05T20:30:00.000Z",
+      lease!,
+    );
+    await expect(market.search("SINT")).resolves.toMatchObject({
+      status: "found",
+      tickers: found,
+    });
+  });
+  it("returns a closed unavailable state before the first snapshot", async () => {
+    const { market } = layers();
+    await expect(market.search("SINT")).resolves.toEqual({
+      status: "unavailable",
+      source: "brapi",
+      failure: "not-configured",
+    });
+  });
+  it.each(["S", "", "PETR4; DROP", "x".repeat(41)])(
+    "refuses the query %j before any layer",
+    async (query) => {
+      const { market, source } = layers();
+      await expect(market.search(query)).rejects.toMatchObject({
+        code: "invalid",
+      });
+      expect(source.quote).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("daily history reuse", () => {
   it("stores the series and reads it again without the provider", async () => {
     const { market, source, cache } = layers();
@@ -734,7 +1113,7 @@ const assetFor = (over: Partial<Asset> = {}): Asset => ({
   archived: false,
   name: "Empresa Sintética",
   ticker: "SINT3",
-  assetClass: "stock-on",
+  assetClass: "stock",
   listed: true,
   currency: "BRL",
   ...over,
@@ -758,7 +1137,11 @@ function useCase(
     stale: false,
     failure: null,
   },
-  options: { configured?: boolean; today?: string } = {},
+  options: {
+    configured?: boolean;
+    today?: string;
+    search?: MarketSearchView;
+  } = {},
 ) {
   const stores: Record<string, MemoryState<InvestmentsState>> = {
     [tenants.a]: new MemoryState(emptyState(assets)),
@@ -779,6 +1162,19 @@ function useCase(
         throw new ApplicationFailure("forbidden");
       return stores[context.tenantId]!.read();
     },
+    activeTickerIds: async (
+      context: { tenantId: string; capability?: string },
+      tickers: readonly string[],
+    ) => {
+      if (context.capability !== "investments:read")
+        throw new ApplicationFailure("forbidden");
+      const { assets } = await stores[context.tenantId]!.read();
+      return new Map(
+        assets.flatMap(({ id, ticker, archived }) =>
+          ticker && tickers.includes(ticker) && !archived ? [[ticker, id]] : [],
+        ),
+      );
+    },
     change: <T>(
       context: { tenantId: string; capability?: string },
       change: (state: InvestmentsState) => T,
@@ -792,6 +1188,10 @@ function useCase(
     source: "brapi",
     configured: options.configured ?? true,
     quote: vi.fn(async () => view),
+    search: vi.fn(
+      async (): Promise<MarketSearchView> =>
+        options.search ?? { status: "found", source: "brapi", tickers: [] },
+    ),
     history: vi.fn(async () => ({
       status: "found" as const,
       source: "brapi",
@@ -823,6 +1223,18 @@ const holdingOf = (assetId: string) => ({
 });
 
 describe("market context for the person's investments", () => {
+  it("suggests the quote without consulting daily history", async () => {
+    const asset = assetFor();
+    const { service, market } = useCase([asset]);
+    await expect(
+      service.assetQuote("session-a", asset.id),
+    ).resolves.toMatchObject({
+      eligible: true,
+      quote: { status: "found", quote: { price: "41.18" } },
+    });
+    expect(market.quote).toHaveBeenCalledWith(asset.ticker);
+    expect(market.history).not.toHaveBeenCalled();
+  });
   it("reads the shared cache with the ticker only and proposes a dated quote", async () => {
     const asset = assetFor();
     const { service, market } = useCase([asset]);
@@ -839,6 +1251,65 @@ describe("market context for the person's investments", () => {
         price: "41.18",
         existing: null,
       },
+    });
+  });
+  it("searches tickers with the typed text only and points to assets already registered", async () => {
+    const asset = assetFor();
+    const archived = { ...assetFor(), ticker: "INFR11", archived: true };
+    const { service, market } = useCase([asset, archived], undefined, {
+      search: {
+        status: "found",
+        source: "brapi",
+        tickers: [
+          { symbol: "SINT3", name: "Sintética ON", category: "stock" },
+          { symbol: "INFR11", name: "Infra Fictícia", category: "fund" },
+        ],
+      },
+    });
+    await expect(service.searchTickers("session-a", "sint")).resolves.toEqual({
+      status: "found",
+      failure: null,
+      tickers: [
+        {
+          symbol: "SINT3",
+          name: "Sintética ON",
+          kind: "stock",
+          assetId: asset.id,
+        },
+        {
+          symbol: "INFR11",
+          name: "Infra Fictícia",
+          kind: "fund-listed",
+          assetId: null,
+        },
+      ],
+    });
+    expect(market.search).toHaveBeenCalledWith("sint");
+    // Another person sees the same listing, never this person's asset.
+    await expect(
+      service.searchTickers("session-b", "sint"),
+    ).resolves.toMatchObject({
+      tickers: [{ assetId: null }, { assetId: null }],
+    });
+    await expect(service.searchTickers("session-a", "s")).rejects.toMatchObject(
+      { code: "invalid" },
+    );
+    await expect(
+      service.searchTickers(undefined, "sint"),
+    ).rejects.toBeDefined();
+  });
+  it("answers an unavailable search without tickers, so the form stays manual", async () => {
+    const { service } = useCase([assetFor()], undefined, {
+      search: {
+        status: "unavailable",
+        source: "brapi",
+        failure: "not-configured",
+      },
+    });
+    await expect(service.searchTickers("session-a", "sint")).resolves.toEqual({
+      status: "unavailable",
+      failure: "not-configured",
+      tickers: [],
     });
   });
   it("calls the price of an open session delayed, not close", () => {

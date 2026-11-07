@@ -1,6 +1,8 @@
 # Worker: execução e operação
 
-Implementação de **05/11/2026**, autorizada pelo usuário a partir do [plano](plano-worker.md). O worker é uma segunda entrada Node.js do monólito modular, com os mesmos casos de uso financeiros da web e pg-boss **12.38.0**. Continua restrito ao desenvolvimento com dados inventados. Não ativa Pluggy, brapi ou IA e não libera dados privados reais em produção.
+Implementação de **05/11/2026**, autorizada pelo usuário a partir do [plano](plano-worker.md). O worker é uma segunda entrada Node.js do monólito modular, com os mesmos casos de uso financeiros da web e pg-boss **12.38.0**. Opera na instalação de desenvolvimento/homologação sintética, sem contas, extratos ou valores pessoais reais. Isso não abrange dados públicos de mercado: a sincronização autorizada consulta somente metadados de tickers, não cotações.
+
+Atualização em **06/11/2026**: o Compose de homologação seleciona o target otimizado do worker e injeta `VINTILHA_HOMOLOGATION=true` com `VINTILHA_SYNTHETIC_DATABASE=true`, permitindo que o worker processe dados da instalação sintética com a KEK local. As flags são uma confirmação operacional, não uma classificação automática dos dados. O Compose normal de produção não recebe essa exceção.
 
 ## Responsabilidades implementadas
 
@@ -9,10 +11,13 @@ Implementação de **05/11/2026**, autorizada pelo usuário a partir do [plano](
 | `reports.refresh`       | Executa agendas ativas sem visita à página. Processa uma ocorrência atrasada por agenda a cada rodada; avança `nextRun` junto da gravação, sob o lock do repositório.                | Versão persistida de resumo, categorias, fluxo de caixa, bases de cartões, orçamento ou patrimônio, conforme a agenda. |
 | `notifications.refresh` | Recalcula alertas de vencimentos, orçamento, projeção negativa e pendências. A central e o contador consultam apenas o persistido; leitura, silêncio e preferências são preservados. | Notificações internas; não envia e-mail/push.                                                                          |
 | `reports.pdf`           | Renderiza uma versão salva no Chromium, cifra e publica o arquivo no storage privado.                                                                                                | PDF por versão, idioma e versão do template; nunca recalcula os números no download.                                   |
+| Catálogo de tickers (`dispatch`) | Em cada rodada de despacho, tenta assumir um lease; só consulta a brapi se o snapshot diário estiver vencido.                                                                                        | Snapshot completo de tickers ativos em BRL e sua classe, compartilhado e sem tenant.                                    |
 
 CSV, importação e exportação integral mantêm os fluxos existentes. Recorrências continuam previsões até a confirmação de pagamento. O worker não executa backup privilegiado, migrações, provisionamento ou tarefas arbitrárias recebidas por HTTP.
 
 Desde 05/11/2026, o worker também executa `email.send`, para mensagens do [e-mail transacional](email-transacional.md). É o único processo com a chave do provedor. Nenhum fluxo do produto pede e-mail, e `notifications.refresh` continua sem enviar nada.
+
+Desde 06/11/2026, o worker também mantém o catálogo de tickers da bolsa. A tarefa usa a rota pública da brapi, sem token, e grava apenas símbolo, nome, classe, condição ativa e timestamps no schema compartilhado `vintilha_market`. A atualização acontece no máximo a cada 24 horas, com lease entre instâncias, nova tentativa após uma hora quando o provedor falha e substituição atômica apenas após receber um snapshot completo. Ela não consulta nem atualiza preços. A web busca sugestões no PostgreSQL e não faz uma requisição externa por termo digitado.
 
 ## Fluxo e autorização
 
@@ -80,7 +85,7 @@ npm run worker:build
 
 Targets Docker `worker-development` e `worker` incluem Chromium/fontes; a imagem web não inclui os binários do navegador. O worker executa sem root e com sandbox Chromium habilitado, tmpfs para temporários, memória compartilhada limitada e [perfil seccomp](../docker/chromium-seccomp.json) derivado do Moby `seccomp/v0.3.0`, com namespaces recomendados pelo Playwright e `chroot` usado pelo sandbox após remover todas as capabilities. A [procedência e adaptação](../docker/NOTICE.md) ficam versionadas; não há fallback silencioso para desativar sandbox.
 
-O CI constrói web/worker em PR e publica imagens separadas (`<repository>` e `<repository>-worker`) com a mesma referência de commit em pushes aprovados. Não faz deploy. O Compose de produção continua independente e prepara o worker em perfil explícito `private-worker`, com serviços externos. O próprio runtime recusa `NODE_ENV=production`: o incremento não libera uso privado real, KMS/IAM nem recuperação de produção.
+O CI constrói web/worker em PR e publica imagens separadas (`<repository>` e `<repository>-worker`) com a mesma referência de commit em pushes aprovados. Não faz deploy. O Compose de produção continua independente e prepara o worker em perfil explícito `private-worker`, com serviços externos. Sem as flags exclusivas de homologação, o runtime recusa `NODE_ENV=production`; homologação não libera uso privado real, KMS/IAM nem recuperação de produção.
 
 ## Verificação
 

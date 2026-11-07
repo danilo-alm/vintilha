@@ -1,5 +1,7 @@
 # Fundação persistente: identidade, proteção e contas
 
+Atualização em **06/11/2026**: o Compose separado seleciona os targets web/worker otimizados. `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` libera o runtime privado de web/worker e a KEK local nesse ambiente; a flag não seleciona o build nem detecta se os valores informados são reais.
+
 > **D-36 (02/11/2026):** contas deixaram de ser cifradas; só valores financeiros são cifrados. As tabelas e o mapa físico de contas abaixo descrevem o estado inicial; veja [módulos persistentes](modulos-persistentes.md#política-de-cifra-d-36).
 >
 > **Chave por tenant (02/11/2026, migration `0008`):** valores financeiros usam uma DEK por tenant/finalidade/versão (D-30), registrada em `vintilha.data_keys` e mantida em cache de memória com prazo; o envelope de valores (formato 2) não carrega DEK e não há chamada KMS por registro. O formato v1 abaixo, com DEK nova por revisão, vale agora apenas para os registros de identidade.
@@ -100,7 +102,7 @@ npm run dev
 
 O provisionamento exige a role migrator e é atômico: usuário, espaço exclusivo e credencial cifrada. O comando de usuário não cria admin de plataforma; o [bootstrap próprio](administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta) o provisiona explicitamente. Não há primeiro usuário público privilegiado. Configurar MFA por fluxo Better Auth está testado no backend; a gestão geral de segurança e recuperação do proprietário continuam pendentes; o bootstrap administrativo e senhas temporárias de participantes foram acrescentados no complemento de [administração](administracao-e-manutencao.md). O login já atende usuários com MFA habilitado.
 
-`npm run check:runtime -- web|worker|migrations|maintenance` verifica sintaxe e fronteiras de configuração, sem conexão ou provisionamento. Erros mostram nomes de variáveis, nunca seus valores. A imagem/Compose de produção ainda não distribui finanças prontas; aplicação privada é bloqueada nesse modo. O Compose local atual já prepara a infraestrutura desta fatia, conforme o guia próprio.
+`npm run check:runtime -- web|worker|migrations|maintenance` verifica sintaxe e fronteiras de configuração, sem conexão ou provisionamento. Erros mostram nomes de variáveis, nunca seus valores. O Compose normal de produção ainda não distribui finanças prontas e bloqueia a aplicação privada; o Compose separado de homologação libera a aplicação privada somente com as flags descritas em [ambiente de homologação](ambiente-homologacao.md). O Compose local atual já prepara a infraestrutura desta fatia, conforme o guia próprio.
 
 ## Limpeza de demonstração solicitada
 

@@ -41,12 +41,13 @@ import {
 } from "@/adapters/platform/probes";
 import { JobQueueProbe } from "@/adapters/jobs/probe";
 import { EmailServiceProbe } from "@/adapters/email/panel";
+import { privateRuntimeAllowed } from "./private-runtime";
 import packageManifest from "../../package.json";
 
 async function composeApplication() {
   if (
     process.env.VINTILHA_APP_ENABLED !== "true" ||
-    process.env.NODE_ENV === "production"
+    !privateRuntimeAllowed(process.env)
   )
     throw new Error("Private application unavailable");
   const { connectionString } = databaseConfiguration("web", process.env);

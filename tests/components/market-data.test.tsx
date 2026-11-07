@@ -78,7 +78,7 @@ const existing = {
 const panel = (name = "Preço de mercado") =>
   screen.findByRole("region", { name });
 const renderPanel = (options: Parameters<typeof renderUi>[1] = {}) =>
-  renderUi(<MarketPanel assetId={assetId} source="brapi" />, options);
+  renderUi(<MarketPanel assetId={assetId} />, options);
 
 describe("MarketPanel", () => {
   it("shows a skeleton while the market answers, without blocking", async () => {
@@ -101,13 +101,12 @@ describe("MarketPanel", () => {
     );
   });
 
-  it("presents the delayed price with source, change and times (pt-BR)", async () => {
+  it("presents the delayed price with change and times, never the provider's name (pt-BR)", async () => {
     stubFetch(jsonResponse(found()));
     renderPanel();
     const region = await panel();
     await within(region).findByText("SINT3");
     expect(region).toHaveTextContent("Empresa Sintética S.A.");
-    expect(region).toHaveTextContent("fonte brapi");
     expect(within(region).getByText("Atrasado")).toBeInTheDocument();
     expect(region).toHaveTextContent(/R\$\s?32,45/u);
     expect(region).toHaveTextContent("+1,41%");
@@ -127,8 +126,9 @@ describe("MarketPanel", () => {
       }),
     ).toBeEnabled();
     expect(region).toHaveTextContent(
-      "Entra em Cotações como fechamento, fonte brapi.",
+      "Entra em Cotações como fechamento, com fonte Mercado (atrasado).",
     );
+    expect(region).not.toHaveTextContent(/brapi/iu);
     expect(within(region).queryByText("Desatualizado")).toBeNull();
   });
 
@@ -137,7 +137,7 @@ describe("MarketPanel", () => {
     renderPanel({ locale: "en" });
     const region = await panel("Market price");
     await within(region).findByText("SINT3");
-    expect(region).toHaveTextContent("source brapi");
+    expect(region).not.toHaveTextContent(/brapi/iu);
     expect(within(region).getByText("Delayed")).toBeInTheDocument();
     expect(region).toHaveTextContent(/R\$\s?32\.45/u);
     expect(region).toHaveTextContent(/Price as of 11\/5\/26,? 5:07\s?PM/u);
@@ -180,7 +180,7 @@ describe("MarketPanel", () => {
     expect(region).toHaveTextContent(/R\$\s?32,45/u);
   });
 
-  it("says the source has no data for the ticker, with a neutral zero and the next step (en)", async () => {
+  it("says the source has no price for the ticker and gives the next step (en)", async () => {
     stubFetch(
       jsonResponse(
         found({
@@ -198,20 +198,17 @@ describe("MarketPanel", () => {
         }),
       ),
     );
-    const { container } = renderPanel({ locale: "en" });
+    renderPanel({ locale: "en" });
     const region = await panel("Market price");
     expect(
       await within(region).findByText(
-        "brapi has no data for SINT3. Check the ticker under Edit asset.",
+        "The market source has no price for SINT3. Check the ticker under Edit asset or add a quote manually.",
       ),
     ).toBeInTheDocument();
-    expect(container.querySelector("[data-zero-state]")).toHaveTextContent(
-      /R\$\s?0\.00/u,
-    );
+    expect(region).not.toHaveTextContent(/R\$/u);
     expect(region).toHaveTextContent(
       "The source has no daily closes for SINT3.",
     );
-    expect(region).toHaveTextContent("To record a quote now, use Add quote.");
     expect(
       within(region).queryByRole("button", { name: /Record/u }),
     ).toBeNull();
@@ -364,9 +361,7 @@ describe("MarketPanel", () => {
 
   it("shows no record action for an archived asset", async () => {
     stubFetch(jsonResponse(found()));
-    renderUi(
-      <MarketPanel assetId={assetId} source="brapi" recordable={false} />,
-    );
+    renderUi(<MarketPanel assetId={assetId} recordable={false} />);
     const region = await panel();
     await within(region).findByText("SINT3");
     expect(within(region).queryByRole("button", { name: /Registrar/u })).toBe(
@@ -375,14 +370,210 @@ describe("MarketPanel", () => {
   });
 });
 
+/** Weekday sessions from 03/08 to 04/11/2026, with invented closes: 21 + cents of the index. */
+function weekdaySeries() {
+  const prices: { date: string; close: string; adjustedClose: null }[] = [];
+  for (
+    let at = Date.parse("2026-08-03T12:00:00Z");
+    at <= Date.parse("2026-11-04T12:00:00Z");
+    at += 86_400_000
+  ) {
+    const weekday = new Date(at).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    prices.push({
+      date: new Date(at).toISOString().slice(0, 10),
+      close: (21 + prices.length / 100).toFixed(2),
+      adjustedClose: null,
+    });
+  }
+  return prices;
+}
+const withHistory = (prices: { date: string; close: string }[]) =>
+  found({
+    history: {
+      status: "found",
+      source: "brapi",
+      prices: prices.map((p) => ({ ...p, adjustedClose: null })),
+      checkedAt: minutesAgo(60),
+      stale: false,
+      failure: null,
+    },
+  });
+
+describe("MarketPanel chart periods", () => {
+  it("offers 5D, 1M and 3M over a daily series, never an intraday day, widest first", async () => {
+    stubFetch(jsonResponse(withHistory(weekdaySeries())));
+    renderPanel();
+    const region = await panel();
+    const periods = await within(region).findByRole("radiogroup", {
+      name: "Período",
+    });
+    const radios = within(periods).getAllByRole("radio");
+    expect(radios.map((r) => r.closest("label")?.textContent)).toEqual([
+      "5DÚltimos 5 dias",
+      "1MÚltimo mês",
+      "3MÚltimos 3 meses",
+    ]);
+    expect(within(periods).queryByRole("radio", { name: /1D|1 dia/u })).toBe(
+      null,
+    );
+    // Default: the widest window, counted back from the latest session (04/11), not from today.
+    expect(
+      within(periods).getByRole("radio", { name: "Últimos 3 meses" }),
+    ).toBeChecked();
+    expect(region).toHaveTextContent(
+      "Fechamentos diários · 05/08/2026 – 04/11/2026",
+    );
+    expect(region).toHaveTextContent(/Primeiro · 05\/08\s*R\$\s?21,02/u);
+    expect(region).toHaveTextContent(/Último · 04\/11\s*R\$\s?21,67/u);
+  });
+
+  it("switches the summary to the chosen window with the keyboard", async () => {
+    stubFetch(jsonResponse(withHistory(weekdaySeries())));
+    renderPanel({ locale: "en" });
+    const region = await panel("Market price");
+    const periods = await within(region).findByRole("radiogroup", {
+      name: "Period",
+    });
+    await userEvent.click(
+      within(periods).getByRole("radio", { name: "Last 5 days" }),
+    );
+    // The last five calendar days contain closes on 02/11, 03/11 and 04/11.
+    expect(region).toHaveTextContent("Daily closes · 11/02/2026 – 11/04/2026");
+    expect(region).toHaveTextContent(/First · 11\/02\s*R\$\s?21\.65/u);
+    expect(region).toHaveTextContent(/Low · 11\/02\s*R\$\s?21\.65/u);
+    expect(region).toHaveTextContent(/High · 11\/04\s*R\$\s?21\.67/u);
+    await userEvent.keyboard("{ArrowRight}");
+    const month = within(periods).getByRole("radio", { name: "Last month" });
+    expect(month).toBeChecked();
+    expect(month).toHaveFocus();
+    // One calendar month before 04/11 is 04/10: sessions after it start on 05/10.
+    expect(region).toHaveTextContent("Daily closes · 10/05/2026 – 11/04/2026");
+  });
+
+  it("hides 3M when the series does not go back more than a month", async () => {
+    stubFetch(
+      jsonResponse(
+        withHistory(weekdaySeries().filter((p) => p.date >= "2026-10-05")),
+      ),
+    );
+    renderPanel();
+    const periods = await within(await panel()).findByRole("radiogroup", {
+      name: "Período",
+    });
+    expect(
+      within(periods)
+        .getAllByRole("radio")
+        .map((r) => r.closest("label")?.textContent),
+    ).toEqual(["5DÚltimos 5 dias", "1MÚltimo mês"]);
+    expect(
+      within(periods).getByRole("radio", { name: "Último mês" }),
+    ).toBeChecked();
+  });
+
+  it("offers no period when every window would show the same sessions", async () => {
+    stubFetch(
+      jsonResponse(
+        withHistory([
+          { date: "2026-11-02", close: "30" },
+          { date: "2026-11-03", close: "31" },
+          { date: "2026-11-04", close: "32" },
+        ]),
+      ),
+    );
+    renderPanel();
+    const region = await panel();
+    await within(region).findByText(/Fechamentos diários · 02\/11\/2026/u);
+    expect(within(region).queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("shows the empty chart with a single close, without drawing a line", async () => {
+    stubFetch(jsonResponse(withHistory([{ date: "2026-11-04", close: "32" }])));
+    const { container } = renderPanel();
+    const region = await panel();
+    expect(
+      await within(region).findByText(
+        "Há menos de dois fechamentos diários no período disponível.",
+      ),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[data-chart-graphic]")).toBeNull();
+    expect(within(region).queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("keeps the periods but hides the chart and closes in privacy mode", async () => {
+    stubFetch(jsonResponse(withHistory(weekdaySeries())));
+    const { container } = renderPanel({ hidden: true });
+    const region = await panel();
+    await userEvent.click(
+      await within(region).findByRole("radio", { name: "Últimos 5 dias" }),
+    );
+    expect(region).toHaveTextContent("02/11/2026 – 04/11/2026");
+    expect(region).not.toHaveTextContent("21,65");
+    expect(container.querySelector("[data-chart-graphic]")).toBeNull();
+  });
+
+  it("names a kept market quote by its role, not the provider", async () => {
+    stubFetch(
+      jsonResponse(
+        found({
+          candidate: {
+            ...existing,
+            existing: { price: "32.1", source: "brapi", nature: "close" },
+          },
+        }),
+      ),
+    );
+    renderPanel({ locale: "en" });
+    const region = await panel("Market price");
+    const note = await within(region).findByText(
+      /You already have a 11\/05\/2026 quote/u,
+    );
+    expect(note).toHaveTextContent(/R\$\s?32\.10\s·\sMarket \(delayed\)/u);
+    expect(region).not.toHaveTextContent(/brapi/iu);
+  });
+
+  it("keeps the absent price neutral and small, never the large figure", async () => {
+    stubFetch(
+      jsonResponse(
+        found({
+          quote: {
+            status: "not-found",
+            source: "brapi",
+            checkedAt: minutesAgo(1),
+          },
+          candidate: null,
+        }),
+      ),
+    );
+    renderPanel();
+    const region = await panel();
+    await within(region).findByText(/A fonte de mercado não tem preço/u);
+    expect(within(region).getByText("—")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(region).not.toHaveTextContent(/R\$\s?0,00/u);
+    expect(within(region).queryByText("Atrasado")).toBeNull();
+  });
+});
+
 describe("MarketIneligibleNote", () => {
   it.each([
     ["not-listed", /Ativo fora de bolsa não tem preço público/u],
     ["crypto", /Criptoativos não têm preço nesta fonte de mercado/u],
-  ] as const)("explains %s with the next step", (reason, text) => {
-    renderUi(<MarketIneligibleNote reason={reason} />);
-    expect(screen.getByRole("note")).toHaveTextContent(text);
-  });
+    ["not-configured", /não estão configurados nesta instalação/u],
+  ] as const)(
+    "explains %s without a fabricated value and gives the next step",
+    (reason, text) => {
+      renderUi(<MarketIneligibleNote reason={reason} />);
+      expect(screen.getByRole("note")).toHaveTextContent(text);
+      expect(
+        screen.getByRole("region", { name: "Preço de mercado" }),
+      ).not.toHaveTextContent(/brapi|Indisponível|Sem dados/iu);
+      expect(screen.getByText("—")).toBeVisible();
+      expect(screen.queryByText(/R\$/u)).toBeNull();
+    },
+  );
 });
 
 describe("RecordMarketQuotesButton", () => {
@@ -393,7 +584,7 @@ describe("RecordMarketQuotesButton", () => {
         counts: { recorded: 2, kept: 1, notFound: 0, unavailable: 1 },
       }),
     );
-    renderUi(<RecordMarketQuotesButton source="brapi" />, { locale: "en" });
+    renderUi(<RecordMarketQuotesButton />, { locale: "en" });
     await userEvent.click(
       screen.getByRole("button", { name: "Record market quotes" }),
     );
@@ -415,7 +606,7 @@ describe("RecordMarketQuotesButton", () => {
         counts: { recorded: 0, kept: 0, notFound: 0, unavailable: 0 },
       }),
     );
-    renderUi(<RecordMarketQuotesButton source="brapi" />);
+    renderUi(<RecordMarketQuotesButton />);
     await userEvent.click(
       screen.getByRole("button", { name: "Registrar cotações de mercado" }),
     );
@@ -433,7 +624,7 @@ describe("RecordMarketQuotesButton", () => {
         counts: { recorded: 1, kept: 2, notFound: 3, unavailable: 0 },
       }),
     );
-    renderUi(<RecordMarketQuotesButton source="brapi" />);
+    renderUi(<RecordMarketQuotesButton />);
     await userEvent.click(
       screen.getByRole("button", { name: "Registrar cotações de mercado" }),
     );
@@ -446,7 +637,7 @@ describe("RecordMarketQuotesButton", () => {
 
   it("reports a failure without refreshing", async () => {
     stubFetch(jsonResponse({ error: "serviceUnavailable" }, 503));
-    renderUi(<RecordMarketQuotesButton source="brapi" />);
+    renderUi(<RecordMarketQuotesButton />);
     await userEvent.click(
       screen.getByRole("button", { name: "Registrar cotações de mercado" }),
     );

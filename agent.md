@@ -1,6 +1,10 @@
 # Contrato funcional do Vintilha
 
-Implementação em **05/11/2026**, autorizada pelo usuário: [worker independente](docs/worker.md) com pg-boss, relatórios agendados, atualização de notificações e PDFs Chromium cifrados no storage. Web/worker reutilizam os casos de uso com autorização por tenant/finalidade, sem sessão persistida. As páginas deixam de disparar essas rotinas. Continua somente desenvolvimento sintético; conectores externos e produção privada não são liberados.
+Implementação em **05/11/2026**, autorizada pelo usuário: [worker independente](docs/worker.md) com pg-boss, relatórios agendados, atualização de notificações e PDFs Chromium cifrados no storage. Web/worker reutilizam os casos de uso com autorização por tenant/finalidade, sem sessão persistida. As páginas deixam de disparar essas rotinas. Continua desenvolvimento/homologação sintética; conectores externos e produção privada não são liberados.
+
+Atualização em **06/11/2026**: a [homologação em servidor próprio](docs/ambiente-homologacao.md) usa builds otimizados de web/worker e infraestrutura local separada. `NODE_ENV=production` seleciona o runtime otimizado. No Compose de homologação, `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` permite que web/worker iniciem os serviços privados e usem a KEK local. As flags não selecionam o build nem reconhecem dados reais; produção normal não as recebe e continua bloqueada para uso financeiro privado.
+
+Neste contrato, **dados reais** significa dados financeiros pessoais de uma pessoa — contas, extratos, saldos, valores e histórico. Isso não significa cotações ou tickers públicos: dados reais de mercado podem ser consultados pela brapi. Testes e homologação continuam usando dados financeiros pessoais sintéticos até o aceite operacional e de recuperação.
 
 Complemento operacional de 02/11/2026: corrigida a lacuna do Compose somente web. O [ambiente de desenvolvimento](docs/ambiente-desenvolvimento.md) inclui PostgreSQL e RustFS locais persistentes, com roles/migrations/bucket preparados em processos separados da web. Produção continua com banco/storage externos, como Supabase, sem implantação ou recursos externos criados neste ciclo. Fluxos financeiros restantes e proteção/recuperação de produção continuam pendentes.
 
@@ -86,7 +90,9 @@ O usuário deve conseguir responder: onde está meu dinheiro, quanto já comprom
 | D-48 | O seletor de tema volta ao menu superior da aplicação, do login e da página pública; a seção Exibição das configurações o mantém. |
 | D-49 | A pedido do usuário, o admin exclui contas de acesso de forma definitiva, com senha do administrador e e-mail da conta. Provisório, aguardando confirmação: a exclusão é imediata e leva todo o espaço financeiro, sem que o admin o leia. D-29/D-31 e o administrador único seguem valendo. Ver [painel administrativo](docs/painel-administrativo.md). |
 | D-50 | Brevo é o provedor de e-mail transacional, atrás de um conector. Nenhum fluxo do produto envia e-mail até nova autorização. Ver [e-mail transacional](docs/email-transacional.md). |
-| D-51 | brapi ativa no conector de mercado, com cache compartilhado sem tenant em Redis e PostgreSQL. Sem acompanhamento ao vivo; preço de mercado vira cotação da pessoa só quando ela registra, sem sobrescrever a existente. Ver [dados de mercado](docs/dados-de-mercado.md). |
+| D-51 | brapi ativa no conector de mercado, com cache compartilhado sem tenant em Redis e PostgreSQL. Cotações e histórico não têm acompanhamento ao vivo; preço de mercado vira cotação da pessoa só quando ela registra, sem sobrescrever a existente. Ver [dados de mercado](docs/dados-de-mercado.md). |
+| D-52 | Investimentos destaca o preço de mercado atrasado e o sugere em operações. Preço negociado digitado ou derivado do total sem custos pode gerar cotação manual no dia, preservando a já existente. O cadastro usa busca de tickers e um tipo por ativo, com ações ON e PN na mesma classe. A interface de Investimentos omite o nome do provedor. Ver [ajustes de mercado](docs/dados-de-mercado.md#ajustes-de-06112026). |
+| D-53 | O worker atualiza diariamente no PostgreSQL o catálogo completo de tickers públicos da brapi, depois de validar todas as páginas. A busca do cadastro consulta o banco, sem uma chamada externa por texto digitado. Essa rotina atualiza metadados, não preços. A lista não exige token; redistribuição depende de validação dos termos do provedor. Ver [dados de mercado](docs/dados-de-mercado.md). |
 
 ## Princípios obrigatórios
 

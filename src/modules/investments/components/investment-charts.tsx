@@ -15,11 +15,9 @@ import {
   YAxis,
 } from "recharts";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TableFrame } from "@/components/ui/table-frame";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ChartFrame } from "@/modules/transactions/components/ledger-charts";
 import {
@@ -230,46 +228,43 @@ export function PortfolioEvolutionChart({
           >
             <MonthlyLine data={data} />
           </div>
-          <Disclosure summary={shared("chartValues")} className="mt-2">
+          {/* The exact figures stay for assistive technology; the chart carries the visual reading. */}
+          <div className="sr-only">
             <p className="mb-2 text-xs leading-4 text-muted-foreground">
-              {extras("gapNote")} {shared("chartExactNote")}
+              {extras("gapNote")}
             </p>
-            <TableFrame label={extras("evolutionTitle")}>
-              <table className="data-table">
-                <caption className="sr-only">
-                  {extras("evolutionTitle")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{shared("month")}</th>
-                    <th scope="col" className="num">
-                      {extras("valueColumn")}
-                    </th>
-                    <th scope="col">{extras("coverage")}</th>
+            <table className="data-table">
+              <caption className="sr-only">{extras("evolutionTitle")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{shared("month")}</th>
+                  <th scope="col" className="num">
+                    {extras("valueColumn")}
+                  </th>
+                  <th scope="col">{extras("coverage")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {points.map((point) => (
+                  <tr key={point.date}>
+                    <th scope="row">{monthLong(point.date)}</th>
+                    <td className="num">
+                      <MoneyValue value={point.value} />
+                    </td>
+                    <td className="text-xs text-muted-foreground">
+                      {extras(
+                        point.value === null
+                          ? "coverageNone"
+                          : point.partial
+                            ? "coveragePartial"
+                            : "coverageFull",
+                      )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {points.map((point) => (
-                    <tr key={point.date}>
-                      <th scope="row">{monthLong(point.date)}</th>
-                      <td className="num">
-                        <MoneyValue value={point.value} />
-                      </td>
-                      <td className="text-xs text-muted-foreground">
-                        {extras(
-                          point.value === null
-                            ? "coverageNone"
-                            : point.partial
-                              ? "coveragePartial"
-                              : "coverageFull",
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableFrame>
-          </Disclosure>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </Panel>
@@ -287,7 +282,6 @@ export function AllocationChart({
   excluded: number;
 }) {
   const t = useTranslations("Investments");
-  const shared = useTranslations("FunctionalUI");
   const extras = useTranslations("InvestmentsExtras");
   const { hidden } = useFinancialPrivacy();
   const ready = useHydrated();
@@ -395,39 +389,36 @@ export function AllocationChart({
               {extras("allocationPartial", { count: excluded })}
             </Notice>
           )}
-          <Disclosure summary={shared("chartValues")} className="mt-2">
-            <TableFrame label={extras("allocationTitle")}>
-              <table className="data-table">
-                <caption className="sr-only">
-                  {extras("allocationTitle")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{extras("assetClassColumn")}</th>
-                    <th scope="col" className="num">
-                      {extras("valueColumn")}
-                    </th>
-                    <th scope="col" className="num">
-                      {extras("share")}
-                    </th>
+          {/* The exact figures stay for assistive technology; the chart carries the visual reading. */}
+          <div className="sr-only">
+            <table className="data-table">
+              <caption className="sr-only">{extras("allocationTitle")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{extras("assetClassColumn")}</th>
+                  <th scope="col" className="num">
+                    {extras("valueColumn")}
+                  </th>
+                  <th scope="col" className="num">
+                    {extras("share")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.assetClass}>
+                    <th scope="row">{className(item.assetClass)}</th>
+                    <td className="num">
+                      <MoneyValue value={item.value} />
+                    </td>
+                    <td className="num">
+                      {percent.format(shareOf(item.value))}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.assetClass}>
-                      <th scope="row">{className(item.assetClass)}</th>
-                      <td className="num">
-                        <MoneyValue value={item.value} />
-                      </td>
-                      <td className="num">
-                        {percent.format(shareOf(item.value))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableFrame>
-          </Disclosure>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </Panel>
@@ -493,73 +484,72 @@ export function NetWorthChart({
           >
             <MonthlyLine data={data} />
           </div>
-          <Disclosure summary={shared("chartValues")} className="mt-2">
+          {/* The exact figures stay for assistive technology; the chart carries the visual reading. */}
+          <div className="sr-only">
             <p className="mb-2 text-xs leading-4 text-muted-foreground">
-              {extras("gapNote")} {shared("chartExactNote")}
+              {extras("gapNote")}
             </p>
-            <TableFrame label={extras("netWorthChartTitle")}>
-              <table className="data-table min-w-[52rem]">
-                <caption className="sr-only">
-                  {extras("netWorthChartTitle")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{shared("month")}</th>
-                    <th scope="col" className="num">
-                      {extras("netTotal")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("nw_cash")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("nw_investments")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("nw_otherAssets")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("nw_liabilities")}
-                    </th>
-                    <th scope="col">{extras("coverage")}</th>
+            <table className="data-table">
+              <caption className="sr-only">
+                {extras("netWorthChartTitle")}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{shared("month")}</th>
+                  <th scope="col" className="num">
+                    {extras("netTotal")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("nw_cash")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("nw_investments")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("nw_otherAssets")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("nw_liabilities")}
+                  </th>
+                  <th scope="col">{extras("coverage")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {points.map((point) => (
+                  <tr key={point.date}>
+                    <th scope="row">{monthLong(point.date)}</th>
+                    <td className="num font-medium">
+                      <MoneyValue
+                        value={unknown(point) ? null : point.total}
+                        tone="auto"
+                      />
+                    </td>
+                    <td className="num">
+                      <MoneyValue value={point.cash} tone="auto" />
+                    </td>
+                    <td className="num">
+                      <MoneyValue value={point.investments} tone="auto" />
+                    </td>
+                    <td className="num">
+                      <MoneyValue value={point.otherAssets} tone="auto" />
+                    </td>
+                    <td className="num">
+                      <MoneyValue value={point.liabilities} tone="auto" />
+                    </td>
+                    <td className="text-xs text-muted-foreground">
+                      {point.limitations.length === 0
+                        ? extras("coverageFull")
+                        : unknown(point)
+                          ? extras("coverageNone")
+                          : point.limitations
+                              .map((code) => extras(`coverageLimit_${code}`))
+                              .join("; ")}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {points.map((point) => (
-                    <tr key={point.date}>
-                      <th scope="row">{monthLong(point.date)}</th>
-                      <td className="num font-medium">
-                        <MoneyValue
-                          value={unknown(point) ? null : point.total}
-                          tone="auto"
-                        />
-                      </td>
-                      <td className="num">
-                        <MoneyValue value={point.cash} tone="auto" />
-                      </td>
-                      <td className="num">
-                        <MoneyValue value={point.investments} tone="auto" />
-                      </td>
-                      <td className="num">
-                        <MoneyValue value={point.otherAssets} tone="auto" />
-                      </td>
-                      <td className="num">
-                        <MoneyValue value={point.liabilities} tone="auto" />
-                      </td>
-                      <td className="text-xs text-muted-foreground">
-                        {point.limitations.length === 0
-                          ? extras("coverageFull")
-                          : unknown(point)
-                            ? extras("coverageNone")
-                            : point.limitations
-                                .map((code) => extras(`coverageLimit_${code}`))
-                                .join("; ")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableFrame>
-          </Disclosure>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </Panel>

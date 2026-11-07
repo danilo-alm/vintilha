@@ -1,5 +1,7 @@
 # Ambiente local: PostgreSQL, RustFS, Redis, web e worker
 
+Para uma instalação separada no servidor de homologação, use o [guia de homologação](ambiente-homologacao.md); ela não compartilha os volumes nem a configuração deste Compose.
+
 Atualização em **05/11/2026**: o [worker](worker.md) integra `dev:up`/`dev:watch`/`dev:check`, com configuração própria, sem nova web local ou mudança de chaves/volumes.
 
 Correção em 02/11/2026. O Compose anterior tinha somente `web`: o ciclo de persistência havia usado PostgreSQL temporário nos testes e deixou incompleta a instalação local combinada. Este ciclo corrige essa lacuna, preservando a [fundação persistente](fundacao-persistente.md) e as alterações existentes. Não configura Supabase, KMS ou outros serviços externos.
@@ -38,7 +40,7 @@ Não executar remoção de volumes como rotina de atualização. Recriar contain
 
 O arquivo privado opcional `.secrets/development/email.env` entrega a configuração do [e-mail transacional](email-transacional.md#configuração) somente ao worker. Sem ele, o e-mail fica "Não configurado" e nada é enviado.
 
-Da mesma forma, `.secrets/development/market-data.env` (0600, opcional) entrega `BRAPI_API_TOKEN` e os demais parâmetros de [dados de mercado](dados-de-mercado.md#configuração) somente à web. Sem ele, as ações de mercado mostram "Serviço indisponível" e nenhuma consulta sai. A web recebe `REDIS_URL=redis://redis:6379/0` do próprio Compose. O Redis roda como usuário `redis` (999:1000), sem capabilities, com disco somente leitura e sem porta publicada. Reiniciá-lo só esvazia a primeira camada, e o PostgreSQL continua atendendo.
+Da mesma forma, `.secrets/development/market-data.env` (0600, opcional) entrega `BRAPI_API_TOKEN` e os parâmetros de cotação de [dados de mercado](dados-de-mercado.md#configuração) somente à web. Sem ele, as cotações ficam indisponíveis. Separadamente, o worker consulta o endpoint público do catálogo de tickers uma vez por dia, sem token; essa rotina pode popular a busca de cadastro mesmo sem a chave de cotação. O Compose habilita a sincronização por padrão, controlada por `MARKET_CATALOG_SYNC_ENABLED`. A web recebe `REDIS_URL=redis://redis:6379/0` do próprio Compose. O Redis roda como usuário `redis` (999:1000), sem capabilities, com disco somente leitura e sem porta publicada. Reiniciá-lo só esvazia a primeira camada, e o PostgreSQL continua atendendo.
 
 ## Inicialização controlada
 

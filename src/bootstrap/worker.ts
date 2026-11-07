@@ -20,11 +20,17 @@ import { TenantObjectCipher } from "@/adapters/storage/object-storage";
 import { ChromiumPdfRenderer } from "@/adapters/pdf/chromium";
 import { formatWorkerPdf } from "@/adapters/pdf/report-document";
 import { writeWorkerHealthFile } from "@/adapters/jobs/health-file";
+import { BrapiTickerCatalog } from "@/adapters/connectors/brapi-ticker-catalog";
+import { PostgresMarketArchive } from "@/adapters/postgres/market-archive";
+import { MarketTickerCatalogSync } from "@/modules/market-data/application/ticker-catalog";
+import { marketTickerCatalogConfiguration } from "./runtime-config";
+import { privateRuntimeAllowed } from "./private-runtime";
 
 export async function startWorker(env = process.env) {
-  if (env.NODE_ENV === "production" || env.VINTILHA_APP_ENABLED !== "true")
+  if (!privateRuntimeAllowed(env) || env.VINTILHA_APP_ENABLED !== "true")
     throw new Error("Private worker unavailable");
   const { connectionString } = databaseConfiguration("worker", env);
+  const catalogConfig = marketTickerCatalogConfiguration(env);
   const interval = z.coerce
     .number()
     .int()
@@ -42,6 +48,20 @@ export async function startWorker(env = process.env) {
     max: 2,
     connectionTimeoutMillis: 5000,
   });
+  const marketPool = catalogConfig.enabled
+    ? new Pool({
+        connectionString,
+        max: 1,
+        connectionTimeoutMillis: 5000,
+      })
+    : null;
+  const tickerCatalogSync =
+    marketPool && catalogConfig.enabled
+      ? new MarketTickerCatalogSync(
+          new BrapiTickerCatalog(catalogConfig.baseUrl),
+          new PostgresMarketArchive(marketPool),
+        )
+      : null;
   const { tenantKeys, fileKeys, emailKeys, keys } =
     await encryptionApplication(env);
   const eligibility = new PostgresWorkerEligibility(operationalPool);
@@ -128,6 +148,7 @@ export async function startWorker(env = process.env) {
           // Keep re-erasing prefixes for a bounded period, including uploads completed after a crash.
         }
         await email.run();
+        await tickerCatalogSync?.runIfDue();
         failure = null;
         await heartbeat();
         await operationalPool.query(
@@ -179,7 +200,11 @@ export async function startWorker(env = process.env) {
       await writeWorkerHealthFile(env.WORKER_HEALTH_FILE, instanceId);
   } catch {
     await queue.stop().catch(() => {});
-    await Promise.all([financialPool.end(), operationalPool.end()]);
+    await Promise.all([
+      financialPool.end(),
+      operationalPool.end(),
+      marketPool?.end(),
+    ]);
     if ("destroy" in keys) keys.destroy();
     storage?.close();
     throw new Error("Worker startup unavailable");
@@ -204,7 +229,11 @@ export async function startWorker(env = process.env) {
         "DELETE FROM vintilha_jobs.instances WHERE id=$1",
         [instanceId],
       );
-      await Promise.all([financialPool.end(), operationalPool.end()]);
+      await Promise.all([
+        financialPool.end(),
+        operationalPool.end(),
+        marketPool?.end(),
+      ]);
       tenantKeys.clear();
       fileKeys.clear();
       emailKeys.clear();

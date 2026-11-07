@@ -6,6 +6,7 @@ import {
   type MarketDailyPrice,
   type MarketDataConnector,
   type MarketQuote,
+  type MarketTicker,
 } from "@/modules/connectors/ports";
 
 /**
@@ -42,6 +43,25 @@ const planCodes = new Set([
   "MODULES_NOT_AVAILABLE",
 ]);
 const symbolShape = /^[A-Z0-9]{3,12}$/u;
+const subTypes: Record<string, MarketTicker["category"]> = {
+  stock: "stock",
+  unit: "unit",
+  fii: "fii",
+  etf: "etf",
+  bdr: "bdr",
+  "fi-infra": "fund",
+  "fi-agro": "fund",
+  fidc: "fund",
+  fip: "fund",
+};
+/** Prefer a recognized `subType` to the broader `assetType`. */
+export function brapiTickerCategory(subType: unknown, assetType: unknown) {
+  if (typeof subType === "string" && Object.hasOwn(subTypes, subType))
+    return subTypes[subType]!;
+  if (assetType === "stock" || assetType === "bdr" || assetType === "fund")
+    return assetType;
+  return "other";
+}
 
 /** Exact decimal from a JSON number. Null for anything that is not a usable finite figure. */
 function decimal(value: unknown, places: number, positive: boolean) {

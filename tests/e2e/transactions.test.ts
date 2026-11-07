@@ -132,7 +132,9 @@ describe("account history", () => {
   const open = async (query = "") => {
     const page = await context.newPage();
     await applyDisplay(context, page, english);
-    await page.goto(`${e2e().origin}/app/accounts/${accountId}${query}`);
+    await page.goto(`${e2e().origin}/app/accounts/${accountId}${query}`, {
+      waitUntil: "domcontentloaded",
+    });
     return {
       page,
       movement: page.getByRole("link", { name: description, exact: true }),
@@ -163,7 +165,14 @@ describe("account history", () => {
   });
   it("opens the movement for editing, without revision panels, and returns in context", async () => {
     const { page, movement } = await open("?view=expense");
+    const href = await movement.getAttribute("href");
+    expect(href).not.toBeNull();
+    const destination = new URL(href!, e2e().origin).href;
+    const navigation = page.waitForURL(destination, {
+      waitUntil: "domcontentloaded",
+    });
     await movement.click();
+    await navigation;
     await ui(
       page.getByRole("button", { name: "Edit transaction", exact: true }),
     ).toBeVisible();

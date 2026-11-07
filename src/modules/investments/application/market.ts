@@ -1,16 +1,24 @@
 import { z } from "zod";
 import {
   ApplicationFailure,
+  type AccessContext,
   type IdentityAccess,
 } from "@/modules/access/application/access";
 import { todayInBrazil } from "@/lib/brazil-date";
 import type {
   MarketHistoryView,
   MarketQuoteView,
+  MarketSearchView,
   MarketUnavailableReason,
 } from "@/modules/market-data/application/market-data";
+import type { MarketTicker } from "@/modules/connectors/ports";
 import { positionsAt } from "../domain/performance";
-import { qty, type Asset, type Quote } from "../domain/portfolio";
+import {
+  qty,
+  type Asset,
+  type AssetKind,
+  type Quote,
+} from "../domain/portfolio";
 import type { InvestmentsRepository, InvestmentsRuntime } from "./investments";
 import { quoteDetailsSchema } from "./validation";
 
@@ -20,7 +28,25 @@ export interface MarketReader {
   readonly configured: boolean;
   quote(symbol: string): Promise<MarketQuoteView>;
   history(symbol: string): Promise<MarketHistoryView>;
+  search(query: string): Promise<MarketSearchView>;
 }
+interface MarketInvestmentsRepository extends InvestmentsRepository {
+  activeTickerIds(
+    context: AccessContext,
+    tickers: readonly string[],
+  ): Promise<ReadonlyMap<string, string>>;
+}
+/** The registration choice a provider's category points to. Listed funds are the only funds it lists. */
+const kindOfCategory: Record<MarketTicker["category"], AssetKind> = {
+  stock: "stock",
+  unit: "unit",
+  fii: "fii",
+  etf: "etf",
+  bdr: "bdr",
+  fund: "fund-listed",
+  other: "other-listed",
+};
+const searchSchema = z.string().trim().min(2).max(40);
 export type MarketIneligibility = "no-ticker" | "not-listed" | "crypto";
 /** Only listed instruments with a ticker have a public quote to look up. */
 export function marketIneligibility(asset: Asset): MarketIneligibility | null {
@@ -79,7 +105,7 @@ const bulkLimit = 50;
 export class InvestmentMarket {
   constructor(
     private readonly access: IdentityAccess,
-    private readonly repository: InvestmentsRepository,
+    private readonly repository: MarketInvestmentsRepository,
     private readonly market: MarketReader,
     private readonly runtime: Pick<InvestmentsRuntime, "id" | "today">,
   ) {}
@@ -87,7 +113,41 @@ export class InvestmentMarket {
     await this.access.authorize(session, "investments:read");
     return { source: this.market.source, configured: this.market.configured };
   }
+  /**
+   * Exchange tickers matching what the person typed, each with the registration kind it implies
+   * and, when the person already registered that ticker, the asset it belongs to. Only the typed
+   * text reaches the shared cache and the provider.
+   */
+  async searchTickers(session: string | undefined, query: unknown) {
+    const context = await this.access.authorize(session, "investments:read");
+    const parsed = searchSchema.safeParse(query);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const view = await this.market.search(parsed.data);
+    if (view.status !== "found")
+      return { status: view.status, failure: view.failure, tickers: [] };
+    const assetIds = view.tickers.length
+      ? await this.repository.activeTickerIds(
+          context,
+          view.tickers.map(({ symbol }) => symbol),
+        )
+      : new Map<string, string>();
+    return {
+      status: view.status,
+      failure: null,
+      tickers: view.tickers.map((ticker) => ({
+        symbol: ticker.symbol,
+        name: ticker.name,
+        kind: kindOfCategory[ticker.category],
+        assetId: assetIds.get(ticker.symbol) ?? null,
+      })),
+    };
+  }
   async asset(session: string | undefined, assetId: string) {
+    const view = await this.assetQuote(session, assetId);
+    if (!view.eligible) return view;
+    return { ...view, history: await this.market.history(view.symbol) };
+  }
+  async assetQuote(session: string | undefined, assetId: string) {
     const context = await this.access.authorize(session, "investments:read");
     const state = await this.repository.read(context);
     const asset = state.assets.find((a) => a.id === assetId);
@@ -102,7 +162,6 @@ export class InvestmentMarket {
       return { ...base, eligible: false as const, reason: ineligible };
     const symbol = asset.ticker!;
     const quote = await this.market.quote(symbol);
-    const history = await this.market.history(symbol);
     const today = this.runtime.today();
     const candidate = quoteCandidate(asset, quote, today);
     const existing = candidate
@@ -115,7 +174,6 @@ export class InvestmentMarket {
       eligible: true as const,
       symbol,
       quote,
-      history,
       today,
       /** What recording would store, or why it would keep the person's own quote. */
       candidate: candidate && {

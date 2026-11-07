@@ -1,8 +1,14 @@
 import type { Pool } from "pg";
-import type { MarketDailyPrice, MarketQuote } from "@/modules/connectors/ports";
+import type {
+  MarketDailyPrice,
+  MarketDataFailureCode,
+  MarketQuote,
+  MarketTicker,
+} from "@/modules/connectors/ports";
 import type {
   MarketArchive,
   MarketLookup,
+  StoredTickerSearch,
   StoredHistory,
   StoredQuote,
 } from "@/modules/market-data/application/ports";
@@ -212,5 +218,143 @@ export class PostgresMarketArchive implements MarketArchive {
     } finally {
       client.release();
     }
+  }
+
+  async searchTickers(
+    source: string,
+    query: string,
+    limit: number,
+  ): Promise<StoredTickerSearch> {
+    const { rows: states } = await this.pool.query<{
+      last_success_at: Date;
+    }>(
+      `SELECT last_success_at FROM vintilha_market.ticker_catalog_sync
+        WHERE source=$1 AND last_success_at IS NOT NULL LIMIT 1`,
+      [source],
+    );
+    const state = states[0];
+    if (!state) return { source: null, checkedAt: null, tickers: [] };
+    const pattern = `%${query}%`;
+    const prefix = `${query}%`;
+    const { rows } = await this.pool.query<{
+      symbol: string;
+      name: string | null;
+      category: MarketTicker["category"];
+    }>(
+      `SELECT symbol, name, category
+         FROM vintilha_market.ticker_catalog
+        WHERE source=$1 AND is_active AND (symbol ILIKE $2 OR name ILIKE $2)
+        ORDER BY CASE
+          WHEN symbol=$3 THEN 0
+          WHEN symbol ILIKE $4 THEN 1
+          WHEN name ILIKE $4 THEN 2
+          ELSE 3 END, symbol
+        LIMIT $5`,
+      [source, pattern, query, prefix, limit],
+    );
+    return {
+      source,
+      checkedAt: instant(state.last_success_at),
+      tickers: rows,
+    };
+  }
+
+  async claimTickerCatalogSync(
+    source: string,
+    now: string,
+    leaseUntil: string,
+  ) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO vintilha_market.ticker_catalog_sync(source)
+         VALUES ($1) ON CONFLICT (source) DO NOTHING`,
+        [source],
+      );
+      const { rows } = await client.query(
+        `UPDATE vintilha_market.ticker_catalog_sync
+            SET last_attempt_at=$2, lease_until=$3, lease_token=gen_random_uuid()
+          WHERE source=$1 AND next_attempt_at <= $2
+            AND (lease_until IS NULL OR lease_until <= $2)
+          RETURNING lease_token::text AS lease_token`,
+        [source, now, leaseUntil],
+      );
+      await client.query("COMMIT");
+      return rows[0]?.lease_token ?? null;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async saveTickerCatalog(
+    source: string,
+    tickers: readonly MarketTicker[],
+    at: string,
+    nextAttemptAt: string,
+    leaseToken: string,
+  ) {
+    if (!tickers.length) throw new Error("Empty ticker catalog snapshot");
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO vintilha_market.ticker_catalog
+           (source,symbol,name,category,is_active,last_seen_at)
+         SELECT $1,symbol,name,category,true,$5
+           FROM unnest($2::text[],$3::text[],$4::text[])
+                AS t(symbol,name,category)
+         ON CONFLICT (source,symbol) DO UPDATE SET
+           name=EXCLUDED.name, category=EXCLUDED.category, is_active=true,
+           last_seen_at=EXCLUDED.last_seen_at
+         WHERE vintilha_market.ticker_catalog.last_seen_at <= EXCLUDED.last_seen_at`,
+        [
+          source,
+          tickers.map((ticker) => ticker.symbol),
+          tickers.map((ticker) => ticker.name),
+          tickers.map((ticker) => ticker.category),
+          at,
+        ],
+      );
+      await client.query(
+        `UPDATE vintilha_market.ticker_catalog
+            SET is_active=false
+          WHERE source=$1 AND is_active AND NOT (symbol = ANY($2::text[]))`,
+        [source, tickers.map((ticker) => ticker.symbol)],
+      );
+      const { rows } = await client.query(
+        `UPDATE vintilha_market.ticker_catalog_sync
+            SET last_success_at=$2, next_attempt_at=$3, lease_until=NULL,
+                lease_token=NULL, active_count=$4, last_failure_code=NULL
+          WHERE source=$1 AND lease_token=$5::uuid
+          RETURNING source`,
+        [source, at, nextAttemptAt, tickers.length, leaseToken],
+      );
+      if (rows.length !== 1) throw new Error("Ticker catalog lease expired");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async failTickerCatalogSync(
+    source: string,
+    failure: MarketDataFailureCode,
+    nextAttemptAt: string,
+    leaseToken: string,
+  ) {
+    await this.pool.query(
+      `UPDATE vintilha_market.ticker_catalog_sync
+          SET lease_until=NULL, lease_token=NULL,
+              last_failure_code=$2, next_attempt_at=$3
+        WHERE source=$1 AND lease_token=$4::uuid`,
+      [source, failure, nextAttemptAt, leaseToken],
+    );
   }
 }

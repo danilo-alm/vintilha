@@ -282,7 +282,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(16);
+    expect(rows[0].count).toBe(17);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -2873,6 +2873,40 @@ describe("pending modules on real PostgreSQL", () => {
     ]);
   });
 
+  it("finds active tickers by readable metadata in the authorized workspace only", async () => {
+    const app = build();
+    const repository = new PostgresInvestments(
+      new TenantDatabase(pool, workspace),
+      new TenantKeys(keys),
+    );
+    const asset = {
+      name: "Ação sintética",
+      ticker: "VNTL3",
+      assetClass: "stock",
+      listed: true,
+      currency: "BRL",
+    };
+    const archived = await app.investments.createAsset(g, asset);
+    await app.investments.changeAsset(g, archived.id, {
+      action: "archive",
+      version: archived.version,
+      archived: true,
+    });
+    const reader = await workspace.authorize(g, "investments:read");
+    await expect(
+      repository.activeTickerIds(reader, [asset.ticker]),
+    ).resolves.toEqual(new Map());
+    const mine = await app.investments.createAsset(g, asset);
+    const theirs = await app.investments.createAsset(h, asset);
+    await expect(
+      repository.activeTickerIds(reader, [asset.ticker, "MISSING3"]),
+    ).resolves.toEqual(new Map([[asset.ticker, mine.id]]));
+    const otherReader = await workspace.authorize(h, "investments:read");
+    await expect(
+      repository.activeTickerIds(otherReader, [asset.ticker]),
+    ).resolves.toEqual(new Map([[asset.ticker, theirs.id]]));
+  });
+
   it("derives positions from sealed operations and reaches shared expenses, reports and alerts", async () => {
     const app = build();
     const broker = await app.accounts.create(
@@ -2883,7 +2917,7 @@ describe("pending modules on real PostgreSQL", () => {
     const asset = await app.investments.createAsset(g, {
       name: "Ativo sintético",
       ticker: "SINT3",
-      assetClass: "stock-on",
+      assetClass: "stock",
       listed: true,
       currency: "BRL",
     });
@@ -2919,6 +2953,40 @@ describe("pending modules on real PostgreSQL", () => {
         note: "",
       }),
     ).rejects.toMatchObject({ code: "invalid" });
+    // A buy typed by its traded total seals that total too, and records the derived price as
+    // a manual quote in the tenant, under the same RLS as the other quotes.
+    const byTotal = await app.investments.addOperation(g, {
+      assetId: asset.id,
+      accountId: broker.id,
+      type: "buy",
+      date: "2026-10-03",
+      quantity: "3",
+      unitPrice: null,
+      grossTotal: "86420.13",
+      costs: "1.00",
+      note: "",
+      recordQuote: true,
+    });
+    expect(byTotal.unitPrice).toBe("28806.71");
+    expect(byTotal.quote).toMatchObject({ outcome: "recorded" });
+    const sealed = await rowText("invest_operations", byTotal.id);
+    expect(sealed).not.toContain("86420.13");
+    expect(sealed).not.toContain("28806.71");
+    expect(
+      (await app.investments.operations(g, asset.id)).find(
+        (item) => item.id === byTotal.id,
+      ),
+    ).toMatchObject({ grossTotal: "86420.13", total: "86421.13" });
+    expect(
+      (await app.investments.asset(g, asset.id)).quotes.find(
+        (q) => q.date === "2026-10-03",
+      ),
+    ).toMatchObject({
+      price: "28806.71",
+      nature: "manual",
+      source: "operation",
+    });
+    await app.investments.removeOperation(g, byTotal.id);
     const portfolio = await app.investments.portfolio(g, {
       date: "2026-11-02",
     });
@@ -4461,7 +4529,13 @@ describe("shared market-data cache", () => {
       SELECT table_name, column_name FROM information_schema.columns
        WHERE table_schema='vintilha_market'`);
     expect(new Set(rows.map((r) => r.table_name))).toEqual(
-      new Set(["quotes", "daily_prices", "lookups"]),
+      new Set([
+        "quotes",
+        "daily_prices",
+        "lookups",
+        "ticker_catalog",
+        "ticker_catalog_sync",
+      ]),
     );
     expect(
       rows.filter((r) => /tenant|owner|actor|user/u.test(r.column_name)),
@@ -4487,10 +4561,132 @@ describe("shared market-data cache", () => {
       "DROP TABLE vintilha_market.quotes",
     ])
       await expect(pool.query(statement)).rejects.toThrow();
-    // The worker has no reason to reach the provider's cache today.
+    // The worker can update the listing, but it cannot read or mutate quote caches.
     await expect(
       workerPool.query("SELECT * FROM vintilha_market.quotes"),
     ).rejects.toThrow();
+    await expect(
+      pool.query("UPDATE vintilha_market.ticker_catalog SET is_active=false"),
+    ).rejects.toThrow();
+    await expect(
+      workerPool.query("DELETE FROM vintilha_market.ticker_catalog"),
+    ).rejects.toThrow();
+  });
+
+  it("atomically refreshes the shared ticker snapshot and keeps removed rows inactive", async () => {
+    const workerArchive = new PostgresMarketArchive(workerPool);
+    const at = "2026-11-04T20:30:00.000Z";
+    const source = "test-catalog";
+    const first = [
+      {
+        symbol: "SINT3",
+        name: "Empresa Sintética",
+        category: "stock" as const,
+      },
+      { symbol: "FICT11", name: "Fundo Sintético", category: "fii" as const },
+    ];
+    const firstLease = await workerArchive.claimTickerCatalogSync(
+      source,
+      at,
+      "2026-11-04T20:40:00.000Z",
+    );
+    expect(firstLease).toEqual(expect.any(String));
+    await workerArchive.saveTickerCatalog(
+      source,
+      first,
+      at,
+      "2026-11-05T20:30:00.000Z",
+      firstLease!,
+    );
+    await expect(
+      workerArchive.claimTickerCatalogSync(
+        source,
+        at,
+        "2026-11-04T20:40:00.000Z",
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      archive().searchTickers(source, "SINT3", 8),
+    ).resolves.toMatchObject({
+      source,
+      checkedAt: at,
+      tickers: [first[0]],
+    });
+
+    const next = "2026-11-05T20:30:00.000Z";
+    const nextLease = await workerArchive.claimTickerCatalogSync(
+      source,
+      next,
+      "2026-11-05T20:40:00.000Z",
+    );
+    expect(nextLease).toEqual(expect.any(String));
+    await workerArchive.saveTickerCatalog(
+      source,
+      [first[0]!],
+      next,
+      "2026-11-06T20:30:00.000Z",
+      nextLease!,
+    );
+    await expect(
+      archive().searchTickers(source, "FICT", 8),
+    ).resolves.toMatchObject({
+      source,
+      checkedAt: next,
+      tickers: [],
+    });
+    const { rows } = await workerPool.query(
+      "SELECT symbol,is_active FROM vintilha_market.ticker_catalog WHERE source=$1 ORDER BY symbol",
+      [source],
+    );
+    expect(rows).toEqual([
+      { symbol: "FICT11", is_active: false },
+      { symbol: "SINT3", is_active: true },
+    ]);
+  });
+
+  it("rejects a snapshot from a worker whose lease expired and was taken over", async () => {
+    const workerArchive = new PostgresMarketArchive(workerPool);
+    const source = "lease-test";
+    const oldLease = await workerArchive.claimTickerCatalogSync(
+      source,
+      "2026-11-04T20:30:00.000Z",
+      "2026-11-04T20:40:00.000Z",
+    );
+    const currentLease = await workerArchive.claimTickerCatalogSync(
+      source,
+      "2026-11-04T20:41:00.000Z",
+      "2026-11-04T20:51:00.000Z",
+    );
+    expect(oldLease).toEqual(expect.any(String));
+    expect(currentLease).toEqual(expect.any(String));
+    expect(currentLease).not.toBe(oldLease);
+    await expect(
+      workerArchive.saveTickerCatalog(
+        source,
+        [{ symbol: "OLD3", name: "Snapshot vencido", category: "stock" }],
+        "2026-11-04T20:40:30.000Z",
+        "2026-11-05T20:40:30.000Z",
+        oldLease!,
+      ),
+    ).rejects.toThrow("Ticker catalog lease expired");
+    await workerArchive.saveTickerCatalog(
+      source,
+      [{ symbol: "NEW3", name: "Snapshot atual", category: "stock" }],
+      "2026-11-04T20:41:30.000Z",
+      "2026-11-05T20:41:30.000Z",
+      currentLease!,
+    );
+    await expect(
+      archive().searchTickers(source, "NEW", 8),
+    ).resolves.toMatchObject({
+      source,
+      tickers: [{ symbol: "NEW3", name: "Snapshot atual", category: "stock" }],
+    });
+    const { rows } = await workerPool.query(
+      "SELECT symbol FROM vintilha_market.ticker_catalog WHERE source=$1",
+      [source],
+    );
+    expect(rows).toEqual([{ symbol: "NEW3" }]);
   });
 
   it("round-trips exact decimals and remembers a later not-found without erasing the quote", async () => {
@@ -4652,6 +4848,7 @@ describe("Redis first layer", () => {
         marketTime: "2026-11-04T19:58:00.000Z",
       })),
       dailyHistory: vi.fn(async () => []),
+      searchTickers: vi.fn(async () => []),
       events: vi.fn(async () => []),
     };
     const archive = new PostgresMarketArchive(pool);
@@ -4684,6 +4881,7 @@ describe("Redis first layer", () => {
         marketTime: "2026-11-04T19:58:00.000Z",
       })),
       dailyHistory: vi.fn(async () => []),
+      searchTickers: vi.fn(async () => []),
       events: vi.fn(async () => []),
     };
     const market = new MarketData(

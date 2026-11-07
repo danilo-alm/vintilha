@@ -16,9 +16,10 @@ import { Amount } from "@/components/financial/amount";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { HelpPopover } from "@/components/ui/help-popover";
-import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,11 @@ import type {
   QuoteRecordItem,
 } from "../application/market";
 import type { MarketHistoryView } from "@/modules/market-data/application/market-data";
+import {
+  marketWindows,
+  quoteSourceLabel,
+  type MarketRange,
+} from "./market-windows";
 
 export type AssetMarketView = Awaited<ReturnType<InvestmentMarket["asset"]>>;
 type EligibleView = Extract<AssetMarketView, { eligible: true }>;
@@ -98,6 +104,16 @@ function useMarketFormat() {
   };
 }
 
+/** Screen names of the quote sources the application writes itself. */
+export function useQuoteSourceLabel(marketSource: string) {
+  const t = useTranslations("InvestmentsMarket");
+  return (source: string) =>
+    quoteSourceLabel(source, marketSource, {
+      market: t("sourceMarket"),
+      operation: t("sourceOperation"),
+    });
+}
+
 type PanelState =
   | { status: "loading" }
   | { status: "failed" }
@@ -122,19 +138,21 @@ async function readMarket(
   }
 }
 
+/** Price column beside the chart once the card is wide enough; stacked below that. */
+const heroGrid =
+  "grid gap-x-6 gap-y-4 @2xl:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]";
+
 /**
- * Delayed public market context for one asset. Fetched after mount, so a slow provider never
- * holds the page. The person's portfolio keeps using only the quotes they record.
+ * The asset's delayed public market price, the page's main valuation reference: price, change,
+ * delay and time on one side, the daily closes chart on the other. Fetched after mount, so a slow
+ * provider never holds the page. The portfolio keeps using only the quotes the person records.
  */
 export function MarketPanel({
   assetId,
-  source,
   recordable = true,
   className,
 }: {
   assetId: string;
-  /** The configured provider's name, known before the market answers. */
-  source: string;
   /** Archived assets take no new quotes: the price stays as context only. */
   recordable?: boolean;
   className?: string;
@@ -161,43 +179,65 @@ export function MarketPanel({
       icon={Activity}
       tone="teal"
       title={t("title")}
-      description={t("help", { source })}
+      description={t("help")}
     >
-      {state.status === "loading" ? (
-        <MarketSkeleton />
-      ) : state.status === "failed" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="alert" className="text-[13px] text-muted-foreground">
-            {t("loadFailed")}
-          </p>
-          <Button variant="ghost" size="sm" onClick={retry}>
-            {t("retry")}
-          </Button>
-        </div>
-      ) : !state.view.eligible ? (
-        <p className="text-[13px] text-muted-foreground">
-          {t(`ineligible_${state.view.reason}`)}
-        </p>
-      ) : (
-        <MarketDetails
-          view={state.view}
-          recordable={recordable}
-          onRecorded={() => load()}
-        />
-      )}
+      <div className="@container">
+        {state.status === "loading" ? (
+          <MarketSkeleton />
+        ) : state.status === "failed" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="alert" className="text-[13px] text-muted-foreground">
+              {t("loadFailed")}
+            </p>
+            <Button variant="ghost" size="sm" onClick={retry}>
+              {t("retry")}
+            </Button>
+          </div>
+        ) : !state.view.eligible ? (
+          <AbsentPrice note={t(`ineligible_${state.view.reason}`)} />
+        ) : (
+          <MarketDetails
+            view={state.view}
+            recordable={recordable}
+            onRecorded={() => load()}
+          />
+        )}
+      </div>
     </Panel>
   );
 }
 
+/** Same box model as the loaded hero, so the price and chart replace it without moving the page. */
 function MarketSkeleton() {
   const t = useTranslations("InvestmentsMarket");
   return (
-    <div role="status" aria-busy="true">
+    <div role="status" aria-busy="true" className={heroGrid}>
       <span className="sr-only">{t("loading")}</span>
-      <Skeleton className="h-4 w-40" />
-      <Skeleton className="mt-2.5 h-7 w-36" />
-      <Skeleton className="mt-1.5 h-3.5 w-56 max-w-full" />
-      <Skeleton className="mt-4 h-32 w-full" />
+      <div className="min-w-0">
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Skeleton className="mt-2.5 h-9 w-44 max-w-full" />
+        <Skeleton className="mt-2 h-4 w-56 max-w-full" />
+        <Skeleton className="mt-5 h-8 w-48 max-w-full" />
+      </div>
+      <div className="min-w-0">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="mt-2 h-44 w-full @2xl:h-56" />
+        <Skeleton className="mt-2 h-9 w-full" />
+      </div>
+    </div>
+  );
+}
+
+/** A missing public price stays visually quiet, with the next step in words. */
+function AbsentPrice({ note }: { note: string }) {
+  return (
+    <div className="min-w-0">
+      <p aria-hidden="true" className="text-sm text-muted-foreground">
+        —
+      </p>
+      <p role="note" className="mt-0.5 text-xs leading-4 text-muted-foreground">
+        {note}
+      </p>
     </div>
   );
 }
@@ -216,63 +256,69 @@ function MarketDetails({
   const { quote } = view;
   const found = quote.status === "found" ? quote : null;
   return (
-    <>
-      <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-4 text-muted-foreground">
-        <span className="text-[13px] font-semibold text-foreground">
-          {view.symbol}
-        </span>
-        {found?.quote.name && (
-          <span className="min-w-0 truncate" title={found.quote.name}>
-            {found.quote.name}
+    <div className={heroGrid}>
+      <div className="flex min-w-0 flex-col">
+        <p className="flex min-w-0 items-center gap-x-1.5 text-xs leading-4 text-muted-foreground">
+          <span className="shrink-0 text-[13px] font-semibold text-foreground">
+            {view.symbol}
           </span>
+          {found?.quote.name && (
+            <span className="min-w-0 truncate" title={found.quote.name}>
+              {found.quote.name}
+            </span>
+          )}
+        </p>
+        {found ? (
+          <>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-3xl leading-9 font-semibold tracking-tight tabular-nums">
+                <MoneyValue
+                  value={found.quote.price}
+                  currency={found.quote.currency}
+                />
+              </span>
+              {found.quote.changePercent != null && (
+                <Change points={found.quote.changePercent} />
+              )}
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-4 text-muted-foreground">
+              <Badge>{t("delayed")}</Badge>
+              <span>
+                {t("priceOf", { when: instant(found.quote.marketTime) })}
+              </span>
+              <span aria-hidden="true">·</span>
+              <time dateTime={found.fetchedAt} title={instant(found.fetchedAt)}>
+                {t("checked", { when: relative(found.fetchedAt) })}
+              </time>
+              {found.stale && <Badge tone="warning">{t("stale")}</Badge>}
+            </p>
+            {found.stale && found.failure && (
+              <p className="mt-1 text-xs leading-4 text-muted-foreground">
+                {t("staleBecause", { reason: t(`reason_${found.failure}`) })}
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="mt-1.5">
+            <AbsentPrice
+              note={
+                quote.status === "not-found"
+                  ? t("notFound", { symbol: view.symbol })
+                  : t("unavailable", {
+                      reason: t(
+                        `reason_${quote.status === "unavailable" ? quote.failure : "provider-unavailable"}`,
+                      ),
+                    })
+              }
+            />
+          </div>
         )}
-        <span aria-hidden="true">·</span>
-        <span>{t("source", { source: view.source })}</span>
-        <Badge>{t("delayed")}</Badge>
-      </p>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-2xl leading-8 font-semibold tracking-tight">
-          <MoneyValue
-            value={found?.quote.price ?? null}
-            currency={found?.quote.currency}
-          />
-        </span>
-        {found?.quote.changePercent != null && (
-          <Change points={found.quote.changePercent} />
+        {recordable && found && (
+          <RecordAction view={view} onRecorded={onRecorded} />
         )}
       </div>
-      {found ? (
-        <>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-4 text-muted-foreground">
-            <span>
-              {t("priceOf", { when: instant(found.quote.marketTime) })}
-            </span>
-            <span aria-hidden="true">·</span>
-            <time dateTime={found.fetchedAt} title={instant(found.fetchedAt)}>
-              {t("checked", { when: relative(found.fetchedAt) })}
-            </time>
-            {found.stale && <Badge tone="warning">{t("stale")}</Badge>}
-          </p>
-          {found.stale && found.failure && (
-            <p className="mt-1 text-xs leading-4 text-muted-foreground">
-              {t("staleBecause", { reason: t(`reason_${found.failure}`) })}
-            </p>
-          )}
-        </>
-      ) : quote.status === "not-found" ? (
-        <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-          {t("notFound", { source: view.source, symbol: view.symbol })}
-        </p>
-      ) : (
-        quote.status === "unavailable" && (
-          <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-            {t("unavailable", { reason: t(`reason_${quote.failure}`) })}
-          </p>
-        )
-      )}
       <DailyCloses history={view.history} symbol={view.symbol} />
-      {recordable && <RecordAction view={view} onRecorded={onRecorded} />}
-    </>
+    </div>
   );
 }
 
@@ -304,6 +350,7 @@ function Change({ points }: { points: string }) {
 
 const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
 const seriesColor = "var(--chart-category)";
+const chartHeight = "h-44 @2xl:h-56";
 
 function DailyCloses({
   history,
@@ -318,24 +365,34 @@ function DailyCloses({
   const ready = useHydrated();
   const { day, dayShort, locale } = useMarketFormat();
   const captionId = useId();
-  if (history.status !== "found" || history.prices.length === 0)
+  const rangeName = useId();
+  const windows = marketWindows(
+    history.status === "found" ? history.prices : [],
+  );
+  const [picked, setPicked] = useState<MarketRange | null>(null);
+  // The widest window by default; a window the series no longer offers falls back to it.
+  const selected =
+    windows.find((w) => w.range === picked) ?? windows.at(-1) ?? null;
+  if (history.status !== "found" || !selected)
     return (
-      <div className="mt-3">
-        <ChartFrame
-          icon={ChartLine}
-          title={t("historyEmptyTitle")}
-          note={
-            history.status === "unavailable"
-              ? t("historyUnavailable", {
-                  reason: t(`reason_${history.failure}`),
-                })
+      <EmptyState
+        icon={ChartLine}
+        heading="h3"
+        tone="neutral"
+        className="gap-1 bg-transparent py-3"
+        title={t("historyEmptyTitle")}
+        description={
+          history.status === "unavailable"
+            ? t("historyUnavailable", {
+                reason: t(`reason_${history.failure}`),
+              })
+            : history.status === "found" && history.prices.length > 0
+              ? t("historyShort")
               : t("historyEmpty", { symbol })
-          }
-          height="h-32"
-        />
-      </div>
+        }
+      />
     );
-  const prices = history.prices;
+  const prices = selected.points;
   const first = prices[0]!;
   const last = prices.at(-1)!;
   let min = first;
@@ -360,25 +417,44 @@ function DailyCloses({
     { key: "max", label: t("max"), point: max },
   ];
   return (
-    <figure className="mt-3" aria-labelledby={captionId}>
-      <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-4">
-        <span id={captionId} className="font-medium">
-          {t("dailyCloses", { from: day(first.date), to: day(last.date) })}
-        </span>
-        <HelpPopover label={t("dailyClosesLabel")}>
-          {t("adjustedNote")}
-        </HelpPopover>
-        {history.stale && <Badge tone="warning">{t("stale")}</Badge>}
+    <figure className="min-w-0" aria-labelledby={captionId}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-4">
+          <span id={captionId} className="font-medium">
+            {t("dailyCloses", { from: day(first.date), to: day(last.date) })}
+          </span>
+          <HelpPopover label={t("dailyClosesLabel")}>
+            {t("adjustedNote")}
+          </HelpPopover>
+          {history.stale && <Badge tone="warning">{t("stale")}</Badge>}
+        </div>
+        {windows.length > 1 && (
+          <SegmentedControl
+            name={rangeName}
+            aria-label={t("period")}
+            value={selected.range}
+            onValueChange={setPicked}
+            options={windows.map(({ range }) => ({
+              value: range,
+              label: (
+                <>
+                  <span aria-hidden="true">{t(`range_${range}`)}</span>
+                  <span className="sr-only">{t(`rangeName_${range}`)}</span>
+                </>
+              ),
+            }))}
+          />
+        )}
       </div>
       {hidden ? (
         <ChartFrame
           icon={EyeOff}
           title={shared("chartsHidden")}
-          height="h-32"
+          height={chartHeight}
         />
       ) : (
         <div
-          className="h-32 min-w-0"
+          className={cn(chartHeight, "min-w-0")}
           aria-hidden="true"
           data-chart-graphic="market"
         >
@@ -389,12 +465,12 @@ function DailyCloses({
               width="100%"
               height="100%"
               minWidth={0}
-              initialDimension={{ width: 400, height: 128 }}
+              initialDimension={{ width: 600, height: 224 }}
             >
               <AreaChart
                 data={data}
                 accessibilityLayer={false}
-                margin={{ top: 4, right: 4, left: 0, bottom: 0 }}
+                margin={{ top: 6, right: 4, left: 0, bottom: 0 }}
               >
                 <CartesianGrid stroke="var(--divider)" vertical={false} />
                 <XAxis
@@ -402,11 +478,11 @@ function DailyCloses({
                   tick={tickStyle}
                   tickLine={false}
                   axisLine={{ stroke: "var(--divider)" }}
-                  minTickGap={24}
+                  minTickGap={28}
                   interval="preserveEnd"
                 />
                 <YAxis
-                  width={48}
+                  width={52}
                   domain={["auto", "auto"]}
                   tickFormatter={(value: number) =>
                     new Intl.NumberFormat(locale, {
@@ -452,8 +528,8 @@ function DailyCloses({
           )}
         </div>
       )}
-      <figcaption className="mt-2">
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-4">
+      <figcaption className="mt-2.5">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 @md:grid-cols-4">
           {stats.map(({ key, label, point }) => (
             <div key={key} className="min-w-0">
               <dt className="text-[11px] leading-4 text-muted-foreground">
@@ -480,6 +556,7 @@ function RecordAction({
   const t = useTranslations("InvestmentsMarket");
   const investments = useTranslations("Investments");
   const { day } = useMarketFormat();
+  const sourceLabel = useQuoteSourceLabel(view.source);
   const router = useRouter();
   const { pending, error, send } = useMutation();
   const [outcome, setOutcome] = useState<QuoteRecordItem | null>(null);
@@ -507,7 +584,7 @@ function RecordAction({
     </p>
   );
   return (
-    <div className="mt-3 border-t border-divider pt-3">
+    <div className="mt-4 border-t border-divider pt-3">
       <div role="status" aria-live="polite">
         {result}
       </div>
@@ -522,19 +599,16 @@ function RecordAction({
             <span className="font-medium text-foreground">
               <MoneyValue value={candidate.existing.price} />
             </span>
-            {candidate.existing.source && ` · ${candidate.existing.source}`}
+            {candidate.existing.source &&
+              ` · ${sourceLabel(candidate.existing.source)}`}
           </span>
         </p>
       ) : candidate ? (
-        <div
-          className={cn(
-            "flex flex-wrap items-center gap-x-3 gap-y-1.5",
-            outcome && "mt-1.5",
-          )}
-        >
+        <div className={cn("flex flex-col gap-1.5", outcome && "mt-1.5")}>
           <Button
             variant="soft"
             size="sm"
+            className="self-start"
             disabled={pending}
             aria-busy={pending}
             onClick={async () => {
@@ -547,15 +621,13 @@ function RecordAction({
               onRecorded();
             }}
           >
+            <Tag aria-hidden="true" />
             {pending
               ? t("recording")
               : t("record", { date: day(candidate.date) })}
           </Button>
           <span className="text-xs leading-4 text-muted-foreground">
-            {t("recordHint", {
-              nature: nature(candidate.nature),
-              source: view.source,
-            })}
+            {t("recordHint", { nature: nature(candidate.nature) })}
           </span>
         </div>
       ) : (
@@ -575,22 +647,34 @@ function RecordAction({
   );
 }
 
-/** Quiet note for an asset without a public quote, with the step that would give it one. */
+/**
+ * Compact market card for an asset without a public price (no ticker, unlisted, crypto) or an
+ * installation without a market source, with the step that would give it a value.
+ */
 export function MarketIneligibleNote({
   reason,
   className,
 }: {
-  reason: MarketIneligibility;
+  reason: MarketIneligibility | "not-configured";
   className?: string;
 }) {
   const t = useTranslations("InvestmentsMarket");
   return (
-    <Notice
-      role="note"
-      className={cn("bg-subtle text-muted-foreground", className)}
+    <Panel
+      className={className}
+      icon={Activity}
+      tone="neutral"
+      title={t("title")}
+      description={t("help")}
     >
-      {t(`ineligible_${reason}`)}
-    </Notice>
+      <AbsentPrice
+        note={
+          reason === "not-configured"
+            ? t("notConfigured")
+            : t(`ineligible_${reason}`)
+        }
+      />
+    </Panel>
   );
 }
 
@@ -598,7 +682,7 @@ export function MarketIneligibleNote({
  * Records the latest delayed market price of every listed asset with a position as the person's
  * quote for its day. A day that already has a quote keeps it.
  */
-export function RecordMarketQuotesButton({ source }: { source: string }) {
+export function RecordMarketQuotesButton() {
   const t = useTranslations("InvestmentsMarket");
   const router = useRouter();
   const { pending, error, send } = useMutation();
@@ -647,9 +731,7 @@ export function RecordMarketQuotesButton({ source }: { source: string }) {
           <Tag aria-hidden="true" />
           {pending ? t("recording") : t("recordAll")}
         </Button>
-        <HelpPopover label={t("recordAll")}>
-          {t("recordAllHelp", { source })}
-        </HelpPopover>
+        <HelpPopover label={t("recordAll")}>{t("recordAllHelp")}</HelpPopover>
       </span>
       <MutationError error={error} reviewHref="/app/investments" />
     </span>

@@ -4,6 +4,7 @@ import {
   assetClasses,
   causes,
   incomeKinds,
+  manualQuoteNatures,
   netWorthKinds,
   quoteNatures,
 } from "../domain/portfolio";
@@ -63,6 +64,10 @@ export const assetChangeSchema = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+/**
+ * The price comes in one of two forms: per unit, or (for a buy) as the traded total of the broker
+ * note, from which the server derives the unit price. Costs never enter either one.
+ */
 export const operationDetailsSchema = z
   .object({
     assetId: uuid,
@@ -70,12 +75,20 @@ export const operationDetailsSchema = z
     type: z.enum(["buy", "sell"]),
     date: day,
     quantity,
-    unitPrice: price,
+    unitPrice: price.nullable(),
+    grossTotal: positiveCurrency.nullable().default(null),
     costs: currency,
     note: text(300),
+    /**
+     * The person typed this price, so it also becomes their manual quote for the day. Accepting
+     * the suggested market price leaves it false: a reference is not the person's statement.
+     */
+    recordQuote: z.boolean().default(false),
   })
   .strict()
-  .refine((v) => Number(v.quantity) > 0);
+  .refine((v) => Number(v.quantity) > 0)
+  .refine((v) => (v.unitPrice === null) !== (v.grossTotal === null))
+  .refine((v) => v.grossTotal === null || v.type === "buy");
 export const operationChangeSchema = z
   .object({
     version: z.number().int().positive(),
@@ -109,6 +122,7 @@ export const declarationChangeSchema = z
     details: declarationDetailsSchema,
   })
   .strict();
+/** Any stored quote, including the delayed ones the market recording writes. */
 export const quoteDetailsSchema = z
   .object({
     assetId: uuid,
@@ -118,6 +132,14 @@ export const quoteDetailsSchema = z
     source: text(80),
   })
   .strict();
+/** What a person may type: every nature but "delayed", which only the market recording assigns. */
+export const manualQuoteDetailsSchema = quoteDetailsSchema.extend({
+  nature: z.enum(manualQuoteNatures),
+});
+/**
+ * A revision may keep "delayed" only on a quote that already had it and only while its date and
+ * price stay as recorded; the use case checks that against the stored quote.
+ */
 export const quoteChangeSchema = z
   .object({
     version: z.number().int().positive(),

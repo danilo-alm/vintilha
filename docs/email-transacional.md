@@ -142,7 +142,7 @@ EMAIL_FROM_NAME=Vintilha
 
 Depois reinicie o worker com `npm run dev:up`. O painel passa a refletir o estado na rodada seguinte.
 
-**Produção.** O perfil `private-worker` repassa as variáveis só ao worker. O próprio worker continua recusando `NODE_ENV=production`.
+**Produção.** O perfil `private-worker` repassa as variáveis só ao worker. No Compose normal, o runtime recusa `NODE_ENV=production`; somente o Compose separado de homologação usa as flags descritas em [ambiente de homologação](ambiente-homologacao.md). Nenhum fluxo envia e-mail até nova autorização do usuário.
 
 ## Configurar o Brevo
 

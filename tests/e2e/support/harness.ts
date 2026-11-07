@@ -191,11 +191,20 @@ export async function applyDisplay(
   await context.addCookies([
     { name: "vintilha-locale", value: locale, url: origin },
   ]);
-  await context.addInitScript((value) => {
-    // It also runs on about:blank, where the browser denies storage.
-    if (location.protocol.startsWith("http"))
-      localStorage.setItem("vintilha-theme", value);
-  }, theme);
+  const initialThemeKey = `vintilha-theme-initialized-${randomUUID()}`;
+  await context.addInitScript(
+    ({ value, key }) => {
+      // It also runs on about:blank, where the browser denies storage.
+      if (
+        location.protocol.startsWith("http") &&
+        !sessionStorage.getItem(key)
+      ) {
+        localStorage.setItem("vintilha-theme", value);
+        sessionStorage.setItem(key, "true");
+      }
+    },
+    { value: theme, key: initialThemeKey },
+  );
   await page.setViewportSize({ width, height });
 }
 

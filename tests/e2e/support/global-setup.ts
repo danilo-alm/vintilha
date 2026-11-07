@@ -184,6 +184,8 @@ export default async function setup(project: TestProject) {
         ENCRYPTION_KEY_PROVIDER: "local",
         LOCAL_KEK_PATH: keyPath,
         WORKER_DISPATCH_INTERVAL_MS: "1000",
+        MARKET_CATALOG_SYNC_ENABLED: "true",
+        MARKET_CATALOG_BASE_URL: brapi.origin,
         PLAYWRIGHT_CHANNEL: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
       },
       stdio: ["ignore", workerLog, workerLog],

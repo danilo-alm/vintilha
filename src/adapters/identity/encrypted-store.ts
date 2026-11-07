@@ -5,6 +5,7 @@ import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import { z } from "zod";
 import { ProvisioningFailure } from "@/modules/access/application/provisioning";
 import { provisioningPersistenceFailure } from "./provisioning-errors";
+import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 import {
   ApplicationFailure,
   isApplicationFailure,
@@ -39,7 +40,7 @@ export class EncryptedIdentityStore {
     if (
       indexKey.length !== 32 ||
       !z.string().uuid().safeParse(installationId).success ||
-      process.env.NODE_ENV === "production"
+      !privateRuntimeAllowed(process.env)
     )
       throw new Error("Identity protection configuration unavailable");
   }

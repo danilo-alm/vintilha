@@ -38,6 +38,8 @@ export type Field = {
   | { type: "select"; options: { value: string; label: string }[] }
   | { type: "multi"; options: { value: string; label: string }[] }
   | { type: "checkbox" }
+  /** A value the form shows but does not let the person change here; never validated. */
+  | { type: "static"; text: string }
 );
 const TemporalInput = ({
   mode,
@@ -113,7 +115,8 @@ export function ResourceForm({
           setSaved(false);
           const problems = visible.filter((field) => {
             const raw = values[field.name];
-            if (field.type === "checkbox") return false;
+            if (field.type === "checkbox" || field.type === "static")
+              return false;
             const text = typeof raw === "string" ? raw.trim() : "";
             if (
               field.type === "text" &&
@@ -180,7 +183,31 @@ export function ResourceForm({
                 key={field.name}
                 className={`min-w-0 ${field.wide ? "@md:col-span-2" : ""}`}
               >
-                {field.type === "checkbox" ? (
+                {field.type === "static" ? (
+                  <div role="group" aria-labelledby={`${inputId}-label`}>
+                    <div className="mb-1.5 flex min-h-5 items-center gap-1.5">
+                      <span
+                        id={`${inputId}-label`}
+                        className="text-[13px] leading-5 font-medium"
+                      >
+                        {field.label}
+                      </span>
+                      {field.hint && (
+                        <span className="-my-3 flex items-center">
+                          <HelpPopover label={field.label}>
+                            {field.hint}
+                          </HelpPopover>
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      id={inputId}
+                      className="flex min-h-11 items-center rounded-lg bg-subtle px-3 text-sm text-muted-foreground pointer-fine:min-h-9"
+                    >
+                      {field.text}
+                    </p>
+                  </div>
+                ) : field.type === "checkbox" ? (
                   <Checkbox
                     id={inputId}
                     checked={raw === true}

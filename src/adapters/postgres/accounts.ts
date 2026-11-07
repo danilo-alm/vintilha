@@ -14,6 +14,7 @@ import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import { TenantDatabase } from "./tenant-database";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
 const storedAccount = accountDetailsSchema.extend({
   archived: z.boolean(),
@@ -24,7 +25,7 @@ type Stored = z.infer<typeof storedAccount>;
 /** Account identification is not financial data: it is stored readable, with RLS and versioning. */
 export class PostgresAccounts implements AccountRepository {
   constructor(private readonly database: TenantDatabase) {
-    if (process.env.NODE_ENV === "production")
+    if (!privateRuntimeAllowed(process.env))
       throw new Error("Synthetic persistence disabled in production");
   }
   private unpack(

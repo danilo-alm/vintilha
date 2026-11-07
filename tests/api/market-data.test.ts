@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
 import { GET } from "@/app/api/investments/assets/[id]/market/route";
 import { POST } from "@/app/api/investments/market-quotes/route";
+import { GET as searchTickers } from "@/app/api/investments/tickers/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
 const origin = "http://vintilha.test",
@@ -25,6 +26,12 @@ function fixture() {
       assetId: id,
       eligible: false,
       reason: "no-ticker",
+    })),
+    assetQuote: vi.fn(async () => ({ assetId: id, eligible: true })),
+    searchTickers: vi.fn(async () => ({
+      status: "found",
+      failure: null,
+      tickers: [],
     })),
     recordQuotes: vi.fn(async () => ({
       items: [],
@@ -52,6 +59,17 @@ describe("market data routes", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(market.asset).toHaveBeenCalledWith("synthetic=only", id);
+  });
+  it("loads the operation's price suggestion independently of daily history", async () => {
+    const market = fixture();
+    const response = await GET(
+      request(`/api/investments/assets/${id}/market?view=quote`),
+      context(),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(market.assetQuote).toHaveBeenCalledWith("synthetic=only", id);
+    expect(market.asset).not.toHaveBeenCalled();
   });
   it("passes the requested assets to the recording use case", async () => {
     const market = fixture();
@@ -84,5 +102,24 @@ describe("market data routes", () => {
     );
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("token");
+  });
+  it("passes the typed search to the use case and never caches the answer", async () => {
+    const market = fixture();
+    const response = await searchTickers(
+      request("/api/investments/tickers?q=sint%20on"),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(market.searchTickers).toHaveBeenCalledWith(
+      "synthetic=only",
+      "sint on",
+    );
+  });
+  it("sends an empty query when none is given, for the use case to refuse", async () => {
+    const market = fixture();
+    market.searchTickers.mockRejectedValue(new ApplicationFailure("invalid"));
+    const response = await searchTickers(request("/api/investments/tickers"));
+    expect(response.status).toBe(400);
+    expect(market.searchTickers).toHaveBeenCalledWith("synthetic=only", "");
   });
 });

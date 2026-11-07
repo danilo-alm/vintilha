@@ -14,8 +14,12 @@ import {
   type InvestmentsState,
 } from "@/modules/investments/application/investments";
 import {
+  assetDetailsOfKind,
+  assetKindOf,
+  assetKinds,
   holdings,
   incomeView,
+  normalizeAssetClass,
   netWorth,
   type Asset,
   type Declaration,
@@ -379,6 +383,7 @@ async function setup() {
     balances,
     broker,
     checking,
+    memory: state,
   };
 }
 const assetInput = {
@@ -457,6 +462,61 @@ describe("investments use cases", () => {
       }),
     ).rejects.toMatchObject({ code: "conflict" });
   });
+  it("never lets a typed quote claim to be a delayed market price", async () => {
+    const { session, investments } = await setup();
+    const a = await investments.createAsset(session, assetInput);
+    const typed = {
+      assetId: a.id,
+      date: "2026-11-09",
+      price: "12.5",
+      source: "",
+    };
+    await expect(
+      investments.addQuote(session, { ...typed, nature: "delayed" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const quote = await investments.addQuote(session, {
+      ...typed,
+      nature: "manual",
+    });
+    await expect(
+      investments.reviseQuote(session, quote.id, {
+        version: quote.version,
+        details: { ...typed, nature: "delayed" },
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+  it("keeps a recorded delayed quote's nature only while its day and price stay", async () => {
+    const { session, investments, memory } = await setup();
+    const a = await investments.createAsset(session, assetInput);
+    const recorded = {
+      assetId: a.id,
+      date: "2026-11-09",
+      price: "12.5",
+      nature: "delayed" as const,
+      source: "brapi",
+    };
+    // As the market recording writes it: the only path that assigns "delayed".
+    await memory.change({} as never, (state) => {
+      state.quotes.push({ ...recorded, id: "q-market", version: 1 });
+    });
+    const renamed = await investments.reviseQuote(session, "q-market", {
+      version: 1,
+      details: { ...recorded, price: "12.50", source: "brapi" },
+    });
+    expect(renamed.nature).toBe("delayed");
+    await expect(
+      investments.reviseQuote(session, "q-market", {
+        version: renamed.version,
+        details: { ...recorded, price: "13" },
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      investments.reviseQuote(session, "q-market", {
+        version: renamed.version,
+        details: { ...recorded, price: "13", nature: "manual" },
+      }),
+    ).resolves.toMatchObject({ price: "13", nature: "manual" });
+  });
   it("builds the portfolio from quotes and reports partial coverage honestly", async () => {
     const { session, investments, broker } = await setup();
     const a = await investments.createAsset(session, assetInput);
@@ -464,7 +524,7 @@ describe("investments use cases", () => {
       ...assetInput,
       name: "Sem preço",
       ticker: "SEMP3",
-      assetClass: "stock-on",
+      assetClass: "stock",
     });
     for (const id of [a.id, b.id])
       await investments.declare(session, {
@@ -698,5 +758,31 @@ describe("investments use cases", () => {
       total: "12200.00",
       overlaps: [broker.id],
     });
+  });
+});
+
+describe("asset kinds", () => {
+  it("reads legacy ON and PN shares as one stock class", () => {
+    expect(normalizeAssetClass("stock-on")).toBe("stock");
+    expect(normalizeAssetClass("stock-pn")).toBe("stock");
+    expect(normalizeAssetClass("fii")).toBe("fii");
+    expect(normalizeAssetClass("unknown")).toBe("other");
+  });
+  it.each([
+    ["stock", { assetClass: "stock", listed: true }],
+    ["fund-listed", { assetClass: "fund", listed: true }],
+    ["fund-unlisted", { assetClass: "fund", listed: false }],
+    ["crypto", { assetClass: "crypto", listed: false }],
+    ["other-listed", { assetClass: "other", listed: true }],
+    ["other", { assetClass: "other", listed: false }],
+  ] as const)("maps %s to class and listing", (kind, details) => {
+    expect(assetDetailsOfKind(kind)).toEqual(details);
+  });
+  it("round-trips every kind", () => {
+    for (const kind of assetKinds)
+      expect(assetKindOf(assetDetailsOfKind(kind))).toBe(kind);
+    expect(assetKindOf({ assetClass: "other", listed: true })).toBe(
+      "other-listed",
+    );
   });
 });

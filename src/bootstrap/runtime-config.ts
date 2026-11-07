@@ -1,4 +1,6 @@
 /** Process boundaries only. No connection, provisioning or implicit local defaults. */
+import { privateRuntimeAllowed } from "./private-runtime";
+
 export type ProcessKind = "web" | "worker" | "migrations" | "maintenance";
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -60,7 +62,7 @@ export function keyProviderConfiguration(env: Environment) {
       throw new ConfigurationFailure(["GCP_KMS_KEY_NAME"]);
     return { provider: "gcp-kms" as const, keyName: env.GCP_KMS_KEY_NAME! };
   }
-  if (env.ENCRYPTION_KEY_PROVIDER !== "local" || env.NODE_ENV === "production")
+  if (env.ENCRYPTION_KEY_PROVIDER !== "local" || !privateRuntimeAllowed(env))
     throw new ConfigurationFailure(["ENCRYPTION_KEY_PROVIDER"]);
   // A path is configuration, never a supplied/default master key.
   if (!env.LOCAL_KEK_PATH?.startsWith("/"))
@@ -162,6 +164,23 @@ export function marketCacheUrl(env: Environment) {
     return { url: value };
   } catch {
     return { url: null, invalid: true as const };
+  }
+}
+
+/** The public ticker catalog endpoint has no token; only its worker receives this address. */
+export function marketTickerCatalogConfiguration(env: Environment) {
+  if (env.MARKET_CATALOG_SYNC_ENABLED?.trim() !== "true")
+    return { enabled: false as const };
+  try {
+    return {
+      enabled: true as const,
+      baseUrl: providerBaseUrl(
+        env.MARKET_CATALOG_BASE_URL,
+        "https://brapi.dev",
+      ),
+    };
+  } catch {
+    throw new ConfigurationFailure(["MARKET_CATALOG_BASE_URL"]);
   }
 }
 

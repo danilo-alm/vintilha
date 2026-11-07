@@ -1,4 +1,9 @@
-import type { MarketDailyPrice, MarketQuote } from "@/modules/connectors/ports";
+import type {
+  MarketDailyPrice,
+  MarketDataFailureCode,
+  MarketQuote,
+  MarketTicker,
+} from "@/modules/connectors/ports";
 
 /**
  * Storage of public market data, shared by every person of the installation. Nothing here knows
@@ -30,6 +35,11 @@ export interface StoredHistory {
   prices: MarketDailyPrice[];
   lookup: MarketLookup | null;
 }
+export interface StoredTickerSearch {
+  source: string | null;
+  checkedAt: string | null;
+  tickers: MarketTicker[];
+}
 
 /** Second layer: durable, so history fetched once is queried again without the provider. */
 export interface MarketArchive {
@@ -53,5 +63,32 @@ export interface MarketArchive {
     prices: MarketDailyPrice[] | null,
     at: string,
     restartAt: string | null,
+  ): Promise<void>;
+  /** Searches the last complete shared listing snapshot; never contacts a provider. */
+  searchTickers(
+    source: string,
+    query: string,
+    limit: number,
+  ): Promise<StoredTickerSearch>;
+  /** Acquires a short persistent lease so only one worker refreshes a source at a time. */
+  claimTickerCatalogSync(
+    source: string,
+    now: string,
+    leaseUntil: string,
+  ): Promise<string | null>;
+  /** Atomically replaces the active view after a complete snapshot and schedules the next run. */
+  saveTickerCatalog(
+    source: string,
+    tickers: readonly MarketTicker[],
+    at: string,
+    nextAttemptAt: string,
+    leaseToken: string,
+  ): Promise<void>;
+  /** Stores a closed failure code and retry time; vendor messages are never retained. */
+  failTickerCatalogSync(
+    source: string,
+    failure: MarketDataFailureCode,
+    nextAttemptAt: string,
+    leaseToken: string,
   ): Promise<void>;
 }

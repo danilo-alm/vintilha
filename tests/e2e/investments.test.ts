@@ -1,12 +1,15 @@
 import { describe, it } from "vitest";
 import type { Page } from "@playwright/test";
 import {
+  api,
   applyDisplay,
   e2e,
   signedIn,
   ui,
   setupBrowser,
 } from "./support/harness";
+import { seedAccount } from "./support/seed";
+import { todayInBrazil } from "@/lib/brazil-date";
 
 setupBrowser();
 
@@ -74,4 +77,50 @@ describe("new asset dialog", () => {
     ).toBeVisible();
     await ui(page).toHaveURL(/\/app\/investments$/u);
   });
+});
+
+it("keeps investment charts and their exact values without the disclosure action", async () => {
+  const { context, page } = await signedIn();
+  const broker = await seedAccount(context, { type: "investment" });
+  const { post } = api(context);
+  const { asset } = await post(
+    "/api/investments/assets",
+    {
+      name: "Ação sintética",
+      ticker: "VINT3",
+      assetClass: "stock",
+      listed: true,
+      currency: "BRL",
+    },
+    201,
+  );
+  const today = todayInBrazil();
+  await post("/api/investments/operations", {
+    assetId: asset.id,
+    accountId: broker.id,
+    type: "buy",
+    date: today,
+    quantity: "10",
+    unitPrice: "15",
+    costs: "0",
+    note: "",
+    recordQuote: true,
+  });
+  await page.goto(`${e2e().origin}/app/investments`);
+  await ui(page.locator('[data-chart-graphic="portfolio"]')).toBeVisible();
+  await ui(page.locator('[data-chart-graphic="allocation"]')).toBeVisible();
+  await ui(
+    page.getByText("Ver valores e registros", { exact: true }),
+  ).toHaveCount(0);
+  await ui(
+    page.getByRole("table", { name: "Alocação por classe" }),
+  ).toContainText(/150,00/u);
+  await page.goto(`${e2e().origin}/app/investments/net-worth`);
+  await ui(page.locator('[data-chart-graphic="net-worth"]')).toBeVisible();
+  await ui(
+    page.getByText("Ver valores e registros", { exact: true }),
+  ).toHaveCount(0);
+  await ui(
+    page.getByRole("table", { name: "Evolução do patrimônio" }),
+  ).toContainText(/150,00/u);
 });

@@ -2,6 +2,8 @@
 
 > **Atualização de 05/11/2026 (D-51):** a cotação de mercado da brapi está implementada em desenvolvimento, com cache compartilhado Redis → PostgreSQL; ver [dados de mercado](dados-de-mercado.md), que traz as condições atuais da brapi e substitui a linha correspondente da tabela de fontes abaixo.
 >
+> **Em 06/11/2026**, a página do ativo passou a destacar o preço de mercado, que também aparece como sugestão editável no registro de operação. Compras podem ser registradas pelo total negociado, com cotação manual derivada. O cadastro usa busca de tickers e um único tipo por ativo, com ON e PN na mesma classe. A natureza atrasada é atribuída pelo registro de mercado. Ver [dados de mercado](dados-de-mercado.md#ajustes-de-06112026) e RF-11.
+>
 > **Atualização:** as páginas preparatórias `/demo/investments` e `/sandbox/investments` foram removidas em 02/11/2026. A implementação atual está em [módulos persistentes](modulos-persistentes.md) e [pendências implementadas](modulos-pendencias.md); este documento segue como avaliação técnica e catálogo de requisitos.
 
 Pesquisa em **31/10/2026**. Detalha RF-11 e sua relação com RF-01, RF-03, RF-04, RF-12, RF-14, RF-16, RF-17 e RF-23 a RF-29. Estado: **definição documental; nenhuma integração ou cálculo implementado/testado**.
@@ -28,7 +30,7 @@ MarketDataConnector normaliza instrumentos, preços, datas, moeda, ajustes e err
 4. Mostrar valor de mercado quando houver preço válido, com fonte e data. Sem custo conhecido, mostrar resultado sobre custo como indisponível.
 5. Exibir visão por conta e consolidada por ativo, classe e instituição, preservando os vínculos de origem.
 
-O foco confirmado é ações e cotas. Diferenciar ações ON/PN/units, FIIs, ETFs, BDRs e outros fundos conforme seu cadastro; esses tipos complementam o módulo de investimentos existente. “FI” pode significar fundo de investimento em geral: **FII negociado na bolsa e fundo não listado precisam de identificação e avaliação distintas**. Um ticker terminado em `11` não determina sozinho a classe.
+O foco confirmado é ações e cotas. Diferenciar ações, units, FIIs, ETFs, BDRs e outros fundos conforme seu cadastro (desde 06/11/2026 ON e PN são uma só classe, identificada pelo ticker); esses tipos complementam o módulo de investimentos existente. “FI” pode significar fundo de investimento em geral: **FII negociado na bolsa e fundo não listado precisam de identificação e avaliação distintas**. Um ticker terminado em `11` não determina sozinho a classe.
 
 ### Manter e revisar a carteira
 

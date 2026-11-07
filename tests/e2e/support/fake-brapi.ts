@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
 
 /**
- * Loopback double of the two brapi v2 endpoints the adapter uses, answering only synthetic
- * tickers. Counts the calls per symbol so a test can prove the caches spared the provider.
+ * Loopback double of the brapi v2 endpoints the adapters use, answering only synthetic tickers.
+ * Counts calls so tests can prove ticker searches use the stored catalog, not the provider.
  */
 export const fakeBrapiToken = "synthetic-e2e-brapi-token";
 const sessionSeconds = (date: string) => Date.parse(`${date}T13:00:00Z`) / 1000;
@@ -38,6 +38,72 @@ const instruments: Record<string, Instrument> = {
     ],
   },
 };
+/** Weekday sessions from 03/08 to 04/11/2026: enough for the 5-day, 1-month and 3-month windows. */
+function weekdays(from: string, to: string) {
+  const days: [string, number][] = [];
+  for (
+    let at = Date.parse(`${from}T12:00:00Z`), i = 0;
+    at <= Date.parse(`${to}T12:00:00Z`);
+    at += 86_400_000
+  ) {
+    const weekday = new Date(at).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    // A slow invented drift with a weekly wobble; two decimals like a B3 price.
+    days.push([
+      new Date(at).toISOString().slice(0, 10),
+      Math.round((20 + i * 0.05 + (i % 5) * 0.3) * 100) / 100,
+    ]);
+    i += 1;
+  }
+  return days;
+}
+const longSeries = weekdays("2026-08-03", "2026-11-04");
+instruments.SNTG3 = {
+  name: "Série Longa Sintética E2E S.A.",
+  price: longSeries.at(-1)![1],
+  previousClose: longSeries.at(-2)![1],
+  marketTime: "2026-11-04T19:58:00.000Z",
+  closes: longSeries,
+};
+/** What the ticker list answers besides the quoted instruments: classification only. */
+const listing = [
+  {
+    symbol: "SNTE3",
+    name: "SINTETICA E2E ON",
+    assetType: "stock",
+    subType: "stock",
+  },
+  {
+    symbol: "SNTE4",
+    name: "SINTETICA E2E PN",
+    assetType: "stock",
+    subType: "stock",
+  },
+  {
+    symbol: "SNTE11",
+    name: "SINTETICA E2E UNT",
+    assetType: "stock",
+    subType: "unit",
+  },
+  {
+    symbol: "SNTF11",
+    name: "FUNDO SINTETICO E2E",
+    assetType: "fund",
+    subType: "fii",
+  },
+  {
+    symbol: "SNTI11",
+    name: "INFRA SINTETICA E2E",
+    assetType: "fund",
+    subType: "fi-infra",
+  },
+  {
+    symbol: "SNTG3",
+    name: "SERIE LONGA SINTETICA E2E",
+    assetType: "stock",
+    subType: "stock",
+  },
+];
 export const failingSymbol = "SNTX3";
 
 export async function startFakeBrapi() {
@@ -50,6 +116,26 @@ export async function startFakeBrapi() {
     };
     if (url.pathname === "/__calls")
       return send(200, Object.fromEntries(calls));
+    if (url.pathname === "/api/v2/tickers") {
+      const page = Number(url.searchParams.get("page") ?? "1");
+      const key = `${url.pathname}:${page}`;
+      calls.set(key, (calls.get(key) ?? 0) + 1);
+      if (page !== 1)
+        return send(400, { error: true, message: "x", code: "BAD_PAGE" });
+      return send(200, {
+        pagination: {
+          page: 1,
+          totalPages: 1,
+          totalItems: listing.length,
+          hasNextPage: false,
+        },
+        results: listing.map((item) => ({
+          ...item,
+          currency: "BRL",
+          isActive: true,
+        })),
+      });
+    }
     if (request.headers.authorization !== `Bearer ${fakeBrapiToken}`)
       return send(401, { error: true, message: "x", code: "INVALID_TOKEN" });
     const symbol = url.searchParams.get("symbols") ?? "";

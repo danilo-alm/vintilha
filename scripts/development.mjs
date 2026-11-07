@@ -9,7 +9,12 @@ import { ProvisioningFailure } from "../src/modules/access/application/provision
 // TS bootstrap is loaded via tsx; CLI orchestration never prints configuration values.
 const { developmentPublicConfig, prepareDevelopmentConfig } =
   await import("../src/bootstrap/development-config.ts");
-const action = process.argv[2] ?? "up";
+const deployment = process.argv[2] === "homolog" ? "homolog" : "development";
+const action =
+  deployment === "homolog"
+    ? (process.argv[3] ?? "up")
+    : (process.argv[2] ?? "up");
+const isHomolog = deployment === "homolog";
 const provisioning = action === "provision" || action === "provision-admin";
 try {
   if (process.env.NODE_ENV === "production") {
@@ -25,15 +30,43 @@ try {
     );
   }
   const defaults = parseEnv(
-    await readFile(new URL("../.env.example", import.meta.url), "utf8"),
+    await readFile(
+      new URL(
+        isHomolog ? "../homolog.env.example" : "../.env.example",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
   );
-  const config = developmentPublicConfig({ ...defaults, ...process.env });
+  let operatorConfig = {};
+  if (isHomolog) {
+    try {
+      operatorConfig = parseEnv(
+        await readFile(new URL("../.env.homolog", import.meta.url), "utf8"),
+      );
+    } catch {
+      throw new Error(
+        "Homologation settings are missing; copy homolog.env.example to .env.homolog and set APP_URL",
+      );
+    }
+  }
+  const config = developmentPublicConfig({
+    ...defaults,
+    ...operatorConfig,
+    ...process.env,
+  });
   const directory = resolve(
-    process.env.VINTILHA_DEV_CONFIG_DIR ?? ".secrets/development",
+    process.env[
+      isHomolog ? "VINTILHA_HOMOLOG_CONFIG_DIR" : "VINTILHA_DEV_CONFIG_DIR"
+    ] ?? (isHomolog ? ".secrets/homolog" : ".secrets/development"),
   );
-  const project = process.env.COMPOSE_PROJECT_NAME ?? basename(process.cwd());
+  const project =
+    process.env.COMPOSE_PROJECT_NAME ??
+    (isHomolog ? "vintilha-homolog" : basename(process.cwd()));
   if (!/^[a-z0-9][a-z0-9_-]*$/u.test(project))
     throw new Error("Invalid development project name");
+  if (isHomolog && action === "watch")
+    throw new Error("Compose Watch is disabled for the homologation server");
   const volumes = spawnSync(
     "docker",
     [
@@ -53,10 +86,13 @@ try {
   await prepareDevelopmentConfig(directory, config, !!volumes.stdout.trim());
   const env = {
     ...process.env,
+    ...operatorConfig,
     ...Object.fromEntries(
       Object.entries(config).map(([key, value]) => [key, String(value)]),
     ),
-    VINTILHA_DEV_CONFIG_DIR: directory,
+    ...(isHomolog
+      ? { VINTILHA_HOMOLOG_CONFIG_DIR: directory }
+      : { VINTILHA_DEV_CONFIG_DIR: directory }),
   };
   const prefix = [
     "compose",
@@ -65,7 +101,7 @@ try {
     "--project-name",
     project,
     "--file",
-    "compose.yaml",
+    isHomolog ? "compose.homolog.yaml" : "compose.yaml",
   ];
   const commands = {
     up: ["up", "--build", "--detach", "--wait"],
@@ -86,11 +122,11 @@ try {
   };
   if (!(action in commands))
     throw new Error(
-      "Use up, watch, down, status, prepare, provision, provision-admin or check",
+      `Use up, ${isHomolog ? "down, status, prepare, provision, provision-admin or check" : "watch, down, status, prepare, provision, provision-admin or check"}`,
     );
   if (action === "prepare")
     console.log(
-      "Private development configuration ready; existing keys and credentials preserved.",
+      `${isHomolog ? "Private homologation" : "Private development"} configuration ready; existing keys and credentials preserved.`,
     );
   else {
     const child = spawn("docker", [...prefix, ...commands[action]], {
@@ -114,11 +150,11 @@ try {
   // Only controlled bootstrap errors; never echo environment, DSNs, SDK errors or file bodies.
   const message =
     error instanceof Error &&
-    /^(Development|Persistent volumes|Docker is unavailable|Invalid development|Use up)/u.test(
+    /^(Development|Homologation settings are missing|Compose Watch is disabled|Persistent volumes|Docker is unavailable|Invalid development|Use up)/u.test(
       error.message,
     )
       ? error.message
-      : "Development setup failed; verify Docker, public settings and the private configuration directory";
+      : `${isHomolog ? "Homologation" : "Development"} setup failed; verify Docker, public settings and the private configuration directory`;
   console.error(
     error instanceof ProvisioningFailure
       ? formatProvisioningFailure(

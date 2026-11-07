@@ -14,7 +14,14 @@ export interface OperationDetails {
   type: (typeof operationTypes)[number];
   date: string;
   quantity: string;
+  /** Price per unit. Derived from `grossTotal` when the person typed the traded total. */
   unitPrice: string;
+  /**
+   * Traded amount of a buy as written on the broker note (quantity × price, without costs), when
+   * the person typed it instead of a unit price. It stays the reference: the rounded unit price
+   * times the quantity may differ from it by fractions of a cent.
+   */
+  grossTotal?: string | null;
   /** Brokerage, fees and taxes of this operation. */
   costs: string;
   note: string;
@@ -39,10 +46,24 @@ export interface CorporateEvent extends CorporateEventDetails {
   id: string;
   version: number;
 }
+type Priced = Pick<OperationDetails, "quantity" | "unitPrice" | "grossTotal">;
+/** Traded amount without costs: the typed total when there is one, else quantity × unit price. */
+export function operationGross(op: Priced) {
+  return op.grossTotal
+    ? qty(op.grossTotal)
+    : qty(op.quantity).times(op.unitPrice);
+}
+/** Unit price of a traded total: never includes costs, rounded half-even to the price scale. */
+export function unitPriceOf(grossTotal: string, quantity: string) {
+  return qty(grossTotal)
+    .div(quantity)
+    .toDecimalPlaces(6, Money.ROUND_HALF_EVEN)
+    .toFixed();
+}
 export function operationTotal(
-  op: Pick<OperationDetails, "type" | "quantity" | "unitPrice" | "costs">,
+  op: Priced & Pick<OperationDetails, "type" | "costs">,
 ) {
-  const gross = qty(op.quantity).times(op.unitPrice);
+  const gross = operationGross(op);
   return (
     op.type === "buy" ? gross.plus(op.costs) : gross.minus(op.costs)
   ).toFixed(2);
@@ -335,11 +356,7 @@ export function valuationPoints(
       .filter((o) => o.date === day)
       .reduce(
         (sum, op) =>
-          sum.plus(
-            new Money(op.quantity)
-              .times(op.unitPrice)
-              .times(op.type === "buy" ? 1 : -1),
-          ),
+          sum.plus(operationGross(op).times(op.type === "buy" ? 1 : -1)),
         new Money(0),
       );
     points.push({ date: day, value: value.toFixed(2), flow: flow.toFixed(2) });

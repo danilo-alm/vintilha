@@ -65,7 +65,7 @@ A proteção obrigatória abrange conteúdo privado persistido no PostgreSQL e n
 - AES-256-GCM e envelope estão escolhidos; KEK de produção fica no Google Cloud KMS, e DEKs independentes são persistidas somente protegidas. DEKs por tenant/finalidade/versão estão aprovadas. Formato, biblioteca, limites, arquivos, rotação e indexação continuam sujeitos ao desenho detalhado.
 - EncryptionService/KeyProvider isolam as implementações. O SDK Google fica no adaptador; não há chave mestra em claro no Supabase, na imagem ou no `.env` de produção.
 - Não adicionar fallback silencioso para gravar dados privados em claro se faltar chave, ocorrer erro ou o serviço de chaves estiver indisponível.
-- `.env` configura provedor e recurso KMS, com autenticação ADC apropriada ao ambiente. O adaptador local só usa chave de desenvolvimento montada e dados sintéticos. Não há chave mestra padrão; produção deve recusar o provedor local.
+- `.env` configura provedor e recurso KMS, com autenticação ADC apropriada ao ambiente. O adaptador local só usa chave montada em desenvolvimento ou na homologação sintética explícita. Não há chave mestra padrão; o Compose normal de produção recusa o provedor local.
 
 ## Impacto no desenho financeiro
 

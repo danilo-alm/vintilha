@@ -1,12 +1,16 @@
 # Configuração e ambientes
 
-Atualização em **05/11/2026**: [worker](worker.md) usa `DATABASE_WORKER_URL` restrita, cifra/S3 e `WORKER_DISPATCH_INTERVAL_MS` (padrão 60.000 ms). O ambiente local gera `worker.env` separado, inclusive em bundles existentes, sem segredos de autenticação nem credenciais operacionais. Nenhuma configuração ativa produção privada.
+Atualização em **05/11/2026**: [worker](worker.md) usa `DATABASE_WORKER_URL` restrita, cifra/S3 e `WORKER_DISPATCH_INTERVAL_MS` (padrão 60.000 ms). O ambiente local gera `worker.env` separado, inclusive em bundles existentes, sem segredos de autenticação nem credenciais operacionais. O Compose normal de produção não ativa o runtime privado.
+
+Atualização em **06/11/2026**: o Compose seleciona builds otimizados para web e worker. Na homologação, `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` libera o runtime privado da web/worker e a KEK local; não seleciona o build nem identifica o conteúdo digitado por uma pessoa.
 
 Correção do ambiente local em 02/11/2026: [PostgreSQL + RustFS + web](ambiente-desenvolvimento.md) agora fazem parte do Compose de desenvolvimento, com healthchecks, volumes e tarefas separadas de bootstrap/migration. `dev:up` gera credenciais locais por processo sem sobrescrever arquivos existentes; não há fallback para Supabase ou criação de recursos externos. S3 é consumido pelo bootstrap/check operacional; anexos e PDFs seguem pendentes.
 
-Atualização em 02/11/2026: a [aplicação persistente](fundacao-persistente.md#executar-a-primeira-fatia-persistente) consome banco, auth e chaves quando `VINTILHA_APP_ENABLED=true`, somente em desenvolvimento. `INSTALLATION_ID` é UUID estável; `AUTH_INDEX_KEY_PATH` aponta a chave independente de lookup de identidade (32 bytes, arquivo privado). `VINTILHA_SYNTHETIC_DATABASE=true` habilita somente migrations/provisionamento operacionais de desenvolvimento, nunca produção. Web recusa URLs administrativas preenchidas. Storage, fila e provedores financeiros ainda não consomem sua configuração. O sandbox legado é recusado quando o app persistente está ativo. As descrições de configuração exclusivamente sintética abaixo são históricas.
+Em 02/11/2026, a aplicação persistente era habilitada somente em desenvolvimento. `INSTALLATION_ID` é UUID estável; `AUTH_INDEX_KEY_PATH` aponta a chave independente de lookup de identidade (32 bytes, arquivo privado). Desde 06/11, o runtime otimizado de homologação exige `VINTILHA_HOMOLOGATION=true` junto de `VINTILHA_SYNTHETIC_DATABASE=true` para iniciar web/worker privados com KEK local; esses flags não comprovam que entradas são fictícias. Migrations e provisionamento operacional continuam restritos a desenvolvimento. Web recusa URLs administrativas preenchidas. As descrições de configuração exclusivamente sintética abaixo são históricas.
 
 O fluxo atual de desenvolvimento persistente usa o wrapper `scripts/development.mjs` (`npm run dev:up`, `dev:watch`, `dev:down`, `dev:status`), que valida a configuração pública e prepara `.secrets/development` antes de invocar Compose. O `.env.example` contém valores públicos locais e contratos documentais; não coloque nele credenciais ou chaves. Compose recebe os arquivos privados específicos de cada serviço a partir daquela pasta, sem um `env_file` de segredos compartilhado.
+
+A instalação do servidor de homologação reutiliza esse gerador em [.secrets/homolog](ambiente-homologacao.md), com `compose.homolog.yaml`, projeto Compose e volumes independentes. Seus parâmetros públicos ficam em `.env.homolog` (copiados de `homolog.env.example`); suas credenciais e chaves continuam fora do Git.
 
 O wrapper passa `--env-file /dev/null` para desabilitar a interpolação automática do `.env` pelo Compose e fornece apenas as configurações públicas validadas. Se alterar endereço/porta, ajuste `APP_URL` para coincidir com a origem do navegador. Alterações de ambiente exigem recriar o serviço; Compose Watch não recarrega ambiente. `scripts/development.mjs` também verifica volumes existentes antes de preparar arquivos: se a configuração ou chaves originais estiverem ausentes, interrompe a inicialização em vez de gerar novas chaves para dados persistidos.
 
@@ -63,6 +67,7 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | Variável | Finalidade |
 | --- | --- |
 | APP_URL | Origem da aplicação, usada pelo bootstrap de autenticação e construção controlada de links. |
+| VINTILHA_HOMOLOGATION | `true` somente no Compose separado, acompanhado de `VINTILHA_SYNTHETIC_DATABASE=true`; libera o runtime privado otimizado de web/worker e a KEK local, sem escolher o target de build ou classificar os dados. |
 | AUTH_SECRET | Segredo da autenticação, mapeado ao adaptador Better Auth. |
 | AI_ENABLED | Habilitação explícita da integração inicial com IA. |
 | OPENAI_API_KEY | Chave própria, somente no servidor. |
@@ -85,14 +90,16 @@ Modelo: [AES-256-GCM e envelope](criptografia-e-chaves.md), com Google Cloud KMS
 
 | Variável | Finalidade |
 | --- | --- |
-| ENCRYPTION_KEY_PROVIDER | Adaptador registrado: `gcp-kms` em produção; `local` somente para desenvolvimento/testes sintéticos. |
+| ENCRYPTION_KEY_PROVIDER | Adaptador registrado: `gcp-kms` em produção; `local` em desenvolvimento ou na homologação sintética explicitamente marcada. |
 | GCP_KMS_KEY_NAME | Recurso CryptoKey completo: `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`. É referência, não chave em claro. |
 | GOOGLE_APPLICATION_CREDENTIALS | Opcional: caminho de configuração ADC/federação ou credencial montada quando exigida pelo ambiente. Omitir quando a identidade vinculada fornecer ADC. Nunca colocar JSON de credencial na variável. |
-| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com chave de proteção de desenvolvimento. Obrigatório para adaptador local; não permitido como fallback de produção. |
+| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com chave de proteção local. Obrigatório para adaptador local; só é permitido em desenvolvimento ou no runtime privado de homologação explicitamente habilitado. |
 
 Produção deve rejeitar provedor local, recurso KMS ausente ou configuração inválida. Usar identidade de execução via ADC, preferindo conta de serviço vinculada no Google Cloud ou federação quando a aplicação estiver fora dele. Configuração e referências podem vir de `.env`/ambiente; KEK de produção permanece no KMS. [Google ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
 
 No desenvolvimento, chaves locais são geradas em `.secrets/development` pelo fluxo de preparação e permanecem fora do versionamento. Não copie essa pasta entre instalações nem a remova enquanto os volumes correspondentes forem necessários. Produção usa Google Cloud KMS; o procedimento operacional de identidade, IAM, recuperação e rotação ainda precisa ser validado e não está implementado como equivalente automático ao preparador local.
+
+O Compose normal de produção rejeita o provedor local e bloqueia web/worker privados. A exceção de homologação é restrita ao Compose separado e exige `VINTILHA_HOMOLOGATION=true` junto com `VINTILHA_SYNTHETIC_DATABASE=true`; isso libera o runtime privado com KEK local, mas as flags não verificam se os dados digitados são inventados. O Compose escolhe os targets otimizados e, por isso, `NODE_ENV=production`.
 
 ## Produção e desenvolvimento
 

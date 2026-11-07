@@ -2,13 +2,15 @@
 
 **Atualização em 05/11/2026:** [worker funcional](docs/worker.md) para relatórios agendados, notificações e PDFs cifrados, integrado ao ambiente local. Somente dados sintéticos; produção privada continua bloqueada.
 
+**Atualização em 06/11/2026:** há um Compose isolado para [homologação em servidor próprio](docs/ambiente-homologacao.md), com builds otimizados, PostgreSQL, RustFS e Redis locais. Ele gera chaves na primeira inicialização e continua limitado a dados sintéticos.
+
 Vintilha é um tracker financeiro pessoal self hosted, pensado para o Brasil e múltiplas contas. O produto completo continua definido em [agent.md](agent.md), RF-01 a RF-30.
 
 **Estado em 02/11/2026:** primeira fatia persistente de identidade e contas: login Better Auth, segundo fator, espaço exclusivo, PostgreSQL/Drizzle, migrations, RLS e conteúdo privado cifrado. A [landing pública](docs/landing-publica.md) é a entrada em `/`; oferece `/login` para visitantes e `/app`, a visão geral, para participantes autenticados, preservando os destinos administrativos e de troca obrigatória de senha, sem expor dados privados. As rotas `/demo`, `/sandbox` e `/api/sandbox`, seus fixtures e a interface sintética foram removidos a pedido do usuário. E-mail de cadastro permanece legível por autorização do usuário. Os [limites, mapa físico e operação](docs/fundacao-persistente.md) distinguem código entregue de produção ainda bloqueada. Em 02/11/2026 também foram entregues, só para desenvolvimento, as fatias persistentes de [saldos, lançamentos, cartões, planejamento e investimentos manuais](docs/modulos-persistentes.md), cada uma com seus limites; os demais módulos (conciliação, importação, multimoeda, integrações, IA, relatórios, API) não estão concluídos.
 
 O [inventário e sequência](docs/evolucao-produto.md) mapeia todos os requisitos. A infraestrutura e a interface de demonstração foram removidas; os registros e testes dos protótipos permanecem como histórico e não representam rotas ou jornadas atuais. Nenhuma integração financeira externa está ativa e dados reais em produção continuam bloqueados até o aceite de proteção e recuperação.
 
-A [primeira fatia administrativa do beta](docs/administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta) acrescenta `/admin`, gestão de participantes, senha inicial/temporária com troca obrigatória e auditoria. Bootstrap controlado por `npm run dev:provision-admin` via stdin privado; sem conta/senha padrão ou espaço financeiro para o administrador.
+A [primeira fatia administrativa do beta](docs/administracao-e-manutencao.md#primeira-fatia-entregue--operação-do-beta) acrescenta `/admin`, gestão de participantes, senha inicial/temporária com troca obrigatória e auditoria. Bootstrap controlado por `npm run dev:provision-admin` no desenvolvimento ou `npm run homolog:provision-admin` na homologação, via stdin privado; sem conta/senha padrão ou espaço financeiro para o administrador.
 
 ## Executar e verificar
 
@@ -52,6 +54,7 @@ O Compose local usa volumes persistentes e tarefas operacionais separadas da web
 ## Documentação
 
 - [Ambiente local PostgreSQL/RustFS/web](docs/ambiente-desenvolvimento.md): inicialização, volumes, credenciais por processo, comandos e evidências.
+- [Ambiente de homologação](docs/ambiente-homologacao.md): Compose isolado para servidor próprio, configuração inicial, acesso e limites do beta.
 - [Worker: execução e operação](docs/worker.md): responsabilidades, autorização, persistência, PDF, configuração e recuperação em desenvolvimento.
 - [Plano de implementação do worker](docs/plano-worker.md): diagnóstico atual, autorização de serviço, fila, relatórios, notificações, PDFs, testes e operação; proposta inicial de 05/11/2026, acompanhada pelo guia da implementação.
 

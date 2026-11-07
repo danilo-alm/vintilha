@@ -7,8 +7,9 @@ import {
   type WrappedKey,
 } from "@/modules/protection/application/encryption";
 import { decode, openBytes, sealBytes } from "./aes-gcm";
+import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
-/** Synthetic development only. A key must be explicitly generated outside the repo. */
+/** Synthetic development/homologation only. A key must be explicitly generated outside the repo. */
 export class LocalKeyProvider implements KeyProvider {
   private constructor(private readonly kek: Buffer) {}
   static async fromFile(path: string) {
@@ -16,7 +17,7 @@ export class LocalKeyProvider implements KeyProvider {
   }
   async wrap(key: Uint8Array, aad: Uint8Array) {
     if (
-      process.env.NODE_ENV === "production" ||
+      !privateRuntimeAllowed(process.env) ||
       this.kek.every((byte) => byte === 0)
     )
       throw new ProtectionFailure("unavailable");
@@ -29,7 +30,7 @@ export class LocalKeyProvider implements KeyProvider {
   }
   async unwrap(key: WrappedKey, aad: Uint8Array) {
     if (
-      process.env.NODE_ENV === "production" ||
+      !privateRuntimeAllowed(process.env) ||
       key.reference !== "local-v1" ||
       this.kek.every((byte) => byte === 0)
     )
@@ -49,7 +50,7 @@ export class LocalKeyProvider implements KeyProvider {
 }
 
 export async function readDevelopmentKeyFile(path: string) {
-  if (process.env.NODE_ENV === "production" || !path.startsWith("/"))
+  if (!privateRuntimeAllowed(process.env) || !path.startsWith("/"))
     throw new ProtectionFailure("unavailable");
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);

@@ -2,8 +2,8 @@ import type Decimal from "decimal.js";
 import { Money } from "@/modules/transactions/domain/ledger";
 
 export const assetClasses = [
-  "stock-on",
-  "stock-pn",
+  /** ON, PN and their variants share a class and retain their distinct tickers. */
+  "stock",
   "unit",
   "fii",
   "etf",
@@ -14,6 +14,53 @@ export const assetClasses = [
   "other",
 ] as const;
 export type AssetClass = (typeof assetClasses)[number];
+/**
+ * Earlier records split shares into ON and PN. Nothing computed differs between them, so they
+ * read as one class and keep their distinct tickers.
+ */
+export function normalizeAssetClass(value: string): AssetClass {
+  if (value === "stock-on" || value === "stock-pn") return "stock";
+  return (assetClasses as readonly string[]).includes(value)
+    ? (value as AssetClass)
+    : "other";
+}
+/** Search-result kinds include listing information; the registration form keeps it separate. */
+export const assetKinds = [
+  "stock",
+  "unit",
+  "fii",
+  "etf",
+  "bdr",
+  "fund-listed",
+  "fund-unlisted",
+  "crypto",
+  "other-listed",
+  "other",
+] as const;
+export type AssetKind = (typeof assetKinds)[number];
+export function assetKindOf(
+  asset: Pick<AssetDetails, "assetClass" | "listed">,
+): AssetKind {
+  if (asset.assetClass === "fund")
+    return asset.listed ? "fund-listed" : "fund-unlisted";
+  if (asset.assetClass === "other" && asset.listed) return "other-listed";
+  return asset.assetClass;
+}
+export function assetDetailsOfKind(kind: AssetKind) {
+  switch (kind) {
+    case "fund-listed":
+      return { assetClass: "fund" as const, listed: true };
+    case "fund-unlisted":
+      return { assetClass: "fund" as const, listed: false };
+    case "other-listed":
+      return { assetClass: "other" as const, listed: true };
+    case "crypto":
+    case "other":
+      return { assetClass: kind, listed: false };
+    default:
+      return { assetClass: kind, listed: true };
+  }
+}
 export interface AssetDetails {
   name: string;
   /** Ticker is a code, not the asset identity: it can change without losing history. */
@@ -61,13 +108,25 @@ export interface Declaration extends DeclarationDetails {
   history: DeclarationRevision[];
 }
 export const quoteNatures = ["close", "delayed", "nav", "manual"] as const;
+export type QuoteNature = (typeof quoteNatures)[number];
+/**
+ * Natures a person can state for a quote they type. "delayed" describes a market price recorded
+ * from the provider, so only the market recording assigns it.
+ */
+export const manualQuoteNatures = ["manual", "close", "nav"] as const;
 export interface QuoteDetails {
   assetId: string;
   date: string;
   price: string;
-  nature: (typeof quoteNatures)[number];
+  nature: QuoteNature;
+  /** Free text the person typed, or a reserved id: see `quoteSources`. */
   source: string;
 }
+/** Sources the application writes itself; the screens name them instead of showing the id. */
+export const quoteSources = {
+  /** The unit price of an operation the person typed or derived from the traded total. */
+  operation: "operation",
+} as const;
 export interface Quote extends QuoteDetails {
   id: string;
   version: number;

@@ -16,7 +16,9 @@ describe("navigation drawer on a phone (D-43)", () => {
   it("reaches a module through the drawer, keeping only the top controls", async () => {
     const { context, page } = await signedIn();
     await applyDisplay(context, page, phone);
-    await page.goto(`${e2e().origin}/app`);
+    await page.goto(`${e2e().origin}/app`, {
+      waitUntil: "domcontentloaded",
+    });
     await page
       .getByRole("button", { name: "Abrir navegação", exact: true })
       .click();
@@ -42,12 +44,19 @@ describe("theme menu in the top bar (D-48)", () => {
   ])("applies %s and keeps it after reloading", async (name, expected) => {
     const { context, page } = await signedIn();
     await applyDisplay(context, page, phone);
-    await page.goto(`${e2e().origin}/app`);
+    await page.goto(`${e2e().origin}/app`, {
+      waitUntil: "domcontentloaded",
+    });
     await page
       .locator("header")
       .getByRole("button", { name: "Tema", exact: true })
       .click();
     await page.getByRole("menuitemradio", { name, exact: true }).click();
+    await ui(page.locator("html")).toHaveClass(expected);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ui(
+      page.locator("header").getByRole("button", { name: "Tema", exact: true }),
+    ).toBeVisible();
     await ui(page.locator("html")).toHaveClass(expected);
   });
 });

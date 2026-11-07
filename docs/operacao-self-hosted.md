@@ -1,5 +1,7 @@
 # Operação self hosted
 
+Atualização em **06/11/2026**: o [Compose de homologação](ambiente-homologacao.md) acrescenta uma instalação independente no servidor do usuário, com builds otimizados da web e do worker, PostgreSQL, RustFS e Redis locais. Usa uma flag de runtime explícita e dados sintéticos; não libera uso privado real em produção.
+
 Atualização em **05/11/2026**: [worker funcional](worker.md), integrado ao Compose local, com imagem própria, Chromium com sandbox, healthcheck e desligamento controlado. O CI constrói/publica web e worker separadamente; não faz deploy. Produção privada continua bloqueada e o Compose externo mantém o worker em perfil explícito. As menções anteriores a worker ausente são históricas.
 
 Correção em 02/11/2026: o [ambiente local](ambiente-desenvolvimento.md) agora inclui PostgreSQL e RustFS persistentes junto à web, inicialização de roles/migrations/bucket, comando de verificação e separação de credenciais. O Compose local deixou de ser somente web. Produção continua com serviços externos como Supabase; não houve deploy ou acesso a recurso externo. Worker, anexos/PDFs e recuperação integral permanecem pendentes. As descrições anteriores de infraestrutura ainda ausente são históricas.
@@ -16,7 +18,7 @@ Detalha RF-27 a RF-29 e complementa a [arquitetura técnica](arquitetura-tecnica
 
 O workflow [CI](../.github/workflows/ci.yml) constrói o target `production` do `Dockerfile` em pull requests sem publicar imagem. Em pushes para `main` ou tags `v*`, espera os jobs de checks e integração e publica a imagem em `ghcr.io/<owner>/<repository>`. O job de publicação usa `GITHUB_TOKEN` com `packages: write`; não requer segredo de registry separado. O pacote fica sujeito às configurações de visibilidade e acesso do GitHub.
 
-As tags de imagem são `sha-<commit>`, `latest` para `main` e, em tags semver, a versão (`1.2.3`, `1.2`) além da referência original (`v1.2.3`). Isso publica artefatos; não atualiza uma instalação nem configura deploy. O Compose de produção ainda constrói localmente e pode ser atualizado para consumir uma tag GHCR quando o fluxo de instalação for definido. O worker continua pendente, portanto esta publicação cobre somente a web.
+As tags de imagem são `sha-<commit>`, `latest` para `main` e, em tags semver, a versão (`1.2.3`, `1.2`) além da referência original (`v1.2.3`). Isso publica artefatos; não atualiza uma instalação nem configura deploy. O Compose de produção ainda constrói localmente e pode ser atualizado para consumir as imagens GHCR quando o fluxo de instalação for definido. O Compose de homologação constrói web e worker no próprio servidor.
 
 - Distribuição reproduzível por Docker/Compose, com instruções para primeira execução, atualização, parada e recuperação.
 - Conexões e credenciais de infraestrutura vêm de `.env`/ambiente; usar o [.env.example](../.env.example) como contrato documental, sem segredos reais. Validar parâmetros no servidor sem exibi-los em logs ou no cliente.
@@ -39,7 +41,7 @@ As tags de imagem são `sha-<commit>`, `latest` para `main` e, em tags semver, a
 - Conteúdo privado persistido em banco, object storage, filas e cópias derivadas é protegido na aplicação por AES-256-GCM/envelope; Google Cloud KMS fornece proteção das DEKs em produção. Metadados legíveis seguem a classificação aprovada em D-34; schema e implementação ainda pendentes. Não criar persistência privada em claro como fallback.
 - Há um único administrador de plataforma; backend autorizado pode decifrar para processamento. Não descrever o modelo como E2EE. RLS está aprovado contra erros de escopo, com roles/contexto próprios e validação dos pools ainda a implementar.
 - Separar conta admin do aplicativo das credenciais de migração/manutenção e das identidades KMS/S3. Credenciais administrativas PostgreSQL ficam fora de web/worker e exigem configuração explícita em ferramentas próprias, sem fallback para a conexão normal. Funções, bootstrap, recuperação e auditoria estão em [administração e manutenção](administracao-e-manutencao.md); funcionamento das políticas em [RLS](rls.md).
-- Identidades de execução usam permissões criptográficas mínimas no recurso KMS, sem administração/destruição de chaves. Configuração local usa somente chave de desenvolvimento própria e dados sintéticos.
+- Identidades de execução usam permissões criptográficas mínimas no recurso KMS, sem administração/destruição de chaves. Configuração local usa chave própria e dados sintéticos; a homologação usa a KEK local somente no modo explícito descrito em [ambiente de homologação](ambiente-homologacao.md).
 - Transportar dados com proteção adequada ao ambiente de acesso; documentar a configuração de HTTPS quando houver acesso remoto.
 - Registrar alterações relevantes: importação, conciliação, ajustes, associação de transferências, permissões, exclusões, reconexão e mudanças em regras.
 - Auditoria deve identificar origem automática/manual, autor quando aplicável, horário e efeito da alteração, preservando privacidade.

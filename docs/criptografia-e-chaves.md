@@ -1,10 +1,12 @@
 # Criptografia e gestão de chaves
 
+Atualização em **06/11/2026**: o runtime otimizado aceita o provedor local somente quando a instalação é explicitamente marcada como homologação e usa o banco sintético. Isso permite validar a imagem standalone; não satisfaz o aceite de chaves, backup ou recuperação para dados privados reais.
+
 Atualização em 02/11/2026: o usuário delegou seleção técnica e foi implementado o [formato v1 de registros e adaptadores](fundacao-persistente.md#formato-criptográfico-e-limites), com DEK nova por revisão, Node/OpenSSL, provedor local restrito e cliente Google isolado. A prova local não libera produção, arquivos, IAM/ADC, rotação ou recuperação. A referência física atual está no novo documento; as pendências correspondentes permanecem.
 
 Atualização posterior no mesmo dia: a pedido do usuário ("cada tenant teria apenas uma chave de criptografia para seus valores"), os valores financeiros passaram a usar **uma DEK por tenant, finalidade e versão** (D-30), com cache em memória e sem chamada KMS por registro. O formato v1 com DEK por revisão ficou restrito aos registros de identidade. Detalhes em [implementação atual](#implementação-atual-02112026).
 
-Estado: **modelo aprovado; implementação parcial apenas em desenvolvimento, sem validação de produção**. Escolhas: criptografia simétrica na aplicação, AES-256-GCM para conteúdo privado, criptografia por envelope e Google Cloud KMS em produção. Complementa [segurança multi-tenant](seguranca-multitenant.md), [metadados consultáveis](metadados-consultaveis.md) e [configuração](configuracao.md).
+Estado: **modelo aprovado; implementação exercitada em desenvolvimento e homologação sintética, sem validação de produção privada**. Escolhas: criptografia simétrica na aplicação, AES-256-GCM para conteúdo privado, criptografia por envelope e Google Cloud KMS em produção. Complementa [segurança multi-tenant](seguranca-multitenant.md), [metadados consultáveis](metadados-consultaveis.md) e [configuração](configuracao.md).
 
 ## Objetivo e fronteira de confiança
 
@@ -16,9 +18,9 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 
 ## Implementação atual (02/11/2026)
 
-Somente desenvolvimento com dados sintéticos; não libera produção.
+Desenvolvimento e homologação explícita com dados sintéticos; não libera produção privada.
 
-- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: Google Cloud KMS em produção, arquivo local em desenvolvimento).
+- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: Google Cloud KMS em produção, arquivo local em desenvolvimento/homologação sintética).
 - **Granularidade:** uma DEK por tenant, finalidade e versão. Hoje existe uma finalidade, `values` (valores financeiros, D-36). A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
 - **Envelope de valores (formato 2):** `format`, `algorithm` (`A256GCM`), `keyId`, `nonce`, `tag`, `ciphertext`; sem DEK embutida. AAD: tenant, entidade, finalidade da coleção, versão do registro e ID/finalidade/versão da chave. AAD do wrap da DEK: tenant, finalidade, versão e ID da chave.
 - **Nonce e limites:** nonce aleatório de 96 bits por cifragem; limite conservador de 2³² cifragens por chave (NIST SP 800-38D), muito acima do uso de um tenant pessoal. Não há contador automático.

@@ -5,6 +5,7 @@ import {
   keyProviderConfiguration,
   marketCacheUrl,
   marketDataConfiguration,
+  marketTickerCatalogConfiguration,
 } from "@/bootstrap/runtime-config";
 
 const database = "postgresql://synthetic:invented@localhost:5432/synthetic";
@@ -182,5 +183,35 @@ describe("market data configuration", () => {
       url: null,
       invalid: true,
     });
+  });
+});
+
+describe("market ticker catalog configuration", () => {
+  it("keeps catalog refresh disabled unless explicitly enabled for the worker", () => {
+    expect(marketTickerCatalogConfiguration({})).toEqual({ enabled: false });
+    expect(
+      marketTickerCatalogConfiguration({
+        MARKET_CATALOG_SYNC_ENABLED: "false",
+      }),
+    ).toEqual({ enabled: false });
+  });
+  it("uses brapi's public endpoint without a token and allows loopback tests", () => {
+    expect(
+      marketTickerCatalogConfiguration({ MARKET_CATALOG_SYNC_ENABLED: "true" }),
+    ).toEqual({ enabled: true, baseUrl: "https://brapi.dev" });
+    expect(
+      marketTickerCatalogConfiguration({
+        MARKET_CATALOG_SYNC_ENABLED: "true",
+        MARKET_CATALOG_BASE_URL: "http://127.0.0.1:4010/",
+      }),
+    ).toEqual({ enabled: true, baseUrl: "http://127.0.0.1:4010" });
+  });
+  it("rejects non-HTTPS upstreams and sanitized configuration failures", () => {
+    expect(() =>
+      marketTickerCatalogConfiguration({
+        MARKET_CATALOG_SYNC_ENABLED: "true",
+        MARKET_CATALOG_BASE_URL: "http://brapi.dev",
+      }),
+    ).toThrow("MARKET_CATALOG_BASE_URL");
   });
 });

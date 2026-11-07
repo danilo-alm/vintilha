@@ -101,7 +101,9 @@ describe("contextual creation dialogs", () => {
         const path = item.path(cardPath);
         const page = await context.newPage();
         await applyDisplay(context, page, display);
-        await page.goto(`${origin}${path}`);
+        await page.goto(`${origin}${path}`, {
+          waitUntil: "domcontentloaded",
+        });
         await ui(page.getByRole("dialog")).toHaveCount(0);
         const trigger = page
           .getByRole("button", { name: copy.trigger, exact: true })
@@ -134,7 +136,14 @@ describe("contextual creation dialogs", () => {
         expect(await holdsFocus()).toBe(true);
         await page.keyboard.press("Shift+Tab");
         expect(await holdsFocus()).toBe(true);
-        const select = dialog.getByRole("combobox").first();
+        const select =
+          item.key === "investments"
+            ? dialog.getByRole("combobox", {
+                name: display.locale === "en" ? "Type" : "Tipo",
+                exact: true,
+              })
+            : dialog.getByRole("combobox").first();
+        if (item.key === "investments") await ui(select).toHaveCount(1);
         if (await select.count()) {
           await select.click();
           await ui(page.getByRole("listbox")).toBeVisible();

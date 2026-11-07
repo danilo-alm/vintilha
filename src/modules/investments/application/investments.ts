@@ -14,6 +14,7 @@ import {
   performance,
   positionsAt,
   twr,
+  unitPriceOf,
   valuationPoints,
   type CorporateEvent,
   type Operation,
@@ -25,6 +26,7 @@ import {
   incomeView,
   netWorth,
   qty,
+  quoteSources,
   type Asset,
   type Declaration,
   type Income,
@@ -44,9 +46,40 @@ import {
   incomeDetailsSchema,
   netWorthChangeSchema,
   netWorthDetailsSchema,
+  manualQuoteDetailsSchema,
+  price,
   quoteChangeSchema,
-  quoteDetailsSchema,
 } from "./validation";
+
+/**
+ * What happened to the manual quote an operation asked for. "kept" means the day already had a
+ * quote: it stays as it was, and the screen says so instead of replacing it.
+ */
+export type OperationQuoteOutcome =
+  | { outcome: "recorded"; date: string; price: string }
+  | {
+      outcome: "kept";
+      date: string;
+      existing: { price: string; nature: Quote["nature"]; source: string };
+    };
+
+/** Unit price as stored: typed, or derived from the traded total by the quantity alone. */
+function priced<
+  T extends {
+    unitPrice: string | null;
+    grossTotal: string | null;
+    quantity: string;
+  },
+>(details: T) {
+  if (details.grossTotal === null)
+    return { ...details, unitPrice: details.unitPrice! };
+  // A total too small for its quantity would round to a zero or unstorable price.
+  const unit = price.safeParse(
+    unitPriceOf(details.grossTotal, details.quantity),
+  );
+  if (!unit.success) throw new ApplicationFailure("invalid");
+  return { ...details, unitPrice: unit.data };
+}
 
 export interface InvestmentsState {
   assets: Asset[];
@@ -246,7 +279,7 @@ export class Investments {
   // ---- quotes ----
   async addQuote(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "investments:write");
-    const parsed = quoteDetailsSchema.safeParse(input);
+    const parsed = manualQuoteDetailsSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     return this.repository.change(context, (state) => {
       if (!state.assets.some((a) => a.id === parsed.data.assetId))
@@ -279,6 +312,15 @@ export class Investments {
       if (quote.version !== parsed.data.version)
         throw new ApplicationFailure("conflict");
       if (parsed.data.details.assetId !== quote.assetId)
+        throw new ApplicationFailure("invalid");
+      // "delayed" belongs to the recorded market price: changing its day or price makes it the
+      // person's own figure, which must then say so with another nature.
+      if (
+        parsed.data.details.nature === "delayed" &&
+        (quote.nature !== "delayed" ||
+          quote.date !== parsed.data.details.date ||
+          !qty(quote.price).eq(parsed.data.details.price))
+      )
         throw new ApplicationFailure("invalid");
       if (
         state.quotes.some(
@@ -758,16 +800,62 @@ export class Investments {
     const parsed = operationDetailsSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     await this.investmentAccount(session, parsed.data.accountId);
-    return this.repository.change(context, (state) => {
-      if (state.operations.length >= 10000)
-        throw new ApplicationFailure("capacity");
-      const operation = this.applyOperation(state, {
-        ...parsed.data,
-        source: "manual",
-      });
-      state.operations.push(operation);
-      return operation;
+    const { recordQuote, ...details } = parsed.data;
+    const { operation, quote } = await this.repository.change(
+      context,
+      (state) => {
+        if (state.operations.length >= 10000)
+          throw new ApplicationFailure("capacity");
+        const operation = this.applyOperation(state, {
+          ...priced(details),
+          source: "manual",
+        });
+        state.operations.push(operation);
+        return {
+          operation,
+          quote: recordQuote ? this.operationQuote(state, operation) : null,
+        };
+      },
+    );
+    // Copied only after saving: the store sets the saved version on the record itself.
+    return { ...operation, quote };
+  }
+  /**
+   * The price the person typed for an operation, as their manual quote for its day. A day that
+   * already has a quote keeps it untouched; the outcome tells the screen which one happened.
+   */
+  private operationQuote(
+    state: InvestmentsState,
+    operation: Operation,
+  ): OperationQuoteOutcome {
+    const existing = state.quotes.find(
+      (q) => q.assetId === operation.assetId && q.date === operation.date,
+    );
+    if (existing)
+      return {
+        outcome: "kept",
+        date: operation.date,
+        existing: {
+          price: existing.price,
+          nature: existing.nature,
+          source: existing.source,
+        },
+      };
+    if (state.quotes.length >= 20000) throw new ApplicationFailure("capacity");
+    state.quotes.push({
+      id: this.runtime.id(),
+      version: 0,
+      assetId: operation.assetId,
+      date: operation.date,
+      price: operation.unitPrice,
+      nature: "manual",
+      source: quoteSources.operation,
     });
+    return {
+      outcome: "recorded",
+      date: operation.date,
+      price: operation.unitPrice,
+    };
   }
   async changeOperation(
     session: string | undefined,
@@ -778,19 +866,24 @@ export class Investments {
     const parsed = operationChangeSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     await this.investmentAccount(session, parsed.data.details.accountId);
-    return this.repository.change(context, (state) => {
+    const changed = await this.repository.change(context, (state) => {
       const current = state.operations.find((item) => item.id === id);
       if (!current) throw new ApplicationFailure("notFound");
       if (current.version !== parsed.data.version)
         throw new ApplicationFailure("conflict");
+      const { recordQuote, ...details } = parsed.data.details;
       const next = this.applyOperation(
         state,
-        { ...parsed.data.details, source: current.source },
+        { ...priced(details), source: current.source },
         id,
       );
       Object.assign(current, next, { version: current.version });
-      return current;
+      return {
+        operation: current,
+        quote: recordQuote ? this.operationQuote(state, current) : null,
+      };
     });
+    return { ...changed.operation, quote: changed.quote };
   }
   async removeOperation(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "investments:write");

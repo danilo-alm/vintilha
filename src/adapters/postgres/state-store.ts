@@ -14,6 +14,7 @@ import type {
   TenantDatabase,
   TenantTransaction as Tx,
 } from "./tenant-database";
+import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
 export interface Versioned {
   id: string;
@@ -65,7 +66,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
     },
     private readonly lock: string,
   ) {
-    if (process.env.NODE_ENV === "production")
+    if (!privateRuntimeAllowed(process.env))
       throw new Error("Synthetic persistence disabled in production");
     for (const item of Object.values(spec) as CollectionSpec[])
       if (

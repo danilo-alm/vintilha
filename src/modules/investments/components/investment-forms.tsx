@@ -7,24 +7,21 @@ import {
   type Values,
 } from "@/components/forms/resource-form";
 import { Notice } from "@/components/ui/notice";
+import { Money } from "@/modules/transactions/domain/ledger";
 import {
-  assetClasses,
   causes,
   incomeKinds,
+  manualQuoteNatures,
   netWorthKinds,
-  quoteNatures,
-  type Asset,
+  quoteSources,
   type Declaration,
   type Income,
   type NetWorthItem,
   type Quote,
 } from "../domain/portfolio";
-import {
-  eventTypes,
-  operationTypes,
-  type Operation,
-} from "../domain/performance";
+import { eventTypes } from "../domain/performance";
 import { eventEffectKey, formatDecimal } from "./format-decimal";
+import { isMarketQuoteSource } from "./market-windows";
 
 const common = (t: ReturnType<typeof useTranslations>) => ({
   savingLabel: t("saving"),
@@ -33,69 +30,7 @@ const common = (t: ReturnType<typeof useTranslations>) => ({
 });
 const decimal = (value: unknown) => normalizeMoney(String(value));
 
-export function AssetForm({ asset }: { asset?: Asset }) {
-  const t = useTranslations("Investments");
-  const extras = useTranslations("InvestmentsExtras");
-  const fields: Field[] = [
-    { name: "name", label: t("assetName"), type: "text", max: 80, wide: true },
-    {
-      name: "ticker",
-      label: t("ticker"),
-      type: "text",
-      max: 12,
-      optional: true,
-      hint: t("tickerHint"),
-    },
-    {
-      name: "assetClass",
-      label: t("assetClass"),
-      type: "select",
-      options: assetClasses.map((c) => ({ value: c, label: t(`class_${c}`) })),
-    },
-    { name: "listed", label: t("listed"), type: "checkbox" },
-  ];
-  return (
-    <ResourceForm
-      id={`asset-${asset?.id ?? "new"}`}
-      fields={fields}
-      initial={{
-        name: asset?.name ?? "",
-        ticker: asset?.ticker ?? "",
-        assetClass: asset?.assetClass ?? "stock-on",
-        listed: asset?.listed ?? true,
-      }}
-      endpoint={
-        asset
-          ? `/api/investments/assets/${asset.id}`
-          : "/api/investments/assets"
-      }
-      method={asset ? "PATCH" : "POST"}
-      build={(v) => {
-        const details = {
-          name: String(v.name).trim(),
-          ticker: String(v.ticker).trim()
-            ? String(v.ticker).trim().toUpperCase()
-            : null,
-          assetClass: v.assetClass,
-          listed: v.listed === true,
-          currency: "BRL",
-        };
-        return asset
-          ? { action: "edit", version: asset.version, details }
-          : details;
-      }}
-      preview={(v) =>
-        v.assetClass === "crypto" && (
-          <Notice role="note">{extras("cryptoNote")}</Notice>
-        )
-      }
-      submitLabel={t(asset ? "saveChanges" : "createAsset")}
-      reviewHref="/app/investments"
-      resetOnSuccess={!asset}
-      {...common(t)}
-    />
-  );
-}
+export { AssetForm } from "./asset-form";
 
 export function DeclarationForm({
   assetId,
@@ -192,16 +127,48 @@ export function DeclarationForm({
   );
 }
 
+/**
+ * The quote's source in words when the application wrote it: a reserved id is never shown raw.
+ * `marketSource` is the market reader's id; a delayed quote always came from the market.
+ */
+export function reservedQuoteSource(
+  quote: Pick<Quote, "source" | "nature">,
+  marketSource?: string,
+): "market" | "operation" | null {
+  if (quote.source === quoteSources.operation) return "operation";
+  if (
+    quote.nature === "delayed" ||
+    isMarketQuoteSource(quote.source, marketSource)
+  )
+    return "market";
+  return null;
+}
+const samePrice = (typed: unknown, stored: string) => {
+  try {
+    return new Money(decimal(typed)).eq(stored);
+  } catch {
+    return false;
+  }
+};
+
 export function QuoteForm({
   assetId,
   today,
   quote,
+  marketSource,
 }: {
   assetId: string;
   today: string;
   quote?: Quote;
+  /** Id the market recording writes as source, to name it instead of showing it. */
+  marketSource?: string;
 }) {
   const t = useTranslations("Investments");
+  const reserved = quote ? reservedQuoteSource(quote, marketSource) : null;
+  const delayed = quote?.nature === "delayed";
+  // A recorded market price keeps its nature and source only while it stays as recorded.
+  const asRecorded = (v: Values) =>
+    !!quote && v.date === quote.date && samePrice(v.price, quote.price);
   const fields: Field[] = [
     { name: "date", label: t("quoteDate"), type: "date" },
     {
@@ -213,10 +180,29 @@ export function QuoteForm({
       hint: t("priceHint"),
     },
     {
+      name: "natureFixed",
+      label: t("nature"),
+      type: "static",
+      text: t("nature_delayed"),
+      hint: t("natureDelayedHelp"),
+      when: (v) => delayed && asRecorded(v),
+    },
+    {
       name: "nature",
       label: t("nature"),
       type: "select",
-      options: quoteNatures.map((n) => ({ value: n, label: t(`nature_${n}`) })),
+      options: manualQuoteNatures.map((n) => ({
+        value: n,
+        label: t(`nature_${n}`),
+      })),
+      when: (v) => !delayed || !asRecorded(v),
+    },
+    {
+      name: "sourceFixed",
+      label: t("quoteSourceLabel"),
+      type: "static",
+      text: reserved ? t(`quoteSource_${reserved}`) : "",
+      when: (v) => !!reserved && asRecorded(v),
     },
     {
       name: "source",
@@ -224,6 +210,7 @@ export function QuoteForm({
       type: "text",
       max: 80,
       optional: true,
+      when: (v) => !reserved || !asRecorded(v),
     },
   ];
   return (
@@ -233,8 +220,8 @@ export function QuoteForm({
       initial={{
         date: quote?.date ?? today,
         price: quote?.price ?? "",
-        nature: quote?.nature ?? "manual",
-        source: quote?.source ?? "",
+        nature: !quote || delayed ? "manual" : quote.nature,
+        source: reserved ? "" : (quote?.source ?? ""),
       }}
       endpoint={
         quote
@@ -243,12 +230,13 @@ export function QuoteForm({
       }
       method={quote ? "PATCH" : "POST"}
       build={(v) => {
+        const kept = asRecorded(v);
         const details = {
           assetId,
           date: v.date,
           price: decimal(v.price),
-          nature: v.nature,
-          source: String(v.source).trim(),
+          nature: delayed && kept ? "delayed" : v.nature,
+          source: reserved && kept ? quote!.source : String(v.source).trim(),
         };
         return quote ? { version: quote.version, details } : details;
       }}
@@ -587,112 +575,7 @@ export function NetWorthItemForm({
   );
 }
 
-export function OperationForm({
-  assetId,
-  accounts,
-  today,
-  operation,
-}: {
-  assetId: string;
-  accounts: { id: string; nickname: string }[];
-  today: string;
-  operation?: Operation;
-}) {
-  const t = useTranslations("Investments");
-  const extras = useTranslations("InvestmentsExtras");
-  const fields: Field[] = [
-    {
-      name: "type",
-      label: extras("operationType"),
-      type: "select",
-      options: operationTypes.map((type) => ({
-        value: type,
-        label: extras(`op_${type}`),
-      })),
-    },
-    {
-      name: "accountId",
-      label: t("brokerAccount"),
-      type: "select",
-      options: accounts.map((a) => ({ value: a.id, label: a.nickname })),
-    },
-    { name: "date", label: extras("operationDate"), type: "date" },
-    {
-      name: "quantity",
-      label: t("quantity"),
-      type: "decimal",
-      places: 8,
-      positive: true,
-      hint: extras("operationQuantityHint"),
-    },
-    {
-      name: "unitPrice",
-      label: t("price"),
-      type: "decimal",
-      places: 6,
-      positive: true,
-      hint: t("priceHint"),
-    },
-    {
-      name: "costs",
-      label: extras("operationCosts"),
-      type: "money",
-      hint: extras("operationCostsHint"),
-    },
-    {
-      name: "note",
-      label: t("note"),
-      type: "text",
-      max: 300,
-      optional: true,
-      wide: true,
-    },
-  ];
-  return (
-    <ResourceForm
-      id={`operation-${operation?.id ?? "new"}`}
-      fields={fields}
-      initial={{
-        type: operation?.type ?? "buy",
-        accountId: operation?.accountId ?? accounts[0]?.id ?? "",
-        date: operation?.date ?? today,
-        quantity: operation?.quantity ?? "",
-        unitPrice: operation?.unitPrice ?? "",
-        costs: operation?.costs ?? "0",
-        note: operation?.note ?? "",
-      }}
-      endpoint={
-        operation
-          ? `/api/investments/operations/${operation.id}`
-          : "/api/investments/operations"
-      }
-      method={operation ? "PATCH" : "POST"}
-      build={(v) => {
-        const details = {
-          assetId,
-          accountId: v.accountId,
-          type: v.type,
-          date: v.date,
-          quantity: decimal(v.quantity),
-          unitPrice: decimal(v.unitPrice),
-          costs: decimal(v.costs),
-          note: String(v.note).trim(),
-        };
-        return operation ? { version: operation.version, details } : details;
-      }}
-      // The fields are already checked here, so the server's refusal is about the position.
-      failureMessage={(failure, v) =>
-        failure === "invalid"
-          ? extras(v.type === "sell" ? "sellTooLarge" : "operationBreaksSale")
-          : null
-      }
-      submitLabel={operation ? t("saveChanges") : extras("addOperation")}
-      reviewHref={`/app/investments/assets/${assetId}`}
-      resetOnSuccess={!operation}
-      {...common(t)}
-    />
-  );
-}
+export { OperationForm, type QuoteDay } from "./operation-form";
 
 export function EventForm({
   assetId,

@@ -1,5 +1,17 @@
 # Entrega e critérios de aceite
 
+## Operações, cadastro e mercado em Investimentos — 06/11/2026
+
+- Ao abrir o registro de operação, o último preço disponível aparece como sugestão editável e datada, com aviso de atraso. Se o preço chegar depois de uma edição, o campo preserva a entrada. Na ausência de preço, o formulário orienta o preenchimento manual.
+- Compra sintética de três unidades por R$ 100,00 mais R$ 4,50 de custos registra preço unitário de R$ 33,333333, total negociado de R$ 100,00 e total com custos de R$ 104,50. O preço digitado por unidade é usado diretamente. Se houver cotação na data, a tela informa que ela foi mantida. Aceitar a sugestão de mercado intacta salva a operação sem cotação manual.
+- O preço de mercado aparece junto à identidade do ativo e, quando ausente, mostra um traço com orientação. O gráfico usa fechamentos reais e oferece 5 dias, 1 mês e 3 meses conforme a série disponível. Gráficos de Investimentos preservam os dados sem a ação “Ver valores e registros”. O painel de mercado e as cotações exibem origens em termos genéricos e a persistência conserva a proveniência.
+- Buscar por ticker ou empresa sugere ticker, nome e classe, com duplicatas identificadas só no espaço atual. A listagem fica em um checkbox único separado do tipo; para criptoativos, ele permanece visível, desabilitado e desmarcado. O cadastro manual continua disponível. ON e PN usam a mesma classe de ação. Cotações digitadas aceitam manual, fechamento e valor patrimonial da cota. Registrar o preço de mercado ainda pode atribuir a natureza atrasada.
+- Exercitar fluxos com teclado e toque, em pt-BR e inglês, nos temas claro e escuro e em celular, tablet e desktop, com e sem dados de mercado. Ver [dados de mercado](dados-de-mercado.md#ajustes-de-06112026) e [RF-11](requisitos-funcionais.md#rf-11--patrimônio-investimentos-e-dívidas).
+
+`npm run test:coverage` passou com 2.525 testes em 62 arquivos, dentro dos limites existentes. `npm run test:integration` passou com 87 testes. TypeScript, lint, formatação e paridade das 3.058 chaves pt-BR/en passaram. A inspeção visual usou dados sintéticos em 360, 768 e 1440 px, nos dois idiomas e temas, com nomes longos, valores extremos e ausência de preço.
+
+`npm run test:e2e` teve 446 de 453 casos aprovados, incluindo a captura temporária, os 18 cenários dos arquivos de Investimentos e a auditoria de 117 páginas. Quatro falhas do diálogo de cadastro vinham do seletor que confundia a busca por ticker com o campo Tipo. A reexecução de `tests/e2e/dialog-audit.test.ts` passou nos quatro casos corrigidos e em 25 de 26 no total, com um timeout na Agenda. A rodada integral também teve três timeouts fora de Investimentos, na preferência de tema, na busca do aviso de conta alheia e na abertura da edição de uma movimentação. As jornadas usaram Chrome, serviços descartáveis e dublê local do provedor de mercado.
+
 ## Movimentação na conciliação — 03/11/2026
 
 Solicitado pelo usuário: a conciliação aberta com diferença de saldo oferece “Adicionar movimentação” junto à orientação para localizar o movimento faltante. O modal reutiliza o formulário completo de lançamentos, mantém a conta conferida fixa e preserva outras contas para o destino de transferências. Valor e data não são inferidos da diferença. Ao salvar, fecha o formulário, conserva a rota/período e atualiza os dados da conferência; “Registrar ajuste” continua disponível. Conciliação fechada ou sem diferença não mostra a nova ação.

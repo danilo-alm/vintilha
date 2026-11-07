@@ -103,6 +103,24 @@ export interface MarketQuote {
   /** Instant the price refers to (ISO 8601). Delayed data: never presented as live. */
   marketTime: string;
 }
+/**
+ * One instrument a ticker search found. `category` is the provider's own classification, reduced
+ * to what the providers tell apart: no ON/PN split, which only the ticker's suffix carries.
+ */
+export const marketTickerCategories = [
+  "stock",
+  "unit",
+  "fii",
+  "etf",
+  "bdr",
+  "fund",
+  "other",
+] as const;
+export interface MarketTicker {
+  symbol: string;
+  name: string | null;
+  category: (typeof marketTickerCategories)[number];
+}
 /** One trading session. `close` may be adjusted by the provider; `adjustedClose` says by how much. */
 export interface MarketDailyPrice {
   /** Session date in the exchange's calendar (YYYY-MM-DD). */
@@ -157,6 +175,12 @@ export interface MarketDataConnector extends Connector {
     ticker: string,
     range: { from: string; to: string },
   ): Promise<MarketEvent[]>;
+}
+
+/** Public catalog snapshot; unlike prices it changes infrequently and is refreshed by the worker. */
+export interface MarketTickerCatalogConnector {
+  readonly source: string;
+  listTickers(): Promise<MarketTicker[]>;
 }
 
 // ---- AI (RF-18 to RF-22): OpenAI with the server's own key ----

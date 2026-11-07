@@ -190,8 +190,16 @@ describe("tenant isolation in the browser", () => {
       theme: "light",
       width: 1440,
     });
+    // Assert the authorization boundary before waiting for the streamed page.
+    expect(
+      (
+        await other.context.request.get(`${origin}/api/accounts/${account.id}`)
+      ).status(),
+    ).toBe(404);
     // The skeleton has already started the response, so the status stays 200: the content decides.
-    await other.page.goto(`${origin}/app/accounts/${account.id}`);
+    await other.page.goto(`${origin}/app/accounts/${account.id}`, {
+      waitUntil: "domcontentloaded",
+    });
     await ui(
       other.page.getByRole("heading", {
         level: 1,
@@ -199,10 +207,5 @@ describe("tenant isolation in the browser", () => {
       }),
     ).toBeAttached();
     await ui(other.page.locator("body")).not.toContainText("Só minha");
-    expect(
-      (
-        await other.context.request.get(`${origin}/api/accounts/${account.id}`)
-      ).status(),
-    ).toBe(404);
   });
 });

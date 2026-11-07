@@ -38,6 +38,7 @@ import {
   MarketPanel,
 } from "@/modules/investments/components/market-panel";
 import { marketIneligibility } from "@/modules/investments/application/market";
+import { quoteSourceLabel } from "@/modules/investments/components/market-windows";
 import {
   eventEffectKey,
   formatDecimal,
@@ -57,6 +58,7 @@ export default async function AssetPage({
     await privatePage();
   const t = await getTranslations("Investments");
   const extras = await getTranslations("InvestmentsExtras");
+  const marketT = await getTranslations("InvestmentsMarket");
   const locale = await getLocale();
   const { day } = await dateFormatters();
   let view;
@@ -96,8 +98,25 @@ export default async function AssetPage({
     portfolio.date,
   );
   const crypto = asset.assetClass === "crypto";
+  // The operation form suggests the market price and warns, before saving, about a day that
+  // already has a quote; only dates, prices and natures go to the client.
+  const marketEnabled = market.configured && !ineligible && !asset.archived;
+  // An asset with a public price leads with it; otherwise a compact note gives the next step.
+  const marketHero = market.configured && !ineligible;
+  const quoteDays = view.quotes.map((q) => ({
+    date: q.date,
+    price: q.price,
+    nature: q.nature,
+  }));
   const reviewHref = `/app/investments/assets/${asset.id}`;
+  // Reserved provenance ids read as names; what the person typed stays as typed.
+  const sourceLabel = (source: string) =>
+    quoteSourceLabel(source, market.source, {
+      market: marketT("sourceMarket"),
+      operation: marketT("sourceOperation"),
+    });
   const visibleOperations = 8;
+  const visibleQuotes = 5;
   const operationRow = (op: (typeof operations)[number]) => (
     <li key={op.id} className="px-4 py-2.5 text-[13px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -139,6 +158,8 @@ export default async function AssetPage({
               accounts={brokers}
               today={today}
               operation={op}
+              quotes={quoteDays}
+              marketEnabled={marketEnabled}
             />
           </FormDialog>
           <DeleteRecord
@@ -155,7 +176,39 @@ export default async function AssetPage({
       {op.note && <p className="mt-0.5 text-xs">{op.note}</p>}
     </li>
   );
-  // The market price sits right above the person's quotes: it only becomes one when recorded.
+  const quoteRow = (q: (typeof view.quotes)[number]) => (
+    <li
+      key={q.id}
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2 text-[13px]"
+    >
+      <span className="min-w-0 wrap-anywhere">
+        {day(q.date)}
+        <span className="text-xs text-muted-foreground">
+          {" "}
+          · {t(`nature_${q.nature}`)}
+          {q.source ? ` · ${sourceLabel(q.source)}` : ""}
+        </span>
+      </span>
+      <div className="-me-2 ms-auto flex items-center gap-1">
+        <span className="font-medium">
+          <MoneyValue value={q.price} />
+        </span>
+        <FormDialog
+          title={`${t("editQuote")} · ${day(q.date)}`}
+          triggerLabel={t("editQuote")}
+          triggerVariant="ghost"
+          triggerIcon="pencil"
+        >
+          <QuoteForm
+            assetId={asset.id}
+            today={today}
+            quote={q}
+            marketSource={market.source}
+          />
+        </FormDialog>
+      </div>
+    </li>
+  );
   const quotesPanel = (
     <Panel
       flush={view.quotes.length > 0}
@@ -188,41 +241,27 @@ export default async function AssetPage({
       }
     >
       {view.quotes.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-          <MoneyValue value={null} />
-          <Badge tone="warning">{t("noPrice")}</Badge>
-        </div>
+        <p className="text-[13px] text-muted-foreground">
+          {marketT("noRecordedQuotes")}
+        </p>
       ) : (
-        <ul className="divide-y divide-divider">
-          {view.quotes.slice(0, 10).map((q) => (
-            <li
-              key={q.id}
-              className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-2 text-[13px]"
+        <>
+          <ul className="divide-y divide-divider">
+            {view.quotes.slice(0, visibleQuotes).map(quoteRow)}
+          </ul>
+          {view.quotes.length > visibleQuotes && (
+            <Disclosure
+              className="border-t border-divider px-4 py-1"
+              summary={extras("showAllQuotes", {
+                count: view.quotes.length - visibleQuotes,
+              })}
             >
-              <span>
-                {day(q.date)}
-                <span className="text-xs text-muted-foreground">
-                  {" "}
-                  · {t(`nature_${q.nature}`)}
-                  {q.source ? ` · ${q.source}` : ""}
-                </span>
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="font-medium">
-                  <MoneyValue value={q.price} />
-                </span>
-                <FormDialog
-                  title={`${t("editQuote")} · ${day(q.date)}`}
-                  triggerLabel={t("editQuote")}
-                  triggerVariant="ghost"
-                  triggerIcon="pencil"
-                >
-                  <QuoteForm assetId={asset.id} today={today} quote={q} />
-                </FormDialog>
-              </div>
-            </li>
-          ))}
-        </ul>
+              <ul className="-mx-4 divide-y divide-divider">
+                {view.quotes.slice(visibleQuotes).map(quoteRow)}
+              </ul>
+            </Disclosure>
+          )}
+        </>
       )}
     </Panel>
   );
@@ -262,98 +301,103 @@ export default async function AssetPage({
           </>
         }
       />
-      <Panel
-        className="mb-3"
-        icon={Wallet}
-        tone="primary"
-        title={extras("currentPosition")}
-        description={extras("currentPositionNote")}
-      >
-        <StatGrid className="grid-cols-2 items-start sm:grid-cols-3 xl:grid-cols-6">
-          <Stat label={t("marketValue")} emphasis>
-            <MoneyValue value={holding?.value ?? null} />
-          </Stat>
-          <Stat
-            label={t("quantity")}
-            hint={
-              !holding
-                ? extras("quantityMissing")
-                : extras("quantityAccounts", {
-                    count: holding.accounts.length,
-                  })
-            }
-          >
-            <DecimalValue value={holding?.quantity ?? "0"} />
-          </Stat>
-          <Stat
-            label={t("lastPrice")}
-            hint={
-              holding?.price ? (
-                <>
-                  {day(holding.price.date)}
-                  {holding.priceStale ? ` · ${t("stale")}` : ""}
-                  {holding.priceChange !== null && (
-                    <span className="block">
-                      {extras("priceChangeSince", {
-                        date: day(holding.firstReference!.date),
-                      })}{" "}
-                      <MoneyValue value={holding.priceChange} />
-                    </span>
-                  )}
-                </>
-              ) : (
-                extras("priceMissing")
-              )
-            }
-          >
-            <MoneyValue value={holding?.price?.value ?? null} />
-          </Stat>
-          <Stat
-            label={t("knownCost")}
-            hint={
-              holding && holding.knownCost === null
-                ? extras("costMissing")
-                : undefined
-            }
-          >
-            <MoneyValue value={holding?.knownCost ?? null} />
-          </Stat>
-          <Stat
-            label={t("unrealized")}
-            hint={
-              holding && holding.unrealized === null
-                ? extras("unrealizedMissing")
-                : undefined
-            }
-          >
-            <MoneyValue value={holding?.unrealized ?? null} tone="auto" />
-          </Stat>
-          <Stat
-            label={extras("realized")}
-            hint={
-              realized === null
-                ? extras("realizedMissing")
-                : extras("realizedHint")
-            }
-          >
-            <MoneyValue value={realized} tone="auto" />
-          </Stat>
-        </StatGrid>
-        {holding && holding.accounts.length > 1 && (
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            {holding.accounts.map((a) => (
-              <li key={a.accountId}>
-                {nameOf(a.accountId)}: <DecimalValue value={a.quantity} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-3 border-t border-divider pt-2.5 text-xs leading-4 text-muted-foreground">
-          {extras("declarationRule")}
-        </p>
-      </Panel>
+      {marketHero && (
+        <MarketPanel
+          key={asset.id}
+          className="mb-3"
+          assetId={asset.id}
+          recordable={!asset.archived}
+        />
+      )}
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
+          <Panel
+            icon={Wallet}
+            tone="primary"
+            title={extras("currentPosition")}
+            description={`${extras("currentPositionNote")} ${extras("declarationRule")}`}
+          >
+            {/* Let long values take extra width instead of colliding with the adjacent stat. */}
+            <StatGrid className="flex flex-wrap items-start gap-3 [&>div]:w-max [&>div]:max-w-full [&>div]:min-w-[min(100%,max(8rem,calc((100%_-_1.5rem)/3)))] [&>div]:grow [&_.money]:wrap-anywhere [&_.money]:whitespace-normal">
+              <Stat label={t("marketValue")} emphasis={Boolean(holding?.value)}>
+                <MoneyValue value={holding?.value ?? null} />
+              </Stat>
+              <Stat
+                label={t("quantity")}
+                hint={
+                  !holding
+                    ? extras("quantityMissing")
+                    : extras("quantityAccounts", {
+                        count: holding.accounts.length,
+                      })
+                }
+              >
+                <DecimalValue value={holding?.quantity ?? "0"} />
+              </Stat>
+              <Stat
+                label={t("lastPrice")}
+                hint={
+                  holding?.price ? (
+                    <>
+                      {day(holding.price.date)}
+                      {holding.priceStale ? ` · ${t("stale")}` : ""}
+                      {holding.priceChange !== null && (
+                        <span className="block">
+                          {extras("priceChangeSince", {
+                            date: day(holding.firstReference!.date),
+                          })}{" "}
+                          <MoneyValue value={holding.priceChange} />
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    extras("priceMissing")
+                  )
+                }
+              >
+                <MoneyValue value={holding?.price?.value ?? null} />
+              </Stat>
+              <Stat
+                label={t("knownCost")}
+                hint={
+                  holding && holding.knownCost === null
+                    ? extras("costMissing")
+                    : undefined
+                }
+              >
+                <MoneyValue value={holding?.knownCost ?? null} />
+              </Stat>
+              <Stat
+                label={t("unrealized")}
+                hint={
+                  holding && holding.unrealized === null
+                    ? extras("unrealizedMissing")
+                    : undefined
+                }
+              >
+                <MoneyValue value={holding?.unrealized ?? null} tone="auto" />
+              </Stat>
+              <Stat
+                label={extras("realized")}
+                hint={
+                  realized === null
+                    ? extras("realizedMissing")
+                    : extras("realizedHint")
+                }
+              >
+                <MoneyValue value={realized} tone="auto" />
+              </Stat>
+            </StatGrid>
+            {holding && holding.accounts.length > 1 && (
+              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {holding.accounts.map((a) => (
+                  <li key={a.accountId}>
+                    {nameOf(a.accountId)}: <DecimalValue value={a.quantity} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
           <Panel
             flush={operations.length > 0}
             icon={ArrowLeftRight}
@@ -385,6 +429,8 @@ export default async function AssetPage({
                       assetId={asset.id}
                       accounts={brokers}
                       today={today}
+                      quotes={quoteDays}
+                      marketEnabled={marketEnabled}
                     />
                   )}
                 </FormDialog>
@@ -496,16 +542,9 @@ export default async function AssetPage({
           </Panel>
         </div>
         <div className="min-w-0 space-y-3">
-          {market.configured &&
-            (ineligible ? (
-              <MarketIneligibleNote reason={ineligible} />
-            ) : (
-              <MarketPanel
-                assetId={asset.id}
-                source={market.source}
-                recordable={!asset.archived}
-              />
-            ))}
+          {!marketHero && (
+            <MarketIneligibleNote reason={ineligible ?? "not-configured"} />
+          )}
           {quotesPanel}
           <Panel
             flush={events.length > 0}

@@ -185,7 +185,7 @@ export default async function InvestmentsPage() {
           title={extras("positionsTitle")}
           actions={
             market.configured ? (
-              <RecordMarketQuotesButton source={market.source} />
+              <RecordMarketQuotesButton />
             ) : (
               <ServiceUnavailableAction
                 service="market-data"

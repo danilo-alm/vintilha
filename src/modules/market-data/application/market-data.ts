@@ -5,6 +5,7 @@ import {
   type MarketDataConnector,
   type MarketDataFailureCode,
   type MarketQuote,
+  type MarketTicker,
 } from "@/modules/connectors/ports";
 import type { MarketArchive, MarketFastCache, MarketLookup } from "./ports";
 
@@ -34,6 +35,12 @@ export type MarketHistoryView =
     }
   | { status: "not-found"; source: string; checkedAt: string }
   | { status: "unavailable"; source: string; failure: MarketUnavailableReason };
+
+export type MarketSearchView =
+  | { status: "found"; source: string; tickers: MarketTicker[] }
+  | { status: "unavailable"; source: string; failure: MarketUnavailableReason };
+/** Letters, digits and the separators of company names; at least two characters. */
+export const marketSearchQuery = /^[\p{L}\p{N}][\p{L}\p{N} .&-]{1,39}$/u;
 
 /**
  * Freshness by kind of data, matched to what the provider can deliver. A quote is delayed by the
@@ -287,6 +294,29 @@ export class MarketData {
         }
       },
     );
+  }
+
+  /** Ticker search reads the latest complete shared catalog and never calls the provider. */
+  async search(query: string): Promise<MarketSearchView> {
+    const normal = query.trim().replace(/\s+/gu, " ").toUpperCase();
+    if (!marketSearchQuery.test(normal))
+      throw new ApplicationFailure("invalid");
+    const stored = await this.archive.searchTickers(
+      this.provider.source,
+      normal,
+      8,
+    );
+    if (!stored.source || !stored.checkedAt)
+      return {
+        status: "unavailable",
+        source: this.provider.source,
+        failure: "not-configured",
+      };
+    return {
+      status: "found",
+      source: stored.source,
+      tickers: stored.tickers,
+    };
   }
 
   async history(symbol: string): Promise<MarketHistoryView> {

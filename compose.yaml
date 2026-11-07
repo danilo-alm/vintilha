@@ -206,6 +206,8 @@ services:
         required: false
     environment:
       WORKER_DISPATCH_INTERVAL_MS: ${WORKER_DISPATCH_INTERVAL_MS:-60000}
+      MARKET_CATALOG_SYNC_ENABLED: ${MARKET_CATALOG_SYNC_ENABLED:-true}
+      MARKET_CATALOG_BASE_URL: ${MARKET_CATALOG_BASE_URL:-https://brapi.dev}
     restart: unless-stopped
     stop_grace_period: 60s
     security_opt:

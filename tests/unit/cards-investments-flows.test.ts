@@ -700,6 +700,116 @@ describe("investment operations", () => {
       ).rejects.toEqual(code("invalid"));
     });
   });
+  describe("price entry and the operation's quote", () => {
+    const quotesOf = async (
+      investments: Awaited<ReturnType<typeof withPosition>>["investments"],
+      session: string,
+      assetId: string,
+    ) => (await investments.asset(session, assetId)).quotes;
+    it("derives the unit price of a buy from the traded total, without the costs", async () => {
+      const { investments, session, add, asset } = await withPosition();
+      const operation = await add({
+        quantity: "3",
+        unitPrice: null,
+        grossTotal: "100.00",
+        costs: "4.90",
+        recordQuote: true,
+      });
+      // 100 / 3 rounded half-even to the six places of a price; the costs stay out of it.
+      expect(operation.unitPrice).toBe("33.333333");
+      expect(operation.grossTotal).toBe("100.00");
+      expect(operation.quote).toEqual({
+        outcome: "recorded",
+        date: "2026-10-01",
+        price: "33.333333",
+      });
+      const [listed] = await investments.operations(session, asset.id);
+      // The note's total stays the reference: 3 × 33.333333 would read 99.999999.
+      expect(listed!.total).toBe("104.90");
+      expect(await quotesOf(investments, session, asset.id)).toMatchObject([
+        {
+          date: "2026-10-01",
+          price: "33.333333",
+          nature: "manual",
+          source: "operation",
+        },
+      ]);
+    });
+    it("records a typed unit price as it is, never divided again", async () => {
+      const { investments, session, add, asset } = await withPosition();
+      const operation = await add({ unitPrice: "12.5", recordQuote: true });
+      expect(operation.unitPrice).toBe("12.5");
+      expect(operation.quote).toMatchObject({
+        outcome: "recorded",
+        price: "12.5",
+      });
+      expect(await quotesOf(investments, session, asset.id)).toMatchObject([
+        { price: "12.5", nature: "manual" },
+      ]);
+    });
+    it("creates no quote when the person kept the suggested price", async () => {
+      const { investments, session, add, asset } = await withPosition();
+      const operation = await add({ unitPrice: "12.5" });
+      expect(operation.quote).toBeNull();
+      expect(await quotesOf(investments, session, asset.id)).toEqual([]);
+    });
+    it("keeps the day's existing quote and says so", async () => {
+      const { investments, session, add, asset } = await withPosition();
+      await investments.addQuote(session, {
+        assetId: asset.id,
+        date: "2026-10-01",
+        price: "11",
+        nature: "close",
+        source: "Corretora",
+      });
+      const operation = await add({ unitPrice: "12.5", recordQuote: true });
+      expect(operation.quote).toEqual({
+        outcome: "kept",
+        date: "2026-10-01",
+        existing: { price: "11", nature: "close", source: "Corretora" },
+      });
+      expect(await quotesOf(investments, session, asset.id)).toMatchObject([
+        { price: "11", nature: "close" },
+      ]);
+    });
+    it("records the quote on the edited operation's date", async () => {
+      const { investments, session, add, details, asset } =
+        await withPosition();
+      const operation = await add();
+      const changed = await investments.changeOperation(session, operation.id, {
+        version: operation.version,
+        details: details({
+          date: "2026-10-03",
+          unitPrice: null,
+          grossTotal: "250.00",
+          recordQuote: true,
+        }),
+      });
+      expect(changed.unitPrice).toBe("25");
+      expect(changed.quote).toMatchObject({
+        outcome: "recorded",
+        date: "2026-10-03",
+      });
+      expect(await quotesOf(investments, session, asset.id)).toHaveLength(1);
+    });
+    it.each([
+      ["both prices", { grossTotal: "100.00" }],
+      ["no price", { unitPrice: null }],
+      [
+        "a total on a sale",
+        { type: "sell", unitPrice: null, grossTotal: "10.00" },
+      ],
+      ["a zero total", { unitPrice: null, grossTotal: "0.00" }],
+      // 0.01 over 100 million units rounds to a zero price.
+      [
+        "a total too small for its quantity",
+        { unitPrice: null, grossTotal: "0.01", quantity: "100000000" },
+      ],
+    ])("refuses %s", async (_, extra) => {
+      const { add } = await withPosition();
+      await expect(add(extra)).rejects.toEqual(code("invalid"));
+    });
+  });
   describe("corporate events", () => {
     const split = (asset: string, extra: object = {}) => ({
       assetId: asset,
