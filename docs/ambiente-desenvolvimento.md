@@ -15,6 +15,25 @@ Use `npm run dev:watch` para sincronizar alterações de `src/` e `public/`. `np
 
 O Compose publica portas em loopback. A web usa `http://localhost:3000` por padrão; `WEB_PORT` permite outra porta. No mesmo checkout, mantenha uma única instância de `dev:watch` e compartilhe-a entre agentes. Não iniciar `npm run dev`, `next dev` nem outro watcher no mesmo checkout.
 
+## Recuperar dependências locais
+
+`npm ci` sempre substitui `node_modules` pelo conjunto selecionado. A antiga instalação limitada ao workspace de homologação podia remover `zod`, Next.js e as ferramentas de desenvolvimento do checkout compartilhado. O workspace foi removido e os comandos `homolog:*` agora extraem a CLI da imagem GHCR, sem instalação no host.
+
+Se `dev:watch` falhar com módulo ausente após uma instalação interrompida ou enxuta, pare somente o watcher deste checkout, se existir, e restaure o conjunto completo na raiz:
+
+```sh
+npm ci
+npm run dev:watch
+```
+
+Isso restaura dependências sem alterar código, volumes ou `.secrets/development/`. Se o npm não conseguir escrever cache/logs em `~/.npm`, use um diretório temporário gravável (no macOS):
+
+```sh
+npm ci --cache "${TMPDIR:-/tmp}/vintilha-npm-cache" --logs-dir "${TMPDIR:-/tmp}/vintilha-npm-logs"
+```
+
+A instalação precisa terminar com sucesso antes de iniciar o watcher. Não apague chaves ou volumes para corrigir um erro de dependências.
+
 ## Serviços
 
 | Serviço | Acesso | Dados |
