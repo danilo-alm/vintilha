@@ -10,6 +10,7 @@ import {
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
 import { objectStorageApplication } from "./storage";
+import { composeOpenFinance } from "./open-finance";
 import { composeMarketData } from "./market-data";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import { createIdentityAuth } from "@/adapters/identity/better-auth";
@@ -95,16 +96,22 @@ async function composeApplication() {
     connectionTimeoutMillis: 5000,
   });
   const { connector: marketData, market } = composeMarketData(marketPool);
-  const connectors = { ...unavailableConnectors, marketData };
   const { repositories, ...services } = financialServices(
     access,
     database,
     tenantKeys,
   );
+  const finance = composeOpenFinance(access, database, tenantKeys, services);
+  const connectors = {
+    ...unavailableConnectors,
+    marketData,
+    openFinance: finance.connector,
+  };
   const storage = objectStorageApplication();
   const now = () => new Date().toISOString();
   return {
     ...services,
+    openFinance: finance.service,
     auth,
     access,
     fullExport: new FullExport(access, repositories, now),
@@ -122,7 +129,7 @@ async function composeApplication() {
             process.env,
           ),
           new JobQueueProbe(identityPool),
-          new ConnectorProbe(unavailableConnectors.openFinance, process.env),
+          new ConnectorProbe(finance.connector, process.env),
           new ConnectorProbe(marketData, process.env),
           new ConnectorProbe(unavailableConnectors.ai, process.env),
           new EmailServiceProbe(identityPool),

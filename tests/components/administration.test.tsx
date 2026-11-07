@@ -603,12 +603,12 @@ describe("ServiceCard", () => {
     id: "open-finance",
     group: "external",
     state: "notImplemented",
-    provider: "Meu Pluggy",
+    provider: "Polp / Celcoin v2",
     latencyMs: null,
     failure: null,
     configuration: [
-      { name: "PLUGGY_CLIENT_ID", present: true },
-      { name: "PLUGGY_CLIENT_SECRET", present: false },
+      { name: "POLP_SANDBOX_CLIENT_ID", present: true },
+      { name: "POLP_SANDBOX_CLIENT_SECRET", present: false },
     ],
     ...changes,
   });
@@ -618,10 +618,10 @@ describe("ServiceCard", () => {
       screen.getByRole("list", { name: "Configuração de Open Finance" }),
     );
     expect(list.getAllByRole("listitem")[0]).toHaveTextContent(
-      "PLUGGY_CLIENT_IDdefinida",
+      "POLP_SANDBOX_CLIENT_IDdefinida",
     );
     expect(list.getAllByRole("listitem")[1]).toHaveTextContent(
-      "PLUGGY_CLIENT_SECRETausente",
+      "POLP_SANDBOX_CLIENT_SECRETausente",
     );
     expect(container.textContent).not.toMatch(/https?:|postgres|password/iu);
   });

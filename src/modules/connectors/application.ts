@@ -7,8 +7,8 @@ import type { Connectors, ProductConnectorId } from "./ports";
 
 /**
  * Entry point of every feature that depends on a provider. Each action checks authorization, then
- * asks the port; while no adapter exists it fails with `serviceUnavailable` and the interface shows
- * the notice. Screens read `status()` to disable the actions up front.
+ * asks the port. Open Finance consent/import operations use the dedicated application service;
+ * these legacy token endpoints remain closed. Screens read `status()` to identify configuration.
  */
 export class ExternalServices {
   constructor(
@@ -34,20 +34,14 @@ export class ExternalServices {
       ai: ai.available,
     };
   }
+  /** Legacy endpoint stays closed; consent creation requires the explicit v2 journey. */
   async connectAccount(session: string | undefined) {
-    const context = await this.guard(session);
-    return this.connectors.openFinance.createConnectToken(context.tenantId);
+    await this.guard(session);
+    throw new ApplicationFailure("serviceUnavailable");
   }
   async connections(session: string | undefined) {
-    const context = await this.guard(session);
-    return this.connectors.openFinance.listItems(context.tenantId);
-  }
-  async sync(session: string | undefined, itemExternalId: string) {
-    const context = await this.guard(session);
-    return this.connectors.openFinance.requestSync(
-      context.tenantId,
-      itemExternalId,
-    );
+    await this.guard(session);
+    throw new ApplicationFailure("serviceUnavailable");
   }
   async suggestCategories(
     session: string | undefined,

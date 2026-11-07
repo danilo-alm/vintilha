@@ -20,12 +20,15 @@ const unavailable = async (): Promise<never> => {
 const openFinance: OpenFinanceConnector = {
   id: "open-finance",
   status,
-  createConnectToken: unavailable,
-  listItems: unavailable,
-  listAccounts: unavailable,
-  fetchTransactions: unavailable,
-  requestSync: unavailable,
-  disconnect: unavailable,
+  configured: false,
+  mode: "sandbox",
+  institutions: unavailable,
+  createConsent: unavailable,
+  consent: unavailable,
+  findConsent: unavailable,
+  resources: unavailable,
+  transactions: unavailable,
+  revoke: unavailable,
 };
 /** Used when no provider is configured: the screens say so and nothing is looked up. */
 const marketData: MarketDataConnector = {

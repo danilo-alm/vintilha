@@ -40,6 +40,8 @@ export interface CardTerms {
   dueDay: number;
 }
 export interface Card extends CardDetails {
+  connectionReference?: string;
+  connectionImports?: { externalId: string; chargeId: string }[];
   id: string;
   version: number;
   archived: boolean;

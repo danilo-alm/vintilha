@@ -7,6 +7,7 @@ import {
 } from "@/modules/access/application/access";
 
 export const taskTypes = [
+  "finance.sync",
   "reports.refresh",
   "notifications.refresh",
   "reports.pdf",
@@ -22,6 +23,13 @@ const reads: readonly AccountCapability[] = [
   "investments:read",
 ];
 const capabilities: Record<TaskType, readonly AccountCapability[]> = {
+  "finance.sync": [
+    ...reads,
+    "accounts:write",
+    "ledger:write",
+    "cards:write",
+    "investments:write",
+  ],
   "reports.refresh": [...reads, "reports:read", "reports:write"],
   "notifications.refresh": [
     ...reads,

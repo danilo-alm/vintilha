@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrateSyntheticDatabase } from "@/adapters/postgres/migrate";
 import { apiRoutes, concrete, pageRoutes } from "./routes";
+import { startFakePolp } from "./fake-polp";
 import { fakeBrapiToken, startFakeBrapi } from "./fake-brapi";
 
 export interface E2EEnvironment {
@@ -143,6 +144,7 @@ export default async function setup(project: TestProject) {
   await writeFile(indexPath, indexKey, { mode: 0o600 });
 
   const brapi = await startFakeBrapi();
+  const polp = await startFakePolp();
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const authSecret = randomBytes(32).toString("hex");
@@ -206,6 +208,10 @@ export default async function setup(project: TestProject) {
       LOCAL_KEK_PATH: keyPath,
       AUTH_INDEX_KEY_PATH: indexPath,
       INSTALLATION_ID: installationId,
+      POLP_MODE: "sandbox",
+      POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
+      POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
+      VINTILHA_TEST_POLP_ORIGIN: polp.origin,
       MARKET_DATA_PROVIDER: "brapi",
       BRAPI_API_TOKEN: fakeBrapiToken,
       BRAPI_API_BASE_URL: brapi.origin,
@@ -241,6 +247,7 @@ export default async function setup(project: TestProject) {
     }
     closeSync(log);
     await brapi.close();
+    await polp.close();
     await rm(directory, { recursive: true, force: true });
   };
   try {

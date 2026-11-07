@@ -137,11 +137,21 @@ export class Investments {
   async assets(session: string | undefined) {
     return (await this.state(session)).assets;
   }
-  async createAsset(session: string | undefined, input: unknown) {
+  async createAsset(
+    session: string | undefined,
+    input: unknown,
+    connectionReference?: string,
+  ) {
     const context = await this.access.authorize(session, "investments:write");
     const parsed = assetDetailsSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     return this.repository.change(context, (state) => {
+      if (connectionReference) {
+        const existing = state.assets.find(
+          (a) => a.connectionReference === connectionReference,
+        );
+        if (existing) return existing;
+      }
       if (state.assets.length >= 500) throw new ApplicationFailure("capacity");
       const duplicate =
         parsed.data.ticker &&
@@ -151,6 +161,7 @@ export class Investments {
       if (duplicate) throw new ApplicationFailure("conflict");
       const asset: Asset = {
         ...parsed.data,
+        ...(connectionReference ? { connectionReference } : {}),
         id: this.runtime.id(),
         version: 0,
         archived: false,
@@ -228,6 +239,56 @@ export class Investments {
       };
       state.declarations.push(declaration);
       return { declaration, unchanged: false as const };
+    });
+  }
+  /** Provider position is a dated declaration, never a fabricated buy or zero balance. */
+  async importConnectedPosition(
+    session: string | undefined,
+    input: unknown,
+    externalId: string,
+  ): Promise<"created" | "updated" | "duplicates" | "review"> {
+    const parsed = declarationDetailsSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const details = parsed.data;
+    await this.investmentAccount(session, details.accountId);
+    const context = await this.access.authorize(session, "investments:write");
+    return this.repository.change(context, (state) => {
+      if (!state.assets.some((a) => a.id === details.assetId && !a.archived))
+        throw new ApplicationFailure("notFound");
+      const existing = state.declarations.find(
+        (d) => d.externalId === externalId,
+      );
+      if (existing) {
+        if (
+          existing.accountId !== details.accountId ||
+          existing.assetId !== details.assetId ||
+          existing.history.length
+        )
+          return "review";
+        if (existing.quantity === details.quantity) return "duplicates";
+        // Source corrections are reviewable too: never silently revise a registered position.
+        return "review";
+      }
+      if (
+        state.declarations.some(
+          (d) =>
+            d.accountId === details.accountId &&
+            d.assetId === details.assetId &&
+            d.effectiveDate === details.effectiveDate,
+        )
+      )
+        return "review";
+      if (state.declarations.length >= 5000)
+        throw new ApplicationFailure("capacity");
+      state.declarations.push({
+        ...details,
+        id: this.runtime.id(),
+        version: 0,
+        externalId,
+        registeredAt: this.runtime.now(),
+        history: [],
+      });
+      return "created";
     });
   }
   async reviseDeclaration(
@@ -794,6 +855,50 @@ export class Investments {
       .filter((item) => !assetId || item.assetId === assetId)
       .sort((a, b) => b.date.localeCompare(a.date))
       .map((item) => ({ ...item, total: operationTotal(item) }));
+  }
+  /** Validated provider operation; unknown fees/quantities are kept in review by the caller. */
+  async importConnectedOperation(
+    session: string | undefined,
+    input: unknown,
+    externalId: string,
+  ): Promise<"created" | "duplicates" | "review"> {
+    const parsed = operationDetailsSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    await this.investmentAccount(session, parsed.data.accountId);
+    const context = await this.access.authorize(session, "investments:write");
+    return this.repository.change(context, (state) => {
+      const asset = state.assets.find(
+        (a) => a.id === parsed.data.assetId && !a.archived,
+      );
+      if (!asset) throw new ApplicationFailure("notFound");
+      const existing = state.operations.find(
+        (o) => o.externalId === externalId,
+      );
+      if (existing)
+        return existing.quantity === parsed.data.quantity &&
+          existing.unitPrice === parsed.data.unitPrice &&
+          existing.costs === parsed.data.costs &&
+          existing.date === parsed.data.date
+          ? "duplicates"
+          : "review";
+      if (asset.connectionOperations?.some((o) => o.externalId === externalId))
+        return "review";
+      if (state.operations.length >= 10000)
+        throw new ApplicationFailure("capacity");
+      const { recordQuote, ...details } = parsed.data;
+      void recordQuote;
+      const operation = this.applyOperation(state, {
+        ...priced(details),
+        source: "import",
+        externalId,
+      });
+      state.operations.push(operation);
+      (asset.connectionOperations ??= []).push({
+        externalId,
+        operationId: operation.id,
+      });
+      return "created";
+    });
   }
   async addOperation(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "investments:write");

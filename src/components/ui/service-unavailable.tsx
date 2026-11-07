@@ -5,7 +5,7 @@ import { Button } from "./button";
 import { Notice } from "./notice";
 
 /**
- * Expected state of actions that depend on AI, brapi or Pluggy, which only have connectors for now.
+ * Expected state of actions that depend on external services that are unconfigured or not implemented.
  * Never use it for values (see D-37). No "use client": both work in Server and Client Components.
  *
  * - `<ServiceUnavailableNotice service="open-finance" className? />` is a quiet note for a section

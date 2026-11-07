@@ -64,11 +64,14 @@ async function setup(today = "2026-11-12") {
     id: randomUUID,
     now: () => "2026-11-12T12:00:00.000Z",
   });
-  const memory = new MemoryState<CardsState>({
-    cards: [],
-    charges: [],
-    obligations: [],
-  });
+  const memory = new MemoryState<CardsState>(
+    {
+      cards: [],
+      charges: [],
+      obligations: [],
+    },
+    ["charges"],
+  );
   const repository: CardsRepository = {
     read: () => memory.read(),
     change: (context, change) => memory.change(context, change),
@@ -355,6 +358,78 @@ describe("cards use cases", () => {
       limit: "5000.00",
       used: "1000.00",
       available: "4000.00",
+    });
+  });
+});
+
+describe("connected card imports", () => {
+  it("creates a card once by connection reference and preserves a removed imported charge", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput, "synthetic-connection");
+    expect(
+      (await cards.create(session, cardInput, "synthetic-connection")).id,
+    ).toBe(card.id);
+    const line = {
+      externalId: "synthetic-connected-charge",
+      date: "2026-11-01",
+      description: "Compra sintética conectada",
+      amount: "42.10",
+      credit: false,
+      cycle: "2026-11",
+      installments: 1,
+      installmentNumber: null,
+    };
+    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
+      "created",
+    );
+    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
+      "duplicates",
+    );
+    const existing = (await cards.getCharges(session, card.id))[0]!;
+    await cards.removeCharge(session, card.id, existing.id, {
+      version: existing.version,
+    });
+    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
+      "review",
+    );
+    expect(await cards.getCharges(session, card.id)).toHaveLength(0);
+  });
+  it("preserves manually corrected card charges and reports source changes for review", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const line = {
+      externalId: "synthetic-connected-charge",
+      date: "2026-11-01",
+      description: "Compra sintética conectada",
+      amount: "42.10",
+      credit: false,
+      cycle: "2026-11",
+      installments: 1,
+      installmentNumber: null,
+    };
+    await cards.importConnectedCharge(session, card.id, line);
+    const existing = (await cards.getCharges(session, card.id))[0]!;
+    await cards.updateCharge(session, card.id, existing.id, {
+      version: existing.version,
+      details: {
+        kind: "purchase",
+        date: line.date,
+        description: "Minha descrição",
+        merchant: "",
+        amount: "43.00",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: line.cycle,
+        categoryId: null,
+        refundOf: null,
+      },
+    });
+    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
+      "review",
+    );
+    expect((await cards.getCharges(session, card.id))[0]).toMatchObject({
+      amount: "43.00",
+      description: "Minha descrição",
     });
   });
 });

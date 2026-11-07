@@ -191,6 +191,147 @@ export class Ledger {
         throw new ApplicationFailure("invalid");
     }
   }
+  async inspectConnected(
+    session: string | undefined,
+    candidates: readonly {
+      externalId: string;
+      amount: string | null;
+      date: string;
+      description: string;
+      status: "posted" | "pending";
+    }[],
+  ) {
+    const context = await this.access.authorize(session, "ledger:read");
+    const state = await this.repository.readLedger(context);
+    return Object.fromEntries(
+      candidates.map((candidate) => {
+        const existing = state.entries.find(
+          (e) => e.origin.externalId === candidate.externalId,
+        );
+        const stateName = existing
+          ? existing.amount === candidate.amount &&
+            existing.status === candidate.status
+            ? "duplicates"
+            : existing.ruleExempt || existing.reconciliationId
+              ? "manual-conflict"
+              : "update"
+          : state.entries.some(
+                (e) =>
+                  e.date === candidate.date &&
+                  e.amount === candidate.amount &&
+                  e.description === candidate.description,
+              )
+            ? "review"
+            : "create";
+        return [
+          candidate.externalId,
+          stateName as
+            "duplicates" | "review" | "manual-conflict" | "update" | "create",
+        ];
+      }),
+    );
+  }
+  /** Shared application import: validates references, applies rules and preserves manual revisions. */
+  async importConnected(
+    session: string | undefined,
+    input: {
+      requestId: string;
+      externalId: string;
+      connectionId: string;
+      resourceId: string;
+      institutionId: string;
+      consultedAt: string;
+      details: EntryDetails;
+    },
+  ): Promise<"created" | "updated" | "duplicates" | "review"> {
+    const parsed = createSchema.safeParse({
+      requestId: input.requestId,
+      details: input.details,
+    });
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    input = { ...input, details: parsed.data.details as EntryDetails };
+    await this.accountReferences(session, input.details);
+    const context = await this.access.authorize(session, "ledger:write");
+    return this.repository.changeLedger(context, (state) => {
+      const request = state.requests[input.requestId];
+      const existing = state.entries.find(
+        (e) => e.origin.externalId === input.externalId,
+      );
+      if (request && !existing) return "review"; // A local deletion must never be resurrected.
+      if (existing) {
+        if (existing.accountId !== input.details.accountId) return "review";
+        const before = existing.origin.original;
+        if (existing.ruleExempt || existing.reconciliationId) {
+          return before.amount === input.details.amount &&
+            before.status === input.details.status
+            ? "duplicates"
+            : "review";
+        }
+        let changed = false;
+        for (const key of ["amount", "date", "status"] as const) {
+          if (
+            existing[key] === before[key] &&
+            existing[key] !== input.details[key]
+          ) {
+            Object.assign(existing, { [key]: input.details[key] });
+            changed = true;
+          }
+        }
+        if (!changed) return "duplicates";
+        existing.origin.original = structuredClone(input.details);
+        existing.origin.consultedAt = input.consultedAt;
+        existing.version += 1;
+        existing.history.push({
+          version: existing.version,
+          recordedAt: this.runtime.now(),
+          details: structuredClone(detailsOf(existing)),
+        });
+        return "updated";
+      }
+      // A possible manual/file duplicate needs a decision; do not merge by amount alone.
+      if (
+        state.entries.some(
+          (e) =>
+            e.accountId === input.details.accountId &&
+            e.date === input.details.date &&
+            e.amount === input.details.amount &&
+            e.description === input.details.description,
+        )
+      )
+        return "review";
+      if (state.entries.length >= entryCapacity)
+        throw new ApplicationFailure("capacity");
+      const { details, ruleId } = this.applyRules(state, input.details);
+      this.references(state, details);
+      const recordedAt = this.runtime.now();
+      const entry: Entry = {
+        ...details,
+        id: this.runtime.id(),
+        tenantId: context.tenantId,
+        version: 1,
+        ruleId,
+        origin: {
+          type: "import",
+          recordedAt,
+          original: structuredClone(input.details),
+          externalId: input.externalId,
+          connectionId: input.connectionId,
+          resourceId: input.resourceId,
+          institutionId: input.institutionId,
+          consultedAt: input.consultedAt,
+        },
+        history: [
+          { version: 1, recordedAt, details: structuredClone(details) },
+        ],
+      };
+      state.entries.push(entry);
+      state.requests[input.requestId] = {
+        entryId: entry.id,
+        fingerprint: input.externalId,
+      };
+      return "created";
+    });
+  }
   async create(session: string | undefined, input: unknown) {
     return this.insert(session, input, null);
   }

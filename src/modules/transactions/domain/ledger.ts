@@ -59,6 +59,10 @@ export interface Revision {
 }
 export interface EntryOrigin {
   type: "manual" | "import" | "reconciliation";
+  connectionId?: string;
+  resourceId?: string;
+  institutionId?: string;
+  consultedAt?: string;
   recordedAt: string;
   original: EntryDetails;
   batchId?: string | null;

@@ -1,0 +1,897 @@
+import { z } from "zod";
+import {
+  ApplicationFailure,
+  isApplicationFailure,
+  type IdentityAccess,
+} from "@/modules/access/application/access";
+import type { Accounts } from "@/modules/accounts/application/accounts";
+import type { Ledger } from "@/modules/transactions/application/ledger";
+import type { Cards } from "@/modules/cards/application/cards";
+import type { Investments } from "@/modules/investments/application/investments";
+import { day } from "@/modules/transactions/application/validation";
+import { Money } from "@/modules/transactions/domain/ledger";
+import {
+  financeProducts,
+  FinanceFailure,
+  type FinanceConnection,
+  type FinancePage,
+  type FinanceRepository,
+  type FinanceResource,
+  type FinanceResult,
+  type OpenFinanceConnector,
+} from "./ports";
+const createSchema = z
+  .object({
+    institutionId: z.string().min(1).max(200),
+    products: z
+      .array(z.enum(financeProducts))
+      .min(1)
+      .max(3)
+      .refine((v) => new Set(v).size === v.length),
+    cpf: z.string().regex(/^\d{11}$/),
+    acceptedTerms: z.literal(true),
+  })
+  .strict();
+const selectionSchema = z
+  .object({
+    externalId: z.string().min(1).max(500),
+    localId: z.string().uuid().nullable(),
+    create: z.boolean(),
+    closingDay: z.number().int().min(1).max(31).optional(),
+    dueDay: z.number().int().min(1).max(31).optional(),
+  })
+  .strict()
+  .refine((v) => (v.create ? v.localId === null : v.localId !== null));
+const confirmSchema = z
+  .object({
+    revision: z.string().uuid(),
+    selections: z
+      .array(selectionSchema)
+      .min(1)
+      .max(200)
+      .refine((v) => new Set(v.map((s) => s.externalId)).size === v.length),
+  })
+  .strict();
+export const financeTermsVersion = "2026-11-07-sandbox-v1";
+const emptyResult = (): FinanceResult => ({
+  created: 0,
+  associated: 0,
+  updated: 0,
+  duplicates: 0,
+  review: 0,
+  failed: 0,
+  partial: false,
+});
+/** Owns consent membership, preview approval and replay; no provider DTO reaches the ledger. */
+export class OpenFinance {
+  constructor(
+    private readonly access: IdentityAccess,
+    private readonly repository: FinanceRepository,
+    private readonly connector: OpenFinanceConnector,
+    private readonly services: {
+      accounts: Accounts;
+      ledger: Ledger;
+      cards: Cards;
+      investments: Investments;
+    },
+    private readonly runtime: {
+      id(): string;
+      now(): string;
+      referenceId(value: string): string;
+    },
+  ) {}
+  private async lock<T>(
+    session: string | undefined,
+    action: (
+      read: () => Promise<import("./ports").FinanceState>,
+      save: (state: import("./ports").FinanceState) => Promise<void>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const write = await this.access.authorize(session, "accounts:write");
+    const read = await this.access.authorize(session, "accounts:read");
+    try {
+      return await this.repository.exclusive(write, read, action);
+    } catch (error) {
+      if (error instanceof FinanceFailure)
+        throw new ApplicationFailure("serviceUnavailable");
+      throw error;
+    }
+  }
+  private find(state: { connections: FinanceConnection[] }, id: string) {
+    const connection = state.connections.find(
+      (c) => c.id === id && c.mode === this.connector.mode,
+    );
+    if (!connection) throw new ApplicationFailure("notFound");
+    return connection;
+  }
+  private async all<T>(
+    fetchPage: (cursor: string | null) => Promise<FinancePage<T>>,
+  ): Promise<T[]> {
+    const data: T[] = [],
+      seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const page = await fetchPage(cursor);
+      data.push(...page.data);
+      if (data.length > 20000 || (page.nextCursor && seen.has(page.nextCursor)))
+        throw new FinanceFailure("invalid-response");
+      cursor = page.nextCursor;
+      if (cursor) seen.add(cursor);
+      if (seen.size > 200) throw new FinanceFailure("invalid-response");
+    } while (cursor);
+    return data;
+  }
+  async overview(session: string | undefined) {
+    const context = await this.access.authorize(session, "accounts:read");
+    const state = await this.repository.read(context);
+    let institutions: Awaited<
+      ReturnType<OpenFinanceConnector["institutions"]>
+    >["data"] = [];
+    if (this.connector.configured) {
+      try {
+        institutions = (
+          await this.all((cursor) => this.connector.institutions(cursor))
+        ).filter((i) => i.type !== "business");
+      } catch {
+        throw new ApplicationFailure("serviceUnavailable");
+      }
+    }
+    return {
+      configured: this.connector.configured,
+      institutions,
+      connections: state.connections
+        .filter((c) => c.mode === this.connector.mode)
+        .map(
+          ({
+            id,
+            institutionName,
+            status,
+            confirmedAt,
+            lastConsultedAt,
+            lastResult,
+            products,
+            partial,
+            awaitingResources,
+            revokePending,
+          }) => ({
+            id,
+            institutionName,
+            status,
+            confirmedAt,
+            lastConsultedAt,
+            lastResult,
+            products,
+            partial,
+            awaitingResources,
+            revokePending,
+          }),
+        ),
+      accounts: await this.services.accounts.list(session),
+      cards: await this.services.cards.list(session),
+    };
+  }
+  async create(session: string | undefined, input: unknown) {
+    const parsed = createSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    await this.access.authorize(session, "accounts:write");
+    return this.lock<{ id: string; status: string }>(
+      session,
+      async (read, save) => {
+        const state = await read();
+        if (state.connections.length >= 30)
+          throw new ApplicationFailure("capacity");
+        const institutions = await this.all((cursor) =>
+          this.connector.institutions(cursor),
+        );
+        const institution = institutions.find(
+          (i) => i.id === parsed.data.institutionId && i.type !== "business",
+        );
+        if (!institution) throw new ApplicationFailure("invalid");
+        // One active consent per institution in a personal space; no cross-tenant provider reuse.
+        const previous = state.connections.find(
+          (c) =>
+            c.mode === this.connector.mode &&
+            c.institutionId === institution.id &&
+            ["authorised", "pending"].includes(c.status),
+        );
+        if (previous) {
+          if (
+            [...previous.products].sort().join() !==
+            [...parsed.data.products].sort().join()
+          )
+            throw new ApplicationFailure("conflict");
+          return { id: previous.id, status: previous.status };
+        }
+        const id = this.runtime.id();
+        const connection: FinanceConnection = {
+          externalId: `pending:${id}`,
+          institutionId: institution.id,
+          status: "pending",
+          partial: false,
+          awaitingResources: false,
+          id,
+          version: 0,
+          institutionName: institution.name,
+          products: parsed.data.products,
+          mode: this.connector.mode,
+          termsVersion: financeTermsVersion,
+          acceptedAt: this.runtime.now(),
+          confirmedAt: null,
+          lastConsultedAt: null,
+          lastResult: null,
+          nextSyncAt: null,
+          revokePending: false,
+          selections: [],
+          preview: null,
+          runs: [],
+        };
+        state.connections.push(connection);
+        await save(state); // Intent survives a lost response; retries must recover, never repeat POST.
+        const consent = await this.connector.createConsent({
+          ...parsed.data,
+          ownerReference: id,
+        });
+        if (consent.institutionId !== institution.id)
+          throw new FinanceFailure("invalid-response");
+        Object.assign(connection, consent);
+        await save(state);
+        return { id, status: consent.status };
+      },
+    );
+  }
+  async refresh(session: string | undefined, id: string) {
+    return this.lock(session, async (read, save) => {
+      const state = await read(),
+        connection = this.find(state, id);
+      const consent = connection.externalId.startsWith("pending:")
+        ? await this.connector.findConsent(connection.id)
+        : await this.connector.consent(connection.externalId);
+      if (
+        !consent ||
+        (!connection.externalId.startsWith("pending:") &&
+          consent.externalId !== connection.externalId) ||
+        consent.institutionId !== connection.institutionId
+      )
+        throw new FinanceFailure("invalid-response");
+      Object.assign(connection, consent);
+      await save(state);
+      return {
+        id,
+        status: connection.status,
+        partial: connection.partial,
+        awaitingResources: connection.awaitingResources,
+      };
+    });
+  }
+  private async collect(
+    connection: FinanceConnection,
+    checkpoint: () => Promise<void>,
+  ) {
+    const consent = await this.connector.consent(connection.externalId);
+    if (
+      consent.externalId !== connection.externalId ||
+      consent.institutionId !== connection.institutionId
+    )
+      throw new FinanceFailure("invalid-response");
+    Object.assign(connection, consent);
+    await checkpoint();
+    if (connection.status !== "authorised" || connection.revokePending)
+      throw new ApplicationFailure("conflict");
+    const resources: FinanceResource[] = [];
+    const warnings = new Set<string>(["history-window"]);
+    if (consent.partial) warnings.add("partial");
+    if (consent.awaitingResources) warnings.add("awaiting-resources");
+    const work = (connection.collection ??= {
+      queriedAt: this.runtime.now(),
+      productIndex: 0,
+      resourceCursor: null,
+      resources: [],
+      transactionIndex: 0,
+      transactionCursor: null,
+      seen: [],
+    });
+    const advance = (key: string, cursor: string | null) => {
+      if (cursor && work.seen.includes(`${key}:${cursor}`))
+        throw new FinanceFailure("invalid-response");
+      if (cursor) work.seen.push(`${key}:${cursor}`);
+      if (work.seen.length > 1000 || work.resources.length > 200)
+        throw new FinanceFailure("invalid-response");
+    };
+    while (work.productIndex < connection.products.length) {
+      const product = connection.products[work.productIndex]!;
+      const page = await this.connector.resources(
+        connection.externalId,
+        product,
+        work.resourceCursor,
+      );
+      work.resources.push(...page.data);
+      advance(`resources:${product}`, page.nextCursor);
+      work.resourceCursor = page.nextCursor;
+      if (!page.nextCursor) work.productIndex += 1;
+      await checkpoint();
+    }
+    while (work.transactionIndex < work.resources.length) {
+      const resource = work.resources[work.transactionIndex]!;
+      const page = await this.connector.transactions(
+        resource,
+        work.transactionCursor,
+      );
+      const known = new Set(resource.transactions.map((t) => t.externalId));
+      resource.transactions.push(
+        ...page.data.filter((t) => !known.has(t.externalId)),
+      );
+      if (resource.transactions.length > 20000)
+        throw new FinanceFailure("invalid-response");
+      advance(`transactions:${resource.externalId}`, page.nextCursor);
+      work.transactionCursor = page.nextCursor;
+      if (!page.nextCursor) work.transactionIndex += 1;
+      await checkpoint();
+    }
+    for (const resource of work.resources) {
+      if (
+        resource.partial ||
+        resource.transactions.some(
+          (t) => !t.amount || !day.safeParse(t.date).success,
+        )
+      )
+        warnings.add("missing-fields");
+      if (
+        resource.kind === "investment" &&
+        resource.transactions.some((t) => t.review)
+      )
+        warnings.add("investment-movements-review");
+      if (resource.kind === "card") warnings.add("card-terms-required");
+      resources.push(resource);
+    }
+    if (new Set(resources.map((r) => r.externalId)).size !== resources.length)
+      throw new FinanceFailure("invalid-response");
+    connection.lastConsultedAt = this.runtime.now();
+    connection.preview = {
+      revision: this.runtime.id(),
+      queriedAt: work.queriedAt,
+      resources,
+      warnings: [...warnings],
+    };
+    connection.collection = null;
+  }
+  async preview(session: string | undefined, id: string) {
+    return this.lock(session, async (read, save) => {
+      const state = await read(),
+        connection = this.find(state, id);
+      await this.collect(connection, () => save(state));
+      await save(state);
+      const preview = connection.preview!;
+      const candidates = preview.resources.flatMap((resource) =>
+        resource.transactions.map((t) => ({
+          ...t,
+          externalId: `${connection.id}:${resource.externalId}:${t.externalId}`,
+        })),
+      );
+      const cash = await this.services.ledger.inspectConnected(
+        session,
+        candidates,
+      );
+      const charges = await this.services.cards.inspectConnected(
+        session,
+        candidates,
+      );
+      const issues: {
+        resourceId: string;
+        externalId: string;
+        date: string;
+        description: string;
+        reason:
+          | "missing-fields"
+          | "possible-duplicate"
+          | "manual-conflict"
+          | "unsupported-movement";
+      }[] = [];
+      const resources = preview.resources.map((resource) => {
+        const dates = resource.transactions
+          .map((t) => t.date)
+          .filter((d) => day.safeParse(d).success)
+          .sort();
+        const estimated = { create: 0, update: 0, duplicates: 0, review: 0 };
+        if (
+          !connection.selections.some(
+            (s) => s.externalId === resource.externalId,
+          )
+        )
+          estimated.create += 1;
+        for (const transaction of resource.transactions) {
+          const externalId = `${connection.id}:${resource.externalId}:${transaction.externalId}`;
+          const inspected =
+            resource.kind === "account"
+              ? cash[externalId]
+              : resource.kind === "card"
+                ? charges[externalId]
+                : "create";
+          const action = inspected === "manual-conflict" ? "review" : inspected;
+          const missing =
+            !transaction.amount ||
+            !day.safeParse(transaction.date).success ||
+            transaction.currency !== "BRL";
+          const unsupported =
+            transaction.review ||
+            (resource.kind === "card" && transaction.status === "pending");
+          if (missing || unsupported || action === "review") {
+            estimated.review += 1;
+            if (issues.length < 100)
+              issues.push({
+                resourceId: resource.externalId,
+                externalId: transaction.externalId,
+                date: transaction.date,
+                description: transaction.description,
+                reason: missing
+                  ? "missing-fields"
+                  : unsupported
+                    ? "unsupported-movement"
+                    : inspected === "manual-conflict"
+                      ? "manual-conflict"
+                      : "possible-duplicate",
+              });
+          } else estimated[action ?? "create"] += 1;
+        }
+        return {
+          externalId: resource.externalId,
+          kind: resource.kind,
+          name: resource.name,
+          currency: resource.currency,
+          balance: resource.balance,
+          balanceAt: resource.balanceAt,
+          providerUpdatedAt: resource.providerUpdatedAt,
+          transactions: resource.transactions.filter(
+            (t) => t.status === "posted",
+          ).length,
+          pending: resource.transactions.filter((t) => t.status === "pending")
+            .length,
+          from: dates[0] ?? null,
+          to: dates.at(-1) ?? null,
+          partial: resource.partial,
+          estimated,
+        };
+      });
+      return {
+        id,
+        revision: preview.revision,
+        queriedAt: preview.queriedAt,
+        status: connection.status,
+        warnings: preview.warnings,
+        resources,
+        issues,
+      };
+    });
+  }
+  async confirm(session: string | undefined, id: string, input: unknown) {
+    const parsed = confirmSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    return this.lock<FinanceResult>(session, async (read, save) => {
+      const state = await read(),
+        connection = this.find(state, id);
+      if (connection.confirmedAt) {
+        if (
+          connection.preview?.revision === parsed.data.revision &&
+          connection.lastResult
+        )
+          return connection.lastResult;
+        throw new ApplicationFailure("conflict");
+      }
+      if (
+        !connection.preview ||
+        connection.preview.revision !== parsed.data.revision ||
+        connection.status !== "authorised" ||
+        connection.revokePending
+      )
+        throw new ApplicationFailure("conflict");
+      if (
+        Date.parse(this.runtime.now()) -
+          Date.parse(connection.preview.queriedAt) >
+        30 * 60 * 1000
+      )
+        throw new ApplicationFailure("conflict");
+      const consent = await this.connector.consent(connection.externalId);
+      if (
+        consent.externalId !== connection.externalId ||
+        consent.institutionId !== connection.institutionId
+      )
+        throw new FinanceFailure("invalid-response");
+      Object.assign(connection, consent);
+      await save(state);
+      if (consent.status !== "authorised")
+        throw new ApplicationFailure("conflict");
+      // Validate every selection before writing any financial record.
+      for (const selection of parsed.data.selections) {
+        const resource = connection.preview.resources.find(
+          (r) => r.externalId === selection.externalId,
+        );
+        if (!resource || resource.currency !== "BRL")
+          throw new ApplicationFailure("invalid");
+        if (
+          selection.create &&
+          resource.kind === "card" &&
+          (!selection.closingDay || !selection.dueDay)
+        )
+          throw new ApplicationFailure("invalid");
+        if (selection.localId) {
+          const local =
+            resource.kind === "card"
+              ? await this.services.cards.get(session, selection.localId)
+              : await this.services.accounts.get(session, selection.localId);
+          if (
+            local.currency !== resource.currency ||
+            local.archived ||
+            (resource.kind === "investment" &&
+              "type" in local &&
+              local.type !== "investment")
+          )
+            throw new ApplicationFailure("invalid");
+          const linked =
+            resource.kind !== "investment" &&
+            (state.connections.some(
+              (c) =>
+                c.status !== "revoked" &&
+                c.selections.some(
+                  (s) =>
+                    s.localId === selection.localId &&
+                    s.externalId !== selection.externalId,
+                ),
+            ) ||
+              parsed.data.selections.some(
+                (s) => s !== selection && s.localId === selection.localId,
+              ));
+          if (linked) throw new ApplicationFailure("conflict");
+        }
+      }
+      const result = emptyResult();
+      // Persist confirmed intent before materialization; retries use stable request IDs/bindings.
+      for (const selection of parsed.data.selections) {
+        const resource = connection.preview.resources.find(
+          (r) => r.externalId === selection.externalId,
+        )!;
+        let localId = selection.localId;
+        if (!localId) {
+          const reference = `${connection.id}:${resource.externalId}`;
+          if (resource.kind === "card")
+            localId = (
+              await this.services.cards.create(
+                session,
+                {
+                  nickname:
+                    `${connection.institutionName} · ${resource.name}`.slice(
+                      0,
+                      80,
+                    ),
+                  institutionId: null,
+                  last4: null,
+                  product: resource.name,
+                  closingDay: selection.closingDay,
+                  dueDay: selection.dueDay,
+                  creditLimit: null,
+                  payAccountId: null,
+                  currency: "BRL",
+                },
+                reference,
+              )
+            ).id;
+          else
+            localId = (
+              await this.services.accounts.create(
+                session,
+                {
+                  nickname:
+                    `${connection.institutionName} · ${resource.name}`.slice(
+                      0,
+                      80,
+                    ),
+                  institutionId: null,
+                  type:
+                    resource.kind === "investment" ? "investment" : "checking",
+                  currency: "BRL",
+                  favorite: false,
+                },
+                this.runtime.referenceId(reference),
+              )
+            ).id;
+          result.created += 1;
+        } else result.associated += 1;
+        connection.selections.push({
+          externalId: resource.externalId,
+          localId,
+          kind: resource.kind,
+        });
+      }
+      connection.confirmedAt = this.runtime.now();
+      await save(state);
+      await this.apply(session, connection, result);
+      await save(state);
+      return result;
+    });
+  }
+  private async apply(
+    session: string | undefined,
+    connection: FinanceConnection,
+    result = emptyResult(),
+  ) {
+    const preview = connection.preview!;
+    for (const selection of connection.selections) {
+      const resource = preview.resources.find(
+        (r) => r.externalId === selection.externalId,
+      );
+      if (!resource) {
+        result.partial = true;
+        continue;
+      }
+      try {
+        if (resource.kind === "investment") {
+          const date = resource.balanceAt?.slice(0, 10);
+          const positionAvailable =
+            resource.quantity !== null && !!date && day.safeParse(date).success;
+          const reference = `${connection.id}:${resource.externalId}`;
+          const assets = await this.services.investments.assets(session);
+          const asset =
+            assets.find((a) => a.connectionReference === reference) ??
+            (resource.ticker
+              ? assets.find((a) => a.ticker === resource.ticker && !a.archived)
+              : undefined) ??
+            (await this.services.investments.createAsset(
+              session,
+              {
+                name: resource.name,
+                ticker: resource.ticker,
+                assetClass:
+                  resource.assetClass === "stock"
+                    ? "stock"
+                    : resource.assetClass === "fund"
+                      ? "fund"
+                      : "other",
+                listed: !!resource.ticker,
+                currency: "BRL",
+              },
+              reference,
+            ));
+          if (positionAvailable)
+            result[
+              await this.services.investments.importConnectedPosition(
+                session,
+                {
+                  assetId: asset.id,
+                  accountId: selection.localId,
+                  effectiveDate: date,
+                  quantity: resource.quantity,
+                  costTotal: null,
+                  cause: "unspecified",
+                  note: "",
+                },
+                `${reference}:${date}`,
+              )
+            ] += 1;
+          else {
+            result.review += 1;
+            result.partial = true;
+          }
+          for (const transaction of [...resource.transactions].sort((a, b) =>
+            a.date.localeCompare(b.date),
+          )) {
+            const operation = transaction.investment;
+            if (
+              transaction.review ||
+              !operation?.type ||
+              !operation.quantity ||
+              !operation.unitPrice ||
+              operation.costs === null ||
+              !day.safeParse(transaction.date).success
+            ) {
+              result.review += 1;
+              continue;
+            }
+            try {
+              result[
+                await this.services.investments.importConnectedOperation(
+                  session,
+                  {
+                    assetId: asset.id,
+                    accountId: selection.localId,
+                    type: operation.type,
+                    date: transaction.date,
+                    quantity: operation.quantity,
+                    unitPrice: operation.unitPrice,
+                    costs: operation.costs,
+                    note: "",
+                    recordQuote: false,
+                  },
+                  `${reference}:${transaction.externalId}`,
+                )
+              ] += 1;
+            } catch (error) {
+              if (
+                isApplicationFailure(error) &&
+                [
+                  "forbidden",
+                  "unauthenticated",
+                  "passwordChangeRequired",
+                ].includes(error.code)
+              )
+                throw error;
+              result.review += 1;
+            }
+          }
+          continue;
+        }
+        for (const transaction of resource.transactions) {
+          if (
+            transaction.review ||
+            transaction.amount === null ||
+            !day.safeParse(transaction.date).success ||
+            transaction.currency !== "BRL" ||
+            !new Money(transaction.amount).gt(0)
+          ) {
+            result.review += 1;
+            continue;
+          }
+          const externalId = `${connection.id}:${resource.externalId}:${transaction.externalId}`;
+          if (resource.kind === "card") {
+            if (transaction.status === "pending" || !transaction.cycle) {
+              result.review += 1;
+              continue;
+            }
+            result[
+              await this.services.cards.importConnectedCharge(
+                session,
+                selection.localId,
+                {
+                  externalId,
+                  date: transaction.date,
+                  description: transaction.description,
+                  amount: transaction.amount,
+                  credit: transaction.credit,
+                  cycle: transaction.cycle,
+                  installments: transaction.installments,
+                  installmentNumber: transaction.installmentNumber,
+                },
+              )
+            ] += 1;
+          } else {
+            result[
+              await this.services.ledger.importConnected(session, {
+                requestId: this.runtime.referenceId(externalId),
+                externalId,
+                connectionId: connection.id,
+                institutionId: connection.institutionId,
+                resourceId: resource.externalId,
+                consultedAt: preview.queriedAt,
+                details: {
+                  kind: transaction.credit ? "income" : "expense",
+                  amount: transaction.amount,
+                  currency: "BRL",
+                  accountId: selection.localId,
+                  destinationAccountId: null,
+                  date: transaction.date,
+                  destinationDate: null,
+                  description: transaction.description,
+                  payee: "",
+                  notes: "",
+                  categoryId: null,
+                  tagIds: [],
+                  status: transaction.status,
+                },
+              })
+            ] += 1;
+          }
+        }
+      } catch (error) {
+        if (
+          isApplicationFailure(error) &&
+          ["forbidden", "unauthenticated", "passwordChangeRequired"].includes(
+            error.code,
+          )
+        )
+          throw error;
+        result.failed += 1;
+        result.partial = true;
+      }
+    }
+    result.partial ||=
+      connection.partial || connection.awaitingResources || result.review > 0;
+    connection.lastResult = result;
+    connection.nextSyncAt = new Date(
+      Date.parse(this.runtime.now()) + 3 * 60 * 60 * 1000,
+    ).toISOString();
+    connection.runs.push({
+      at: this.runtime.now(),
+      result: structuredClone(result),
+    });
+    connection.runs = connection.runs.slice(-100);
+  }
+  async sync(session: string | undefined, id: string) {
+    return this.lock<FinanceResult>(session, async (read, save) => {
+      const state = await read(),
+        connection = this.find(state, id);
+      if (!connection.confirmedAt) throw new ApplicationFailure("conflict");
+      try {
+        await this.collect(connection, () => save(state));
+      } catch (error) {
+        if (error instanceof FinanceFailure) {
+          const result = { ...emptyResult(), failed: 1, partial: true };
+          connection.lastResult = result;
+          connection.runs.push({ at: this.runtime.now(), result });
+          connection.runs = connection.runs.slice(-100);
+          connection.nextSyncAt = new Date(
+            Date.parse(this.runtime.now()) +
+              Math.max(10800, error.retryAfterSeconds ?? 0) * 1000,
+          ).toISOString();
+          await save(state);
+        }
+        throw error;
+      }
+      await save(state);
+      await this.apply(session, connection);
+      await save(state);
+      return connection.lastResult!;
+    });
+  }
+  async runDue(session: string | undefined) {
+    const context = await this.access.authorize(session, "accounts:read");
+    const state = await this.repository.read(context);
+    for (const connection of state.connections) {
+      if (connection.mode !== this.connector.mode) continue;
+      try {
+        if (
+          connection.revokePending &&
+          (!connection.nextSyncAt ||
+            connection.nextSyncAt <= this.runtime.now())
+        ) {
+          await this.revoke(session, connection.id);
+          continue;
+        }
+        if (
+          connection.confirmedAt &&
+          connection.status === "authorised" &&
+          !connection.revokePending &&
+          (!connection.nextSyncAt ||
+            connection.nextSyncAt <= this.runtime.now())
+        )
+          await this.sync(session, connection.id);
+      } catch (error) {
+        if (
+          !isApplicationFailure(error) ||
+          !["serviceUnavailable", "conflict"].includes(error.code)
+        )
+          throw error;
+      }
+    }
+  }
+  async revoke(session: string | undefined, id: string) {
+    return this.lock(session, async (read, save) => {
+      const state = await read(),
+        connection = this.find(state, id);
+      if (connection.status === "revoked") return { id, status: "revoked" };
+      connection.revokePending = true;
+      await save(state);
+      try {
+        if (connection.externalId.startsWith("pending:")) {
+          const recovered = await this.connector.findConsent(connection.id);
+          if (
+            !recovered ||
+            recovered.institutionId !== connection.institutionId
+          )
+            throw new FinanceFailure("provider-unavailable");
+          Object.assign(connection, recovered);
+          await save(state);
+        }
+        await this.connector.revoke(connection.externalId);
+      } catch (error) {
+        connection.nextSyncAt = new Date(
+          Date.parse(this.runtime.now()) + 60 * 60 * 1000,
+        ).toISOString();
+        await save(state);
+        throw error;
+      }
+      connection.status = "revoked";
+      connection.revokePending = false;
+      connection.preview = null;
+      connection.collection = null;
+      await save(state);
+      return { id, status: "revoked" };
+    });
+  }
+}

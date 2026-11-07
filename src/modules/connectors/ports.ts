@@ -1,7 +1,7 @@
 /**
  * Ports for external providers. Domain and use cases depend only on these interfaces: provider SDKs
- * and types stay in the adapters, wired by the bootstrap. Open Finance and AI have no real adapter yet: they answer "unavailable" through
- * `unavailableConnectors` and the interface says so. Market data has a brapi adapter, read through
+ * and types stay in the adapters, wired by the bootstrap. Open Finance has a sandbox Polp adapter;
+ * AI remains unavailable. Unconfigured adapters report a closed status. Market data has a brapi adapter, read through
  * the shared cache in `@/modules/market-data`. E-mail has a Brevo adapter, reachable only through
  * `EmailConnector`.
  */
@@ -20,72 +20,8 @@ export interface Connector {
   status(): Promise<ConnectorStatus>;
 }
 
-// ---- Open Finance (RF-16/17): Meu Pluggy + API ----
-export interface ConnectionItem {
-  /** Provider's item id. Never exposes bank credentials, which only the provider handles. */
-  externalId: string;
-  institutionName: string;
-  status: "active" | "syncing" | "needs-renewal" | "error";
-  lastSyncedAt: string | null;
-  /** Consent expiry when the provider reports it. */
-  consentExpiresAt: string | null;
-  /** What the source covers. Missing data is reported, never assumed empty. */
-  coverage: {
-    accounts: boolean;
-    transactions: boolean;
-    cards: boolean;
-    investments: boolean;
-  };
-}
-export interface ExternalAccount {
-  externalId: string;
-  itemExternalId: string;
-  name: string;
-  maskedIdentifier: string | null;
-  type: "checking" | "savings" | "credit" | "investment" | "other";
-  currency: string;
-  balance: string | null;
-  balanceAt: string | null;
-}
-export interface ExternalTransaction {
-  /** Stable provider id: repeated syncs update the same record. */
-  externalId: string;
-  accountExternalId: string;
-  date: string;
-  amount: string;
-  currency: string;
-  description: string;
-  merchant: string | null;
-  status: "posted" | "pending";
-  /** Provider's own category. A hint only; manual and rule choices win. */
-  categoryHint: string | null;
-}
-export interface SyncPage {
-  transactions: ExternalTransaction[];
-  /** Absent when finished. An empty page is not proof that history was removed. */
-  nextCursor: string | null;
-}
-export interface OpenFinanceConnector extends Connector {
-  readonly id: "open-finance";
-  /** Short-lived token for the provider's own connection screen. */
-  createConnectToken(
-    tenantId: string,
-  ): Promise<{ token: string; expiresAt: string }>;
-  listItems(tenantId: string): Promise<ConnectionItem[]>;
-  listAccounts(
-    tenantId: string,
-    itemExternalId: string,
-  ): Promise<ExternalAccount[]>;
-  fetchTransactions(
-    tenantId: string,
-    accountExternalId: string,
-    range: { from: string; to: string },
-    cursor?: string | null,
-  ): Promise<SyncPage>;
-  requestSync(tenantId: string, itemExternalId: string): Promise<void>;
-  /** Removes the link only. Local history stays: unlinking and deleting are distinct operations. */
-  disconnect(tenantId: string, itemExternalId: string): Promise<void>;
-}
+export type { OpenFinanceConnector } from "@/modules/open-finance/ports";
+import type { OpenFinanceConnector } from "@/modules/open-finance/ports";
 
 // ---- Market data (RF-11): brapi ----
 /**

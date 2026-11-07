@@ -282,7 +282,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(17);
+    expect(rows[0].count).toBe(18);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -4896,4 +4896,307 @@ describe("Redis first layer", () => {
     expect(source.quote).toHaveBeenCalledTimes(1);
     await down.close();
   });
+});
+
+describe("Open Finance PostgreSQL integration", () => {
+  it("encrypts preview values, confirms through application services, isolates tenants and retains minimal revocation retry after erasure", async () => {
+    const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
+      await import("../e2e/support/fake-polp");
+    const { composeOpenFinance } = await import("@/bootstrap/open-finance");
+    const fake = await startFakePolp();
+    const flowPool = new Pool({ ...pool.options, max: 5 });
+    const localAccess = new SyntheticWorkspace();
+    const ownerSession = localAccess.start().token,
+      otherSession = localAccess.start().token;
+    const owner = await localAccess.authorize(ownerSession, "accounts:read"),
+      other = await localAccess.authorize(otherSession, "accounts:read");
+    for (const context of [owner, other])
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id,owner_user_id) VALUES($1,$2)",
+        [context.tenantId, context.actorId],
+      );
+    const financialKeys = new TenantKeys(keys);
+    const database = new TenantDatabase(flowPool, localAccess);
+    const services = financialServices(localAccess, database, financialKeys);
+    const finance = composeOpenFinance(
+      localAccess,
+      database,
+      financialKeys,
+      services,
+      {
+        POLP_MODE: "sandbox",
+        POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
+        POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
+      },
+      fakePolpTransport(fake.origin),
+    ).service;
+    try {
+      const { id } = await finance.create(ownerSession, {
+        institutionId: syntheticFinanceInstitution,
+        products: ["accounts", "cards", "investments"],
+        cpf: "12345678900",
+        acceptedTerms: true,
+      });
+      const preview = (await finance.preview(ownerSession, id)) as {
+        revision: string;
+        resources: { externalId: string; kind: string }[];
+      };
+      expect(await services.accounts.list(ownerSession)).toHaveLength(0);
+      const { rows } = await admin.query(
+        "SELECT data,secret FROM vintilha.open_finance_connections WHERE tenant_id=$1",
+        [owner.tenantId],
+      );
+      const metadata = JSON.stringify(rows[0].data);
+      expect(metadata).not.toContain("1234.56");
+      expect(metadata).not.toContain("42.10");
+      expect(metadata).not.toContain("12345678900");
+      expect(rows[0].secret).not.toContain("42.10");
+      expect(
+        (
+          await flowPool.query(
+            "SELECT * FROM vintilha.open_finance_connections",
+          )
+        ).rows,
+      ).toHaveLength(0);
+      await expect(finance.preview(otherSession, id)).rejects.toMatchObject({
+        code: "notFound",
+      });
+      const result = await finance.confirm(ownerSession, id, {
+        revision: preview.revision,
+        selections: preview.resources.map((r) => ({
+          externalId: r.externalId,
+          localId: null,
+          create: true,
+          ...(r.kind === "card" ? { closingDay: 10, dueDay: 17 } : {}),
+        })),
+      });
+      expect(result).toMatchObject({ created: 7, failed: 0 });
+      expect(await finance.sync(ownerSession, id)).toMatchObject({
+        duplicates: 4,
+        created: 0,
+      });
+      const entry = (await services.ledger.query(ownerSession, {})).entries[0]!;
+      expect(entry.amount).toBe("42.10");
+      const read = await localAccess.authorize(otherSession, "accounts:read");
+      expect(
+        await database.run(
+          read,
+          "accounts:read",
+          async (tx) =>
+            (
+              await tx.execute(
+                sql`SELECT * FROM vintilha.open_finance_connections`,
+              )
+            ).rows,
+        ),
+      ).toHaveLength(0);
+      const wrong = await localAccess.authorize(otherSession, "accounts:write");
+      await expect(
+        database.run(wrong, "accounts:write", (tx) =>
+          tx.execute(
+            sql`INSERT INTO vintilha.open_finance_connections(tenant_id,id,version,data,secret) VALUES(${owner.tenantId}::uuid,${randomUUID()}::uuid,1,'{}','synthetic')`,
+          ),
+        ),
+      ).rejects.toThrow("Persistence unavailable");
+      expect(
+        (await services.ledger.query(otherSession, {})).entries,
+      ).toHaveLength(0);
+      const { PostgresOpenFinance } =
+        await import("@/adapters/postgres/open-finance");
+      const isolated = new PostgresOpenFinance(database, financialKeys);
+      const mixed = vi.fn(async () => undefined);
+      await expect(
+        isolated.exclusive(
+          await localAccess.authorize(ownerSession, "accounts:write"),
+          await localAccess.authorize(otherSession, "accounts:read"),
+          mixed,
+        ),
+      ).rejects.toMatchObject({ code: "forbidden" });
+      expect(mixed).not.toHaveBeenCalled();
+      await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [
+        owner.tenantId,
+      ]);
+      expect(
+        (
+          await admin.query(
+            "SELECT * FROM vintilha.open_finance_connections WHERE tenant_id=$1",
+            [owner.tenantId],
+          )
+        ).rows,
+      ).toHaveLength(0);
+      const pending = await admin.query(
+        "SELECT * FROM vintilha_jobs.finance_revocations WHERE id=$1",
+        [id],
+      );
+      expect(pending.rows).toHaveLength(1);
+      expect(Object.keys(pending.rows[0]).sort()).toEqual(
+        [
+          "id",
+          "external_id",
+          "mode",
+          "attempts",
+          "next_attempt_at",
+          "confirmed_at",
+        ].sort(),
+      );
+      const workerDirectory = await mkdtemp(
+        join(tmpdir(), "vintilha-finance-worker-"),
+      );
+      const keyFile = join(workerDirectory, "key");
+      await writeFile(keyFile, randomBytes(32), { mode: 0o600 });
+      const worker = await startWorker(
+        {
+          NODE_ENV: "test",
+          VINTILHA_APP_ENABLED: "true",
+          DATABASE_WORKER_URL: workerUrl,
+          ENCRYPTION_KEY_PROVIDER: "local",
+          LOCAL_KEK_PATH: keyFile,
+          POLP_MODE: "sandbox",
+          POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
+          POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
+        },
+        { financeTransport: fakePolpTransport(fake.origin) },
+      );
+      try {
+        expect(
+          (
+            await admin.query(
+              "SELECT confirmed_at FROM vintilha_jobs.finance_revocations WHERE id=$1",
+              [id],
+            )
+          ).rows[0].confirmed_at,
+        ).not.toBeNull();
+      } finally {
+        await worker.stop();
+        await rm(workerDirectory, { recursive: true, force: true });
+      }
+      expect(
+        fake.calls.some((call) =>
+          call.startsWith("DELETE /api/v2/sandbox/consents/"),
+        ),
+      ).toBe(true);
+      expect(
+        fake.calls.every((call) => !call.includes("/api/v2/consents/")),
+      ).toBe(true);
+    } finally {
+      financialKeys.clear();
+      await flowPool.end();
+      await fake.close();
+    }
+  }, 30000);
+  it("synchronizes a confirmed consent autonomously with a task-bound tenant and keeps manual corrections", async () => {
+    const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
+      await import("../e2e/support/fake-polp");
+    const { composeOpenFinance } = await import("@/bootstrap/open-finance");
+    const fake = await startFakePolp(),
+      person = await workerPerson();
+    const flowPool = new Pool({ ...pool.options, max: 5 });
+    const financialKeys = new TenantKeys(keys);
+    const database = new TenantDatabase(flowPool, person.access);
+    const services = financialServices(person.access, database, financialKeys);
+    const finance = composeOpenFinance(
+      person.access,
+      database,
+      financialKeys,
+      services,
+      {
+        POLP_MODE: "sandbox",
+        POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
+        POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
+      },
+      fakePolpTransport(fake.origin),
+    ).service;
+    let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
+    try {
+      const { id } = await finance.create(person.cookie, {
+        institutionId: syntheticFinanceInstitution,
+        products: ["accounts"],
+        cpf: "12345678900",
+        acceptedTerms: true,
+      });
+      const preview = await finance.preview(person.cookie, id);
+      await finance.confirm(person.cookie, id, {
+        revision: preview.revision,
+        selections: [
+          {
+            externalId: preview.resources[0]!.externalId,
+            localId: null,
+            create: true,
+          },
+        ],
+      });
+      const entry = (await services.ledger.query(person.cookie, {}))
+        .entries[0]!;
+      await services.ledger.update(person.cookie, entry.id, {
+        version: entry.version,
+        details: {
+          kind: entry.kind,
+          amount: "43.00",
+          currency: entry.currency,
+          accountId: entry.accountId,
+          destinationAccountId: null,
+          date: entry.date,
+          destinationDate: null,
+          description: "Minha correção sintética",
+          payee: "",
+          notes: "Preservar nota",
+          categoryId: null,
+          tagIds: [],
+          status: "posted",
+        },
+      });
+      const source = (
+        await admin.query(
+          "SELECT data->>'externalId' AS external_id FROM vintilha.open_finance_connections WHERE tenant_id=$1 AND id=$2",
+          [person.owner.tenantId, id],
+        )
+      ).rows[0].external_id;
+      fake.advance(source);
+      await database.run(
+        await person.access.authorize(person.cookie, "accounts:write"),
+        "accounts:write",
+        (tx) =>
+          tx.execute(
+            sql`UPDATE vintilha.open_finance_connections SET data=jsonb_set(data,'{nextSyncAt}','"2000-01-01T00:00:00Z"') WHERE tenant_id=${person.owner.tenantId}::uuid AND id=${id}::uuid`,
+          ),
+      );
+      worker = await startWorker(
+        {
+          NODE_ENV: "test",
+          VINTILHA_APP_ENABLED: "true",
+          DATABASE_WORKER_URL: workerUrl,
+          ENCRYPTION_KEY_PROVIDER: "local",
+          LOCAL_KEK_PATH: join(directory, "key"),
+          POLP_MODE: "sandbox",
+          POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
+          POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
+        },
+        { financeTransport: fakePolpTransport(fake.origin) },
+      );
+      let result: { created?: number } | undefined;
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        result = (
+          await admin.query(
+            "SELECT data->'lastResult' AS result FROM vintilha.open_finance_connections WHERE tenant_id=$1 AND id=$2",
+            [person.owner.tenantId, id],
+          )
+        ).rows[0].result;
+        if (result?.created === 1) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect(result).toMatchObject({ created: 1, duplicates: 1, failed: 0 });
+      const entries = (await services.ledger.query(person.cookie, {})).entries;
+      expect(entries).toHaveLength(2);
+      expect(entries.find((e) => e.id === entry.id)).toMatchObject({
+        amount: "43.00",
+        description: "Minha correção sintética",
+        notes: "Preservar nota",
+      });
+    } finally {
+      await worker?.stop();
+      financialKeys.clear();
+      await flowPool.end();
+      await fake.close();
+    }
+  }, 30000);
 });

@@ -87,14 +87,32 @@ export class Cards {
     if (!card) throw new ApplicationFailure("notFound");
     return card;
   }
-  async create(session: string | undefined, input: unknown) {
+  async getCharges(session: string | undefined, cardId: string) {
+    await this.get(session, cardId);
+    const context = await this.access.authorize(session, "cards:read");
+    return (await this.repository.read(context)).charges.filter(
+      (c) => c.cardId === cardId,
+    );
+  }
+  async create(
+    session: string | undefined,
+    input: unknown,
+    connectionReference?: string,
+  ) {
     const context = await this.access.authorize(session, "cards:write");
     const details = this.validate(input);
     await this.checkAccount(session, details.payAccountId);
     return this.repository.change(context, (state) => {
+      if (connectionReference) {
+        const existing = state.cards.find(
+          (card) => card.connectionReference === connectionReference,
+        );
+        if (existing) return existing;
+      }
       if (state.cards.length >= 100) throw new ApplicationFailure("capacity");
       const card: Card = {
         ...details,
+        ...(connectionReference ? { connectionReference } : {}),
         id: this.runtime.id(),
         version: 0,
         archived: false,
@@ -517,6 +535,124 @@ export class Cards {
     });
   }
 
+  async inspectConnected(
+    session: string | undefined,
+    candidates: readonly {
+      externalId: string;
+      amount: string | null;
+      date: string;
+      description: string;
+      cycle: string | null;
+    }[],
+  ) {
+    const context = await this.access.authorize(session, "cards:read");
+    const state = await this.repository.read(context);
+    return Object.fromEntries(
+      candidates.map((candidate) => {
+        const existing = state.charges.find(
+          (c) => c.externalId === candidate.externalId,
+        );
+        const stateName = existing
+          ? existing.amount === candidate.amount &&
+            existing.date === candidate.date &&
+            existing.firstCycle === candidate.cycle
+            ? "duplicates"
+            : "manual-conflict"
+          : state.charges.some(
+                (c) =>
+                  c.date === candidate.date &&
+                  c.amount === candidate.amount &&
+                  c.description === candidate.description,
+              )
+            ? "review"
+            : "create";
+        return [
+          candidate.externalId,
+          stateName as "duplicates" | "review" | "manual-conflict" | "create",
+        ];
+      }),
+    );
+  }
+  /** A connected statement line has a stable identity, including a retained local deletion. */
+  async importConnectedCharge(
+    session: string | undefined,
+    cardId: string,
+    line: {
+      externalId: string;
+      date: string;
+      description: string;
+      amount: string;
+      credit: boolean;
+      cycle: string;
+      installments: number;
+      installmentNumber: number | null;
+    },
+  ): Promise<"created" | "updated" | "duplicates" | "review"> {
+    const parsed = createChargeSchema.safeParse({
+      requestId: this.runtime.id(),
+      details: {
+        kind: "purchase",
+        date: line.date,
+        description: line.description,
+        merchant: "",
+        amount: line.amount,
+        installments: line.installments,
+        installmentNumber: line.installmentNumber,
+        firstCycle: line.cycle,
+        categoryId: null,
+        refundOf: null,
+      },
+    });
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const context = await this.access.authorize(session, "cards:write");
+    return this.repository.change(context, (state) => {
+      const card = state.cards.find((c) => c.id === cardId && !c.archived);
+      if (!card) throw new ApplicationFailure("notFound");
+      const existing = state.charges.find(
+        (c) => c.externalId === line.externalId,
+      );
+      const marker = card.connectionImports?.find(
+        (m) => m.externalId === line.externalId,
+      );
+      if (marker && !existing) return "review";
+      if (existing) {
+        if (existing.cardId !== cardId) return "review";
+        return existing.amount === parsed.data.details.amount &&
+          existing.date === line.date &&
+          existing.firstCycle === line.cycle
+          ? "duplicates"
+          : "review";
+      }
+      if (
+        state.charges.some(
+          (c) =>
+            c.cardId === cardId &&
+            c.date === line.date &&
+            c.amount === parsed.data.details.amount &&
+            c.description === line.description,
+        )
+      )
+        return "review";
+      if (state.charges.length >= 20000)
+        throw new ApplicationFailure("capacity");
+      const charge: Charge = {
+        ...parsed.data.details,
+        kind: line.credit ? "refund" : "purchase",
+        cardId,
+        id: this.runtime.id(),
+        version: 0,
+        requestId: null,
+        externalId: line.externalId,
+        planGroupId: null,
+      };
+      state.charges.push(charge);
+      (card.connectionImports ??= []).push({
+        externalId: line.externalId,
+        chargeId: charge.id,
+      });
+      return "created";
+    });
+  }
   // ---- statement import ----
   /** Idempotent by line fingerprint; returns fingerprint → charge for every accepted line. */
   async importCharges(

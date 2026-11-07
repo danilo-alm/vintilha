@@ -339,15 +339,18 @@ async function setup() {
     workspace,
     () => "2026-11-10T12:00:00.000Z",
   );
-  const state = new MemoryState<InvestmentsState>({
-    assets: [],
-    declarations: [],
-    quotes: [],
-    incomes: [],
-    items: [],
-    operations: [],
-    events: [],
-  });
+  const state = new MemoryState<InvestmentsState>(
+    {
+      assets: [],
+      declarations: [],
+      quotes: [],
+      incomes: [],
+      items: [],
+      operations: [],
+      events: [],
+    },
+    ["operations", "events"],
+  );
   const investments = new Investments(
     workspace,
     { read: () => state.read(), change: (c, f) => state.change(c, f) },
@@ -784,5 +787,108 @@ describe("asset kinds", () => {
     expect(assetKindOf({ assetClass: "other", listed: true })).toBe(
       "other-listed",
     );
+  });
+});
+
+describe("connected investment applications", () => {
+  it("registers an exact dated position once and preserves a manual declaration", async () => {
+    const { investments, session, broker } = await setup();
+    const asset = await investments.createAsset(
+      session,
+      assetInput,
+      "synthetic-investment",
+    );
+    expect(
+      (
+        await investments.createAsset(
+          session,
+          assetInput,
+          "synthetic-investment",
+        )
+      ).id,
+    ).toBe(asset.id);
+    const details = {
+      assetId: asset.id,
+      accountId: broker.id,
+      effectiveDate: "2026-11-01",
+      quantity: "10.12345678",
+      costTotal: null,
+      cause: "unspecified",
+      note: "",
+    };
+    expect(
+      await investments.importConnectedPosition(
+        session,
+        details,
+        "synthetic-position:2026-11-01",
+      ),
+    ).toBe("created");
+    expect(
+      await investments.importConnectedPosition(
+        session,
+        details,
+        "synthetic-position:2026-11-01",
+      ),
+    ).toBe("duplicates");
+    expect(
+      await investments.importConnectedPosition(
+        session,
+        { ...details, quantity: "11" },
+        "synthetic-position:2026-11-01",
+      ),
+    ).toBe("review");
+    expect(
+      await investments.importConnectedPosition(
+        session,
+        details,
+        "different-source",
+      ),
+    ).toBe("review");
+  });
+  it("imports known operations once, does not invent unknown costs and cannot resurrect a deletion", async () => {
+    const { investments, session, broker } = await setup();
+    const asset = await investments.createAsset(session, assetInput);
+    const details = {
+      assetId: asset.id,
+      accountId: broker.id,
+      type: "buy",
+      date: "2026-10-01",
+      quantity: "10.12345678",
+      unitPrice: "100.123456",
+      costs: "0.00",
+      note: "",
+      recordQuote: false,
+    };
+    expect(
+      await investments.importConnectedOperation(
+        session,
+        details,
+        "synthetic-operation",
+      ),
+    ).toBe("created");
+    expect(
+      await investments.importConnectedOperation(
+        session,
+        details,
+        "synthetic-operation",
+      ),
+    ).toBe("duplicates");
+    await expect(
+      investments.importConnectedOperation(
+        session,
+        { ...details, costs: null },
+        "unknown-costs",
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const operation = (await investments.operations(session))[0]!;
+    await investments.removeOperation(session, operation.id);
+    expect(
+      await investments.importConnectedOperation(
+        session,
+        details,
+        "synthetic-operation",
+      ),
+    ).toBe("review");
+    expect(await investments.operations(session)).toHaveLength(0);
   });
 });

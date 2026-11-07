@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { injectPolpTestTransport } from "./e2e-polp-transport.mjs";
 
 // An allowlisted snapshot avoids sharing Next's dev lock/artifacts with an open app.
 // No .env, secrets, Git metadata or user data are copied into the test server.
@@ -43,6 +44,22 @@ try {
     });
   }
   symlinkSync(resolve("node_modules"), join(directory, "node_modules"), "dir");
+  // Inject a loopback transport into the disposable source copy, never into product configuration.
+  if (process.env.VINTILHA_TEST_POLP_ORIGIN) {
+    const testOrigin = new URL(process.env.VINTILHA_TEST_POLP_ORIGIN);
+    if (
+      production ||
+      testOrigin.protocol !== "http:" ||
+      testOrigin.hostname !== "127.0.0.1"
+    )
+      throw new Error("Invalid test provider");
+    const composition = join(directory, "src/bootstrap/open-finance.ts");
+    const source = injectPolpTestTransport(
+      readFileSync(composition, "utf8"),
+      testOrigin.origin,
+    );
+    writeFileSync(composition, source);
+  }
   if (production) {
     // Only executable build output and runtime manifests. Never copy standalone
     // (which may contain .env), development artifacts, caches, traces or secrets.

@@ -71,6 +71,8 @@ export interface AssetDetails {
   currency: "BRL";
 }
 export interface Asset extends AssetDetails {
+  connectionReference?: string;
+  connectionOperations?: { externalId: string; operationId: string }[];
   id: string;
   version: number;
   archived: boolean;
@@ -101,6 +103,7 @@ export interface DeclarationRevision extends DeclarationDetails {
   registeredAt: string;
 }
 export interface Declaration extends DeclarationDetails {
+  externalId?: string;
   id: string;
   version: number;
   assetId: string;

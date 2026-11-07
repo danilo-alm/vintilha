@@ -117,3 +117,13 @@ A tabela operacional de revogação guarda somente `id`, `external_id`, `mode`, 
 - [Contas](https://polp.com.br/docs/celcoin/consents/accounts), [transações de conta](https://polp.com.br/docs/celcoin/accounts/transactions), [cartões](https://polp.com.br/docs/celcoin/consents/credit-cards) e [transações de cartão](https://polp.com.br/docs/celcoin/credit-cards/transactions).
 - [Renda fixa bancária](https://polp.com.br/docs/celcoin/consents/bank-fixed-incomes), [renda fixa crédito](https://polp.com.br/docs/celcoin/consents/credit-fixed-incomes), [fundos](https://polp.com.br/docs/celcoin/consents/funds), [Tesouro](https://polp.com.br/docs/celcoin/consents/treasure-titles) e [renda variável](https://polp.com.br/docs/celcoin/consents/variable-incomes).
 - [Movimentações de renda fixa](https://polp.com.br/docs/celcoin/bank-fixed-incomes/transactions), [fundos](https://polp.com.br/docs/celcoin/funds/transactions), [renda variável](https://polp.com.br/docs/celcoin/variable-incomes/transactions), [webhooks](https://polp.com.br/docs/celcoin/webhooks), [eventos](https://polp.com.br/docs/celcoin/webhooks/events) e [manual da jornada](https://polp.com.br/docs/celcoin/termos).
+
+### Verificação local da entrega — 07/11/2026
+
+- `npm test`: 2.664 testes de unidade, API e componentes passaram. Na conclusão, a seleção focada de Open Finance/adaptador/API/componentes/convenções também passou: 1.242 testes.
+- `npm run test:integration -- tests/integration/postgres.test.ts -t 'Open Finance|applies the versioned migration repeatedly'`: três cenários passaram com PostgreSQL real descartável, incluindo contextos cruzados recusados, cifra/RLS, importação e worker/revogação.
+- `npm run test:e2e -- tests/e2e/open-finance.test.ts`: nove comportamentos passaram; depois dos ajustes de data civil e estimativas, os três cenários afetados de associação/investimentos foram reexecutados e passaram.
+- `npm run typecheck`, `npm run lint`, `npm run format:check`, `git diff --check` e verificação dos destinos locais dos links Markdown: passaram.
+- Capturas inspecionadas em 390/768/1440 px, claro/escuro, com nome local longo e opcionais ausentes. Valores extremos exatos também foram verificados nos testes de componente/contrato.
+
+Os testes não chamaram Polp, Celcoin ou bancos reais. Credenciais e dados reais não foram configurados. A migration foi exercitada somente nas bases descartáveis dos testes; a instalação persistente deve recebê-la pelo processo operacional separado antes de usar esta versão.

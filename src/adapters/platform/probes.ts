@@ -177,8 +177,12 @@ const connectorDetails: Record<
   { provider: string; variables: readonly string[] }
 > = {
   "open-finance": {
-    provider: "Meu Pluggy",
-    variables: ["PLUGGY_CLIENT_ID", "PLUGGY_CLIENT_SECRET"],
+    provider: "Polp / Celcoin v2",
+    variables: [
+      "POLP_MODE",
+      "POLP_SANDBOX_CLIENT_ID",
+      "POLP_SANDBOX_CLIENT_SECRET",
+    ],
   },
   "market-data": { provider: "brapi", variables: ["BRAPI_API_TOKEN"] },
   ai: { provider: "OpenAI", variables: ["OPENAI_API_KEY", "OPENAI_MODEL"] },
