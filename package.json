@@ -2,6 +2,9 @@
   "name": "vintilha",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "tools/homolog-cli"
+  ],
   "engines": {
     "node": "22.x || 24.x || 26.x"
   },

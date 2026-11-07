@@ -4,16 +4,18 @@ Atualizado em **06/11/2026**. O Compose `compose.homolog.yaml` cria uma instala�
 
 ## Preparar e iniciar
 
-No servidor, clone o repositório e instale as dependências compatíveis com a versão de Node declarada pelo projeto. Copie a configuração pública de exemplo e ajuste a origem que será usada no navegador:
+No servidor, clone o repositório e instale somente as dependências do workspace de ferramentas de homologação. Ele fornece `tsx` para o wrapper operacional e `zod` para validar a configuração; não instala Next.js, React, ferramentas de teste ou o restante das dependências do projeto. As imagens Docker instalam o que precisam durante o build. Copie a configuração pública de exemplo e ajuste a origem que será usada no navegador:
 
 ```sh
 cp homolog.env.example .env.homolog
 # Edite .env.homolog: APP_URL deve ser a origem HTTPS do proxy reverso, se houver.
-npm ci
+npm ci --workspace=@vintilha/homolog-cli --include-workspace-root=false
 npm run homolog:up
 npm run homolog:status
 npm run homolog:check
 ```
+
+Use um checkout dedicado à homologação. `npm ci` limpa o `node_modules` da raiz e, com esses parâmetros, instala somente as ferramentas do workspace; em um checkout compartilhado com desenvolvimento, isso substituiria as dependências completas usadas pelos outros comandos.
 
 O padrão publica a web somente em `127.0.0.1:3001`, para um proxy reverso executado no host. Configure o proxy para entregar HTTPS e encaminhar à porta local; o Compose não inclui proxy, domínio, certificado TLS nem regras de firewall. PostgreSQL, RustFS e Redis não publicam portas no host. Se o proxy estiver em outro container, será necessário conectá-lo à rede Docker da instalação ou configurar uma exposição de rede restrita ao proxy.
 

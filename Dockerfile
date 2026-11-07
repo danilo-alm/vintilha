@@ -3,6 +3,7 @@ FROM node:22.22.3-bookworm-slim AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
+COPY tools/homolog-cli/package.json ./tools/homolog-cli/package.json
 RUN npm ci --no-audit --no-fund
 
 FROM dependencies AS development
@@ -25,6 +26,7 @@ FROM node:22.22.3-bookworm-slim AS worker-base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY package.json package-lock.json ./
+COPY tools/homolog-cli/package.json ./tools/homolog-cli/package.json
 RUN npm ci --omit=dev --no-audit --no-fund
 RUN npx --no-install playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 
