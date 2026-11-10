@@ -476,6 +476,8 @@
     "reviewCount": "{count, plural, one {# item to review} other {# items to review}}"
   },
   "Cards": {
+    "loadError": "Cards could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "saved": "Card saved.",
     "title": "Cards",
     "intro": "Invoices, cycles, installments and refunds for each card. Values calculated here are kept separate from account balances.",

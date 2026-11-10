@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
+import type { Cards } from "@/modules/cards/application/cards";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { ImportBatch, Label } from "@/modules/transactions/domain/ledger";
 import {
@@ -11,6 +12,11 @@ import {
 } from "./private-query-keys";
 
 export type LedgerQueryResult = Awaited<ReturnType<Ledger["query"]>>;
+export type CardsCollectionQueryResult = Awaited<
+  ReturnType<Cards["collection"]>
+> & {
+  accounts: Array<Pick<AccountView, "id" | "nickname">>;
+};
 export type ImportBatchSummary = Pick<
   ImportBatch,
   "id" | "target" | "format" | "fileName" | "recordedAt" | "counts"
@@ -91,6 +97,16 @@ export function useAccountsQuery() {
     queryFn: async () =>
       (await privateJson<{ accounts: AccountView[] }>("/api/accounts"))
         .accounts,
+  });
+}
+
+export function useCardsCollectionQuery(month: string) {
+  return useQuery({
+    queryKey: privateQueryKeys.cards(month),
+    queryFn: () =>
+      privateJson<CardsCollectionQueryResult>(
+        `/api/cards/collection?month=${encodeURIComponent(month)}`,
+      ),
   });
 }
 

@@ -6,6 +6,7 @@ export const privateQueryKeys = {
   ledgerViews: ["private", "ledger", "views"] as const,
   balances: ["private", "balances"] as const,
   accounts: ["private", "accounts"] as const,
+  cards: (month: string) => ["private", "cards", month] as const,
   imports: ["private", "imports"] as const,
   overview: (query: string) =>
     ["private", "overview", canonicalQuery(query)] as const,
@@ -78,6 +79,14 @@ export function privateMutationResources(
         action === "edit")
     )
       resources.push("imports");
+    if (
+      /^\/api\/cards\/[^/]+\/payments$/.test(pathname) ||
+      /^\/api\/accounts(\/|$)/.test(pathname) ||
+      /^\/api\/ledger\/entries(\/|$)/.test(pathname) ||
+      /^\/api\/imports(\/|$)/.test(pathname) ||
+      /^\/api\/open-finance\/[^/]+\/(confirm|sync)$/.test(pathname)
+    )
+      resources.push("cards");
     return resources;
   }
   if (/^\/api\/planning(\/|$)/.test(pathname))
@@ -91,6 +100,7 @@ export function privateMutationResources(
     /^\/api\/cards\/[^/]+$/.test(pathname) &&
     action === "edit"
   )
-    return ["imports"] as const;
+    return ["cards", "imports"] as const;
+  if (/^\/api\/cards(\/|$)/.test(pathname)) return ["cards"] as const;
   return [];
 }

@@ -24,6 +24,7 @@ import {
   type CardPayment,
   type Charge,
   type Invoice,
+  type MonthViews,
   type Obligation,
 } from "../domain/card";
 import {
@@ -57,6 +58,56 @@ export interface CardsRuntime {
   today(): string;
 }
 export type CardView = Card;
+
+export interface CardsCollectionItem {
+  card: Pick<
+    Card,
+    | "id"
+    | "nickname"
+    | "institutionId"
+    | "last4"
+    | "product"
+    | "closingDay"
+    | "dueDay"
+    | "archived"
+  > & { brand: Card["brand"] | null };
+  open: Pick<Invoice, "closing" | "total"> | null;
+  pending: Pick<Invoice, "outstanding">[];
+  limit: NonNullable<ReturnType<typeof limitEstimate>> | null;
+  nextDue: string | null;
+}
+export interface CardsCollection {
+  overview: CardsCollectionItem[];
+  views: MonthViews;
+  obligationTotal: string | null;
+}
+
+function cardOverview(
+  state: CardsState,
+  payments: CardPayment[],
+  today: string,
+) {
+  return state.cards.map((card) => {
+    const invoices = invoicesOf(
+      card,
+      state.charges,
+      payments,
+      today,
+      state.obligations,
+    );
+    const open = invoices.find((item) => item.status === "open") ?? null;
+    const pending = invoices.filter((item) =>
+      ["closed", "overdue", "partial"].includes(item.status),
+    );
+    return {
+      card,
+      open,
+      pending,
+      limit: limitEstimate(card, invoices),
+      nextDue: pending.map((item) => item.due).sort()[0] ?? open?.due ?? null,
+    };
+  });
+}
 
 export class Cards {
   constructor(
@@ -273,29 +324,64 @@ export class Cards {
     const state = await this.repository.read(context);
     const payments = await this.payments(session);
     const today = this.runtime.today();
-    return state.cards.map((card) => {
-      const invoices = invoicesOf(
-        card,
-        state.charges,
-        payments.filter(
-          (item) =>
-            (item as CardPayment & { cardId: string }).cardId === card.id,
+    return cardOverview(state, payments, today);
+  }
+  /** One authorized snapshot for the Cards collection; return only fields used by that page. */
+  async collection(
+    session: string | undefined,
+    input: unknown = {},
+  ): Promise<CardsCollection> {
+    const parsed = viewQuerySchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const context = await this.access.authorize(session, "cards:read");
+    const state = await this.repository.read(context);
+    const payments = await this.payments(session);
+    const today = this.runtime.today();
+    const month = parsed.data.month ?? today.slice(0, 7);
+    const overview = cardOverview(state, payments, today).map(
+      ({ card, open, pending, limit, nextDue }) => ({
+        card: {
+          id: card.id,
+          nickname: card.nickname,
+          institutionId: card.institutionId,
+          last4: card.last4,
+          product: card.product,
+          closingDay: card.closingDay,
+          dueDay: card.dueDay,
+          brand: card.brand ?? null,
+          archived: card.archived,
+        },
+        open: open ? { closing: open.closing, total: open.total } : null,
+        pending: pending.map((invoice) => ({
+          outstanding: invoice.outstanding,
+        })),
+        limit,
+        nextDue,
+      }),
+    );
+    const views = monthViews(
+      state.charges,
+      payments,
+      month,
+      undefined,
+      state.obligations,
+    );
+    const obligationItems = state.cards.flatMap((card) =>
+      invoicesOf(card, state.charges, payments, today, state.obligations)
+        .filter((invoice) => invoice.cycle === month)
+        .flatMap((invoice) => invoice.items)
+        .filter((item) =>
+          ["financed-credit", "invoice-installment", "revolving"].includes(
+            item.kind,
+          ),
         ),
-        today,
-        state.obligations,
-      );
-      const open = invoices.find((item) => item.status === "open") ?? null;
-      const pending = invoices.filter((item) =>
-        ["closed", "overdue", "partial"].includes(item.status),
-      );
-      return {
-        card,
-        open,
-        pending,
-        limit: limitEstimate(card, invoices),
-        nextDue: pending.map((item) => item.due).sort()[0] ?? open?.due ?? null,
-      };
-    });
+    );
+    const obligationTotal = obligationItems.length
+      ? obligationItems
+          .reduce((sum, item) => sum.plus(item.amount), new Money(0))
+          .toFixed(2)
+      : null;
+    return { overview, views, obligationTotal };
   }
   async views(session: string | undefined, input: unknown = {}) {
     const parsed = viewQuerySchema.safeParse(input);

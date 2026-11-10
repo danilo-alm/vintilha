@@ -476,6 +476,8 @@
     "reviewCount": "{count, plural, one {# item para revisar} other {# itens para revisar}}"
   },
   "Cards": {
+    "loadError": "Não foi possível carregar os cartões. Tente novamente ou entre novamente se sua sessão expirou.",
+    "retry": "Tentar novamente",
     "saved": "Cartão salvo.",
     "title": "Cartões",
     "intro": "Faturas, ciclos, parcelas e estornos de cada cartão. Os valores calculados aqui são separados do saldo das contas.",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
@@ -81,7 +81,7 @@ async function setup(today = "2026-11-12") {
     today: () => today,
   });
   const account = await accounts.create(session, accountInput);
-  return { workspace, session, accounts, ledger, cards, account };
+  return { workspace, session, accounts, ledger, cards, account, repository };
 }
 const detail = (over: Record<string, unknown> = {}) => ({
   kind: "purchase",
@@ -156,6 +156,69 @@ describe("installments", () => {
 });
 
 describe("cards use cases", () => {
+  it("builds a minimal monthly collection from one cards read and one payments read", async () => {
+    const { session, cards, workspace, repository } = await setup();
+    const card = await cards.create(session, cardInput);
+    await cards.addCharge(session, card.id, {
+      requestId: randomUUID(),
+      details: detail({
+        amount: "60.00",
+        installments: 1,
+        firstCycle: "2026-10",
+      }),
+    });
+    await cards.addObligation(session, card.id, {
+      requestId: randomUUID(),
+      type: "invoice-installment",
+      cycle: "2026-10",
+      financedAmount: "50.00",
+      installments: 3,
+      installmentAmount: "20.00",
+      firstCycle: "2026-11",
+      note: "Compromisso sintético",
+    });
+
+    const cardRead = vi.spyOn(repository, "read");
+    const paymentsRead = vi.spyOn(workspace, "readLedger");
+    const result = await cards.collection(session, { month: "2026-11" });
+
+    expect(cardRead).toHaveBeenCalledTimes(1);
+    expect(paymentsRead).toHaveBeenCalledTimes(1);
+    expect(result.overview[0]?.card).toEqual({
+      id: card.id,
+      nickname: card.nickname,
+      institutionId: card.institutionId,
+      last4: card.last4,
+      product: card.product,
+      closingDay: card.closingDay,
+      dueDay: card.dueDay,
+      brand: null,
+      archived: false,
+    });
+    expect(result.views).toMatchObject({
+      month: "2026-11",
+      consumption: { total: "0.00", count: 0 },
+      commitments: { total: "20.00", count: 1 },
+      cash: { total: "0.00", count: 0 },
+    });
+    expect(result.obligationTotal).toBe("20.00");
+    expect(result.overview[0]?.open).toEqual({
+      closing: "2026-12-10",
+      total: "20.00",
+    });
+    expect(result.overview[0]?.pending).toEqual([
+      { outstanding: "20.00" },
+      { outstanding: "10.00" },
+    ]);
+  });
+
+  it("rejects invalid months for a card collection", async () => {
+    const { session, cards } = await setup();
+    await expect(
+      cards.collection(session, { month: "2026-13" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
   it("builds invoices, separates the three bases and settles through the ledger", async () => {
     const { session, cards, ledger, account } = await setup();
     const card = await cards.create(session, cardInput);

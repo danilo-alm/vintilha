@@ -27,6 +27,17 @@ describe("private browser query cache", () => {
     expect(privateQueryKeys.imports).toEqual(["private", "imports"]);
   });
 
+  it("keys the Cards collection by its selected month", () => {
+    expect(privateQueryKeys.cards("2026-11")).toEqual([
+      "private",
+      "cards",
+      "2026-11",
+    ]);
+    expect(privateQueryKeys.cards("2026-11")).not.toEqual(
+      privateQueryKeys.cards("2026-12"),
+    );
+  });
+
   it("discards inactive financial aggregates and every ledger filter after a confirmed movement", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity } },
@@ -36,6 +47,7 @@ describe("private browser query cache", () => {
       privateQueryKeys.ledger("status=pending"),
       privateQueryKeys.balances,
       privateQueryKeys.accounts,
+      privateQueryKeys.cards("2026-11"),
       privateQueryKeys.overview("month=2026-11"),
       ["private", "planning", "budgets"],
     ])
@@ -54,7 +66,14 @@ describe("private browser query cache", () => {
   it("invalidates the same aggregates when an account reference changes", () => {
     expect(
       privateMutationResources("/api/accounts/synthetic-id/balance", "PUT"),
-    ).toEqual(["ledger", "balances", "accounts", "overview", "planning"]);
+    ).toEqual([
+      "ledger",
+      "balances",
+      "accounts",
+      "overview",
+      "planning",
+      "cards",
+    ]);
   });
 
   it("covers server-created movements from card and planning flows", () => {
@@ -66,6 +85,24 @@ describe("private browser query cache", () => {
       "/api/open-finance/synthetic-id/sync",
     ])
       expect(privateMutationResources(path, "POST")).toContain("balances");
+    expect(
+      privateMutationResources("/api/cards/synthetic-id/payments", "POST"),
+    ).toContain("cards");
+    expect(
+      privateMutationResources(
+        "/api/open-finance/synthetic-id/confirm",
+        "POST",
+      ),
+    ).toContain("cards");
+    expect(privateMutationResources("/api/cards", "POST")).toEqual(["cards"]);
+    expect(
+      privateMutationResources("/api/cards/synthetic-id/charges", "POST"),
+    ).toEqual(["cards"]);
+    expect(
+      privateMutationResources("/api/cards/synthetic-id", "PATCH", {
+        action: "archive",
+      }),
+    ).toEqual(["cards"]);
   });
 
   it("invalidates import batches and changed destination identities", () => {
@@ -92,7 +129,7 @@ describe("private browser query cache", () => {
       privateMutationResources("/api/cards/synthetic-id", "PATCH", {
         action: "edit",
       }),
-    ).toContain("imports");
+    ).toEqual(["cards", "imports"]);
     expect(
       privateMutationResources("/api/cards/synthetic-id/payments", "POST"),
     ).not.toContain("imports");
