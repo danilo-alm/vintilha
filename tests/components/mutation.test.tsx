@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { privateQueryKeys } from "@/lib/private-query-keys";
 import {
   MutationError,
   useMutation,
@@ -8,7 +10,44 @@ import {
 import { jsonResponse, renderUi, stubFetch } from "./render";
 
 describe("useMutation", () => {
-  const hook = () => renderHook(() => useMutation());
+  const hook = () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    return {
+      ...renderHook(() => useMutation(), {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      }),
+      client,
+    };
+  };
+  it("invalidates balances and ledger only after a confirmed movement", async () => {
+    const spy = stubFetch(
+      jsonResponse({ error: "conflict" }, 409),
+      jsonResponse({ entry: { id: "synthetic-entry" } }),
+    );
+    const { result, client } = hook();
+    client.setQueryData(privateQueryKeys.ledger("status=posted"), {
+      entries: [],
+    });
+    client.setQueryData(privateQueryKeys.balances, []);
+    await act(async () => {
+      await result.current.send("/api/ledger/entries", "POST", {});
+    });
+    expect(client.getQueryState(privateQueryKeys.balances)?.isInvalidated).toBe(
+      false,
+    );
+    await act(async () => {
+      await result.current.send("/api/ledger/entries", "POST", {});
+    });
+    expect(client.getQueryState(privateQueryKeys.balances)).toBeUndefined();
+    expect(
+      client.getQueryState(privateQueryKeys.ledger("status=posted")),
+    ).toBeUndefined();
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
   it("sends JSON and returns the answer", async () => {
     const spy = stubFetch(jsonResponse({ id: "1" }));
     const { result } = hook();
@@ -98,20 +137,23 @@ describe("useMutation", () => {
   it("holds the surrounding dialog open while working", async () => {
     stubFetch(jsonResponse({}));
     const setPending = vi.fn();
+    const client = new QueryClient();
     const { result } = renderHook(() => useMutation(), {
       wrapper: ({ children }) => (
-        <FormDialogContext
-          value={{
-            container: null,
-            pending: false,
-            preserveRoute: false,
-            close: vi.fn(),
-            setPending,
-            complete: vi.fn(),
-          }}
-        >
-          {children}
-        </FormDialogContext>
+        <QueryClientProvider client={client}>
+          <FormDialogContext
+            value={{
+              container: null,
+              pending: false,
+              preserveRoute: false,
+              close: vi.fn(),
+              setPending,
+              complete: vi.fn(),
+            }}
+          >
+            {children}
+          </FormDialogContext>
+        </QueryClientProvider>
       ),
     });
     await act(async () => {

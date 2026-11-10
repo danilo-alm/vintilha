@@ -1,8 +1,9 @@
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
 import { FinancialPrivacyProvider } from "@/components/financial/privacy-provider";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import en from "@/messages/en.json";
 import pt from "@/messages/pt-BR.json";
 
@@ -29,11 +30,16 @@ export function Providers({
   children,
   locale = "pt-BR",
   hidden = false,
+  queryClient,
 }: {
   children: ReactNode;
   locale?: Locale;
   hidden?: boolean;
+  queryClient?: QueryClient;
 }) {
+  const [defaultQueryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
   return (
     <NextIntlClientProvider
       locale={locale}
@@ -44,14 +50,20 @@ export function Providers({
       }}
     >
       <FinancialPrivacyProvider initialHidden={hidden}>
-        {children}
+        <QueryClientProvider client={queryClient ?? defaultQueryClient}>
+          {children}
+        </QueryClientProvider>
       </FinancialPrivacyProvider>
     </NextIntlClientProvider>
   );
 }
 export function renderUi(
   ui: ReactElement,
-  options: { locale?: Locale; hidden?: boolean } = {},
+  options: {
+    locale?: Locale;
+    hidden?: boolean;
+    queryClient?: QueryClient;
+  } = {},
 ) {
   return render(<Providers {...options}>{ui}</Providers>);
 }

@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
+import { invalidatePrivateMutation } from "@/lib/private-query";
 export type MutationFailure =
   | "invalid"
   | "conflict"
@@ -12,6 +14,7 @@ export type MutationFailure =
   | "unavailable";
 export function useMutation() {
   const dialog = useFormDialog();
+  const queryClient = useQueryClient();
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<MutationFailure | null>(null);
@@ -41,7 +44,9 @@ export function useMutation() {
         );
         return null;
       }
-      return await response.json();
+      const result = await response.json();
+      await invalidatePrivateMutation(queryClient, url, method);
+      return result;
     } catch {
       setError("unavailable");
       return null;

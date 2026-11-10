@@ -19,6 +19,8 @@ O worker reconstitui acesso limitado ao proprietário, tenant e finalidade da ta
 
 O cache de cotações e catálogo de tickers públicos é compartilhado no Redis/PostgreSQL, sem tenant, e não contém posições ou dados pessoais. A consulta continua autorizada pelo caso de uso da pessoa. Ver [dados de mercado](dados-de-mercado.md).
 
+As consultas financeiras privadas migradas usam um cache separado, apenas na memória da aba autenticada e escopado ao tenant autorizado. Cada Route Handler e caso de uso valida novamente a sessão e o tenant; o cache do navegador não concede acesso. A saída da conta, a desmontagem da área privada, a troca de tenant e mudanças de sessão em outra aba apagam os resultados. Não há persistência desse cache no dispositivo. Ver [arquitetura técnica](arquitetura-tecnica.md#cache-de-consultas-privadas-no-navegador).
+
 ## Fornecedores
 
 Polp/Celcoin está disponível apenas em sandbox sintético selecionado no servidor, sem persistir CPF. OpenAI não faz chamadas de produto atualmente. O uso habilitado de IA poderá enviar à OpenAI somente o contexto necessário e autorizado. A brapi recebe consultas de dados públicos de mercado. O adaptador Brevo opera no worker, mas **nenhum fluxo do produto envia e-mail**. Isso não equivale a uma operação integralmente local quando esses serviços forem habilitados.

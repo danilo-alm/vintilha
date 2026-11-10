@@ -1,15 +1,19 @@
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext } from "@playwright/test";
 import { todayInBrazil } from "@/lib/brazil-date";
 import {
   applyDisplay,
   e2e,
+  expectAccessible,
+  expectNoOverflow,
   signedIn,
   signedInContext,
   ui,
   setupBrowser,
 } from "./support/harness";
-import { seedAccount, seedEntry } from "./support/seed";
+import { seedAccount, seedBalance, seedEntry } from "./support/seed";
 
 setupBrowser();
 
@@ -118,6 +122,185 @@ describe("creating from a filtered list", () => {
       }),
     ).toBeVisible();
   });
+});
+
+it("reuses module data on return and refreshes balances after a saved movement", async () => {
+  const { context, page } = await signedIn();
+  const account = await seedAccount(context, {
+    nickname: "Conta cache sintética · Instituto Brasileiro de Reservas",
+    maskedIdentifier: "4321",
+  });
+  await seedBalance(context, account.id, "125000.50");
+  await seedEntry(context, account.id, {
+    description: "Movimento cache inicial com descrição mais longa",
+  });
+  const { origin } = e2e();
+  await applyDisplay(context, page, english);
+
+  const reads = { accounts: 0, balances: 0, ledger: 0 };
+  let documentNavigations = 0;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.resourceType() === "document")
+      documentNavigations += 1;
+  });
+  await page.route("**/api/accounts**", async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === "GET" && pathname === "/api/accounts")
+      reads.accounts += 1;
+    if (request.method() === "GET" && pathname === "/api/accounts/balances")
+      reads.balances += 1;
+    await route.continue();
+  });
+  await page.route("**/api/ledger/entries**", async (route) => {
+    if (route.request().method() === "GET") reads.ledger += 1;
+    await route.continue();
+  });
+
+  await page.goto(`${origin}/app/transactions?accountId=${account.id}`);
+  await ui(
+    page.getByRole("link", {
+      name: "Movimento cache inicial",
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect.poll(() => reads.ledger).toBe(1);
+  await expect.poll(() => reads.accounts).toBe(1);
+
+  await page.locator('aside nav a[href="/app/accounts"]').click();
+  await ui(
+    page.getByRole("link", {
+      name: "Conta cache sintética",
+      exact: false,
+    }),
+  ).toBeVisible();
+  await ui(
+    page.locator(`#account-${account.id}-primary`).getByText(/124,975\.00/u),
+  ).toBeVisible();
+  await expect.poll(() => reads.balances).toBe(1);
+
+  await page.goBack();
+  await ui(
+    page.getByRole("link", {
+      name: "Movimento cache inicial",
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(reads).toEqual({ accounts: 1, balances: 1, ledger: 1 });
+
+  const documentNavigationsBeforeSearch = documentNavigations;
+  await page.getByPlaceholder("Search transactions").fill("cache");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await ui(page).toHaveURL(new RegExp(`/app/transactions\\?.*q=cache`, "u"));
+  expect(documentNavigations).toBe(documentNavigationsBeforeSearch);
+  const appliedFilters = new URL(page.url()).searchParams;
+  expect(appliedFilters.get("kind")).toBeNull();
+  expect(appliedFilters.get("status")).toBeNull();
+  await ui(
+    page.getByRole("link", {
+      name: "Movimento cache inicial",
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect.poll(() => reads.ledger).toBe(2);
+
+  await page.locator('aside nav a[href="/app/accounts"]').click();
+  await ui(
+    page.locator(`#account-${account.id}-primary`).getByText(/124,975\.00/u),
+  ).toBeVisible();
+  await page.goBack();
+  await ui(
+    page.getByRole("link", {
+      name: "Movimento cache inicial",
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(reads.ledger).toBe(2);
+
+  await page
+    .getByRole("button", { name: "New transaction", exact: true })
+    .click();
+  await page.getByLabel("Amount (BRL)", { exact: true }).fill("40,00");
+  await page
+    .getByLabel("Source account date", { exact: true })
+    .fill(todayInBrazil());
+  await page
+    .getByLabel("Description", { exact: true })
+    .fill("Movimento cache confirmado com descrição longa");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url() === `${origin}/api/ledger/entries` &&
+      response.request().method() === "POST",
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save transaction", exact: true })
+    .click();
+  expect((await saved).status()).toBe(201);
+  await ui(
+    page.getByRole("link", {
+      name: "Movimento cache confirmado",
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect.poll(() => reads.ledger).toBe(3);
+
+  await page.locator('aside nav a[href="/app/accounts"]').click();
+  await ui(
+    page.locator(`#account-${account.id}-primary`).getByText(/124,935\.00/u),
+  ).toBeVisible();
+  await expect.poll(() => reads.balances).toBe(2);
+
+  const open = async (href: string) => {
+    const desktopLink = page.locator(`aside nav a[href="${href}"]`);
+    if (await desktopLink.isVisible()) {
+      await desktopLink.click();
+      return;
+    }
+    const trigger = page.getByRole("button", {
+      name: /open navigation|abrir navegação/iu,
+    });
+    await trigger.click();
+    await page.locator(`dialog[open] a[href="${href}"]`).click();
+  };
+  await mkdir(resolve("test-results/e2e"), { recursive: true });
+  const visualDisplays = [
+    { locale: "pt-BR", theme: "light", width: 360 },
+    { locale: "en", theme: "dark", width: 768 },
+    { locale: "pt-BR", theme: "dark", width: 1440 },
+  ] as const;
+  for (const display of visualDisplays) {
+    await applyDisplay(context, page, display);
+    await page.reload();
+    await open("/app/accounts");
+    await ui(
+      page.getByRole("link", {
+        name: /Conta cache sintética · Instituto Brasileiro de Reservas/u,
+      }),
+    ).toBeVisible();
+    await expectNoOverflow(page);
+    await expectAccessible(page);
+    await page.screenshot({
+      path: resolve(
+        `test-results/e2e/accounts-cache-${display.locale}-${display.theme}-${display.width}.png`,
+      ),
+      fullPage: true,
+    });
+    await open("/app/transactions");
+    await ui(
+      page.getByRole("link", {
+        name: /Movimento cache confirmado com descrição longa/u,
+      }),
+    ).toBeVisible();
+    await expectNoOverflow(page);
+    await expectAccessible(page);
+    await page.screenshot({
+      path: resolve(
+        `test-results/e2e/transactions-cache-${display.locale}-${display.theme}-${display.width}.png`,
+      ),
+      fullPage: true,
+    });
+  }
 });
 
 describe("account history", () => {

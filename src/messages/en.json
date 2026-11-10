@@ -287,6 +287,8 @@
     "apply": "Apply filters",
     "reset": "Clear filters",
     "invalidFilters": "Invalid filters or unavailable resource in this workspace. Review the fields or clear the filters.",
+    "loadError": "Transactions could not be loaded. Try again.",
+    "retry": "Try again",
     "empty": "Record a transaction or adjust the filters. Totals start at R$ 0.00.",
     "summary": "Known movements",
     "coverage": "Partial coverage: only the manual records in this space. Not a complete statement.",

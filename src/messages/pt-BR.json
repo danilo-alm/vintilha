@@ -287,6 +287,8 @@
     "apply": "Aplicar filtros",
     "reset": "Limpar filtros",
     "invalidFilters": "Filtros inválidos ou recurso indisponível neste espaço. Revise os campos ou limpe os filtros.",
+    "loadError": "Não foi possível carregar as movimentações. Tente novamente.",
+    "retry": "Tentar novamente",
     "empty": "Registre um lançamento ou ajuste os filtros. Os totais começam em R$ 0,00.",
     "summary": "Movimentos conhecidos",
     "coverage": "Cobertura parcial: somente os registros manuais deste espaço. Não representa um extrato completo.",

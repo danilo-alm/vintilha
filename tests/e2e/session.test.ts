@@ -152,6 +152,35 @@ describe("signing out", () => {
       page.getByRole("link", { name: "Open my workspace", exact: true }),
     ).toHaveCount(0);
   });
+  it("clears another open tab when the signed-in identity changes", async () => {
+    const { origin } = e2e();
+    const { context, page } = await signedIn();
+    const nickname = "Conta cache de sessão sintética";
+    await seedAccount(context, { nickname });
+    await applyDisplay(context, page, english);
+    const otherPage = await context.newPage();
+
+    await Promise.all([
+      page.goto(`${origin}/app/accounts`),
+      otherPage.goto(`${origin}/app/accounts`),
+    ]);
+    await ui(
+      page.getByRole("link", { name: nickname, exact: false }),
+    ).toBeVisible();
+    await ui(
+      otherPage.getByRole("link", { name: nickname, exact: false }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Account menu", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+    await ui(page).toHaveURL(/\/login$/);
+    await ui(otherPage).toHaveURL(/\/login$/);
+    await ui(
+      otherPage.getByRole("link", { name: nickname, exact: false }),
+    ).toHaveCount(0);
+  });
   it("revokes the session: replaying the old cookie restores nothing", async () => {
     const { origin } = e2e();
     const { context, page } = await signedIn();

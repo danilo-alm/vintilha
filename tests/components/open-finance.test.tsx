@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import {
   ConnectionPanel,
@@ -8,6 +9,7 @@ import {
   type ImportResult,
 } from "@/modules/open-finance/components/connection-panel";
 import { jsonResponse, renderUi, sentBody, stubFetch } from "./render";
+import { privateQueryKeys } from "@/lib/private-query-keys";
 
 const result: ImportResult = {
   created: 1,
@@ -534,7 +536,16 @@ describe("Open Finance consent and initial preview", () => {
       jsonResponse(result),
       jsonResponse(confirmed),
     );
-    renderUi(<ConnectionPanel selectedId={connection.id} />, { locale: "en" });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(privateQueryKeys.accounts, [{ id: "stale" }]);
+    queryClient.setQueryData(privateQueryKeys.balances, [{ balance: "1.00" }]);
+    queryClient.setQueryData(privateQueryKeys.ledger("status=posted"), {
+      entries: [],
+    });
+    renderUi(<ConnectionPanel selectedId={connection.id} />, {
+      locale: "en",
+      queryClient,
+    });
     await userEvent.click(
       await screen.findByRole("button", { name: "Sync data" }),
     );
@@ -545,6 +556,15 @@ describe("Open Finance consent and initial preview", () => {
     expect(
       screen.queryByRole("button", { name: "Request preview" }),
     ).not.toBeInTheDocument();
+    expect(
+      queryClient.getQueryState(privateQueryKeys.accounts),
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryState(privateQueryKeys.balances),
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryState(privateQueryKeys.ledger("status=posted")),
+    ).toBeUndefined();
   });
   it("asks before revocation and confirms it only after a successful response", async () => {
     const spy = stubFetch(

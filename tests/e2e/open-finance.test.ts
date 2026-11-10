@@ -60,16 +60,32 @@ async function destination(page: Page, name: string, option: string) {
     .click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
-async function preview(page: Page, id: string) {
-  await page.goto(
-    `${e2e().origin}/app/connections?consent=${encodeURIComponent(id)}`,
-  );
+async function preview(page: Page, id: string, fromCollection = false) {
+  if (fromCollection)
+    await page
+      .locator(`a[href="/app/connections?consent=${encodeURIComponent(id)}"]`)
+      .click();
+  else
+    await page.goto(
+      `${e2e().origin}/app/connections?consent=${encodeURIComponent(id)}`,
+    );
   await page
     .getByRole("button", { name: "Request preview", exact: true })
     .click();
   await ui(
     page.getByRole("heading", { name: "Initial import preview" }),
   ).toBeVisible();
+}
+async function openModule(page: Page, href: string) {
+  const desktopLink = page.locator(`aside nav a[href="${href}"]`);
+  if (await desktopLink.isVisible()) {
+    await desktopLink.click();
+    return;
+  }
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page.locator(`dialog[open] a[href="${href}"]`).click();
 }
 
 describe("Open Finance consent, preview and subsequent updates", () => {
@@ -150,7 +166,8 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await expectAccessible(page, "open-finance consent mobile");
   });
 
-  it("associates an existing account only on confirmation and preserves its manual nickname through repeated syncs", async () => {
+  it("associates an existing account and invalidates cached modules after confirmation and sync", async () => {
+    const { origin } = e2e();
     const { context, page } = await signedIn();
     await applyDisplay(context, page, {
       locale: "en",
@@ -165,7 +182,34 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         ),
     });
     const created = await consent(context);
-    await preview(page, created.id);
+    const reads = { accounts: 0, balances: 0, ledger: 0 };
+    await page.route("**/api/accounts**", async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      if (request.method() === "GET" && pathname === "/api/accounts")
+        reads.accounts += 1;
+      if (request.method() === "GET" && pathname === "/api/accounts/balances")
+        reads.balances += 1;
+      await route.continue();
+    });
+    await page.route("**/api/ledger/entries**", async (route) => {
+      if (route.request().method() === "GET") reads.ledger += 1;
+      await route.continue();
+    });
+    await page.goto(`${origin}/app/accounts`);
+    await ui(
+      page.getByRole("link", { name: account.nickname, exact: true }),
+    ).toBeVisible();
+    await openModule(page, "/app/transactions");
+    await ui(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
+    await expect.poll(() => reads.ledger).toBe(1);
+    await openModule(page, "/app/connections");
+    await ui(
+      page.locator(
+        `a[href="/app/connections?consent=${encodeURIComponent(created.id)}"]`,
+      ),
+    ).toBeVisible();
+    await preview(page, created.id, true);
     await destination(page, "CONTA_DEPOSITO_A_VISTA", account.nickname);
     const resource = page.getByRole("region", {
       name: "CONTA_DEPOSITO_A_VISTA",
@@ -191,16 +235,52 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     const first = await accounts(context);
     expect(first).toHaveLength(1);
     expect(first[0]!.nickname).toBe(account.nickname);
+
+    await openModule(page, "/app/accounts");
+    await ui(
+      page.getByRole("link", { name: account.nickname, exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => reads.accounts).toBe(2);
+    await expect.poll(() => reads.balances).toBe(2);
+    await openModule(page, "/app/transactions");
+    await ui(
+      page.getByRole("link", {
+        name: "Compra sintética Open Finance",
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect.poll(() => reads.ledger).toBe(2);
+
+    await openModule(page, "/app/connections");
+    await ui(
+      page.locator(
+        `a[href="/app/connections?consent=${encodeURIComponent(created.id)}"]`,
+      ),
+    ).toBeVisible();
+    await page
+      .locator(
+        `a[href="/app/connections?consent=${encodeURIComponent(created.id)}"]`,
+      )
+      .click();
     await page.getByRole("button", { name: "Sync data", exact: true }).click();
     await ui(
       page.getByRole("button", { name: "Sync data", exact: true }),
     ).toBeEnabled();
     expect(await accounts(context)).toEqual(first);
-    await page.reload();
+    await openModule(page, "/app/accounts");
     await ui(
-      page.getByRole("region", { name: "Synchronization result", exact: true }),
+      page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
-    await expectAccessible(page, "open-finance import tablet");
+    await expect.poll(() => reads.accounts).toBe(3);
+    await expect.poll(() => reads.balances).toBe(3);
+    await openModule(page, "/app/transactions");
+    await expect.poll(() => reads.ledger).toBe(3);
+    await ui(
+      page.getByRole("link", {
+        name: "Compra sintética Open Finance",
+        exact: false,
+      }),
+    ).toBeVisible();
   });
 
   it("creates the selected account and shows a persistent synchronization result", async () => {

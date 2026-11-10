@@ -16,12 +16,12 @@ export async function privatePage() {
     const account = await app.access.identity(cookie);
     if (account.mustChangePassword || account.role === "administrator")
       redirect(destination(account));
-    await app.access.authorize(cookie, "accounts:read");
+    const context = await app.access.authorize(cookie, "accounts:read");
+    return { ...app, cookie, tenantId: context.tenantId };
   } catch (error) {
     if (isApplicationFailure(error)) redirect("/login");
     throw error;
   }
-  return { ...app, cookie };
 }
 export async function privateAccount(id: string) {
   const { accounts, cookie } = await privatePage();

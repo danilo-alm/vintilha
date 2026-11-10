@@ -9,7 +9,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { getTranslations } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { MetricCard } from "@/components/financial/metric-card";
 import type { Tone } from "@/components/ui/icon-tile";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,7 @@ const metrics: Record<
   cashMovement: { icon: Wallet, tone: "teal" },
 };
 
-export async function LedgerSummary({
+export function LedgerSummary({
   result,
   compact = false,
   leading,
@@ -43,7 +43,7 @@ export async function LedgerSummary({
   /** Tile placed before the metrics, sharing their grid (the overview's total balance). */
   leading?: ReactNode;
 }) {
-  const t = await getTranslations("LedgerFlow");
+  const t = useTranslations("LedgerFlow");
   const params = filtersQuery(result.filters);
   const keys = (Object.keys(metrics) as (keyof typeof metrics)[]).filter(
     (key) => !compact || ["income", "expense", "result"].includes(key),

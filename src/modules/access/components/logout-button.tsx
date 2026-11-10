@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { clearPrivateQueryCache } from "@/lib/private-query-client";
 export function LogoutButton() {
   const t = useTranslations("IdentityFlow"),
     [pending, setPending] = useState(false),
@@ -21,6 +22,7 @@ export function LogoutButton() {
               body: "{}",
             });
             if (!response.ok) throw new Error();
+            clearPrivateQueryCache();
             window.location.assign(
               new URL("/login", window.location.origin).href,
             );

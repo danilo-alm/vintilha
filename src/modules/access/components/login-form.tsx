@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { LoaderCircle } from "lucide-react";
 import { useHydrated } from "@/lib/use-hydrated";
+import { clearPrivateQueryCache } from "@/lib/private-query-client";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
@@ -60,6 +61,7 @@ export function LoginForm() {
           // Stay busy until the browser leaves this page: re-enabling the form here made it look
           // like nothing happened while the server prepared the first screen, inviting a second try.
           setRedirecting(true);
+          clearPrivateQueryCache();
           // A full navigation discards state from the previous identity.
           window.location.assign(
             new URL("/access", window.location.origin).href,

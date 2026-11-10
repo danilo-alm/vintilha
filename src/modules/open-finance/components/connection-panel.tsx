@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { Landmark, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +20,7 @@ import { Notice } from "@/components/ui/notice";
 import { Panel, Section } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { invalidatePrivateMutation } from "@/lib/private-query";
 
 const products = ["accounts", "cards", "investments"] as const;
 type Product = (typeof products)[number];
@@ -99,9 +107,15 @@ const privacyUrl =
   "https://www.celcoin.com.br/wp-content/uploads/2026/07/2026_V6.0_NORMA_DE_PRIVACIDADE_EXTERNA.pdf";
 const complianceUrl = "https://www.celcoin.com.br/compliance-e-regulatorio/";
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`/api/open-finance${path}`, {
-    method: body === undefined ? "GET" : "POST",
+async function request<T>(
+  path: string,
+  body: unknown,
+  queryClient: ReturnType<typeof useQueryClient>,
+): Promise<T> {
+  const url = `/api/open-finance${path}`;
+  const method = body === undefined ? "GET" : "POST";
+  const response = await fetch(url, {
+    method,
     cache: "no-store",
     headers:
       body === undefined ? undefined : { "content-type": "application/json" },
@@ -109,12 +123,15 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   });
   if (!response.ok)
     throw new Error(response.status === 409 ? "conflict" : "request");
-  return response.json() as Promise<T>;
+  const result = (await response.json()) as T;
+  await invalidatePrivateMutation(queryClient, url, method);
+  return result;
 }
 
 export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   const t = useTranslations("OpenFinance");
   const locale = useLocale();
+  const queryClient = useQueryClient();
   const [view, setView] = useState<ConnectionsView | null>(null);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -131,10 +148,16 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   const [message, setMessage] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const lock = useRef(false);
-  const reload = async () => setView(await request<ConnectionsView>(""));
+  const requestWithCache = useCallback(
+    <T,>(path: string, body?: unknown) => request<T>(path, body, queryClient),
+    [queryClient],
+  );
+  const reload = useCallback(async () => {
+    setView(await requestWithCache<ConnectionsView>(""));
+  }, [requestWithCache]);
   useEffect(() => {
     let active = true;
-    request<ConnectionsView>("")
+    requestWithCache<ConnectionsView>("")
       .then((data) => {
         if (active) setView(data);
       })
@@ -144,7 +167,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [requestWithCache, t]);
 
   async function run(operation: () => Promise<void>) {
     if (lock.current) return false;
@@ -235,12 +258,15 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
     const cpf = String(data.get("cpf") ?? "").replace(/\D/gu, "");
     form.reset();
     await run(async () => {
-      const created = await request<{ id: string; status: string }>("", {
-        institutionId,
-        products: requested.filter((product) => available.includes(product)),
-        cpf,
-        acceptedTerms: true,
-      });
+      const created = await requestWithCache<{ id: string; status: string }>(
+        "",
+        {
+          institutionId,
+          products: requested.filter((product) => available.includes(product)),
+          cpf,
+          acceptedTerms: true,
+        },
+      );
       await reload();
       setMessage(t("consentCreated"));
       setPreviewConsent(created.id);
@@ -248,7 +274,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   }
   async function readPreview(id: string) {
     await run(async () => {
-      const next = await request<ImportPreview>(
+      const next = await requestWithCache<ImportPreview>(
         `/${encodeURIComponent(id)}/preview`,
         {},
       );
@@ -282,7 +308,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   async function confirm() {
     if (!preview) return;
     await run(async () => {
-      const imported = await request<ImportResult>(
+      const imported = await requestWithCache<ImportResult>(
         `/${encodeURIComponent(previewConsent)}/confirm`,
         {
           revision: preview.revision,
@@ -548,7 +574,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                     disabled={working}
                     onClick={() =>
                       void run(async () => {
-                        await request(
+                        await requestWithCache(
                           `/${encodeURIComponent(current?.id ?? previewConsent)}/refresh`,
                           {},
                         );
@@ -585,7 +611,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                       onClick={() =>
                         void run(async () => {
                           setResult(
-                            await request<ImportResult>(
+                            await requestWithCache<ImportResult>(
                               `/${encodeURIComponent(current.id)}/sync`,
                               {},
                             ),
@@ -607,7 +633,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                     onConfirm={async () =>
                       run(async () => {
                         try {
-                          await request(
+                          await requestWithCache(
                             `/${encodeURIComponent(current?.id ?? previewConsent)}/revoke`,
                             {},
                           );

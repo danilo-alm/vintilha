@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
 import { LoginForm } from "@/modules/access/components/login-form";
 import {
@@ -9,6 +10,8 @@ import {
   type Field,
 } from "@/components/forms/resource-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";
+import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
+import { privateQueryKeys } from "@/lib/private-query-keys";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import {
@@ -411,6 +414,62 @@ describe("AccountForm", () => {
       currency: "BRL",
     });
   });
+  it("discards cached accounts and balances after a confirmed creation", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(privateQueryKeys.accounts, [
+      { id: "synthetic-old-account" },
+    ]);
+    queryClient.setQueryData(privateQueryKeys.balances, [
+      { accountId: "synthetic-old-account", balance: "10.00" },
+    ]);
+    stubFetch(jsonResponse({ account: { id: "synthetic-new-account" } }, 201));
+    renderUi(<AccountForm basePath="/app" apiPath="/api" />, { queryClient });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Apelido da conta"), "Conta nova");
+    await submit(user);
+    await waitFor(() =>
+      expect(navigation.router.push).toHaveBeenCalledWith(
+        "/app/accounts/synthetic-new-account",
+      ),
+    );
+    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toBeUndefined();
+    expect(queryClient.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+  });
+  it("keeps cached accounts when the server rejects an edit", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(privateQueryKeys.accounts, [
+      { id: "acc-1", nickname: "Corrente" },
+    ]);
+    stubFetch(jsonResponse({ error: "conflict" }, 409));
+    renderUi(<AccountForm account={account} basePath="/app" apiPath="/api" />, {
+      queryClient,
+    });
+    await submit(userEvent.setup());
+    await screen.findByRole("alert");
+    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toEqual([
+      { id: "acc-1", nickname: "Corrente" },
+    ]);
+  });
+  it("discards cached accounts and balances after a confirmed edit", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(privateQueryKeys.accounts, [
+      { id: "acc-1", nickname: "Corrente" },
+    ]);
+    queryClient.setQueryData(privateQueryKeys.balances, [
+      { accountId: "acc-1", balance: "10.00" },
+    ]);
+    stubFetch(jsonResponse({ account: { id: "acc-1" } }));
+    renderUi(<AccountForm account={account} basePath="/app" apiPath="/api" />, {
+      queryClient,
+    });
+    const user = userEvent.setup();
+    await user.clear(screen.getByLabelText("Apelido da conta"));
+    await user.type(screen.getByLabelText("Apelido da conta"), "Renomeada");
+    await submit(user);
+    await waitFor(() => expect(navigation.router.refresh).toHaveBeenCalled());
+    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toBeUndefined();
+    expect(queryClient.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+  });
   it("retries a failed creation with the same idempotency key", async () => {
     const spy = stubFetch(
       new Error("offline"),
@@ -453,6 +512,46 @@ describe("AccountForm", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(text);
     await waitFor(() => expect(alert.parentElement).toHaveFocus());
+  });
+});
+
+describe("BalanceReferenceForm cache propagation", () => {
+  it("discards cached balances only after the server confirms the reference", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(privateQueryKeys.balances, [
+      { accountId: "synthetic-account", balance: "10.00" },
+    ]);
+    const spy = stubFetch(
+      jsonResponse({ error: "conflict" }, 409),
+      jsonResponse({
+        summary: { accountId: "synthetic-account", balance: "100.00" },
+      }),
+    );
+    renderUi(
+      <BalanceReferenceForm
+        accountId="synthetic-account"
+        reference={null}
+        today="2026-11-10"
+      />,
+      { queryClient },
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "10000");
+    await user.click(screen.getByRole("button", { name: "Salvar referência" }));
+    await screen.findByRole("alert");
+    expect(queryClient.getQueryData(privateQueryKeys.balances)).toEqual([
+      { accountId: "synthetic-account", balance: "10.00" },
+    ]);
+    await user.click(screen.getByRole("button", { name: "Salvar referência" }));
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData(privateQueryKeys.balances),
+      ).toBeUndefined(),
+    );
+    expect(spy.mock.calls[1]?.[0]).toBe(
+      "/api/accounts/synthetic-account/balance",
+    );
+    expect(spy.mock.calls[1]?.[1]?.method).toBe("PUT");
   });
 });
 

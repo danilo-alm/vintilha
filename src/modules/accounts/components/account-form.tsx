@@ -6,6 +6,8 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
+import { invalidatePrivateMutation } from "@/lib/private-query";
 import { Select } from "@/components/ui/select";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,7 @@ export function AccountForm({
   const extras = useTranslations("AccountsExtras");
   const locale = useLocale();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const dialog = useFormDialog();
   const ready = useHydrated();
   const [failure, setFailure] = useState<
@@ -103,25 +106,22 @@ export function AccountForm({
               // The server rejects a change: movements are denominated in this currency.
               currency: account?.currency ?? values.currency,
             };
-            const response = await fetch(
-              account
-                ? `${apiPath}/accounts/${account.id}`
-                : `${apiPath}/accounts`,
-              {
-                method: account ? "PATCH" : "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(!account
-                    ? { "Idempotency-Key": requestId.current! }
-                    : {}),
-                },
-                body: JSON.stringify(
-                  account
-                    ? { action: "edit", version: account.version, details }
-                    : details,
-                ),
+            const url = account
+              ? `${apiPath}/accounts/${account.id}`
+              : `${apiPath}/accounts`;
+            const method = account ? "PATCH" : "POST";
+            const response = await fetch(url, {
+              method,
+              headers: {
+                "Content-Type": "application/json",
+                ...(!account ? { "Idempotency-Key": requestId.current! } : {}),
               },
-            );
+              body: JSON.stringify(
+                account
+                  ? { action: "edit", version: account.version, details }
+                  : details,
+              ),
+            });
             if (!response.ok) {
               setFailure(
                 response.status === 409
@@ -139,6 +139,7 @@ export function AccountForm({
             const { account: saved } = (await response.json()) as {
               account: AccountView;
             };
+            await invalidatePrivateMutation(queryClient, url, method);
             dialog?.complete(t("saved"));
             if (!dialog?.preserveRoute)
               router.push(`${basePath}/accounts/${saved.id}`);

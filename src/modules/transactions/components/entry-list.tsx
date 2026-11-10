@@ -13,7 +13,7 @@ import {
   Split,
   Undo2,
 } from "lucide-react";
-import { getLocale, getTranslations } from "next-intl/server";
+import { useLocale, useTranslations } from "next-intl";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,7 +35,7 @@ export function formatDay(value: string, locale: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
-export async function EntryList({
+export function EntryList({
   result,
   accounts,
   labels,
@@ -52,9 +52,9 @@ export async function EntryList({
   /** Rows join a surrounding BatchSelection. */
   selectable?: boolean;
 }) {
-  const t = await getTranslations("LedgerFlow");
-  const x = await getTranslations("LedgerExtras");
-  const locale = await getLocale();
+  const t = useTranslations("LedgerFlow");
+  const x = useTranslations("LedgerExtras");
+  const locale = useLocale();
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const labelById = new Map(labels.map((label) => [label.id, label]));
   // Foreign legs without a rate stay out of the totals, but their rows still show them.

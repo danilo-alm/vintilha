@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dropdown";
 import { useExitAnimation } from "@/lib/use-exit-animation";
 import { useHydrated } from "@/lib/use-hydrated";
+import { clearPrivateQueryCache } from "@/lib/private-query-client";
 import { cn } from "@/lib/utils";
 import { NotificationUnreadCountContext } from "@/modules/notifications/components/unread-count-context";
 
@@ -266,6 +267,7 @@ function AccountMenu({ content }: { content?: AccountMenuContent }) {
                   body: "{}",
                 });
                 if (!response.ok) throw new Error();
+                clearPrivateQueryCache();
                 // Full navigation discards the previous identity's client state.
                 window.location.assign(
                   new URL("/login", window.location.origin).href,

@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,17 +15,17 @@ import { findInstitution } from "@/modules/institutions/catalog";
 import { presentationCurrency } from "@/modules/currencies/domain/fx";
 import type { AccountView } from "../domain/account";
 
-export async function AccountCard({
+export function AccountCard({
   account,
   summary,
 }: {
   account: AccountView;
   summary?: BalanceSummary;
 }) {
-  const t = await getTranslations("PersistentAccounts");
-  const b = await getTranslations("Balances");
-  const extras = await getTranslations("AccountsExtras");
-  const format = await getFormatter();
+  const t = useTranslations("PersistentAccounts");
+  const b = useTranslations("Balances");
+  const extras = useTranslations("AccountsExtras");
+  const format = useFormatter();
   const institution = findInstitution(account.institutionId);
   const foreign = account.currency !== presentationCurrency;
   // Foreign balance without a known rate: it stays out of the total and says why.
