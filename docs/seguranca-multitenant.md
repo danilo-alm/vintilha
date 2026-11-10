@@ -19,7 +19,7 @@ O worker reconstitui acesso limitado ao proprietário, tenant e finalidade da ta
 
 O cache de cotações e catálogo de tickers públicos é compartilhado no Redis/PostgreSQL, sem tenant, e não contém posições ou dados pessoais. A consulta continua autorizada pelo caso de uso da pessoa. Ver [dados de mercado](dados-de-mercado.md).
 
-As consultas financeiras privadas migradas usam um cache separado, apenas na memória da aba autenticada e escopado ao tenant autorizado. Cada Route Handler e caso de uso valida novamente a sessão e o tenant; o cache do navegador não concede acesso. A saída da conta, a desmontagem da área privada, a troca de tenant e mudanças de sessão em outra aba apagam os resultados. Não há persistência desse cache no dispositivo. Ver [arquitetura técnica](arquitetura-tecnica.md#cache-de-consultas-privadas-no-navegador).
+As consultas financeiras privadas migradas usam um cache separado, apenas na memória da aba autenticada e escopado ao tenant autorizado. Ele inclui contas e saldos, lançamentos filtrados e um resumo dos lotes de importação. Esse resumo traz só os campos usados pela lista e os metadados dos destinos referenciados; linhas brutas e rejeitadas do arquivo não entram no cache. Cada Route Handler e caso de uso valida novamente a sessão e o tenant; o cache do navegador não concede acesso. A saída da conta, a desmontagem da área privada, a troca de tenant e mudanças de sessão em outra aba apagam os resultados. Não há persistência desse cache no dispositivo. Ver [arquitetura técnica](arquitetura-tecnica.md#cache-de-consultas-privadas-no-navegador).
 
 ## Fornecedores
 

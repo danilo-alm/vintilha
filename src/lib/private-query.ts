@@ -4,13 +4,26 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { Ledger } from "@/modules/transactions/application/ledger";
-import type { Label } from "@/modules/transactions/domain/ledger";
+import type { ImportBatch, Label } from "@/modules/transactions/domain/ledger";
 import {
   privateMutationResources,
   privateQueryKeys,
 } from "./private-query-keys";
 
 export type LedgerQueryResult = Awaited<ReturnType<Ledger["query"]>>;
+export type ImportBatchSummary = Pick<
+  ImportBatch,
+  "id" | "target" | "format" | "fileName" | "recordedAt" | "counts"
+>;
+export type ImportDestination = Pick<
+  AccountView,
+  "id" | "nickname" | "institutionId"
+>;
+export type ImportsQueryResult = {
+  batches: ImportBatchSummary[];
+  accounts: ImportDestination[];
+  cards: ImportDestination[];
+};
 
 export class PrivateQueryError extends Error {
   constructor(
@@ -81,14 +94,22 @@ export function useAccountsQuery() {
   });
 }
 
+export function useImportsQuery() {
+  return useQuery({
+    queryKey: privateQueryKeys.imports,
+    queryFn: () => privateJson<ImportsQueryResult>("/api/imports"),
+  });
+}
+
 /** Invalidate after the server confirms the write. Aggregates always come from a fresh read. */
 export async function invalidatePrivateMutation(
   client: ReturnType<typeof useQueryClient>,
   path: string,
   method: string,
+  body?: unknown,
 ) {
   await Promise.all(
-    privateMutationResources(path, method).map(async (resource) => {
+    privateMutationResources(path, method, body).map(async (resource) => {
       const queryKey = ["private", resource];
       // Inactive results would otherwise flash old financial values on revisit.
       client.removeQueries({

@@ -110,17 +110,16 @@ export function AccountForm({
               ? `${apiPath}/accounts/${account.id}`
               : `${apiPath}/accounts`;
             const method = account ? "PATCH" : "POST";
+            const body = account
+              ? { action: "edit", version: account.version, details }
+              : details;
             const response = await fetch(url, {
               method,
               headers: {
                 "Content-Type": "application/json",
                 ...(!account ? { "Idempotency-Key": requestId.current! } : {}),
               },
-              body: JSON.stringify(
-                account
-                  ? { action: "edit", version: account.version, details }
-                  : details,
-              ),
+              body: JSON.stringify(body),
             });
             if (!response.ok) {
               setFailure(
@@ -139,7 +138,7 @@ export function AccountForm({
             const { account: saved } = (await response.json()) as {
               account: AccountView;
             };
-            await invalidatePrivateMutation(queryClient, url, method);
+            await invalidatePrivateMutation(queryClient, url, method, body);
             dialog?.complete(t("saved"));
             if (!dialog?.preserveRoute)
               router.push(`${basePath}/accounts/${saved.id}`);

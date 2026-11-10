@@ -4,6 +4,7 @@ import { act, render, renderHook, waitFor } from "@testing-library/react";
 import {
   invalidatePrivateMutation,
   PrivateQueryError,
+  useImportsQuery,
   useLedgerQuery,
 } from "@/lib/private-query";
 import {
@@ -47,6 +48,97 @@ class MemoryBroadcastChannel {
 }
 
 describe("private ledger query", () => {
+  it("reuses the authorized import collection within the tab memory cache", async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { staleTime: 60_000, gcTime: 60_000, retry: false },
+      },
+    });
+    const requested: string[] = [];
+    let accountName = "Conta sintética";
+    let batchFileName = "extrato-sintetico.csv";
+    const fetcher = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        requested.push(String(input));
+        expect(init).toMatchObject({
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (String(input) !== "/api/imports")
+          throw new Error(`Unexpected private query ${String(input)}`);
+        return new Response(
+          JSON.stringify({
+            batches: [{ id: "synthetic-batch", fileName: batchFileName }],
+            accounts: [
+              {
+                id: "synthetic-account",
+                nickname: accountName,
+                institutionId: null,
+              },
+            ],
+            cards: [
+              {
+                id: "synthetic-card",
+                nickname: "Cartão sintético",
+                institutionId: null,
+              },
+            ],
+          }),
+        );
+      },
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const first = renderHook(() => useImportsQuery(), { wrapper });
+    await waitFor(() => {
+      expect(first.result.current.data?.batches[0]?.id).toBe("synthetic-batch");
+      expect(first.result.current.data?.accounts[0]?.id).toBe(
+        "synthetic-account",
+      );
+      expect(first.result.current.data?.cards[0]?.id).toBe("synthetic-card");
+    });
+    first.unmount();
+
+    const revisit = renderHook(() => useImportsQuery(), { wrapper });
+    expect(revisit.result.current.data?.batches[0]?.id).toBe("synthetic-batch");
+    expect(revisit.result.current.data?.cards[0]?.id).toBe("synthetic-card");
+    expect(requested).toEqual(["/api/imports"]);
+
+    accountName = "Conta renomeada sintética";
+    await act(async () => {
+      await invalidatePrivateMutation(
+        client,
+        "/api/cards/synthetic-card",
+        "PATCH",
+        { action: "edit" },
+      );
+    });
+    await waitFor(() =>
+      expect(revisit.result.current.data?.accounts[0]?.nickname).toBe(
+        "Conta renomeada sintética",
+      ),
+    );
+    expect(requested).toEqual(["/api/imports", "/api/imports"]);
+
+    batchFileName = "novo-lote-sintetico.csv";
+    await act(async () => {
+      await invalidatePrivateMutation(client, "/api/imports", "POST", {
+        synthetic: true,
+      });
+    });
+    await waitFor(() =>
+      expect(revisit.result.current.data?.batches[0]?.fileName).toBe(
+        "novo-lote-sintetico.csv",
+      ),
+    );
+    expect(requested).toEqual(["/api/imports", "/api/imports", "/api/imports"]);
+    revisit.unmount();
+    client.clear();
+  });
+
   it("clears the prior tenant's browser data when the authorized scope changes", () => {
     const first = getPrivateQueryClient("synthetic-tenant-a");
     first.setQueryData(["private", "balances"], [{ balance: "12.34" }]);

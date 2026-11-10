@@ -458,6 +458,11 @@ describe("AccountForm", () => {
     queryClient.setQueryData(privateQueryKeys.balances, [
       { accountId: "acc-1", balance: "10.00" },
     ]);
+    queryClient.setQueryData(privateQueryKeys.imports, {
+      batches: [{ id: "batch-1" }],
+      accounts: [{ id: "acc-1", nickname: "Corrente" }],
+      cards: [],
+    });
     stubFetch(jsonResponse({ account: { id: "acc-1" } }));
     renderUi(<AccountForm account={account} basePath="/app" apiPath="/api" />, {
       queryClient,
@@ -469,6 +474,7 @@ describe("AccountForm", () => {
     await waitFor(() => expect(navigation.router.refresh).toHaveBeenCalled());
     expect(queryClient.getQueryData(privateQueryKeys.accounts)).toBeUndefined();
     expect(queryClient.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+    expect(queryClient.getQueryData(privateQueryKeys.imports)).toBeUndefined();
   });
   it("retries a failed creation with the same idempotency key", async () => {
     const spy = stubFetch(

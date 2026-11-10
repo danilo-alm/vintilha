@@ -45,7 +45,7 @@ export function useMutation() {
         return null;
       }
       const result = await response.json();
-      await invalidatePrivateMutation(queryClient, url, method);
+      await invalidatePrivateMutation(queryClient, url, method, body);
       return result;
     } catch {
       setError("unavailable");

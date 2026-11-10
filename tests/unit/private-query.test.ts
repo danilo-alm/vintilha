@@ -23,6 +23,10 @@ describe("private browser query cache", () => {
     );
   });
 
+  it("uses a stable key for the combined imports collection", () => {
+    expect(privateQueryKeys.imports).toEqual(["private", "imports"]);
+  });
+
   it("discards inactive financial aggregates and every ledger filter after a confirmed movement", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity } },
@@ -62,6 +66,55 @@ describe("private browser query cache", () => {
       "/api/open-finance/synthetic-id/sync",
     ])
       expect(privateMutationResources(path, "POST")).toContain("balances");
+  });
+
+  it("invalidates import batches and changed destination identities", () => {
+    expect(privateMutationResources("/api/imports", "POST")).toEqual(
+      expect.arrayContaining(["imports", "ledger"]),
+    );
+    expect(
+      privateMutationResources("/api/imports/synthetic-id", "PATCH"),
+    ).toContain("imports");
+    expect(
+      privateMutationResources("/api/accounts/synthetic-id", "PATCH"),
+    ).not.toContain("imports");
+    expect(
+      privateMutationResources("/api/accounts/synthetic-id", "PATCH", {
+        action: "edit",
+      }),
+    ).toContain("imports");
+    expect(
+      privateMutationResources("/api/accounts/synthetic-id", "PATCH", {
+        action: "archive",
+      }),
+    ).not.toContain("imports");
+    expect(
+      privateMutationResources("/api/cards/synthetic-id", "PATCH", {
+        action: "edit",
+      }),
+    ).toContain("imports");
+    expect(
+      privateMutationResources("/api/cards/synthetic-id/payments", "POST"),
+    ).not.toContain("imports");
+    expect(
+      privateMutationResources("/api/cards/synthetic-id/terms-preview", "POST"),
+    ).toEqual([]);
+    expect(privateMutationResources("/api/imports/preview", "POST")).toEqual(
+      [],
+    );
+    expect(
+      privateMutationResources("/api/imports/operations", "POST", {
+        apply: false,
+      }),
+    ).toEqual([]);
+    expect(
+      privateMutationResources("/api/imports/operations", "POST", {
+        apply: true,
+      }),
+    ).toContain("imports");
+    expect(
+      privateMutationResources("/api/open-finance/synthetic-id/sync", "POST"),
+    ).toContain("imports");
   });
 
   it("leaves open-finance previews out of financial invalidation", () => {

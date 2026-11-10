@@ -4,20 +4,20 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 
 ## Stack
 
-| Área | Tecnologia ou decisão | Fronteira |
-| --- | --- | --- |
-| Runtime e interface | Node.js LTS, TypeScript estrito, React, Next.js App Router | Páginas e Route Handlers são entrypoints; não contêm regras financeiras. |
-| Componentes | Tailwind CSS, shadcn/ui e Radix | Componentes do produto aplicam o sistema visual e os requisitos de acessibilidade. |
-| Formulários e contratos | React Hook Form, Zod | Validar entradas nas fronteiras; domínio mantém tipos próprios. |
-| Localização e tabelas | next-intl, TanStack Table/Query | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio. |
-| Persistência | PostgreSQL, Drizzle e migrations SQL versionadas | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação. |
-| Isolamento | Autorização por tenant e PostgreSQL RLS | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md). |
-| Criptografia | AES-256-GCM e envelope; Google Cloud KMS aprovado para produção | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
-| Fila e processamento | pg-boss no PostgreSQL | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md). |
-| Arquivos | S3 compatível; RustFS local | Anexos e PDFs são cifrados antes de persistir no storage. |
-| Precisão financeira | decimal.js e strings decimais nos contratos | Não usar ponto flutuante binário para valores financeiros. |
-| Autenticação | Better Auth | Sessões e MFA; cadastro público permanece fechado. |
-| Testes | Vitest, PostgreSQL/RustFS descartáveis e Playwright | Seguir a [estratégia de testes](estrategia-de-testes.md). |
+| Área                    | Tecnologia ou decisão                                           | Fronteira                                                                                                 |
+| ----------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Runtime e interface     | Node.js LTS, TypeScript estrito, React, Next.js App Router      | Páginas e Route Handlers são entrypoints; não contêm regras financeiras.                                  |
+| Componentes             | Tailwind CSS, shadcn/ui e Radix                                 | Componentes do produto aplicam o sistema visual e os requisitos de acessibilidade.                        |
+| Formulários e contratos | React Hook Form, Zod                                            | Validar entradas nas fronteiras; domínio mantém tipos próprios.                                           |
+| Localização e tabelas   | next-intl, TanStack Table/Query                                 | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio.                                          |
+| Persistência            | PostgreSQL, Drizzle e migrations SQL versionadas                | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação.                      |
+| Isolamento              | Autorização por tenant e PostgreSQL RLS                         | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md).                                      |
+| Criptografia            | AES-256-GCM e envelope; Google Cloud KMS aprovado para produção | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
+| Fila e processamento    | pg-boss no PostgreSQL                                           | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md).             |
+| Arquivos                | S3 compatível; RustFS local                                     | Anexos e PDFs são cifrados antes de persistir no storage.                                                 |
+| Precisão financeira     | decimal.js e strings decimais nos contratos                     | Não usar ponto flutuante binário para valores financeiros.                                                |
+| Autenticação            | Better Auth                                                     | Sessões e MFA; cadastro público permanece fechado.                                                        |
+| Testes                  | Vitest, PostgreSQL/RustFS descartáveis e Playwright             | Seguir a [estratégia de testes](estrategia-de-testes.md).                                                 |
 
 As versões concretas estão em `package.json` e `package-lock.json`; os arquivos de Compose e o `.env.example` descrevem os ambientes. Dependências externas não autorizam alterar a arquitetura sem decisão registrada.
 
@@ -41,9 +41,9 @@ D-36 determina que somente valores financeiros sejam cifrados. Datas financeiras
 
 ## Cache de consultas privadas no navegador
 
-O layout autenticado de `/app` mantém um `QueryClient` do TanStack Query **somente na memória da aba**, escopado ao tenant autorizado. A migração inicial cobre a lista filtrada de lançamentos em `/app/transactions` e as contas e seus saldos em `/app/accounts`. Na primeira visita, o servidor entrega o skeleton do módulo enquanto o navegador busca os dados; uma revisita recente usa o resultado em memória. As leituras usam Route Handlers de sessão, com autorização por tenant nos casos de uso e respostas `Cache-Control: private, no-store`. Chaves distintas incluem todos os filtros da consulta. O cache não persiste em localStorage, IndexedDB nem service worker e é apagado ao sair da conta, desmontar a área privada ou trocar de tenant. Mudanças de sessão são sinalizadas às outras abas para limpar seus caches privados.
+O layout autenticado de `/app` mantém um `QueryClient` do TanStack Query **somente na memória da aba**, escopado ao tenant autorizado. A migração cobre as contas e seus saldos em `/app/accounts`, a lista filtrada de lançamentos em `/app/transactions` e a coleção de importações em `/app/imports`. A coleção de importações usa uma única consulta HTTP autorizada que reúne os campos exibidos dos lotes e só os campos mínimos dos destinos referenciados por eles. Na primeira visita, o servidor entrega o skeleton do módulo enquanto o navegador busca os dados; uma revisita recente usa o resultado em memória. As leituras usam Route Handlers de sessão, com autorização por tenant nos casos de uso e respostas `Cache-Control: private, no-store`. Chaves distintas incluem todos os filtros da consulta. O cache não persiste em localStorage, IndexedDB nem service worker e é apagado ao sair da conta, desmontar a área privada ou trocar de tenant. Mudanças de sessão são sinalizadas às outras abas para limpar seus caches privados.
 
-Após uma mutação confirmada pelo servidor, as consultas privadas relacionadas são invalidadas: consultas visíveis são relidas e resultados inativos são removidos para não mostrar valores antigos na próxima visita. Linhas e agregados financeiros vêm novamente dos casos de uso; a interface não recalcula saldos de forma otimista. As páginas de visão geral, planejamento e detalhes continuam com leituras em Server Components e não fazem parte desta migração experimental. A expansão deve levar cada leitura exibida para uma única fonte de dados, preservar o carregamento inicial e medir o custo de navegação antes de remover leituras do servidor.
+Após uma mutação confirmada pelo servidor, as consultas privadas relacionadas são invalidadas: consultas visíveis são relidas e resultados inativos são removidos para não mostrar valores antigos na próxima visita. Mudanças de importações, contas ou cartões invalidam a coleção de importações, para atualizar tanto os lotes quanto o nome e a instituição do destino. Linhas e agregados financeiros vêm novamente dos casos de uso; a interface não recalcula saldos de forma otimista. As páginas de visão geral, planejamento, detalhes de importação e outras páginas de detalhe continuam com leituras em Server Components e não fazem parte desta migração. A expansão deve levar cada leitura exibida para uma única fonte de dados, preservar o carregamento inicial e medir o custo de navegação antes de remover leituras do servidor.
 
 ## Integrações e jobs
 
