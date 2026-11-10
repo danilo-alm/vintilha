@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Check,
   CircleDot,
+  FileDown,
   FileWarning,
   ListChecks,
   Scale,
@@ -43,6 +44,7 @@ const icons: Record<NotificationType, LucideIcon> = {
   "review-pending": ListChecks,
   "import-incomplete": FileWarning,
   "balance-difference": Scale,
+  "report-pdf-ready": FileDown,
 };
 const review = "/app/notifications";
 

@@ -127,6 +127,13 @@
       "when": 1793577600017,
       "tag": "0018_open_finance",
       "breakpoints": false
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793577600018,
+      "tag": "0019_report_pdf_retention",
+      "breakpoints": false
     }
   ]
 }

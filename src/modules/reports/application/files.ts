@@ -24,6 +24,7 @@ export interface ReportFile {
   status: "pending" | "processing" | "ready" | "failed";
   /** The winning upload attempt, published atomically with ready. */
   objectId: string | null;
+  expiresAt?: string;
 }
 export interface FileClaim {
   file: ReportFile;
@@ -56,7 +57,7 @@ export interface ReportFilesRepository {
   ): Promise<boolean>;
 }
 export const reportFileKey = (
-  context: AccessContext,
+  context: Pick<AccessContext, "tenantId">,
   id: string,
   objectId: string,
 ) => `tenants/${context.tenantId}/reports/${id}/${objectId}`;

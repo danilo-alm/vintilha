@@ -24,15 +24,21 @@ const hour = z.number().int().min(0).max(23);
 const preferencesSchema = z
   .object({
     version: z.number().int().min(0),
-    types: z.record(
-      z.enum(notificationTypes),
-      z
-        .object({
-          enabled: z.boolean(),
-          frequency: z.enum(["immediate", "daily", "weekly"]),
-        })
-        .strict(),
-    ),
+    types: z
+      .partialRecord(
+        z.enum(notificationTypes),
+        z
+          .object({
+            enabled: z.boolean(),
+            frequency: z.enum(["immediate", "daily", "weekly"]),
+          })
+          .strict(),
+      )
+      .refine((types) =>
+        notificationTypes.every(
+          (type) => type === "report-pdf-ready" || types[type] !== undefined,
+        ),
+      ),
     digestHour: hour,
     digestWeekday: z.number().int().min(0).max(6),
     quietStart: hour.nullable(),
@@ -58,6 +64,14 @@ export interface NotificationsRuntime {
   now(): string;
   today(): string;
 }
+interface ReadyReportFile {
+  id: string;
+  reportId: string;
+  locale: string;
+  objectId: string;
+  expiresAt: string;
+}
+
 /** In-app center backed by the worker's deterministic refresh. Reading never triggers writes. */
 export class Notifications {
   constructor(
@@ -67,9 +81,23 @@ export class Notifications {
     private readonly planning: Planning,
     private readonly review: Review,
     private readonly runtime: NotificationsRuntime,
+    private readonly readyReportFiles: (
+      context: AccessContext,
+    ) => Promise<ReadyReportFile[]> = async () => [],
   ) {}
   private preferencesOf(state: NotificationsState) {
-    return state.preferences[0] ?? defaultPreferences(this.runtime.id());
+    const saved = state.preferences[0];
+    if (!saved) return defaultPreferences(this.runtime.id());
+    return {
+      ...saved,
+      types: {
+        ...saved.types,
+        "report-pdf-ready": saved.types["report-pdf-ready"] ?? {
+          enabled: true,
+          frequency: "immediate",
+        },
+      },
+    } satisfies NotificationPreferences;
   }
   private async events(
     session: string | undefined,
@@ -171,6 +199,16 @@ export class Notifications {
     );
     const read = await this.repository.read(readContext);
     const events = await this.events(session, this.preferencesOf(read));
+    for (const file of await this.readyReportFiles(readContext)) {
+      events.push({
+        key: `report-pdf:${file.id}`,
+        type: "report-pdf-ready",
+        signature: file.objectId,
+        severity: "info",
+        params: { expiresAt: file.expiresAt },
+        href: `/app/reports/${file.reportId}?pdfLocale=${file.locale}`,
+      });
+    }
     const context = await this.access.authorize(session, "notifications:write");
     const now = this.runtime.now();
     return this.repository.change(context, (state) => {
@@ -243,11 +281,15 @@ export class Notifications {
     const { version, types, ...rest } = parsed.data;
     return this.repository.change(context, (state) => {
       const current = this.preferencesOf(state);
-      if (!state.preferences.length) state.preferences.push(current);
-      else if (current.version !== version)
+      if (state.preferences.length && current.version !== version)
         throw new ApplicationFailure("conflict");
-      Object.assign(current, rest, { types: { ...current.types, ...types } });
-      return current;
+      const next = {
+        ...current,
+        ...rest,
+        types: { ...current.types, ...types },
+      };
+      state.preferences[0] = next;
+      return next;
     });
   }
 }

@@ -128,7 +128,7 @@ describe("worker PDFs", () => {
           display,
         ] as const,
     ),
-  )("prepares, downloads and protects a PDF (%s)", async (_, display) => {
+  )("notifies off-page and restores a PDF (%s)", async (_, display) => {
     const { context, page } = await signedIn();
     await applyDisplay(context, page, display);
     const account = await seedAccount(context, {
@@ -154,6 +154,45 @@ describe("worker PDFs", () => {
       .getByRole("button", {
         name: display.locale === "en" ? "Prepare PDF" : "Preparar PDF",
         exact: true,
+      })
+      .click();
+    await ui(
+      page.getByRole("status").filter({
+        hasText: display.locale === "en" ? "You can leave" : "Você pode sair",
+      }),
+    ).toBeVisible();
+    await page.goto(`${e2e().origin}/app/reports`);
+    await expect
+      .poll(
+        async () => {
+          const response = await context.request.get(
+            `${e2e().origin}/api/notifications`,
+          );
+          return (await response.json()).items.some(
+            (item: { type: string }) => item.type === "report-pdf-ready",
+          );
+        },
+        { timeout: 45000, interval: 500 },
+      )
+      .toBe(true);
+    const { unread } = await (
+      await context.request.get(`${e2e().origin}/api/notifications/count`)
+    ).json();
+    const badge = page.locator('a[href="/app/notifications"][aria-label]');
+    await ui(badge).toHaveAttribute(
+      "aria-label",
+      display.locale === "en"
+        ? new RegExp(`Notifications, ${unread} unread`, "u")
+        : notificationLabel(unread),
+      { timeout: 20000 },
+    );
+    await page.goto(`${e2e().origin}/app/notifications`);
+    await page
+      .getByRole("link", {
+        name:
+          display.locale === "en"
+            ? /Report PDF ready/u
+            : /PDF do relatório pronto/u,
       })
       .click();
     const link = page.getByRole("link", {

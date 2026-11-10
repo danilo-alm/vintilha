@@ -553,8 +553,47 @@ export function AppShell({
     notificationCountState.source === serverUnread
       ? notificationCountState.count
       : serverUnread;
-  const setUnreadCount = (count: number | null) =>
+  const notificationRequest = useRef<AbortController | null>(null);
+  const setUnreadCount = (count: number | null) => {
+    notificationRequest.current?.abort();
     setNotificationCountState({ source: serverUnread, count });
+  };
+  const notificationHref = notifications?.href;
+  useEffect(() => {
+    if (!notificationHref) return;
+    const refresh = async () => {
+      if (document.hidden || notificationRequest.current) return;
+      const request = new AbortController();
+      notificationRequest.current = request;
+      try {
+        const response = await fetch("/api/notifications/count", {
+          cache: "no-store",
+          signal: request.signal,
+        });
+        if (!response.ok) return;
+        const { unread } = await response.json();
+        if (
+          !request.signal.aborted &&
+          Number.isSafeInteger(unread) &&
+          unread >= 0
+        )
+          setNotificationCountState({ source: serverUnread, count: unread });
+      } catch {
+        // Keep the last known count if an update fails.
+      } finally {
+        if (notificationRequest.current === request)
+          notificationRequest.current = null;
+      }
+    };
+    const interval = setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      notificationRequest.current?.abort();
+      notificationRequest.current = null;
+    };
+  }, [notificationHref, serverUnread]);
   const brand = (
     <Link
       href={homeHref}

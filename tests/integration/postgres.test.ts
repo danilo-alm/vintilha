@@ -17,7 +17,10 @@ import { financialServices } from "@/bootstrap/financial-services";
 import { objectStorageApplication } from "@/bootstrap/storage";
 import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
 import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
-import { PostgresReportFiles } from "@/adapters/postgres/report-files";
+import {
+  PostgresReportFiles,
+  purgeExpiredReportObjects,
+} from "@/adapters/postgres/report-files";
 import {
   ReportFiles,
   reportFileKey,
@@ -292,7 +295,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await migratorPool.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(18);
+    expect(rows[0].count).toBe(19);
     for (const connectionString of [webUrl, workerUrl]) {
       await expect(
         migrateProductionDatabase(
@@ -313,7 +316,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(18);
+    expect(rows[0].count).toBe(19);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -3728,6 +3731,111 @@ describe("persistent worker, service authorization and protected report files", 
     expect((await repository.request(write, report.id, "en")).id).toBe(file.id);
     expect(await files.claim(context, file.id)).toBeNull();
   });
+  it("expires report PDFs and retries object cleanup without deleting a regenerated PDF", async () => {
+    const report = await first.services.reports.saveVersion(first.cookie, {
+      type: "summary",
+      from: "2026-08-01",
+      to: "2026-08-31",
+    });
+    const task = scoped(first.owner, "reports.pdf");
+    const repository = new PostgresReportFiles(task.database);
+    const objects = new Map<string, Uint8Array>();
+    const service = new ReportFiles(
+      task.access,
+      repository,
+      task.services.reports,
+      {
+        put: async (key, bytes) => {
+          objects.set(key, bytes);
+        },
+        get: async (key) => objects.get(key)!,
+        delete: async (key) => {
+          objects.delete(key);
+        },
+      },
+      {
+        seal: async (_context, _id, bytes) => bytes,
+        open: async (_context, _id, bytes) => bytes,
+      },
+      { render: async () => Buffer.from("%PDF- synthetic") },
+      formatWorkerPdf,
+    );
+    const { id } = await service.request(undefined, report.id, {
+      locale: "en",
+    });
+    await service.generate(id);
+    const original = await service.status(undefined, report.id, "en");
+    expect(original).toMatchObject({
+      status: "ready",
+      expiresAt: expect.any(String),
+    });
+    const completed = await admin.query(
+      "SELECT extract(epoch FROM expires_at - completed_at)::int AS seconds FROM vintilha.report_files WHERE id=$1",
+      [id],
+    );
+    expect(completed.rows[0].seconds).toBe(7 * 24 * 60 * 60);
+    expect(
+      (
+        await workerPool.query(
+          "SELECT * FROM vintilha_jobs.expiring_report_objects WHERE file_id=$1",
+          [id],
+        )
+      ).rows,
+    ).toEqual([]);
+    await expect(
+      pool.query("SELECT * FROM vintilha_jobs.expiring_report_objects"),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    await admin.query(
+      "UPDATE vintilha.report_files SET expires_at=now()-interval '1 second' WHERE id=$1",
+      [id],
+    );
+    expect(await service.status(undefined, report.id, "en")).toEqual({
+      id: null,
+      status: "missing",
+    });
+    await expect(
+      service.download(undefined, report.id, "en"),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(
+      await service.request(undefined, report.id, { locale: "en" }),
+    ).toMatchObject({ id, status: "pending" });
+    await service.generate(id);
+    const replacement = await service.status(undefined, report.id, "en");
+    expect(replacement).toMatchObject({ id, status: "ready" });
+    expect(replacement).not.toMatchObject({
+      objectId: "objectId" in original && original.objectId,
+    });
+
+    const deleteObject = vi.fn(async (key: string) => {
+      objects.delete(key);
+    });
+    deleteObject.mockRejectedValueOnce(new Error("Synthetic storage outage"));
+    await admin.query(
+      "UPDATE vintilha_identity.access_accounts SET blocked=true WHERE user_id=$1",
+      [first.owner.actorId],
+    );
+    try {
+      await expect(
+        purgeExpiredReportObjects(workerPool, { delete: deleteObject }),
+      ).rejects.toThrow("Report cleanup incomplete");
+      await purgeExpiredReportObjects(workerPool, { delete: deleteObject });
+      await purgeExpiredReportObjects(workerPool, { delete: deleteObject });
+      const key = `tenants/${first.owner.tenantId}/reports/${id}/${"objectId" in original && original.objectId}`;
+      expect(deleteObject.mock.calls).toEqual([[key], [key]]);
+      expect(objects.has(key)).toBe(false);
+      expect(objects.size).toBe(1);
+    } finally {
+      await admin.query(
+        "UPDATE vintilha_identity.access_accounts SET blocked=false WHERE user_id=$1",
+        [first.owner.actorId],
+      );
+    }
+    expect(await service.download(undefined, report.id, "en")).toMatchObject({
+      bytes: Buffer.from("%PDF- synthetic"),
+    });
+  });
+
   it("renders real localized PDFs to private RustFS using a separate report-file key purpose", async () => {
     const storage = objectStorageApplication()!;
     const native = await first.services.reports.saveVersion(first.cookie, {

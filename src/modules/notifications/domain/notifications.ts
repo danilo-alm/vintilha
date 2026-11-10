@@ -8,6 +8,7 @@ export const notificationTypes = [
   "review-pending",
   "import-incomplete",
   "balance-difference",
+  "report-pdf-ready",
 ] as const;
 export type NotificationType = (typeof notificationTypes)[number];
 /** Never holds an amount, so previews reveal nothing even with values hidden (RF-15). */
@@ -167,6 +168,8 @@ export function visibleNotifications(
       (item) =>
         !item.resolvedAt &&
         item.surfaceAt <= now &&
+        (item.type !== "report-pdf-ready" ||
+          String(item.params.expiresAt) > now) &&
         preferences.types[item.type]?.enabled &&
         !muted,
     )

@@ -15,11 +15,15 @@ import { Money } from "@/modules/transactions/domain/ledger";
 
 export default async function ReportVersionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ pdfLocale?: string | string[] }>;
 }) {
   const { reports, cookie } = await privatePage();
-  const { id } = await params;
+  const [{ id }, { pdfLocale }] = await Promise.all([params, searchParams]);
+  const fileLocale =
+    pdfLocale === "en" || pdfLocale === "pt-BR" ? pdfLocale : undefined;
   const t = await getTranslations("ReportsUI");
   const r = await getTranslations("Reports");
   let version;
@@ -53,7 +57,7 @@ export default async function ReportVersionPage({
         }
         actions={
           <>
-            <PdfDownload versionId={version.id} />
+            <PdfDownload versionId={version.id} fileLocale={fileLocale} />
             <Button asChild variant="outline">
               <a href={`/api/reports/versions/${version.id}/csv`} download>
                 <FileSpreadsheet aria-hidden="true" />

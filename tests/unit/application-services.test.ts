@@ -607,7 +607,11 @@ describe("notification center", () => {
       byType: { "import-incomplete": 0, "balance-difference": 0 },
     },
   };
-  async function setup(change: Partial<typeof quiet> = {}) {
+  async function setup(
+    change: Partial<typeof quiet> = {},
+    reportFiles?: ConstructorParameters<typeof Notifications>[6],
+    clock = runtime.now,
+  ) {
     const context = await workspace();
     const state: NotificationsState = { notifications: [], preferences: [] };
     const data = { ...quiet, ...change };
@@ -629,7 +633,8 @@ describe("notification center", () => {
         }),
       } as never,
       { counts: async () => data.counts } as never,
-      { ...runtime, today: () => today },
+      { ...runtime, now: clock, today: () => today },
+      reportFiles,
     );
     return { ...context, notifications, state };
   }
@@ -646,6 +651,44 @@ describe("notification center", () => {
     expect((await notifications.center(session)).unread).toBe(0);
     expect(state).toEqual(before);
   });
+  it("alerts once per PDF generation, defaults older preferences, and hides expired downloads", async () => {
+    let clock = now;
+    const file = {
+      id: "synthetic-pdf",
+      reportId: "synthetic-version",
+      objectId: "first-upload",
+      locale: "en",
+      expiresAt: "2026-11-08T12:00:00.000Z",
+    };
+    const { notifications, session, state } = await setup(
+      {},
+      async () => [file],
+      () => clock,
+    );
+    const oldPreferences = defaultPreferences("legacy");
+    Reflect.deleteProperty(oldPreferences.types, "report-pdf-ready");
+    state.preferences.push(oldPreferences);
+
+    const initial = await notifications.refresh(session);
+    expect(initial.unread).toBe(1);
+    expect(initial.items[0]).toMatchObject({
+      type: "report-pdf-ready",
+      href: "/app/reports/synthetic-version?pdfLocale=en",
+      params: { expiresAt: file.expiresAt },
+    });
+    await notifications.markRead(session, "all");
+    expect((await notifications.refresh(session)).unread).toBe(0);
+    clock = file.expiresAt;
+    expect((await notifications.center(session)).items).toEqual([]);
+    expect(await notifications.unread(session)).toBe(0);
+
+    file.objectId = "replacement-upload";
+    file.expiresAt = "2026-11-15T12:00:00.000Z";
+    const regenerated = await notifications.refresh(session);
+    expect(regenerated.unread).toBe(1);
+    expect(regenerated.items[0]?.id).toBe(initial.items[0]?.id);
+  });
+
   it("stays silent with nothing to say", async () => {
     const { notifications, session } = await setup();
     await expect(notifications.refresh(session)).resolves.toMatchObject({

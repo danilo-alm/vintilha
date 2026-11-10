@@ -108,6 +108,7 @@ Critérios RF-19/RF-23/RF-24/RF-25: conversa vazia identificada; campo acessíve
 - A central interna recebe a disponibilidade do relatório. Envio por e-mail ou mensageria depende de canal que ainda será escolhido.
 - Permitir filtros salvos, detalhamento e exportação em PDF e dados tabulares.
 - Cada versão gerada preserva data, dados/filtros considerados e ressalvas. Regenerar após correções cria uma versão identificada e não altera silenciosamente o documento anterior.
+- A preparação do PDF de uma versão salva continua no worker após sair da página. O aviso na central abre a versão com a opção de baixar o PDF no idioma solicitado. Ao retornar à versão, a interface recupera o estado e oferece o download por sete dias após a geração. Depois desse prazo, o worker remove o PDF e a mesma versão pode ser exportada de novo. Veja o [fluxo de PDF](worker.md#pdf-e-arquivos).
 - PDFs e arquivos de relatório privados persistidos ficam no object storage, com acesso autorizado e criptografia conforme [segurança multi-tenant](seguranca-multitenant.md). Banco, conversas, evidências arquivadas e tarefas também precisam respeitar proteção e isolamento.
 - Conteúdo arquivado e links para registros atuais devem indicar quando os dados foram corrigidos depois do fechamento.
 - Gráficos e textos não podem esconder que o mês está em andamento ou que uma instituição está sem atualização.

@@ -13,7 +13,10 @@ import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
 import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
 import { PersistentTasks } from "@/adapters/jobs/queue";
 import { TenantDatabase } from "@/adapters/postgres/tenant-database";
-import { PostgresReportFiles } from "@/adapters/postgres/report-files";
+import {
+  PostgresReportFiles,
+  purgeExpiredReportObjects,
+} from "@/adapters/postgres/report-files";
 import { ReportFiles } from "@/modules/reports/application/files";
 import {
   isApplicationFailure,
@@ -206,6 +209,7 @@ export async function startWorker(
         }
         await email.run();
         await tickerCatalogSync?.runIfDue();
+        if (storage) await purgeExpiredReportObjects(operationalPool, storage);
         failure = null;
         await heartbeat();
         await operationalPool.query(

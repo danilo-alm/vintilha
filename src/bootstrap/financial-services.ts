@@ -3,6 +3,7 @@ import type { IdentityAccess } from "@/modules/access/application/access";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { TenantDatabase } from "@/adapters/postgres/tenant-database";
+import { PostgresReportFiles } from "@/adapters/postgres/report-files";
 import { PostgresAccounts } from "@/adapters/postgres/accounts";
 import { PostgresLedger } from "@/adapters/postgres/ledger";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -47,6 +48,7 @@ export function financialServices(
   const sharingRepository = new PostgresSharing(database, keys);
   const notificationsRepository = new PostgresNotifications(database, keys);
   const reportsRepository = new PostgresReports(database, keys);
+  const reportFiles = new PostgresReportFiles(database);
   const accounts = new Accounts(access, accountRepository);
   const ledger = new Ledger(
     access,
@@ -137,6 +139,7 @@ export function financialServices(
       planning,
       review,
       runtime,
+      (context) => reportFiles.readyForNotifications(context),
     ),
     reports: new Reports(
       access,

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LayoutDashboard, Wallet } from "lucide-react";
 import { ThemeProvider } from "next-themes";
@@ -38,6 +44,25 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("link", { name: /pular|conteúdo/iu }),
     ).toHaveAttribute("href", "#main");
+  });
+  it("updates the bell when notifications arrive while another page is open", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = stubFetch(jsonResponse({ unread: 1 }));
+      shell({ notifications: { href: "/app/notifications", count: 0 } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15000);
+      });
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/notifications/count",
+        expect.objectContaining({ cache: "no-store" }),
+      );
+      expect(
+        screen.getByRole("link", { name: "Notificações, 1 não lida" }),
+      ).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("marks the current area, including its sub-pages", () => {
     navigation.pathname = "/app/accounts/123";

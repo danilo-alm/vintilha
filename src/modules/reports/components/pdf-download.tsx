@@ -10,19 +10,29 @@ import {
   type MutationFailure,
 } from "@/modules/transactions/components/mutation";
 
-type PdfStatus = "pending" | "processing" | "ready" | "failed";
-type ActionStatus = "idle" | "requesting" | PdfStatus | "delayed";
+type PdfStatus = "missing" | "pending" | "processing" | "ready" | "failed";
+type ActionStatus = "checking" | "requesting" | PdfStatus | "delayed";
 
-function pdfStatus(value: unknown): PdfStatus {
+function pdfStatus(value: unknown): {
+  status: PdfStatus;
+  expiresAt: string | null;
+} {
   if (value && typeof value === "object" && "status" in value) {
     const status = value.status;
     if (
+      status === "missing" ||
       status === "pending" ||
       status === "processing" ||
       status === "ready" ||
       status === "failed"
     )
-      return status;
+      return {
+        status,
+        expiresAt:
+          "expiresAt" in value && typeof value.expiresAt === "string"
+            ? value.expiresAt
+            : null,
+      };
   }
   throw new Error("Invalid PDF status");
 }
@@ -38,8 +48,15 @@ function responseFailure(status: number): MutationFailure {
 }
 
 /** A locale/version change starts a separate action and cancels the previous poll. */
-export function PdfDownload({ versionId }: { versionId: string }) {
-  const locale = useLocale() === "en" ? "en" : "pt-BR";
+export function PdfDownload({
+  versionId,
+  fileLocale,
+}: {
+  versionId: string;
+  fileLocale?: "pt-BR" | "en";
+}) {
+  const language = useLocale();
+  const locale = fileLocale ?? (language === "en" ? "en" : "pt-BR");
   return (
     <PdfAction
       key={`${versionId}:${locale}`}
@@ -58,17 +75,19 @@ function PdfAction({
 }) {
   const t = useTranslations("ReportsUI");
   const hydrated = useHydrated();
-  const [status, setStatus] = useState<ActionStatus>("idle");
+  const [status, setStatus] = useState<ActionStatus>("checking");
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [error, setError] = useState<MutationFailure | null>(null);
   const request = useRef<AbortController | null>(null);
   const baseUrl = `/api/reports/versions/${encodeURIComponent(versionId)}/pdf`;
   const busy = status === "pending" || status === "processing";
   const pending = busy || status === "requesting";
+  const watching = busy || status === "checking";
 
   useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
-    if (!busy) return;
+    if (!watching) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let attempts = 0;
@@ -86,9 +105,10 @@ function PdfAction({
         }
         const next = pdfStatus(await response.json());
         if (controller.signal.aborted) return;
-        setStatus(next);
-        if (next === "failed") setError("unavailable");
-        if (next === "pending" || next === "processing") {
+        setStatus(next.status);
+        setExpiresAt(next.expiresAt);
+        if (next.status === "failed") setError("unavailable");
+        if (next.status === "pending" || next.status === "processing") {
           if (++attempts < 80) timer = setTimeout(poll, 1500);
           else setStatus("delayed");
         }
@@ -99,15 +119,27 @@ function PdfAction({
         }
       }
     };
-    timer = setTimeout(poll, 1500);
+    void poll();
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [baseUrl, busy, locale]);
+  }, [baseUrl, locale, watching]);
+
+  useEffect(() => {
+    if (status !== "ready" || !expiresAt) return;
+    const remaining = Date.parse(expiresAt) - Date.now();
+    if (!(remaining > 0)) return;
+    const timer = setTimeout(() => setStatus("checking"), remaining);
+    return () => clearTimeout(timer);
+  }, [expiresAt, status]);
 
   async function prepare() {
-    if (pending || request.current) return;
+    if (watching || pending || request.current) return;
+    if (status === "delayed") {
+      setStatus("checking");
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setError(null);
@@ -127,8 +159,9 @@ function PdfAction({
       }
       const next = pdfStatus(await response.json());
       if (controller.signal.aborted) return;
-      setStatus(next);
-      if (next === "failed") setError("unavailable");
+      setStatus(next.status);
+      setExpiresAt(next.expiresAt);
+      if (next.status === "failed") setError("unavailable");
     } catch {
       if (!controller.signal.aborted) {
         setError("unavailable");
@@ -152,8 +185,8 @@ function PdfAction({
         <Button
           variant="outline"
           size="sm"
-          disabled={!hydrated || pending}
-          aria-busy={pending}
+          disabled={!hydrated || watching || pending}
+          aria-busy={watching || pending}
           onClick={prepare}
         >
           {pending ? (
@@ -166,23 +199,25 @@ function PdfAction({
           )}
           {pending
             ? t("pdfPreparing")
-            : status === "failed" || status === "delayed"
-              ? t("pdfRetry")
-              : t("pdfPrepare")}
+            : status === "delayed"
+              ? t("pdfCheck")
+              : status === "failed"
+                ? t("pdfRetry")
+                : t("pdfPrepare")}
         </Button>
       )}
       <p
         role="status"
         className={
-          status === "delayed"
+          busy || status === "delayed"
             ? "max-w-64 text-xs leading-4 text-muted-foreground"
             : "sr-only"
         }
       >
         {status === "ready"
           ? t("pdfReady")
-          : pending
-            ? t("pdfPreparing")
+          : busy
+            ? t("pdfBackground")
             : status === "delayed"
               ? t("pdfDelayed")
               : ""}
