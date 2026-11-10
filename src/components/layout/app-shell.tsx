@@ -351,6 +351,7 @@ function MobileNavigation({
   const [rendered, setRendered] = useState(false);
   if (open && !rendered) setRendered(true);
   const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocusWithRing = useRef(false);
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   useExitAnimation(dialog, rendered && !open, () => setRendered(false));
 
@@ -378,7 +379,16 @@ function MobileNavigation({
       const desktopCurrentLink = document.querySelector<HTMLElement>(
         'aside nav a[aria-current="page"]',
       );
-      (visibleTrigger ?? desktopCurrentLink)?.focus({ preventScroll: true });
+      if (visibleTrigger) {
+        visibleTrigger.toggleAttribute(
+          "data-suppress-focus-ring",
+          !restoreFocusWithRing.current,
+        );
+        visibleTrigger.focus({ preventScroll: true });
+      } else {
+        triggerElement?.removeAttribute("data-suppress-focus-ring");
+        desktopCurrentLink?.focus({ preventScroll: true });
+      }
     };
   }, [dialog, rendered]);
 
@@ -391,8 +401,21 @@ function MobileNavigation({
         aria-controls={id}
         aria-haspopup="dialog"
         aria-expanded={open}
+        onPointerDown={() => {
+          restoreFocusWithRing.current = false;
+        }}
+        onKeyDown={() => {
+          restoreFocusWithRing.current = true;
+          trigger.current?.removeAttribute("data-suppress-focus-ring");
+        }}
+        onBlur={(event) =>
+          event.currentTarget.removeAttribute("data-suppress-focus-ring")
+        }
         onClick={() => setOpen(true)}
-        className={cn(iconButton, "shrink-0 text-foreground")}
+        className={cn(
+          iconButton,
+          "shrink-0 text-foreground data-[suppress-focus-ring]:focus-visible:outline-none",
+        )}
       >
         <Menu aria-hidden="true" className="size-[19px]" />
       </button>
@@ -407,6 +430,12 @@ function MobileNavigation({
         onCancel={(event) => {
           event.preventDefault();
           setOpen(false);
+        }}
+        onPointerDown={() => {
+          restoreFocusWithRing.current = false;
+        }}
+        onKeyDown={() => {
+          restoreFocusWithRing.current = true;
         }}
         onClick={(event) => {
           if (event.target === event.currentTarget) setOpen(false);

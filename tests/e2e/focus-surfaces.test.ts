@@ -37,6 +37,41 @@ describe("focus ring", () => {
     expect(await ring(page)).toBe(false);
   });
 
+  it("hides the pointer-close outline and keeps the keyboard-close outline", async () => {
+    const { context, page } = await signedIn();
+    await applyDisplay(context, page, { ...display, width: 390 });
+    await page.goto(`${e2e().origin}/app`);
+    const trigger = page.getByRole("button", {
+      name: "Open navigation",
+      exact: true,
+    });
+    await trigger.click();
+    await page
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .click();
+    await ui(trigger).toBeFocused();
+    expect(await ring(page)).toBe(false);
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await ui(trigger).toBeFocused();
+    expect(await ring(page)).toBe(true);
+    await trigger.evaluate((button) =>
+      button.setAttribute("data-suppress-focus-ring", ""),
+    );
+    expect(await ring(page)).toBe(false);
+    await trigger.evaluate((button) =>
+      button.removeAttribute("data-suppress-focus-ring"),
+    );
+    expect(await ring(page)).toBe(true);
+
+    await page.keyboard.press("Enter");
+    await ui(page.locator("dialog[open]")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await ui(trigger).toBeFocused();
+    expect(await ring(page)).toBe(true);
+  });
+
   it("does not mark a failed sign-in notice as selected", async () => {
     const { context, page } = await signedIn();
     await context.clearCookies();

@@ -142,6 +142,41 @@ describe("AppShell", () => {
       ).not.toHaveFocus();
       expect(document.body.style.overflow).toBe("hidden");
     });
+    it("suppresses the restored trigger outline after pointer close until focus moves", async () => {
+      shell();
+      const trigger = screen.getByRole("button", { name: "Abrir navegação" });
+      Object.defineProperty(trigger, "getClientRects", {
+        configurable: true,
+        value: () => [{ width: 1, height: 1 }],
+      });
+      const user = await openDrawer();
+      await user.click(
+        screen.getByRole("button", {
+          name: "Fechar navegação",
+          hidden: true,
+        }),
+      );
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(trigger).toHaveAttribute("data-suppress-focus-ring");
+      trigger.blur();
+      expect(trigger).not.toHaveAttribute("data-suppress-focus-ring");
+    });
+    it("keeps the restored trigger outline after a keyboard close", async () => {
+      shell();
+      const trigger = screen.getByRole("button", { name: "Abrir navegação" });
+      Object.defineProperty(trigger, "getClientRects", {
+        configurable: true,
+        value: () => [{ width: 1, height: 1 }],
+      });
+      await openDrawer();
+      fireEvent.keyDown(drawer(), { key: "Escape" });
+      fireEvent(
+        drawer(),
+        new Event("cancel", { cancelable: true, bubbles: true }),
+      );
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(trigger).not.toHaveAttribute("data-suppress-focus-ring");
+    });
     it.each([
       [
         "its button",
