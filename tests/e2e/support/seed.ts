@@ -156,7 +156,7 @@ export async function seedFinancialSpace(context: BrowserContext) {
     costs: "1.00",
     note: "",
   });
-  const reconciliation = await post("/api/reconciliations", {
+  const { reconciliation } = await post("/api/reconciliations", {
     requestId: randomUUID(),
     accountId: account.id,
     from: daysAgo(30),
@@ -183,7 +183,7 @@ export async function seedFinancialSpace(context: BrowserContext) {
     from: `${month}-01`,
     to: today,
   });
-  const shared = await post("/api/sharing", {
+  const { expense: shared } = await post("/api/sharing", {
     requestId: randomUUID(),
     entryId: null,
     description: "Jantar sintético",

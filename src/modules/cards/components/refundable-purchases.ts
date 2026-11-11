@@ -12,9 +12,12 @@ export interface RefundablePurchase {
  * are plain text and would otherwise reveal values in privacy mode.
  */
 export function refundablePurchases(
-  charges: readonly Charge[],
+  charges: readonly Pick<
+    Charge,
+    "id" | "kind" | "amount" | "refundOf" | "description" | "date"
+  >[],
   formatDay: (date: string) => string,
-  editing?: Charge,
+  editing?: Pick<Charge, "id" | "refundOf">,
 ): RefundablePurchase[] {
   return charges
     .filter((charge) => charge.kind === "purchase")

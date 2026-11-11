@@ -231,7 +231,21 @@ export interface Leg {
   amount: string;
   currency: CurrencyCode;
 }
-export function legs(entry: EntryDetails): Leg[] {
+export function legs(
+  entry: Pick<
+    EntryDetails,
+    | "kind"
+    | "amount"
+    | "currency"
+    | "accountId"
+    | "destinationAccountId"
+    | "date"
+    | "destinationDate"
+    | "direction"
+    | "destinationAmount"
+    | "destinationCurrency"
+  >,
+): Leg[] {
   const value = new Money(entry.amount);
   const currency = entry.currency;
   if (entry.kind === "transfer")

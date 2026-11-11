@@ -48,7 +48,13 @@ function Cell({ section, cell }: { section: ReportSection; cell: ReportCell }) {
   return <>{cell.value}</>;
 }
 
-function SectionTable({ section }: { section: ReportSection }) {
+function SectionTable({
+  section,
+  totalRows = section.rows.length,
+}: {
+  section: ReportSection;
+  totalRows?: number;
+}) {
   const t = useTranslations("Reports");
   const ui = useTranslations("ReportsUI");
   const title = t(`section_${section.key}` as Key);
@@ -110,9 +116,9 @@ function SectionTable({ section }: { section: ReportSection }) {
           </table>
         </TableFrame>
       )}
-      {section.rows.length > rows.length && (
+      {totalRows > rows.length && (
         <p className="border-t border-divider px-4 py-2 text-xs leading-4 text-muted-foreground">
-          {ui("rowsCut", { shown: rows.length, total: section.rows.length })}
+          {ui("rowsCut", { shown: rows.length, total: totalRows })}
         </p>
       )}
     </Panel>
@@ -123,9 +129,11 @@ function SectionTable({ section }: { section: ReportSection }) {
 export function ReportDocumentView({
   document,
   headerActions,
+  totalRows,
 }: {
   document: ReportDocument;
   headerActions?: React.ReactNode;
+  totalRows?: Record<string, number>;
 }) {
   const t = useTranslations("Reports");
   const format = useFormatter();
@@ -173,7 +181,10 @@ export function ReportDocumentView({
             key={section.key}
             className={cn("min-w-0", wide(section) && "lg:col-span-2")}
           >
-            <SectionTable section={section} />
+            <SectionTable
+              section={section}
+              totalRows={totalRows?.[section.key]}
+            />
           </div>
         ))}
       </div>

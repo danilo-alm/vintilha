@@ -1,10 +1,16 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import { InstitutionIdentity } from "@/components/financial/institution-identity";
 import { findInstitution } from "@/modules/institutions/catalog";
 import type { Card } from "../domain/card";
 
-export async function CardIdentity({ card }: { card: Card }) {
-  const t = await getTranslations("Cards");
+export function CardIdentity({
+  card,
+}: {
+  card: Pick<Card, "institutionId" | "last4" | "product">;
+}) {
+  const t = useTranslations("Cards");
   const institution = findInstitution(card.institutionId);
   return (
     <InstitutionIdentity

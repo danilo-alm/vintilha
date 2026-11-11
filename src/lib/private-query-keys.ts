@@ -9,13 +9,24 @@ export const privateQueryKeys = {
   cards: (month: string) => ["private", "cards", month] as const,
   imports: ["private", "imports"] as const,
   overview: (query: string) =>
-    ["private", "overview", canonicalQuery(query)] as const,
+    ["private", "overview", canonicalQuery(query, true)] as const,
   planning: ["private", "planning"] as const,
+  planningSummary: ["private", "planning", "summary"] as const,
+  planningPage: (section: string, query: string) =>
+    [
+      "private",
+      "planning",
+      "page",
+      section,
+      canonicalQuery(query, true),
+    ] as const,
+  investmentsHome: ["private", "investments", "home"] as const,
+  investmentsNetWorth: ["private", "investments", "net-worth"] as const,
 };
 
-export function canonicalQuery(query: string) {
+export function canonicalQuery(query: string, preserveEmpty = false) {
   const entries = [...new URLSearchParams(query)]
-    .filter(([, value]) => value !== "")
+    .filter(([, value]) => preserveEmpty || value !== "")
     .sort(
       ([aKey, aValue], [bKey, bValue]) =>
         (aKey < bKey ? -1 : aKey > bKey ? 1 : 0) ||
@@ -36,7 +47,8 @@ export function privateMutationResources(
   if (pathname === "/api/ledger/batch/preview") return [];
   if (
     /^\/api\/imports\/preview$/.test(pathname) ||
-    /^\/api\/cards\/[^/]+\/terms-preview$/.test(pathname)
+    /^\/api\/cards\/[^/]+\/terms-preview$/.test(pathname) ||
+    pathname === "/api/planning/scenarios/run"
   )
     return [];
   if (
@@ -47,10 +59,27 @@ export function privateMutationResources(
       body.apply !== true)
   )
     return [];
+  if (/^\/api\/ledger\/rules(\/|$)/.test(pathname))
+    return /^\/api\/ledger\/rules\/[^/]+\/apply$/.test(pathname)
+      ? ([
+          "ledger",
+          "overview",
+          "planning",
+          "accounts/detail",
+          "balances/reconciliation",
+        ] as const)
+      : [];
+  if (/^\/api\/ledger\/labels(\/|$)/.test(pathname))
+    return [
+      "ledger",
+      "overview",
+      "planning",
+      "accounts/detail",
+      "cards/detail",
+      "balances/reconciliation",
+    ] as const;
   if (
-    /^\/api\/ledger\/(entries|transfers|batch|rates|labels|rules)(\/|$)/.test(
-      pathname,
-    ) ||
+    /^\/api\/ledger\/(entries|transfers|batch|rates)(\/|$)/.test(pathname) ||
     /^\/api\/accounts(\/|$)/.test(pathname) ||
     /^\/api\/reconciliations(\/|$)/.test(pathname) ||
     /^\/api\/imports(\/|$)/.test(pathname) ||
@@ -71,6 +100,33 @@ export function privateMutationResources(
       body && typeof body === "object" && "action" in body
         ? body.action
         : undefined;
+    const accountIdentityWrite =
+      (pathname === "/api/accounts" && verb === "POST") ||
+      (pathname === "/api/accounts/order" && verb === "PUT") ||
+      (verb === "PATCH" &&
+        /^\/api\/accounts\/[^/]+$/.test(pathname) &&
+        (action === "edit" || action === "archive"));
+    if (
+      /^\/api\/ledger\/(entries|transfers|batch|rates)(\/|$)/.test(pathname) ||
+      /^\/api\/imports(\/|$)/.test(pathname) ||
+      /^\/api\/open-finance\/[^/]+\/(confirm|sync)$/.test(pathname) ||
+      /^\/api\/sharing\/[^/]+\/settle$/.test(pathname) ||
+      /^\/api\/cards\/[^/]+\/payments$/.test(pathname) ||
+      /^\/api\/planning\/recurrences\/[^/]+\/pay$/.test(pathname) ||
+      /^\/api\/reconciliations\/[^/]+\/adjust$/.test(pathname)
+    )
+      resources.push("reports");
+    if (/^\/api\/sharing(\/|$)/.test(pathname) || accountIdentityWrite)
+      resources.push("sharing");
+    resources.push("investments/net-worth");
+    if (
+      /^\/api\/ledger\/(entries|batch)(\/|$)/.test(pathname) ||
+      /^\/api\/imports(\/|$)/.test(pathname) ||
+      /^\/api\/planning\/recurrences\/[^/]+\/pay$/.test(pathname) ||
+      /^\/api\/sharing\/[^/]+\/settle$/.test(pathname) ||
+      accountIdentityWrite
+    )
+      resources.push("investments/asset");
     if (
       /^\/api\/imports(\/|$)/.test(pathname) ||
       /^\/api\/open-finance\/[^/]+\/sync$/.test(pathname) ||
@@ -87,10 +143,26 @@ export function privateMutationResources(
       /^\/api\/open-finance\/[^/]+\/(confirm|sync)$/.test(pathname)
     )
       resources.push("cards");
+    if (
+      (pathname === "/api/imports/operations" &&
+        body &&
+        typeof body === "object" &&
+        "apply" in body &&
+        body.apply === true) ||
+      /^\/api\/open-finance\/[^/]+\/(confirm|sync)$/.test(pathname)
+    )
+      resources.push("investments");
     return resources;
   }
+  if (/^\/api\/planning\/(scenarios|envelopes)(\/|$)/.test(pathname))
+    return ["planning"] as const;
   if (/^\/api\/planning(\/|$)/.test(pathname))
     return ["planning", "overview"] as const;
+  if (/^\/api\/investments(\/|$)/.test(pathname))
+    return ["investments", "overview"] as const;
+  if (/^\/api\/sharing(\/|$)/.test(pathname)) return ["sharing"] as const;
+  if (/^\/api\/reports(\/|$)/.test(pathname)) return ["reports"] as const;
+  if (pathname === "/api/review/dismiss") return ["overview"] as const;
   const action =
     body && typeof body === "object" && "action" in body
       ? body.action
@@ -100,7 +172,14 @@ export function privateMutationResources(
     /^\/api\/cards\/[^/]+$/.test(pathname) &&
     action === "edit"
   )
-    return ["cards", "imports"] as const;
-  if (/^\/api\/cards(\/|$)/.test(pathname)) return ["cards"] as const;
+    return [
+      "cards",
+      "imports",
+      "planning",
+      "overview",
+      "investments/net-worth",
+    ] as const;
+  if (/^\/api\/cards(\/|$)/.test(pathname))
+    return ["cards", "planning", "overview", "investments/net-worth"] as const;
   return [];
 }

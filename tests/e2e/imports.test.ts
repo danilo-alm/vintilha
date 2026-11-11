@@ -62,7 +62,13 @@ it("reuses the import collection on return and refreshes it after a destination 
   const batch = batchResult.batch as { id: string };
 
   const collectionReads: string[] = [];
+  let detailReads = 0;
   page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === `/api/imports/${batch.id}/page`
+    )
+      detailReads += 1;
     if (
       request.method() === "GET" &&
       new URL(request.url()).pathname === "/api/imports"
@@ -85,6 +91,13 @@ it("reuses the import collection on return and refreshes it after a destination 
   await page.locator('a[href="/app/imports"]').first().click();
   await ui(batchLink).toBeVisible();
   expect(collectionReads).toHaveLength(1);
+  await batchLink.click();
+  await ui(
+    page.getByRole("heading", { name: "fatura-sintetica.csv" }),
+  ).toBeVisible();
+  expect(detailReads).toBe(1);
+  await page.locator('a[href="/app/imports"]').first().click();
+  await ui(batchLink).toBeVisible();
 
   await page.locator('a[href="/app/cards"]').first().click();
   await ui(

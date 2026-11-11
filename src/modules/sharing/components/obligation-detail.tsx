@@ -1,19 +1,20 @@
+"use client";
+
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { ArrowLeftRight, HandCoins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import { dateFormatters } from "@/modules/planning/components/format";
 import { me, type Settlement } from "../domain/sharing";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { Money } from "@/modules/transactions/domain/ledger";
 import { DeleteSplit } from "./delete-split";
 import { SettleAction } from "./settle-form";
 
-export async function ObligationDetail({
+export function ObligationDetail({
   item,
   accounts,
   today,
@@ -31,8 +32,13 @@ export async function ObligationDetail({
   accounts: { id: string; nickname: string }[];
   today: string;
 }) {
-  const t = await getTranslations("Sharing");
-  const { day } = await dateFormatters();
+  const t = useTranslations("Sharing");
+  const { dateTime } = useFormatter();
+  const day = (value: string) =>
+    dateTime(new Date(`${value}T12:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
   const iReceive = item.creditor === me;
   const other = iReceive ? item.debtor : item.creditor;
   const hasOpen = new Money(item.open).gt(0);

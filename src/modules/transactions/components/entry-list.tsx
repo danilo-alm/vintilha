@@ -23,10 +23,39 @@ import type { AccountView } from "@/modules/accounts/domain/account";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { cn } from "@/lib/utils";
 import type { Ledger } from "../application/ledger";
-import { legs as entryLegs, isCategorized, type Label } from "../domain/ledger";
+import {
+  legs as entryLegs,
+  type EntrySplit,
+  type EntryView,
+  type Label,
+} from "../domain/ledger";
 import { defaultLabelIcon } from "../domain/label-icon";
 import { SelectableLeading } from "./batch-edit";
 import { MoneyValue } from "./money-value";
+
+type MinimalEntryListItem = Pick<
+  EntryView,
+  | "id"
+  | "kind"
+  | "amount"
+  | "currency"
+  | "accountId"
+  | "destinationAccountId"
+  | "date"
+  | "destinationDate"
+  | "destinationAmount"
+  | "destinationCurrency"
+  | "description"
+  | "payee"
+  | "categoryId"
+  | "tagIds"
+  | "status"
+  | "direction"
+> & {
+  splits?: Array<Pick<EntrySplit, "categoryId">> | null;
+  cardPayment?: EntryView["cardPayment"] | boolean;
+  reconciliationId?: EntryView["reconciliationId"] | boolean;
+};
 
 export function formatDay(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, {
@@ -43,9 +72,12 @@ export function EntryList({
   returnQuery,
   selectable = false,
 }: {
-  result: Awaited<ReturnType<Ledger["query"]>>;
-  accounts: AccountView[];
-  labels: Label[];
+  result: Pick<
+    Awaited<ReturnType<Ledger["query"]>>,
+    "evidence" | "pending" | "unconverted" | "filters"
+  > & { entries: Array<EntryView | MinimalEntryListItem> };
+  accounts: Pick<AccountView, "id" | "nickname" | "institutionId">[];
+  labels: Array<Pick<Label, "id" | "name" | "type" | "icon" | "parentId">>;
   /** Inside one account's page the account itself is not repeated on every row. */
   contextAccountId?: string;
   returnQuery?: string;
@@ -91,7 +123,10 @@ export function EntryList({
         const reconciled = !!entry.reconciliationId;
         const moved =
           entry.kind === "adjustment" || entry.kind === "reimbursement";
-        const divided = !!entry.splits?.length;
+        const divided = Boolean(entry.splits?.length);
+        const categorized = entry.splits?.length
+          ? entry.splits.every((part) => part.categoryId !== null)
+          : entry.categoryId !== null;
         const category = entry.categoryId
           ? labelById.get(entry.categoryId)
           : undefined;
@@ -155,7 +190,7 @@ export function EntryList({
               <span
                 className={cn(
                   "inline-flex min-w-0 items-center gap-1",
-                  !isCategorized(entry) && "font-medium text-warning",
+                  !categorized && "font-medium text-warning",
                 )}
               >
                 <Split aria-hidden="true" className="size-3 shrink-0" />

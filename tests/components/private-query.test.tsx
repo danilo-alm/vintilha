@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import {
   invalidatePrivateMutation,
+  privateQueryKeys,
   PrivateQueryError,
   useImportsQuery,
   useLedgerQuery,
@@ -142,10 +143,19 @@ describe("private ledger query", () => {
   it("clears the prior tenant's browser data when the authorized scope changes", () => {
     const first = getPrivateQueryClient("synthetic-tenant-a");
     first.setQueryData(["private", "balances"], [{ balance: "12.34" }]);
+    first.setQueryData(privateQueryKeys.planningSummary, {
+      goals: { totalReserved: "12.34", count: 1 },
+    });
     const second = getPrivateQueryClient("synthetic-tenant-b");
     expect(second).not.toBe(first);
     expect(second.getQueryData(["private", "balances"])).toBeUndefined();
+    expect(
+      second.getQueryData(privateQueryKeys.planningSummary),
+    ).toBeUndefined();
     expect(first.getQueryData(["private", "balances"])).toBeUndefined();
+    expect(
+      first.getQueryData(privateQueryKeys.planningSummary),
+    ).toBeUndefined();
     second.setQueryData(["private", "balances"], [{ balance: "56.78" }]);
     clearPrivateQueryCache();
     expect(second.getQueryData(["private", "balances"])).toBeUndefined();
@@ -179,9 +189,14 @@ describe("private ledger query", () => {
     clearPrivateQueryCache();
     expect(client.getQueryData(["private", "balances"])).toBeUndefined();
     expect(received).toHaveBeenCalledWith(
-      expect.objectContaining({ data: "session-changed" }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: "session-changed",
+          destination: "/login",
+        }),
+      }),
     );
-    expect(assign).toHaveBeenCalledWith("http://vintilha.test/login");
+    expect(assign).not.toHaveBeenCalled();
     listener.close();
     otherTab.close();
     view.unmount();

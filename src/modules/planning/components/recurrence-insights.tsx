@@ -1,4 +1,6 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import { Lightbulb } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
 import { FormDialog } from "@/components/ui/form-dialog";
@@ -11,7 +13,7 @@ import { RecurrenceEditor } from "./recurrence-editor";
  * Hypotheses raised from realized occurrences. Bank data cannot tell whether a service is used, so
  * every sentence reports what changed and leaves the decision to the reader.
  */
-export async function RecurrenceInsights({
+export function RecurrenceInsights({
   signals,
   similar,
   recurrences,
@@ -25,13 +27,13 @@ export async function RecurrenceInsights({
     recurrenceIds: [string, string];
     reason: "name" | "amount";
   }[];
-  recurrences: Recurrence[];
+  recurrences: Omit<Recurrence, "exceptions" | "links">[];
   accounts: { id: string; nickname: string }[];
   categories: { id: string; name: string }[];
   today: string;
 }) {
-  const x = await getTranslations("PlanningExtras");
-  const t = await getTranslations("Planning");
+  const x = useTranslations("PlanningExtras");
+  const t = useTranslations("Planning");
   const known = (id: string) => recurrences.find((r) => r.id === id);
   const shownSignals = signals.filter((s) => known(s.recurrenceId));
   const shownSimilar = similar.filter(

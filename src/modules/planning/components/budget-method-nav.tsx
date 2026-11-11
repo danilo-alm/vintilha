@@ -1,16 +1,18 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import { Mails, Target } from "lucide-react";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 
 /** Limits and envelopes are two optional ways of budgeting, side by side. */
-export async function BudgetMethodNav({
+export function BudgetMethodNav({
   current,
   month,
 }: {
   current: "limits" | "envelopes";
   month?: string;
 }) {
-  const x = await getTranslations("PlanningExtras");
+  const x = useTranslations("PlanningExtras");
   const query = month ? `?month=${month}` : "";
   return (
     <SegmentedNav

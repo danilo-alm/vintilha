@@ -16,7 +16,7 @@ export function RecurrenceEditor({
   today,
   id,
 }: {
-  recurrence?: Recurrence;
+  recurrence?: Omit<Recurrence, "exceptions" | "links">;
   prefill?: Partial<RecurrenceDetails>;
   mode: "create" | "edit" | "future";
   accounts: { id: string; nickname: string }[];

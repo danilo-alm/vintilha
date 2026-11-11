@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Section } from "@/components/ui/panel";
@@ -9,16 +11,16 @@ import { addMonths, type Obligation } from "../domain/card";
 import { DeleteAction } from "./delete-action";
 
 /** Financed invoices and revolving credit: debts of the card, kept apart from its purchases. */
-export async function ObligationList({
+export function ObligationList({
   cardId,
   obligations,
 }: {
   cardId: string;
   obligations: (Obligation & { charges: string })[];
 }) {
-  const t = await getTranslations("CardsExtras");
-  const cardsT = await getTranslations("Cards");
-  const format = await getFormatter();
+  const t = useTranslations("CardsExtras");
+  const cardsT = useTranslations("Cards");
+  const format = useFormatter();
   const month = (cycle: string) =>
     format.dateTime(new Date(`${cycle}-15T12:00:00Z`), {
       month: "short",

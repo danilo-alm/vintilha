@@ -44,7 +44,7 @@ export function ChargeForm({
   purchases: { id: string; label: string; available?: string }[];
   today: string;
   /** Correcting an existing record instead of creating one. */
-  charge?: Charge;
+  charge?: Omit<Charge, "requestId">;
   /** Already refunded from the purchase being corrected; the amount cannot go below it. */
   refunded?: string;
 }) {

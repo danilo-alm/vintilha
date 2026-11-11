@@ -11,6 +11,7 @@ import {
 import type { BalanceReference } from "@/modules/balances/domain/balance";
 import {
   Investments,
+  type InvestmentsRepository,
   type InvestmentsState,
 } from "@/modules/investments/application/investments";
 import {
@@ -398,6 +399,128 @@ const assetInput = {
 };
 
 describe("investments use cases", () => {
+  it("keeps both page projections in the authorized tenant", async () => {
+    const access = new SyntheticWorkspace();
+    const sessionA = access.start().token;
+    const sessionB = access.start().token;
+    const tenantA = (await access.authorize(sessionA, "investments:read"))
+      .tenantId;
+    const empty = (): InvestmentsState => ({
+      assets: [],
+      declarations: [],
+      quotes: [],
+      incomes: [],
+      items: [],
+      operations: [],
+      events: [],
+    });
+    const states = new Map<string, InvestmentsState>([
+      [
+        tenantA,
+        {
+          ...empty(),
+          assets: [{ ...asset, id: randomUUID(), name: "Ativo somente A" }],
+          items: [
+            {
+              id: randomUUID(),
+              version: 1,
+              archived: false,
+              side: "asset",
+              kind: "vehicle",
+              name: "Veículo somente A",
+              value: "9000.00",
+              valueDate: "2026-11-01",
+              principal: null,
+              note: "",
+              history: [],
+            },
+          ],
+        },
+      ],
+    ]);
+    const repository: InvestmentsRepository = {
+      read: async (context) =>
+        structuredClone(states.get(context.tenantId) ?? empty()),
+      change: async () => {
+        throw new Error("not used");
+      },
+    };
+    const investments = new Investments(
+      access,
+      repository,
+      access,
+      access,
+      { summaries: async () => [], balancesOn: async () => new Map() } as never,
+      { allInvoices: async () => ({ cards: [] }) } as never,
+      {
+        id: randomUUID,
+        today: () => "2026-11-10",
+        now: () => "2026-11-10T12:00:00.000Z",
+      },
+    );
+    expect((await investments.home(sessionA)).view.assets[0]?.name).toBe(
+      "Ativo somente A",
+    );
+    expect((await investments.home(sessionB)).view.assets).toEqual([]);
+    expect((await investments.netWorthPage(sessionA)).view.items[0]?.name).toBe(
+      "Veículo somente A",
+    );
+    expect((await investments.netWorthPage(sessionB)).view.items).toEqual([]);
+  });
+
+  it("returns only portfolio and net worth fields used by their private screens", async () => {
+    const { session, investments } = await setup();
+    const savedAsset = await investments.createAsset(session, assetInput);
+    const savedItem = await investments.createItem(session, {
+      side: "asset",
+      kind: "vehicle",
+      name: "Veículo sintético",
+      value: "15000.00",
+      valueDate: "2026-11-01",
+      principal: null,
+      note: "Nota sintética",
+    });
+    await investments.changeItem(session, savedItem.id, {
+      action: "edit",
+      version: savedItem.version,
+      details: {
+        side: "asset",
+        kind: "vehicle",
+        name: "Veículo sintético",
+        value: "14000.00",
+        valueDate: "2026-11-10",
+        principal: null,
+        note: "Nota sintética",
+      },
+    });
+
+    const home = await investments.home(session);
+    expect(home.view.assets).toEqual([
+      {
+        id: savedAsset.id,
+        name: "Fundo Inventado",
+        ticker: "FICT11",
+        assetClass: "fii",
+        archived: false,
+      },
+    ]);
+    expect(home.view.performance).toHaveProperty("firstFlowDate");
+    expect(home.view).not.toHaveProperty("withoutPrice");
+    expect(home.view.performance).not.toHaveProperty("flows");
+    expect(home.series).toHaveLength(12);
+
+    const worth = await investments.netWorthPage(session);
+    expect(worth.view.items).toHaveLength(1);
+    expect(worth.view.items[0]).not.toHaveProperty("history");
+    expect(worth.view.result).not.toHaveProperty("overlaps");
+    expect(worth.series).toHaveLength(12);
+    await expect(investments.home(undefined)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    await expect(investments.netWorthPage(undefined)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
   it("declares positions by effective date, keeps revisions and creates no operation for an unchanged quantity", async () => {
     const { session, investments, broker, checking } = await setup();
     const created = await investments.createAsset(session, assetInput);

@@ -1,5 +1,6 @@
 import {
   ApplicationFailure,
+  isApplicationFailure,
   type AccessContext,
   type IdentityAccess,
 } from "@/modules/access/application/access";
@@ -21,6 +22,7 @@ import {
 import {
   addDays,
   daysBetween,
+  daysInMonthOf,
   isBusinessDay,
   nextBusinessDay,
 } from "../domain/calendar";
@@ -140,6 +142,256 @@ export class Planning {
     /** Creates the movement when an occurrence is marked as paid. */
     private readonly ledgerService?: Pick<Ledger, "create">,
   ) {}
+
+  /** Only the values and rows shown on the planning home; detail remains in each area. */
+  async summary(session: string | undefined) {
+    await this.access.authorize(session, "planning:read");
+    const [budgets, agenda, goals] = await Promise.all([
+      this.budgets(session),
+      this.agenda(session, {}),
+      this.goals(session),
+    ]);
+    let projection: Awaited<ReturnType<Planning["projection"]>> | undefined;
+    try {
+      projection = await this.projection(session, {});
+    } catch (error) {
+      if (
+        !isApplicationFailure(error) ||
+        !["invalid", "notFound"].includes(error.code)
+      )
+        throw error;
+    }
+    return {
+      projection: projection
+        ? {
+            projected: projection.projection.consolidated.projected,
+            until: projection.projection.until,
+          }
+        : null,
+      goals: {
+        totalReserved: goals.totalReserved,
+        count: goals.items.length,
+      },
+      budgets: {
+        count: budgets.items.length,
+        alerts: budgets.items.filter((item) => item.result.state !== "ok")
+          .length,
+        items: budgets.items.slice(0, 5).map(({ budget, result }) => ({
+          id: budget.id,
+          name: budget.name,
+          available: result.available,
+          state: result.state,
+        })),
+      },
+      agenda: agenda.items.slice(0, 5).map((item) => ({
+        type: item.type,
+        refId: item.refId,
+        date: item.date,
+        effectiveDate: item.effectiveDate,
+        title: item.title,
+        amount: item.amount,
+        kind: item.kind,
+      })),
+    };
+  }
+
+  /** The limits screen needs category names and editable budgets, not full label records. */
+  async budgetsPage(session: string | undefined, input: unknown = {}) {
+    await this.access.authorize(session, "planning:read");
+    let view;
+    try {
+      view = await this.budgets(session, input);
+    } catch (error) {
+      if (
+        !isApplicationFailure(error) ||
+        !["invalid", "notFound"].includes(error.code)
+      )
+        throw error;
+      view = await this.budgets(session);
+    }
+    return {
+      ...view,
+      categories: view.categories.map(({ id, name }) => ({ id, name })),
+      archived: view.archived.map(({ id, version, name }) => ({
+        id,
+        version,
+        name,
+      })),
+    };
+  }
+
+  async envelopesPage(session: string | undefined, input: unknown = {}) {
+    await this.access.authorize(session, "planning:read");
+    let view;
+    try {
+      view = await this.envelopes(session, input);
+    } catch (error) {
+      if (
+        !isApplicationFailure(error) ||
+        !["invalid", "notFound"].includes(error.code)
+      )
+        throw error;
+      view = await this.envelopes(session);
+    }
+    return {
+      ...view,
+      categories: view.categories.map(({ id, name }) => ({ id, name })),
+      items: view.items.map(({ envelope, result }) => ({
+        envelope: {
+          id: envelope.id,
+          version: envelope.version,
+          name: envelope.name,
+          categoryIds: envelope.categoryIds,
+        },
+        result,
+      })),
+      archived: view.archived.map(({ id, version, name }) => ({
+        id,
+        version,
+        name,
+      })),
+    };
+  }
+
+  async goalsPage(session: string | undefined) {
+    await this.access.authorize(session, "planning:read");
+    const view = await this.goals(session);
+    const context = await this.access.authorize(session, "accounts:read");
+    const accounts = (await this.accounts.list(context)).map(
+      ({ id, nickname, archived }) => ({ id, nickname, archived }),
+    );
+    const { ledger } = await this.history(session);
+    const categories = ledger.labels
+      .filter((label) => label.type === "category")
+      .map(({ id, name }) => ({ id, name }));
+    const withoutContributions = (goal: Goal) => ({
+      id: goal.id,
+      version: goal.version,
+      status: goal.status,
+      kind: goal.kind,
+      name: goal.name,
+      target: goal.target,
+      deadline: goal.deadline,
+      priority: goal.priority,
+      accountId: goal.accountId,
+      categoryId: goal.categoryId,
+      emergencyMonths: goal.emergencyMonths,
+      essentialCategoryIds: goal.essentialCategoryIds,
+      essentialMonthly: goal.essentialMonthly,
+    });
+    return {
+      view: {
+        today: view.today,
+        items: view.items.map(({ goal, progress }) => ({
+          goal: withoutContributions(goal),
+          progress,
+        })),
+        archived: view.archived.map(withoutContributions),
+        allocations: view.allocations,
+      },
+      accounts,
+      categories,
+    };
+  }
+
+  async projectionPage(session: string | undefined, input: unknown = {}) {
+    await this.access.authorize(session, "planning:read");
+    let view;
+    try {
+      view = await this.projection(session, input);
+    } catch (error) {
+      if (
+        !isApplicationFailure(error) ||
+        !["invalid", "notFound"].includes(error.code)
+      )
+        throw error;
+      view = await this.projection(session);
+    }
+    const scenarios = await this.scenarios(session);
+    const { ledger } = await this.history(session);
+    const categories = ledger.labels
+      .filter((label) => label.type === "category")
+      .map(({ id, name }) => ({ id, name }));
+    return { view, scenarios: { active: scenarios.active }, categories };
+  }
+
+  async agendaPage(
+    session: string | undefined,
+    input: { view?: string; month?: string; from?: string; to?: string } = {},
+  ) {
+    await this.access.authorize(session, "planning:read");
+    const today = this.runtime.today();
+    const month =
+      typeof input.month === "string" &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)
+        ? input.month
+        : today.slice(0, 7);
+    const calendar = input.view === "calendar";
+    const first = `${month}-01`;
+    const last = `${month}-${String(daysInMonthOf(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).padStart(2, "0")}`;
+    const query = calendar
+      ? { from: addDays(first, -7), to: last }
+      : Object.fromEntries(
+          Object.entries({ from: input.from, to: input.to }).filter(
+            ([, value]) => typeof value === "string" && value,
+          ),
+        );
+    let agenda;
+    try {
+      agenda = await this.agenda(session, query);
+    } catch (error) {
+      if (
+        !isApplicationFailure(error) ||
+        !["invalid", "notFound"].includes(error.code)
+      )
+        throw error;
+      agenda = await this.agenda(session);
+    }
+    const recurrences = (await this.recurrences(session)).map(
+      ({ recurrence, next }) => {
+        const shown = {
+          id: recurrence.id,
+          version: recurrence.version,
+          name: recurrence.name,
+          kind: recurrence.kind,
+          amount: recurrence.amount,
+          amountType: recurrence.amountType,
+          unit: recurrence.unit,
+          interval: recurrence.interval,
+          startDate: recurrence.startDate,
+          endDate: recurrence.endDate,
+          accountId: recurrence.accountId,
+          categoryId: recurrence.categoryId,
+          active: recurrence.active,
+        };
+        return { recurrence: shown, next };
+      },
+    );
+    const suggestions = await this.suggestions(session);
+    const insights = await this.recurrenceInsights(session);
+    const context = await this.access.authorize(session, "accounts:read");
+    const accounts = (await this.accounts.list(context)).map(
+      ({ id, nickname, currency, archived }) => ({
+        id,
+        nickname,
+        currency,
+        archived,
+      }),
+    );
+    const { ledger } = await this.history(session);
+    const categories = ledger.labels
+      .filter((label) => label.type === "category")
+      .map(({ id, name }) => ({ id, name }));
+    return {
+      today,
+      agenda,
+      recurrences,
+      suggestions,
+      insights,
+      accounts,
+      categories,
+    };
+  }
 
   // ---- shared reads ----
   /** A divided entry counts once per part, each in its own category. */

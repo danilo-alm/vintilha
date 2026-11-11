@@ -23,7 +23,9 @@ import { findInstitution } from "@/modules/institutions/catalog";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { Overview } from "../application/overview";
 
-export type MonthOverview = Awaited<ReturnType<Overview["month"]>>;
+export type MonthOverview = NonNullable<
+  Awaited<ReturnType<Overview["page"]>>["data"]
+>;
 
 /** Each block is a summary; this is the way to the area that holds the detail. */
 function AreaLink({
@@ -146,29 +148,7 @@ export function InvoicesBlock({
   const t = useTranslations("OverviewExtras");
   const cards = useTranslations("Cards");
   const days = useDays();
-  const rows = invoices
-    .flatMap((card) => [
-      ...card.pending.map((invoice) => ({
-        card,
-        key: `${card.cardId}-${invoice.cycle}`,
-        amount: invoice.outstanding,
-        due: invoice.due,
-        status: invoice.status as string,
-      })),
-      ...(card.open
-        ? [
-            {
-              card,
-              key: `${card.cardId}-open`,
-              amount: card.open.total,
-              due: card.open.due,
-              status: "open",
-            },
-          ]
-        : []),
-    ])
-    .sort((a, b) => a.due.localeCompare(b.due));
-  const shown = rows.slice(0, 5);
+  const shown = invoices.rows;
   return (
     <Panel
       title={t("invoicesTitle")}
@@ -178,8 +158,8 @@ export function InvoicesBlock({
       flush
       actions={
         <AreaLink href="/app/cards" label={t("invoicesOpen")}>
-          {rows.length > shown.length
-            ? t("moreCount", { count: rows.length - shown.length })
+          {invoices.more > 0
+            ? t("moreCount", { count: invoices.more })
             : t("open")}
         </AreaLink>
       }
@@ -188,23 +168,23 @@ export function InvoicesBlock({
         <Empty
           action={
             <AreaLink href="/app/cards">
-              {invoices.length ? t("invoicesOpen") : t("invoicesFirst")}
+              {invoices.hasCards ? t("invoicesOpen") : t("invoicesFirst")}
             </AreaLink>
           }
         >
-          {invoices.length ? t("invoicesClear") : t("invoicesEmpty")}
+          {invoices.hasCards ? t("invoicesClear") : t("invoicesEmpty")}
         </Empty>
       ) : (
         <Rows>
           {shown.map((row) => {
-            const institution = findInstitution(row.card.institutionId);
+            const institution = findInstitution(row.institutionId);
             const overdue =
               row.status === "overdue" ||
               (row.status !== "open" && row.due < today);
             return (
               <Row
-                key={row.key}
-                href={`/app/cards/${row.card.cardId}`}
+                key={`${row.cardId}-${row.cycle}`}
+                href={`/app/cards/${row.cardId}`}
                 lead={
                   <InstitutionMark
                     size="sm"
@@ -213,7 +193,7 @@ export function InvoicesBlock({
                     logo={institution?.logo}
                   />
                 }
-                title={row.card.nickname}
+                title={row.nickname}
                 meta={
                   <>
                     {overdue ? (

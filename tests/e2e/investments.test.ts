@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Page } from "@playwright/test";
 import {
   api,
@@ -12,6 +12,51 @@ import { seedAccount } from "./support/seed";
 import { todayInBrazil } from "@/lib/brazil-date";
 
 setupBrowser();
+
+it("reuses the portfolio and net worth queries while moving between the two pages", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, {
+    locale: "en",
+    theme: "light",
+    width: 1440,
+  });
+  const reads = { home: 0, worth: 0 };
+  page.on("request", (request) => {
+    if (request.method() !== "GET") return;
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/investments/home") reads.home += 1;
+    if (path === "/api/investments/net-worth/page") reads.worth += 1;
+  });
+  const first = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/investments/home",
+  );
+  await page.goto(`${origin}/app/investments`);
+  expect((await first).status()).toBe(200);
+  await ui(
+    page.getByRole("heading", { name: "Investments", exact: true }),
+  ).toBeVisible();
+  const worthLink = page.getByRole("link", {
+    name: "Net worth and debts",
+    exact: true,
+  });
+  await worthLink.click();
+  await ui(
+    page.getByRole("heading", { name: "Net worth and debts", exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => reads.worth).toBe(1);
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await ui(
+    page.getByRole("heading", { name: "Investments", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Net worth and debts", exact: true })
+    .click();
+  await ui(
+    page.getByRole("heading", { name: "Net worth and debts", exact: true }),
+  ).toBeVisible();
+  expect(reads).toEqual({ home: 1, worth: 1 });
+});
 
 async function openAssetDialog() {
   const { context, page } = await signedIn();

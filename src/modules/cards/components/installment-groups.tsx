@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Section } from "@/components/ui/panel";
@@ -11,17 +13,17 @@ import { InstallmentAction } from "./installment-actions";
  * Isolated installments that look like one purchase, plus the ones already associated. Both are
  * inferences: only recorded installments are listed and the missing ones stay unconfirmed.
  */
-export async function InstallmentGroups({
+export function InstallmentGroups({
   cardId,
   charges,
   candidates,
 }: {
   cardId: string;
-  charges: Charge[];
+  charges: Array<Omit<Charge, "requestId">>;
   candidates: InstallmentGroupCandidate[];
 }) {
-  const t = await getTranslations("CardsExtras");
-  const format = await getFormatter();
+  const t = useTranslations("CardsExtras");
+  const format = useFormatter();
   const month = (cycle: string) =>
     format.dateTime(new Date(`${cycle}-15T12:00:00Z`), {
       month: "short",

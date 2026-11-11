@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -29,7 +31,7 @@ const sumOf = (items: ScheduledItem[]) =>
   items.reduce((sum, item) => sum.plus(item.amount), new Money(0));
 
 /** One cycle: its figures first, then its items, each opening the record it came from. */
-export async function InvoiceCard({
+export function InvoiceCard({
   cardId,
   invoice,
   charges,
@@ -40,17 +42,21 @@ export async function InvoiceCard({
   archived,
 }: {
   cardId: string;
-  invoice: Invoice;
-  charges: Charge[];
+  invoice: Omit<Invoice, "payments"> & {
+    payments: Array<
+      Pick<Invoice["payments"][number], "entryId" | "date" | "amount">
+    >;
+  };
+  charges: Array<Pick<Charge, "id" | "planGroupId">>;
   accounts: { id: string; nickname: string }[];
   payAccountId: string | null;
   today: string;
   expanded: boolean;
   archived: boolean;
 }) {
-  const t = await getTranslations("Cards");
-  const extras = await getTranslations("CardsExtras");
-  const format = await getFormatter();
+  const t = useTranslations("Cards");
+  const extras = useTranslations("CardsExtras");
+  const format = useFormatter();
   const day = (value: string) =>
     format.dateTime(new Date(`${value}T12:00:00Z`), {
       dateStyle: "medium",

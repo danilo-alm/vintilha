@@ -29,7 +29,7 @@ export function CardForm({
   cycles = [],
   today,
 }: {
-  card?: Card;
+  card?: Omit<Card, "connectionReference" | "connectionImports">;
   accounts: { id: string; nickname: string }[];
   /** Known invoices of the card, offered as the starting point of new closing or due days. */
   cycles?: readonly string[];

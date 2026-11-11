@@ -16,7 +16,7 @@ export function BudgetEditor({
   defaultMonth,
   restoreOnly = false,
 }: {
-  budget?: Budget;
+  budget?: Partial<Budget> & Pick<Budget, "id" | "version" | "name">;
   categories: { id: string; name: string }[];
   defaultMonth: string;
   restoreOnly?: boolean;

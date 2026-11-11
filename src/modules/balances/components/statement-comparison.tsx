@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { Scale } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,17 +15,17 @@ import type { BalanceSummary } from "../domain/balance";
  * The bank's figure next to the calculated one. Neither replaces the other: the difference is shown
  * so it can be explained, and the next step is conciliating the account.
  */
-export async function StatementComparison({
+export function StatementComparison({
   accountId,
   summary,
   openReconciliationId,
 }: {
   accountId: string;
-  summary: BalanceSummary;
+  summary: Pick<BalanceSummary, "statement" | "currency">;
   openReconciliationId?: string;
 }) {
-  const t = await getTranslations("AccountsExtras");
-  const format = await getFormatter();
+  const t = useTranslations("AccountsExtras");
+  const format = useFormatter();
   const { statement, currency } = summary;
   const action = (
     <Button asChild variant="soft" size="sm">

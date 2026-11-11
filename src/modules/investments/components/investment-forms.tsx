@@ -41,7 +41,17 @@ export function DeclarationForm({
   assetId: string;
   accounts: { id: string; nickname: string }[];
   today: string;
-  declaration?: Declaration;
+  declaration?: Pick<
+    Declaration,
+    | "id"
+    | "version"
+    | "accountId"
+    | "effectiveDate"
+    | "quantity"
+    | "costTotal"
+    | "cause"
+    | "note"
+  >;
 }) {
   const t = useTranslations("Investments");
   const fields: Field[] = [
@@ -401,7 +411,7 @@ export function NetWorthItemForm({
   item,
   today,
 }: {
-  item?: NetWorthItem;
+  item?: Omit<NetWorthItem, "history">;
   today: string;
 }) {
   const t = useTranslations("Investments");

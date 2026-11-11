@@ -191,7 +191,18 @@ export function splitInstallments(total: string, count: number) {
     fromCents(base + (index < remainder ? 1n : 0n)),
   );
 }
-export function schedule(charge: Charge): ScheduledItem[] {
+export function schedule(
+  charge: Pick<
+    Charge,
+    | "id"
+    | "kind"
+    | "description"
+    | "amount"
+    | "installments"
+    | "installmentNumber"
+    | "firstCycle"
+  >,
+): ScheduledItem[] {
   const common = {
     chargeId: charge.id,
     kind: charge.kind,

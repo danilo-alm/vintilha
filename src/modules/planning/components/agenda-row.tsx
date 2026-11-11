@@ -1,19 +1,20 @@
+"use client";
+
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { IconTile } from "@/components/ui/icon-tile";
 import { cn } from "@/lib/utils";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { AgendaItem } from "../application/planning";
 import { agendaCategory, agendaStyle } from "./agenda-categories";
-import { dateFormatters } from "./format";
 import { OccurrenceActions } from "./occurrence-actions";
 
 const linkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline pointer-fine:min-h-6";
 
 /** One agenda event: identity and state beside the name, amount close by, then the next step. */
-export async function AgendaRow({
+export function AgendaRow({
   item,
   today,
   version,
@@ -29,9 +30,14 @@ export async function AgendaRow({
   /** The bill is due on another day; it is listed here because the money leaves today. */
   debitOnly?: boolean;
 }) {
-  const t = await getTranslations("Planning");
-  const x = await getTranslations("PlanningExtras");
-  const { day } = await dateFormatters();
+  const t = useTranslations("Planning");
+  const x = useTranslations("PlanningExtras");
+  const format = useFormatter();
+  const day = (value: string) =>
+    format.dateTime(new Date(`${value}T12:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
   const { occurrence } = item;
   const category = debitOnly ? "debit" : agendaCategory(item);
   const { icon, tone } = agendaStyle[category];

@@ -604,6 +604,8 @@
     "simulating": "Calculating scenario…",
     "title": "Planning",
     "intro": "Budgets, agenda, goals and projections calculated from your records. Nothing here creates real entries.",
+    "loadError": "Planning could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "sections": "Planning sections",
     "tab_overview": "Summary",
     "tab_budgets": "Budgets",
@@ -1798,6 +1800,8 @@
     "calendarClear": "Clear"
   },
   "InvestmentsExtras": {
+    "loadError": "Investments could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "edit": "Edit",
     "delete": "Delete",
     "confirmDelete": "Delete",
@@ -1987,6 +1991,8 @@
     "chargeInvoices": "Invoices it appears on",
     "chargeIsolatedNote": "Only this installment was recorded. The others are neither created nor confirmed.",
     "chargeRefunds": "Refunds of this purchase",
+    "chargeNotFoundTitle": "Purchase not found",
+    "chargeNotFound": "This purchase may have been removed. Return to the card to see its current invoices.",
     "chargeSiblings": "Associated installments",
     "chargeSiblingsNote": "Inferred association. You can undo it on the card page.",
     "linkedTag": "associated by inference",
@@ -2062,6 +2068,8 @@
     "commitmentsIncluding": "Includes invoice installments and revolving credit:"
   },
   "PlanningExtras": {
+    "loadError": "Planning data could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "markPaid": "Mark as paid",
     "markReceived": "Mark as received",
     "paidOn": "Date paid",
@@ -2138,6 +2146,8 @@
   },
   "OverviewExtras": {
     "open": "Open",
+    "loadError": "The overview could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "moreCount": "{count} more",
     "currentMonth": "Current month",
     "accountsFilter": "Accounts analyzed",
@@ -2295,6 +2305,8 @@
   },
   "Reconciliation": {
     "title": "Reconciliation",
+    "loadError": "This reconciliation could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "description": "Check the balance your bank shows against the balance calculated here, account by account and period by period.",
     "back": "Back to reconciliations",
     "start": "Start reconciliation",
@@ -2453,6 +2465,10 @@
     "recurrenceStep": "Confirm or dismiss in the agenda"
   },
   "Imports": {
+    "loadError": "This import batch could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
+    "batchNotFoundTitle": "Import batch not found",
+    "batchNotFoundNote": "This batch may have been removed. Return to imports to see the current list.",
     "pageTitle": "Import and export",
     "pageDescription": "Bring in statements and card bills as CSV or OFX. Nothing is saved until you confirm, and repeating a file does not duplicate what is already in.",
     "newImport": "New import",
@@ -2654,6 +2670,8 @@
   },
   "ReportsUI": {
     "title": "Reports",
+    "loadError": "This report version could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "intro": "See any period on screen, keep versions and close finished months. Everything is calculated from your records, with no AI.",
     "tab_build": "Report",
     "tab_versions": "Versions",
@@ -3053,6 +3071,8 @@
   },
   "Sharing": {
     "title": "Settlements",
+    "loadError": "This record could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "intro": "Split expenses and amounts between people, with what remains to receive or pay.",
     "new": "New record",
     "newNote": "Divide equally, by proportion or by amount. The parts shown here are exactly the ones saved.",

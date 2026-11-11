@@ -307,10 +307,11 @@ describe("account history", () => {
   const description = "Movimento modal sintético";
   let context: BrowserContext;
   let accountId: string;
+  let entryId: string;
   beforeAll(async () => {
     ({ context } = await signedInContext());
     accountId = (await seedAccount(context)).id;
-    await seedEntry(context, accountId, { description });
+    entryId = (await seedEntry(context, accountId, { description })).id;
   });
   const open = async (query = "") => {
     const page = await context.newPage();
@@ -367,6 +368,39 @@ describe("account history", () => {
       `${e2e().origin}/app/accounts/${accountId}?view=expense`,
     );
     await ui(movement).toBeVisible();
+  });
+  it("reuses the private detail query when revisiting from account history", async () => {
+    const page = await context.newPage();
+    await applyDisplay(context, page, english);
+    let reads = 0;
+    await page.route(
+      `**/api/ledger/entries/${entryId}/page**`,
+      async (route) => {
+        reads += 1;
+        await route.continue();
+      },
+    );
+    await page.goto(`${e2e().origin}/app/accounts/${accountId}?view=expense`);
+    const movement = page.getByRole("link", { name: description, exact: true });
+    await ui(movement).toBeVisible();
+    await movement.click();
+    await ui(page).toHaveURL(
+      new RegExp(`/app/transactions/${entryId}\\?`, "u"),
+    );
+    await ui(page.getByRole("heading", { name: description })).toBeVisible();
+    await expect.poll(() => reads).toBe(1);
+
+    await page
+      .getByRole("link", { name: "Back to account", exact: true })
+      .click();
+    await ui(page).toHaveURL(
+      `${e2e().origin}/app/accounts/${accountId}?view=expense`,
+    );
+    await ui(movement).toBeVisible();
+    await movement.click();
+    await ui(page.getByRole("heading", { name: description })).toBeVisible();
+    expect(reads).toBe(1);
+    await page.close();
   });
   it("ignores an invalid view instead of failing", async () => {
     const { movement } = await open("?view=invalid");

@@ -1,4 +1,6 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import {
   CalendarDays,
   LayoutGrid,
@@ -15,12 +17,12 @@ const tabs = [
   ["goals", PiggyBank],
   ["projection", TrendingUp],
 ] as const;
-export async function PlanningTabs({
+export function PlanningTabs({
   current,
 }: {
   current: (typeof tabs)[number][0];
 }) {
-  const t = await getTranslations("Planning");
+  const t = useTranslations("Planning");
   return (
     <SegmentedNav
       className="mb-4"

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ApplicationFailure } from "@/modules/access/application/access";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
@@ -11,6 +12,7 @@ import {
 import type { BalanceReference } from "@/modules/balances/domain/balance";
 import {
   Planning,
+  type PlanningRepository,
   type PlanningState,
 } from "@/modules/planning/application/planning";
 import { MemoryState } from "./memory-state";
@@ -134,6 +136,180 @@ const entry = (accountId: string, over: Record<string, unknown> = {}) => ({
 });
 
 describe("planning use cases", () => {
+  it("serves the five planning pages with their filters and minimal companion records", async () => {
+    const { session, planning, account } = await setup();
+    await planning.createRecurrence(session, recurrenceInput(account.id));
+    await planning.createEnvelope(session, {
+      name: "Envelope sintético",
+      categoryIds: [],
+    });
+    const budgets = await planning.budgetsPage(session, { month: "2026-10" });
+    expect(budgets.month).toBe("2026-10");
+    const envelopes = await planning.envelopesPage(session, {
+      month: "2026-10",
+    });
+    expect(envelopes.month).toBe("2026-10");
+    expect(envelopes.items[0]?.envelope).not.toHaveProperty("allocations");
+    const goals = await planning.goalsPage(session);
+    expect(goals.accounts).toEqual([
+      { id: account.id, nickname: account.nickname, archived: false },
+    ]);
+    const projection = await planning.projectionPage(session, {
+      until: "2026-12-10",
+    });
+    expect(projection.view.projection.until).toBe("2026-12-10");
+    expect(projection.scenarios).toEqual({ active: [] });
+    const agenda = await planning.agendaPage(session, {
+      view: "calendar",
+      month: "2026-11",
+    });
+    expect(agenda.agenda.from).toBe("2026-10-25");
+    expect(agenda.agenda.to).toBe("2026-11-30");
+    expect(agenda.accounts).toEqual([
+      {
+        id: account.id,
+        nickname: account.nickname,
+        currency: "BRL",
+        archived: false,
+      },
+    ]);
+    for (const page of [
+      () => planning.budgetsPage(undefined),
+      () => planning.envelopesPage(undefined),
+      () => planning.goalsPage(undefined),
+      () => planning.projectionPage(undefined),
+      () => planning.agendaPage(undefined),
+    ])
+      await expect(page()).rejects.toMatchObject({ code: "unauthenticated" });
+  });
+
+  it("returns only the planning home summary after authorizing the session", async () => {
+    const { session, planning, account } = await setup();
+    const budget = await planning.createBudget(session, {
+      name: "Limite sintético",
+      categoryId: null,
+      limit: "500.00",
+      startMonth: "2026-11",
+      carryOver: "reset",
+      cardBase: "commitments",
+      alertPercent: 80,
+    });
+    const recurrence = await planning.createRecurrence(
+      session,
+      recurrenceInput(account.id, { name: "Despesa sintética" }),
+    );
+
+    const summary = await planning.summary(session);
+    expect(Object.keys(summary)).toEqual([
+      "projection",
+      "goals",
+      "budgets",
+      "agenda",
+    ]);
+    expect(summary.goals).toEqual({ totalReserved: "0.00", count: 0 });
+    expect(summary.budgets).toEqual({
+      count: 1,
+      alerts: 1,
+      items: [
+        {
+          id: budget.id,
+          name: "Limite sintético",
+          available: "-500.00",
+          state: "over",
+        },
+      ],
+    });
+    expect(summary.agenda[0]).toEqual({
+      type: "occurrence",
+      refId: recurrence.id,
+      date: "2026-11-14",
+      effectiveDate: "2026-11-16",
+      title: "Despesa sintética",
+      amount: "1000.00",
+      kind: "expense",
+    });
+    if (summary.projection)
+      expect(Object.keys(summary.projection)).toEqual(["projected", "until"]);
+    expect(JSON.stringify(summary)).not.toContain('"accountId"');
+    expect(JSON.stringify(summary)).not.toContain('"candidates"');
+    await expect(planning.summary(undefined)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it("keeps the planning summary inside the authorized tenant", async () => {
+    const { workspace, session, account, cards, balances } = await setup();
+    const otherSession = workspace.start().token;
+    const states = new Map<string, MemoryState<PlanningState>>();
+    const stateFor = (tenantId: string) => {
+      let state = states.get(tenantId);
+      if (!state) {
+        state = new MemoryState<PlanningState>({
+          budgets: [],
+          goals: [],
+          recurrences: [],
+          scenarios: [],
+          dismissals: [],
+          envelopes: [],
+        });
+        states.set(tenantId, state);
+      }
+      return state;
+    };
+    const repository: PlanningRepository = {
+      read: (context) => stateFor(context.tenantId).read(),
+      change: (context, change) =>
+        stateFor(context.tenantId).change(context, change),
+    };
+    const planning = new Planning(
+      workspace,
+      repository,
+      workspace,
+      workspace,
+      cards,
+      balances,
+      { id: randomUUID, today: () => TODAY },
+    );
+    await planning.createBudget(session, {
+      name: "Orçamento somente A",
+      categoryId: null,
+      limit: "500.00",
+      startMonth: "2026-11",
+      carryOver: "reset",
+      cardBase: "commitments",
+      alertPercent: 80,
+    });
+    await planning.createRecurrence(
+      session,
+      recurrenceInput(account.id, { name: "Recorrência somente A" }),
+    );
+
+    const a = await planning.summary(session);
+    const b = await planning.summary(otherSession);
+    expect(a.budgets.items[0]?.name).toBe("Orçamento somente A");
+    expect(a.agenda[0]?.title).toBe("Recorrência somente A");
+    expect(b.budgets).toEqual({ count: 0, alerts: 0, items: [] });
+    expect(b.agenda).toEqual([]);
+    expect(b.goals).toEqual({ totalReserved: "0.00", count: 0 });
+    expect(
+      (await planning.agendaPage(session)).accounts.some(
+        (item) => item.id === account.id,
+      ),
+    ).toBe(true);
+    expect((await planning.agendaPage(otherSession)).recurrences).toEqual([]);
+    expect((await planning.goalsPage(otherSession)).accounts).toEqual([]);
+  });
+
+  it("propagates authorization loss during the projection instead of caching a partial summary", async () => {
+    const { planning, session } = await setup();
+    vi.spyOn(planning, "projection").mockRejectedValueOnce(
+      new ApplicationFailure("forbidden"),
+    );
+    await expect(planning.summary(session)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  });
+
   it("manages a recurrence series: skip, override, link once, change the future, reactivate", async () => {
     const { session, planning, ledger, account } = await setup();
     const rec = await planning.createRecurrence(

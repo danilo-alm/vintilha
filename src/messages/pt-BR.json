@@ -604,6 +604,8 @@
     "simulating": "Calculando cenário…",
     "title": "Planejamento",
     "intro": "Orçamentos, agenda, metas e projeções calculados a partir dos seus registros. Nada aqui cria lançamentos reais.",
+    "loadError": "Não foi possível carregar o planejamento. Tente novamente ou entre novamente se sua sessão expirou.",
+    "retry": "Tentar novamente",
     "sections": "Seções do planejamento",
     "tab_overview": "Resumo",
     "tab_budgets": "Orçamentos",
@@ -1798,6 +1800,8 @@
     "calendarClear": "Limpar"
   },
   "InvestmentsExtras": {
+    "loadError": "Não foi possível carregar os investimentos. Tente novamente ou entre se sua sessão expirou.",
+    "retry": "Tentar novamente",
     "edit": "Editar",
     "delete": "Apagar",
     "confirmDelete": "Apagar",
@@ -1987,6 +1991,8 @@
     "chargeInvoices": "Em quais faturas aparece",
     "chargeIsolatedNote": "Só esta parcela foi registrada. As demais não são criadas nem confirmadas.",
     "chargeRefunds": "Estornos desta compra",
+    "chargeNotFoundTitle": "Compra não encontrada",
+    "chargeNotFound": "Esta compra pode ter sido removida. Volte ao cartão para ver as faturas atuais.",
     "chargeSiblings": "Parcelas associadas",
     "chargeSiblingsNote": "Associação inferida. Você pode desfazê-la na página do cartão.",
     "linkedTag": "associada por inferência",
@@ -2062,6 +2068,8 @@
     "commitmentsIncluding": "Inclui parcelamento e rotativo do ciclo:"
   },
   "PlanningExtras": {
+    "loadError": "Não foi possível carregar o planejamento. Tente novamente ou entre se sua sessão expirou.",
+    "retry": "Tentar novamente",
     "markPaid": "Marcar como paga",
     "markReceived": "Marcar como recebida",
     "paidOn": "Data em que pagou",
@@ -2138,6 +2146,8 @@
   },
   "OverviewExtras": {
     "open": "Abrir",
+    "loadError": "Não foi possível carregar a visão geral. Tente novamente ou entre novamente se sua sessão expirou.",
+    "retry": "Tentar novamente",
     "moreCount": "Mais {count}",
     "currentMonth": "Mês atual",
     "accountsFilter": "Contas analisadas",
@@ -2295,6 +2305,8 @@
   },
   "Reconciliation": {
     "title": "Conciliação",
+    "loadError": "Não foi possível carregar a conciliação. Tente novamente ou entre novamente se a sessão expirou.",
+    "retry": "Tentar novamente",
     "description": "Confira o saldo que o banco mostra com o saldo calculado aqui, conta por conta e período por período.",
     "back": "Voltar às conciliações",
     "start": "Iniciar conciliação",
@@ -2453,6 +2465,10 @@
     "recurrenceStep": "Confirmar ou descartar na agenda"
   },
   "Imports": {
+    "loadError": "Não foi possível carregar este lote de importação. Tente novamente ou entre novamente se a sessão expirou.",
+    "retry": "Tentar novamente",
+    "batchNotFoundTitle": "Lote de importação não encontrado",
+    "batchNotFoundNote": "Este lote pode ter sido removido. Volte às importações para ver a lista atual.",
     "pageTitle": "Importar e exportar",
     "pageDescription": "Traga extratos e faturas em CSV ou OFX. Nada é gravado antes da sua confirmação, e repetir um arquivo não duplica o que já entrou.",
     "newImport": "Nova importação",
@@ -2654,6 +2670,8 @@
   },
   "ReportsUI": {
     "title": "Relatórios",
+    "loadError": "Não foi possível carregar esta versão do relatório. Tente novamente ou entre novamente se a sessão expirou.",
+    "retry": "Tentar novamente",
     "intro": "Veja qualquer período na tela, guarde versões e feche os meses encerrados. Tudo é calculado a partir dos seus registros, sem IA.",
     "tab_build": "Relatório",
     "tab_versions": "Versões",
@@ -3053,6 +3071,8 @@
   },
   "Sharing": {
     "title": "Acertos",
+    "loadError": "Não foi possível carregar este acerto. Tente novamente ou entre novamente se a sessão expirou.",
+    "retry": "Tentar novamente",
     "intro": "Despesas divididas e valores entre pessoas, com o que falta receber ou pagar.",
     "new": "Novo acerto",
     "newNote": "Divida por partes iguais, por proporção ou por valor. As partes mostradas aqui são exatamente as que serão gravadas.",

@@ -15,7 +15,7 @@ export function GoalEditor({
   categories,
   today,
 }: {
-  goal?: Goal;
+  goal?: Omit<Goal, "contributions">;
   accounts: { id: string; nickname: string }[];
   categories: { id: string; name: string }[];
   today: string;

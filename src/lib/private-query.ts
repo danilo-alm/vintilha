@@ -4,6 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { Cards } from "@/modules/cards/application/cards";
+import type { Overview } from "@/modules/overview/application/overview";
+import type { Investments } from "@/modules/investments/application/investments";
+import type { Planning } from "@/modules/planning/application/planning";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { ImportBatch, Label } from "@/modules/transactions/domain/ledger";
 import {
@@ -30,6 +33,25 @@ export type ImportsQueryResult = {
   accounts: ImportDestination[];
   cards: ImportDestination[];
 };
+export type PlanningSummaryQueryResult = Awaited<
+  ReturnType<Planning["summary"]>
+>;
+export type PlanningPageQueryResults = {
+  agenda: Awaited<ReturnType<Planning["agendaPage"]>>;
+  budgets: Awaited<ReturnType<Planning["budgetsPage"]>>;
+  envelopes: Awaited<ReturnType<Planning["envelopesPage"]>>;
+  goals: Awaited<ReturnType<Planning["goalsPage"]>>;
+  projection: Awaited<ReturnType<Planning["projectionPage"]>>;
+};
+export type OverviewPageQueryResult = Awaited<ReturnType<Overview["page"]>>;
+export type InvestmentsHomeQueryResult = Awaited<
+  ReturnType<Investments["home"]>
+> & {
+  marketConfigured: boolean;
+};
+export type InvestmentsNetWorthQueryResult = Awaited<
+  ReturnType<Investments["netWorthPage"]>
+>;
 
 export class PrivateQueryError extends Error {
   constructor(
@@ -117,6 +139,57 @@ export function useImportsQuery() {
   });
 }
 
+export function usePlanningSummaryQuery() {
+  return useQuery({
+    queryKey: privateQueryKeys.planningSummary,
+    queryFn: () =>
+      privateJson<PlanningSummaryQueryResult>("/api/planning/summary"),
+  });
+}
+
+export function usePlanningPageQuery<K extends keyof PlanningPageQueryResults>(
+  section: K,
+  query: string,
+) {
+  const key = privateQueryKeys.planningPage(section, query);
+  return useQuery({
+    queryKey: key,
+    queryFn: () =>
+      privateJson<PlanningPageQueryResults[K]>(
+        `/api/planning/pages/${section}${key[4] ? `?${key[4]}` : ""}`,
+      ),
+  });
+}
+
+export function useOverviewPageQuery(query: string) {
+  const key = privateQueryKeys.overview(query);
+  return useQuery({
+    queryKey: key,
+    queryFn: () =>
+      privateJson<OverviewPageQueryResult>(
+        `/api/overview/page${key[2] ? `?${key[2]}` : ""}`,
+      ),
+  });
+}
+
+export function useInvestmentsHomeQuery() {
+  return useQuery({
+    queryKey: privateQueryKeys.investmentsHome,
+    queryFn: () =>
+      privateJson<InvestmentsHomeQueryResult>("/api/investments/home"),
+  });
+}
+
+export function useInvestmentsNetWorthQuery() {
+  return useQuery({
+    queryKey: privateQueryKeys.investmentsNetWorth,
+    queryFn: () =>
+      privateJson<InvestmentsNetWorthQueryResult>(
+        "/api/investments/net-worth/page",
+      ),
+  });
+}
+
 /** Invalidate after the server confirms the write. Aggregates always come from a fresh read. */
 export async function invalidatePrivateMutation(
   client: ReturnType<typeof useQueryClient>,
@@ -126,7 +199,7 @@ export async function invalidatePrivateMutation(
 ) {
   await Promise.all(
     privateMutationResources(path, method, body).map(async (resource) => {
-      const queryKey = ["private", resource];
+      const queryKey = ["private", ...resource.split("/")];
       // Inactive results would otherwise flash old financial values on revisit.
       client.removeQueries({
         queryKey,

@@ -507,6 +507,113 @@ export class Investments {
   }
 
   // ---- views ----
+  /** The portfolio screen receives only the records and totals it renders. */
+  async home(session: string | undefined) {
+    const view = await this.portfolio(session);
+    const series = await this.series(session);
+    return {
+      view: {
+        date: view.date,
+        assets: view.assets.map(
+          ({ id, name, ticker, assetClass, archived }) => ({
+            id,
+            name,
+            ticker,
+            assetClass,
+            archived,
+          }),
+        ),
+        holdings: view.holdings.map(
+          ({
+            assetId,
+            quantity,
+            price,
+            priceStale,
+            value,
+            knownCost,
+            unrealized,
+          }) => ({
+            assetId,
+            quantity,
+            price: price
+              ? { value: price.value, date: price.date, nature: price.nature }
+              : null,
+            priceStale,
+            value,
+            knownCost,
+            unrealized,
+          }),
+        ),
+        total: view.total,
+        unrealized: view.unrealized,
+        realized: view.realized,
+        incomeReceived: view.incomeReceived,
+        partial: view.partial,
+        withoutPriceCount: view.withoutPrice.length,
+        performance: {
+          twr: view.performance.twr,
+          xirr: view.performance.xirr,
+          firstFlowDate:
+            view.performance.flows.map((flow) => flow.date).sort()[0] ?? null,
+        },
+        allocation: view.allocation,
+      },
+      series,
+    };
+  }
+
+  /** The net worth screen omits archived items and valuation histories from its response. */
+  async netWorthPage(session: string | undefined) {
+    const view = await this.netWorth(session);
+    const series = await this.netWorthSeries(session);
+    return {
+      view: {
+        date: view.date,
+        result: {
+          cash: view.result.cash,
+          investments: view.result.investments,
+          otherAssets: view.result.otherAssets,
+          liabilities: view.result.liabilities,
+          total: view.result.total,
+          limitations: view.result.limitations,
+          hasOverlaps: view.result.overlaps.length > 0,
+        },
+        cardDebt: view.cardDebt,
+        items: view.items
+          .filter((item) => !item.archived)
+          .map(
+            ({
+              id,
+              version,
+              archived,
+              side,
+              kind,
+              name,
+              value,
+              valueDate,
+              principal,
+              note,
+              debt,
+            }) => ({
+              id,
+              version,
+              archived,
+              side,
+              kind,
+              name,
+              value,
+              valueDate,
+              principal,
+              note,
+              debt,
+            }),
+          ),
+        debts: view.debts.map(({ id, schedule }) => ({ id, schedule })),
+      },
+      series,
+    };
+  }
+
   async portfolio(session: string | undefined, input: unknown = {}) {
     const parsed = dateQuerySchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");

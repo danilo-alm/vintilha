@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { invalidatePrivateMutation } from "@/lib/private-query";
+import { handlePrivateSessionFailure } from "@/lib/private-query-client";
 export type MutationFailure =
   | "invalid"
   | "conflict"
@@ -31,6 +32,18 @@ export function useMutation() {
         body: JSON.stringify(body),
       });
       if (!response.ok) {
+        const failureBody =
+          response.status === 403
+            ? await response
+                .clone()
+                .json()
+                .catch(() => null)
+            : null;
+        handlePrivateSessionFailure(
+          queryClient,
+          response.status,
+          failureBody?.error,
+        );
         setError(
           (
             {

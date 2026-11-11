@@ -971,6 +971,89 @@ describe("month overview", () => {
     await expect(overview.month("s")).rejects.toEqual(code("unauthenticated"));
     expect(query).not.toHaveBeenCalled();
   });
+
+  it("returns only visible home data and isolates authorized account filters", async () => {
+    const { access, accounts, ledger, session, account, entry } =
+      await workspace();
+    const otherSession = access.start().token;
+    const other = await accounts.create(otherSession, {
+      nickname: "Outra conta sintética",
+      institutionId: null,
+      type: "checking",
+      currency: "BRL",
+      favorite: false,
+    });
+    await entry({
+      date: "2026-11-05",
+      description: "Descrição sintética exclusiva do lançamento",
+      amount: "25.50",
+    });
+    const overview = new Overview(
+      access,
+      {
+        accounts,
+        ledger,
+        balances: {
+          summaries: async () => [
+            {
+              accountId: account.id,
+              presentation: "100.00",
+              movementsBeforeReference: 2,
+            },
+          ],
+        },
+        cards: { overview: async () => [] },
+        planning: {
+          agenda: async () => ({ items: [] }),
+          budgets: async () => ({ items: [] }),
+          goals: async () => ({ items: [] }),
+        },
+        investments: { netWorthSeries: async () => [] },
+        review: { counts: async () => ({ total: 0, byType: {} }) },
+      } as never,
+      () => "2026-11-10",
+    );
+
+    const a = await overview.page(session, {
+      month: "2026-11",
+      accountIds: [account.id],
+    });
+    expect(a.accounts).toEqual([
+      { id: account.id, nickname: account.nickname, currency: "BRL" },
+    ]);
+    expect(a.balance).toEqual({
+      knownCount: 1,
+      total: "100.00",
+      missing: 0,
+      beforeReference: 2,
+    });
+    expect(a.data?.totals?.expense).toBe("25.50");
+    expect(a.monthly.every((point) => Object.keys(point).length === 5)).toBe(
+      true,
+    );
+    expect(a.data).not.toHaveProperty("referenceTotals");
+    expect(JSON.stringify(a)).not.toContain(
+      "Descrição sintética exclusiva do lançamento",
+    );
+
+    const b = await overview.page(otherSession, {
+      month: "2026-11",
+      accountIds: [other.id],
+    });
+    expect(b.accounts).toEqual([
+      { id: other.id, nickname: other.nickname, currency: "BRL" },
+    ]);
+    expect(b.data?.merchants).toEqual([]);
+    expect(b.balance?.knownCount).toBe(0);
+    const forbidden = await overview.page(otherSession, {
+      accountIds: [account.id],
+    });
+    expect(forbidden.data).toBeNull();
+    expect(forbidden.monthly).toEqual([]);
+    await expect(overview.page(undefined)).rejects.toEqual(
+      code("unauthenticated"),
+    );
+  });
 });
 
 describe("full export", () => {

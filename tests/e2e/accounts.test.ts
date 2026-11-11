@@ -91,6 +91,47 @@ describe("account lifecycle", () => {
     await page.reload();
     await ui(heading).toBeVisible();
   });
+  it("reuses the private account detail after returning to the collection", async () => {
+    const { origin } = e2e();
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context, {
+      nickname: "Conta revisita sintética",
+    });
+    let detailReads = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        new URL(request.url()).pathname === `/api/accounts/${account.id}/page`
+      )
+        detailReads += 1;
+    });
+    await applyDisplay(context, page, portuguese);
+    await page.goto(`${origin}/app/accounts/${account.id}`);
+    await ui(
+      page.getByRole("heading", {
+        name: "Conta revisita sintética",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(detailReads).toBe(1);
+
+    await page
+      .getByRole("link", { name: "Voltar às contas", exact: true })
+      .click();
+    const card = page.getByRole("link", {
+      name: "Conta revisita sintética",
+      exact: true,
+    });
+    await ui(card).toBeVisible();
+    await card.click();
+    await ui(
+      page.getByRole("heading", {
+        name: "Conta revisita sintética",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(detailReads).toBe(1);
+  });
   it("archives and restores, hiding it from the active list meanwhile", async () => {
     const { origin } = e2e();
     const { context, page } = await signedIn();

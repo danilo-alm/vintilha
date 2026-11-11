@@ -35,6 +35,30 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLegend } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 type FormField = Exclude<keyof EntryDetails, "cardPayment">;
+type EntryFormRecordBase = Pick<
+  EntryView,
+  | "id"
+  | "version"
+  | "kind"
+  | "amount"
+  | "currency"
+  | "accountId"
+  | "destinationAccountId"
+  | "date"
+  | "destinationDate"
+  | "description"
+  | "payee"
+  | "notes"
+  | "categoryId"
+  | "tagIds"
+  | "status"
+  | "direction"
+  | "destinationAmount"
+  | "splits"
+>;
+export type EntryFormRecord = Omit<EntryFormRecordBase, "reconciliationId"> & {
+  reconciliationId?: EntryView["reconciliationId"] | boolean;
+};
 export function EntryForm({
   accounts,
   labels,
@@ -43,9 +67,12 @@ export function EntryForm({
   initialAccountId,
   fixedAccountId,
 }: {
-  accounts: AccountView[];
-  labels: Label[];
-  entry?: EntryView;
+  accounts: Array<
+    Pick<AccountView, "id" | "nickname" | "currency"> &
+      Partial<Pick<AccountView, "archived">>
+  >;
+  labels: Array<Pick<Label, "id" | "name" | "type" | "icon" | "parentId">>;
+  entry?: EntryFormRecord;
   returnQuery?: string;
   initialAccountId?: string;
   /** Keeps contextual creation on its account while allowing other transfer destinations. */
