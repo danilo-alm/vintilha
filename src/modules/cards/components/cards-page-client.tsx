@@ -22,7 +22,7 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { CardForm } from "@/modules/cards/components/card-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { findInstitution } from "@/modules/institutions/catalog";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { pendingOutstanding } from "@/modules/cards/read-models/cards";
 import { Field } from "@/components/ui/field";
 import { MonthField } from "@/components/ui/date-field";
 import { Notice } from "@/components/ui/notice";
@@ -174,12 +174,7 @@ export function CardsPageClient({
                         >
                           <MoneyValue
                             className="whitespace-normal!"
-                            value={pending
-                              .reduce(
-                                (sum, i) => sum.plus(i.outstanding),
-                                new Money(0),
-                              )
-                              .toFixed(2)}
+                            value={pendingOutstanding(pending)}
                             tone="auto"
                           />
                         </Stat>

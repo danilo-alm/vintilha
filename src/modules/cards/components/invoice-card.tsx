@@ -9,7 +9,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { invoiceFigures } from "../read-models/cards";
 import type { Charge, Invoice, ScheduledItem } from "../domain/card";
 import { ObligationForm } from "./obligation-form";
 import { PaymentForm } from "./payment-form";
@@ -27,8 +27,6 @@ const obligationKinds = new Set<ScheduledItem["kind"]>([
   "invoice-installment",
   "revolving",
 ]);
-const sumOf = (items: ScheduledItem[]) =>
-  items.reduce((sum, item) => sum.plus(item.amount), new Money(0));
 
 /** One cycle: its figures first, then its items, each opening the record it came from. */
 export function InvoiceCard({
@@ -67,13 +65,8 @@ export function InvoiceCard({
     year: "numeric",
     timeZone: "UTC",
   });
-  const owed = new Money(invoice.outstanding).gt(0);
-  const financed = invoice.items.filter(
-    (item) => item.kind === "financed-credit",
-  );
-  const returning = invoice.items.filter(
-    (item) => item.kind === "invoice-installment" || item.kind === "revolving",
-  );
+  const { owed, financed, returning, financedTotal, returningTotal } =
+    invoiceFigures(invoice);
   const canPay = invoice.status !== "future" && owed;
   const canFinance =
     !archived &&
@@ -123,14 +116,12 @@ export function InvoiceCard({
         <p className="mt-1.5 text-xs leading-4 text-muted-foreground">
           {financed.length > 0 && (
             <span className="block">
-              {extras("invoiceFinanced")}{" "}
-              <MoneyValue value={sumOf(financed).abs().toFixed(2)} />
+              {extras("invoiceFinanced")} <MoneyValue value={financedTotal} />
             </span>
           )}
           {returning.length > 0 && (
             <span className="block">
-              {extras("invoiceReturning")}{" "}
-              <MoneyValue value={sumOf(returning).toFixed(2)} />
+              {extras("invoiceReturning")} <MoneyValue value={returningTotal} />
             </span>
           )}
         </p>

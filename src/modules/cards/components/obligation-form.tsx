@@ -14,21 +14,15 @@ import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { Money } from "@/modules/transactions/domain/ledger";
-import { addMonths, obligationCharges, obligationTypes } from "../domain/card";
+import { positiveAmount } from "@/modules/transactions/read-models/amounts";
+import { obligationPreview } from "../read-models/cards";
+import { addMonths, obligationTypes } from "../domain/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { MonthField } from "@/components/ui/date-field";
 import { RadioCard } from "@/components/ui/radio";
 
 type ObligationType = (typeof obligationTypes)[number];
-const money = (value: string) => {
-  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
-  return /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(normalized) &&
-    new Money(normalized).gt(0)
-    ? normalized
-    : null;
-};
 
 /**
  * Invoice financing or revolving credit. Every figure comes from the issuer: the charges shown are
@@ -60,22 +54,19 @@ export function ObligationForm({
   const [note, setNote] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const revolving = type === "revolving";
-  const financedValue = money(financed);
-  const installmentValue = money(installment);
+  const financedValue = positiveAmount(financed);
+  const installmentValue = positiveAmount(installment);
   const parsedCount = revolving ? 1 : Number(count);
   const validCount =
     Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 48;
   const complete = financedValue && installmentValue && validCount;
-  const charges = complete
-    ? obligationCharges({
-        financedAmount: financedValue,
-        installments: parsedCount,
-        installmentAmount: installmentValue,
-      })
-    : null;
-  const total = complete
-    ? new Money(installmentValue).times(parsedCount).toFixed(2)
-    : null;
+  const preview = obligationPreview({
+    financed: financedValue,
+    installment: installmentValue,
+    count: validCount ? parsedCount : null,
+    outstanding,
+  });
+  const { charges, total } = preview;
   const validFirst = /^\d{4}-(0[1-9]|1[0-2])$/.test(first) && first > cycle;
   const month = (value: string) =>
     format.dateTime(new Date(`${value}-15T12:00:00Z`), {
@@ -83,9 +74,7 @@ export function ObligationForm({
       year: "numeric",
       timeZone: "UTC",
     });
-  const above = financedValue
-    ? new Money(financedValue).gt(outstanding)
-    : false;
+  const above = preview.aboveOutstanding;
   const has = (key: string) => problems.includes(key);
   return (
     <form
@@ -232,9 +221,7 @@ export function ObligationForm({
             <Stat label={t("summaryFinanced")}>
               <MoneyValue
                 className="whitespace-normal!"
-                value={
-                  financedValue ? new Money(financedValue).toFixed(2) : null
-                }
+                value={preview.financed}
               />
             </Stat>
             <Stat label={t("summaryTotal")}>

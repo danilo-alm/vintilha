@@ -515,3 +515,36 @@ export function installmentCandidates(
   }
   return out;
 }
+
+/** The three collections of the cards module, as stored and synced. */
+export interface CardsState {
+  cards: Card[];
+  charges: Charge[];
+  obligations: Obligation[];
+}
+
+/** Sum of the refunds already tied to a purchase, optionally leaving one refund out. */
+export function refundedOf(
+  charges: readonly Pick<Charge, "id" | "refundOf" | "amount">[],
+  purchaseId: string,
+  except?: string,
+) {
+  return charges
+    .filter((item) => item.refundOf === purchaseId && item.id !== except)
+    .reduce((sum, item) => sum.plus(item.amount), new Money(0));
+}
+
+/**
+ * Why a charge amount cannot be saved: a purchase never goes below its refunds, and a refund never
+ * exceeds what is left of its purchase. Shared by the command and the form.
+ */
+export function chargeAmountProblem(
+  amount: string,
+  limits: { refunded?: string | null; refundLimit?: string | null },
+): "belowRefunded" | "aboveRefundable" | null {
+  if (limits.refunded && new Money(amount).lt(limits.refunded))
+    return "belowRefunded";
+  if (limits.refundLimit && new Money(amount).gt(limits.refundLimit))
+    return "aboveRefundable";
+  return null;
+}

@@ -13,7 +13,8 @@ import {
   useMutation,
 } from "@/modules/transactions/components/mutation";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { chargeAmountProblem } from "../domain/card";
+import { isPositive } from "@/modules/transactions/read-models/amounts";
 import {
   chargeKinds,
   suggestCycle,
@@ -79,7 +80,7 @@ export function ChargeForm({
   const [saved, setSaved] = useState(false);
   const refund = kind === "refund";
   const plan = kind === "purchase" || kind === "fee";
-  const hasRefunds = Boolean(refunded && new Money(refunded).gt(0));
+  const hasRefunds = isPositive(refunded);
   const refundLimit = refund
     ? purchases.find((p) => p.id === refundOf)?.available
     : undefined;
@@ -115,10 +116,11 @@ export function ChargeForm({
             refund && !refundOf ? "refundOf" : null,
           ].filter(Boolean) as string[];
           if (!bad.includes("amount")) {
-            if (hasRefunds && new Money(normalized).lt(refunded!))
-              bad.push("belowRefunded");
-            if (refundLimit && new Money(normalized).gt(refundLimit))
-              bad.push("aboveRefundable");
+            const problem = chargeAmountProblem(normalized, {
+              refunded: hasRefunds ? refunded : null,
+              refundLimit,
+            });
+            if (problem) bad.push(problem);
           }
           setProblems(bad);
           if (bad.length) return;

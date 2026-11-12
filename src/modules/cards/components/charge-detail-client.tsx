@@ -18,10 +18,9 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { ChargeForm } from "./charge-form";
 import { CardDetailQueryError, useCardDetailQuery } from "./card-detail-query";
 import { DeleteAction } from "./delete-action";
-import { refundablePurchases } from "./refundable-purchases";
+import { chargeRefunds, refundablePurchases } from "../read-models/cards";
 import { schedule } from "../domain/card";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
 
 const rowLink =
   "-mx-1.5 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-md px-1.5 py-1 hover:bg-subtle pointer-fine:min-h-8";
@@ -124,9 +123,7 @@ export function ChargeDetailClient({
     });
   const refund = charge.kind === "refund";
   const refunds = charges.filter((item) => item.refundOf === charge.id);
-  const refunded = refunds
-    .reduce((sum, item) => sum.plus(item.amount), new Money(0))
-    .toFixed(2);
+  const { refunded, remaining } = chargeRefunds(charges, charge);
   const origin = charges.find((item) => item.id === charge.refundOf);
   const siblings = charge.planGroupId
     ? charges.filter(
@@ -242,7 +239,7 @@ export function ChargeDetailClient({
                 <Stat label={extras("netLabel")}>
                   <MoneyValue
                     className="whitespace-normal!"
-                    value={new Money(charge.amount).minus(refunded).toFixed(2)}
+                    value={remaining}
                   />
                 </Stat>
               </>

@@ -23,7 +23,7 @@ import {
 import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { refundablePurchases } from "./refundable-purchases";
+import { refundablePurchases } from "../read-models/cards";
 import { CardArchiveButton } from "./card-archive-button";
 import { CardForm } from "./card-form";
 import { CardIdentity } from "./card-identity";

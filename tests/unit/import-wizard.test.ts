@@ -13,7 +13,7 @@ import {
   toCsvOptions,
   toOperationOptions,
 } from "@/modules/imports/components/csv-mapping";
-import { refundablePurchases } from "@/modules/cards/components/refundable-purchases";
+import { refundablePurchases } from "@/modules/cards/read-models/cards";
 import type { Charge } from "@/modules/cards/domain/card";
 
 describe("reading a statement's shape", () => {
