@@ -16,37 +16,14 @@ import {
   type TenantTransaction as Tx,
 } from "./tenant-database";
 import { syncCollectionOf } from "./sync-collections";
+import type { CollectionSpec } from "./collection-specs";
 import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
 export interface Versioned {
   id: string;
   version: number;
 }
-/**
- * Physical shape of one collection. Readable fields live in `data` (jsonb) so SQL can filter them;
- * only the listed financial `secret` keys are sealed in the AES-GCM `secret` envelope, under the
- * tenant's data key (one DEK per tenant and version, resolved once per read/change transaction).
- */
-export interface CollectionSpec {
-  /** Table in the `vintilha` schema. Names are fixed constants, never user input. */
-  table: string;
-  /** AAD purpose; distinct per collection so ciphertext cannot be moved between them. */
-  purpose: string;
-  /** Top-level item keys that hold financial values. Empty: the table has no `secret` column. */
-  secret?: readonly string[];
-  /** Optional opaque parent reference that exists only for relational integrity. */
-  parent?: { column: string; field: string };
-  /** Skip on plain reads; loaded only inside `change` (idempotency records). */
-  lazy?: boolean;
-  /** Generated text date columns used to pre-filter reads without decrypting anything. */
-  range?: readonly [string, string];
-  /**
-   * Removing an item from the collection writes a tombstone (`deletedAt` in `data`) instead of
-   * failing. Tombstoned rows are never loaded again; runtime roles have no DELETE, so nothing is
-   * physically erased and relational references stay valid.
-   */
-  softDelete?: boolean;
-}
+export type { CollectionSpec } from "./collection-specs";
 export type StateSpec<S> = { [K in keyof S]: CollectionSpec };
 export interface ReadOptions {
   /** Inclusive ISO dates. Only collections declaring `range` are filtered. */
@@ -54,8 +31,104 @@ export interface ReadOptions {
   /** Lazy collections to load on a plain read (heavy or rarely needed ones). */
   include?: readonly string[];
 }
+/** Restricts a collection read to these entity ids (entity sync). */
+export interface RowFilter {
+  range?: ReadOptions["range"];
+  ids?: readonly string[];
+}
 const identifier = /^[a-z_]{1,63}$/;
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+
+const sealScope = (
+  context: AccessContext,
+  spec: CollectionSpec,
+  id: string,
+  version: number,
+) => ({
+  tenantId: context.tenantId,
+  entityId: id,
+  version,
+  purpose: spec.purpose,
+});
+
+/**
+ * Reads the live rows of one collection, opening their sealed values. Shared by the state store
+ * and entity sync, so both see exactly the same entity body.
+ */
+export async function loadRows(
+  tx: Tx,
+  cipher: EncryptionService,
+  context: AccessContext,
+  spec: CollectionSpec,
+  options?: RowFilter,
+): Promise<Versioned[]> {
+  const parentColumn = spec.parent
+    ? sql`, ${sql.identifier(spec.parent.column)}::text AS parent`
+    : sql``;
+  const secretColumn = spec.secret?.length ? sql`, secret` : sql``;
+  const filters: SQL[] = [sql`tenant_id = ${context.tenantId}::uuid`];
+  if (spec.softDelete) filters.push(sql`data->>'deletedAt' IS NULL`);
+  if (options?.ids)
+    filters.push(
+      options.ids.length
+        ? sql`id IN (${sql.join(
+            options.ids.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})`
+        : sql`false`,
+    );
+  const range = options?.range;
+  if (spec.range && range && (range.from || range.to)) {
+    if (
+      (range.from && !isoDay.test(range.from)) ||
+      (range.to && !isoDay.test(range.to))
+    )
+      throw new ApplicationFailure("invalid");
+    const inside = (column: string) => {
+      const id = sql.identifier(column);
+      return sql`(${range.from ? sql`${id} >= ${range.from}` : sql`true`} AND ${range.to ? sql`${id} <= ${range.to}` : sql`true`})`;
+    };
+    // An entry is relevant when any of its dates falls inside the window.
+    filters.push(sql`(${inside(spec.range[0])} OR ${inside(spec.range[1])})`);
+  }
+  const { rows } = await tx.execute(
+    sql`SELECT id::text AS id, version, data${secretColumn}${parentColumn} FROM vintilha.${sql.identifier(spec.table)} WHERE ${sql.join(filters, sql` AND `)}`,
+  );
+  return Promise.all(
+    rows.map(async (row) => {
+      const id = String(row.id),
+        version = Number(row.version);
+      // Key or database failures propagate as they are; only malformed content is "integrity".
+      const sealed = row.secret
+        ? await cipher.open(
+            sealScope(context, spec, id, version),
+            String(row.secret),
+          )
+        : null;
+      try {
+        const secret = sealed
+          ? (JSON.parse(Buffer.from(sealed).toString("utf8")) as Record<
+              string,
+              unknown
+            >)
+          : {};
+        const body = {
+          ...(row.data as Record<string, unknown>),
+          ...secret,
+        };
+        if (
+          spec.parent &&
+          String(body[spec.parent.field]) !== String(row.parent)
+        )
+          throw new ProtectionFailure("integrity");
+        return { ...body, id, version } as Versioned;
+      } catch (error) {
+        if (error instanceof ProtectionFailure) throw error;
+        throw new ProtectionFailure("integrity");
+      }
+    }),
+  );
+}
 
 export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
   constructor(
@@ -81,89 +154,11 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       syncCollectionOf(item.table);
     }
   }
-  private scope(
-    context: AccessContext,
-    spec: CollectionSpec,
-    id: string,
-    version: number,
-  ) {
-    return {
-      tenantId: context.tenantId,
-      entityId: id,
-      version,
-      purpose: spec.purpose,
-    };
-  }
   /** Key lookups run in this tenant-scoped transaction; cached DEKs need no query or KMS call. */
   private cipher(tx: Tx, context: AccessContext) {
     return this.keys.cipher(
       context.tenantId,
       new PostgresDataKeys(tx, context.tenantId),
-    );
-  }
-  private async loadCollection(
-    tx: Tx,
-    cipher: EncryptionService,
-    context: AccessContext,
-    spec: CollectionSpec,
-    options?: ReadOptions,
-  ): Promise<Versioned[]> {
-    const parentColumn = spec.parent
-      ? sql`, ${sql.identifier(spec.parent.column)}::text AS parent`
-      : sql``;
-    const secretColumn = spec.secret?.length ? sql`, secret` : sql``;
-    const filters: SQL[] = [sql`tenant_id = ${context.tenantId}::uuid`];
-    if (spec.softDelete) filters.push(sql`data->>'deletedAt' IS NULL`);
-    const range = options?.range;
-    if (spec.range && range && (range.from || range.to)) {
-      if (
-        (range.from && !isoDay.test(range.from)) ||
-        (range.to && !isoDay.test(range.to))
-      )
-        throw new ApplicationFailure("invalid");
-      const inside = (column: string) => {
-        const id = sql.identifier(column);
-        return sql`(${range.from ? sql`${id} >= ${range.from}` : sql`true`} AND ${range.to ? sql`${id} <= ${range.to}` : sql`true`})`;
-      };
-      // An entry is relevant when any of its dates falls inside the window.
-      filters.push(sql`(${inside(spec.range[0])} OR ${inside(spec.range[1])})`);
-    }
-    const { rows } = await tx.execute(
-      sql`SELECT id::text AS id, version, data${secretColumn}${parentColumn} FROM vintilha.${sql.identifier(spec.table)} WHERE ${sql.join(filters, sql` AND `)}`,
-    );
-    return Promise.all(
-      rows.map(async (row) => {
-        const id = String(row.id),
-          version = Number(row.version);
-        // Key or database failures propagate as they are; only malformed content is "integrity".
-        const sealed = row.secret
-          ? await cipher.open(
-              this.scope(context, spec, id, version),
-              String(row.secret),
-            )
-          : null;
-        try {
-          const secret = sealed
-            ? (JSON.parse(Buffer.from(sealed).toString("utf8")) as Record<
-                string,
-                unknown
-              >)
-            : {};
-          const body = {
-            ...(row.data as Record<string, unknown>),
-            ...secret,
-          };
-          if (
-            spec.parent &&
-            String(body[spec.parent.field]) !== String(row.parent)
-          )
-            throw new ProtectionFailure("integrity");
-          return { ...body, id, version } as Versioned;
-        } catch (error) {
-          if (error instanceof ProtectionFailure) throw error;
-          throw new ProtectionFailure("integrity");
-        }
-      }),
     );
   }
   private async load(
@@ -181,7 +176,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       state[key] =
         spec.lazy && !includeLazy && !options?.include?.includes(key)
           ? []
-          : await this.loadCollection(tx, cipher, context, spec, options);
+          : await loadRows(tx, cipher, context, spec, options);
     return state as unknown as S;
   }
   async read(context: AccessContext, options?: ReadOptions): Promise<S> {
@@ -271,7 +266,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           throw new Error("Collection has no secret column");
         const envelope = hasSecret
           ? await cipher.seal(
-              this.scope(context, spec, item.id, version),
+              sealScope(context, spec, item.id, version),
               Buffer.from(JSON.stringify(secret)),
             )
           : null;

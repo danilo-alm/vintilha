@@ -25,7 +25,7 @@ const recordFile = (tx: TenantTransaction, row: Record<string, unknown>) =>
     op: "upsert",
   });
 
-const file = (row: Record<string, unknown>): ReportFile => ({
+export const reportFileOf = (row: Record<string, unknown>): ReportFile => ({
   id: String(row.id),
   reportId: String(row.report_id),
   locale: row.locale as PdfLocale,
@@ -59,7 +59,7 @@ export class PostgresReportFiles implements ReportFilesRepository {
       const row = rows[0]!;
       if (row.previous === null || Number(row.previous) !== Number(row.version))
         recordFile(tx, row);
-      return file(row);
+      return reportFileOf(row);
     });
   }
   async find(context: AccessContext, reportId: string, locale: PdfLocale) {
@@ -67,7 +67,7 @@ export class PostgresReportFiles implements ReportFilesRepository {
       const { rows } = await tx.execute(
         sql`SELECT id, report_id, locale, status, object_id, expires_at FROM vintilha.report_files WHERE tenant_id=${context.tenantId}::uuid AND report_id=${reportId}::uuid AND locale=${locale} AND template_version=1 AND (expires_at IS NULL OR expires_at > now())`,
       );
-      return rows[0] ? file(rows[0]) : null;
+      return rows[0] ? reportFileOf(rows[0]) : null;
     });
   }
   async readyForNotifications(context: AccessContext) {
@@ -115,7 +115,7 @@ export class PostgresReportFiles implements ReportFilesRepository {
         return null;
       }
       recordFile(tx, rows[0]!);
-      return { file: file(rows[0]!), attemptId };
+      return { file: reportFileOf(rows[0]!), attemptId };
     });
   }
   async publish(

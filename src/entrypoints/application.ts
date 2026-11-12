@@ -7,6 +7,7 @@ import {
   isApplicationFailure,
 } from "@/modules/access/application/access";
 import { json } from "./http";
+import { captureCommits } from "@/adapters/postgres/committed-changes";
 import { destination } from "@/modules/administration/application/administration";
 
 export async function privatePage() {
@@ -62,7 +63,11 @@ export async function privateHttp(
       cookie,
       mutation ? "accounts:write" : "accounts:read",
     );
-    return await operation(app, cookie);
+    if (!mutation) return await operation(app, cookie);
+    const { result, committed } = await captureCommits(() =>
+      operation(app, cookie),
+    );
+    return await withSync(app, cookie, result, committed);
   } catch (error) {
     if (isApplicationFailure(error))
       return json(
@@ -81,5 +86,36 @@ export async function privateHttp(
         )[error.code],
       );
     return json({ error: "unavailable" }, 503);
+  }
+}
+
+/**
+ * Adds `sync: { cursor, changes }` to a confirmed JSON write that changed entities, with their
+ * current bodies. The write already committed: if reading them fails, the answer goes without
+ * the field and the client catches up through the change feed.
+ */
+async function withSync(
+  app: Awaited<ReturnType<typeof application>>,
+  cookie: string | undefined,
+  response: Response,
+  committed: Awaited<ReturnType<typeof captureCommits>>["committed"],
+) {
+  if (
+    committed.cursor === null ||
+    !response.ok ||
+    !response.headers.get("content-type")?.startsWith("application/json")
+  )
+    return response;
+  try {
+    const body: unknown = await response.clone().json();
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return response;
+    const sync = await app.sync.written(cookie, {
+      cursor: committed.cursor,
+      changes: committed.changes,
+    });
+    return json({ ...body, sync }, response.status);
+  } catch {
+    return response;
   }
 }

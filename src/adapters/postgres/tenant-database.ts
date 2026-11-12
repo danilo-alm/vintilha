@@ -11,6 +11,7 @@ import {
 } from "@/modules/access/application/access";
 import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import type { SyncChange } from "@/modules/sync/contracts/collections";
+import { reportCommit } from "./committed-changes";
 
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 /** A transaction already scoped to one authorized tenant (RLS context set). */
@@ -42,7 +43,8 @@ async function writeSyncChanges(
   const { rows } = await tx.execute(
     sql`INSERT INTO vintilha.sync_cursors (tenant_id, seq) VALUES (${tenantId}::uuid, ${changes.length}) ON CONFLICT (tenant_id) DO UPDATE SET seq = vintilha.sync_cursors.seq + EXCLUDED.seq RETURNING seq::text AS seq`,
   );
-  const first = BigInt(String(rows[0]!.seq)) - BigInt(changes.length) + 1n;
+  const last = Number(rows[0]!.seq);
+  const first = BigInt(last) - BigInt(changes.length) + 1n;
   const records = changes.map((change, index) => ({
     collection: change.collection,
     id: change.id,
@@ -53,6 +55,7 @@ async function writeSyncChanges(
   await tx.execute(
     sql`INSERT INTO vintilha.sync_changes (tenant_id, seq, collection, entity_id, version, op) SELECT ${tenantId}::uuid, c.seq::bigint, c.collection, c.id::uuid, c.version, c.op FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS c(collection text, id text, version integer, op text, seq text)`,
   );
+  return last;
 }
 
 /** No instance is exported to a page or HTTP entrypoint without an identity adapter. */
@@ -76,6 +79,7 @@ export class TenantDatabase {
       context: AccessContext;
       capability: AccountCapability;
     }[] = [],
+    options: { isolation?: "repeatable read" } = {},
   ): Promise<T> {
     if (
       !z.string().uuid().safeParse(context.tenantId).success ||
@@ -91,10 +95,12 @@ export class TenantDatabase {
         throw new ApplicationFailure("forbidden");
       await this.authorization.verify(grant.context, grant.capability);
     }
+    const committed: { changes: SyncChange[]; cursor: number }[] = [];
     try {
-      return await this.db.transaction(async (tx) => {
-        // Recheck on the actual pooled connection; do not trust a startup-only probe.
-        const role = await tx.execute(sql`
+      const result = await this.db.transaction(
+        async (tx) => {
+          // Recheck on the actual pooled connection; do not trust a startup-only probe.
+          const role = await tx.execute(sql`
           SELECT (current_user = session_user
             AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
             AND NOT r.rolcreatedb AND NOT r.rolreplication
@@ -112,25 +118,39 @@ export class TenantDatabase {
             AND NOT has_table_privilege(current_user, 'vintilha.accounts', 'TRUNCATE')
           ) AS safe FROM pg_roles r WHERE r.rolname = current_user
         `);
-        if (role.rows[0]?.safe !== true)
-          throw new ApplicationFailure("forbidden");
-        await this.holdAuthorization?.(tx, context);
-        await tx.execute(
-          sql`SELECT set_config('vintilha.tenant_id', ${context.tenantId}, true)`,
-        );
-        const owner = await tx.execute(
-          sql`SELECT id FROM vintilha.tenants WHERE id = ${context.tenantId}::uuid AND owner_user_id = ${context.actorId}::uuid`,
-        );
-        if (owner.rows.length !== 1) throw new ApplicationFailure("forbidden");
-        const collector = new Map<string, SyncChange>();
-        collectors.set(tx, collector);
-        const result = await operation(tx);
-        for (const grant of grants)
-          await this.authorization.verify(grant.context, grant.capability);
-        if (collector.size)
-          await writeSyncChanges(tx, context.tenantId, [...collector.values()]);
-        return result;
-      });
+          if (role.rows[0]?.safe !== true)
+            throw new ApplicationFailure("forbidden");
+          await this.holdAuthorization?.(tx, context);
+          await tx.execute(
+            sql`SELECT set_config('vintilha.tenant_id', ${context.tenantId}, true)`,
+          );
+          const owner = await tx.execute(
+            sql`SELECT id FROM vintilha.tenants WHERE id = ${context.tenantId}::uuid AND owner_user_id = ${context.actorId}::uuid`,
+          );
+          if (owner.rows.length !== 1)
+            throw new ApplicationFailure("forbidden");
+          const collector = new Map<string, SyncChange>();
+          collectors.set(tx, collector);
+          const result = await operation(tx);
+          for (const grant of grants)
+            await this.authorization.verify(grant.context, grant.capability);
+          if (collector.size) {
+            const changes = [...collector.values()];
+            const cursor = await writeSyncChanges(
+              tx,
+              context.tenantId,
+              changes,
+            );
+            committed.push({ changes, cursor });
+          }
+          return result;
+        },
+        options.isolation ? { isolationLevel: options.isolation } : undefined,
+      );
+      // Reported only after the commit: a rolled-back transaction never reaches a response.
+      for (const { changes, cursor } of committed)
+        reportCommit(changes, cursor);
+      return result;
     } catch (error) {
       if (isApplicationFailure(error) || error instanceof ProtectionFailure)
         throw error;

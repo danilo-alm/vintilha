@@ -27,6 +27,8 @@ import { Review } from "@/modules/review/application/review";
 import { Sharing } from "@/modules/sharing/application/sharing";
 import { Notifications } from "@/modules/notifications/application/notifications";
 import { Reports } from "@/modules/reports/application/reports";
+import { Sync } from "@/modules/sync/application/sync";
+import { PostgresSync } from "@/adapters/postgres/sync";
 
 /** Same deterministic services for HTTP and a task-bound identity. No Next.js request globals. */
 export function financialServices(
@@ -147,6 +149,7 @@ export function financialServices(
       { ledger, accounts, balances, cards, planning, investments },
       runtime,
     ),
+    sync: new Sync(access, new PostgresSync(database, keys)),
     repositories: {
       accounts: accountRepository,
       ledger: ledgerRepository,

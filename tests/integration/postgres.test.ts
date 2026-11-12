@@ -52,6 +52,9 @@ import { Accounts } from "@/modules/accounts/application/accounts";
 import { PostgresLedger } from "@/adapters/postgres/ledger";
 import { PostgresStateStore } from "@/adapters/postgres/state-store";
 import { syncTables } from "@/adapters/postgres/sync-collections";
+import { PostgresSync } from "@/adapters/postgres/sync";
+import { captureCommits } from "@/adapters/postgres/committed-changes";
+import { Sync } from "@/modules/sync/application/sync";
 import { isSyncCollection } from "@/modules/sync/contracts/collections";
 import type { SharedExpense } from "@/modules/sharing/domain/sharing";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -2493,6 +2496,7 @@ describe("pending modules on real PostgreSQL", () => {
       database,
       enc,
       ledgerRepo,
+      sync: new Sync(workspace, new PostgresSync(database, enc)),
       storage,
       accounts: new Accounts(workspace, accountRepo),
       ledger,
@@ -3842,6 +3846,276 @@ describe("pending modules on real PostgreSQL", () => {
         "Cartão sintético do registro",
       ])
         expect(text).not.toContain(secret);
+    });
+
+    it("snapshots collections and the cursor in one read, with values opened and report content left out", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const created = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "2468.10" }),
+      });
+      const report = await app.reports.saveVersion(s, {
+        type: "summary",
+        from: "2026-10-01",
+        to: "2026-11-30",
+      });
+      const snapshot = await app.sync.snapshot(s, {
+        collections: "accounts.accounts,ledger.entries,reports.versions",
+      });
+      expect(snapshot.cursor).toBe(await cursorOf(tenantId));
+      expect(snapshot.collections["accounts.accounts"]).toContainEqual(
+        expect.objectContaining({
+          id: account.id,
+          version: 1,
+          nickname: details.nickname,
+        }),
+      );
+      expect(
+        snapshot.collections["ledger.entries"]!.find(
+          (item) => item.id === created.id,
+        ),
+      ).toMatchObject({ amount: "2468.10", version: created.version });
+      const version = snapshot.collections["reports.versions"]!.find(
+        (item) => item.id === report.id,
+      )!;
+      expect(version).toMatchObject({ id: report.id, version: 1 });
+      expect(version).not.toHaveProperty("document");
+      expect(Object.keys(snapshot.collections).sort()).toEqual([
+        "accounts.accounts",
+        "ledger.entries",
+        "reports.versions",
+      ]);
+    });
+
+    it("pages the feed after a cursor, without bodies for removals, and resets outside the log", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const start = await cursorOf(tenantId);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const kept = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "11.11" }),
+      });
+      const removed = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id),
+      });
+      await app.ledger.remove(s, removed.id, { version: removed.version });
+      const end = await cursorOf(tenantId);
+      const pages = [];
+      let since = start;
+      for (;;) {
+        const page = await app.sync.changes(s, { since, limit: 2 });
+        if (page.reset) throw new Error("unexpected reset");
+        pages.push(page);
+        since = page.cursor;
+        if (!page.hasMore) break;
+      }
+      expect(since).toBe(end);
+      expect(pages.length).toBeGreaterThan(1);
+      const all = pages.flatMap((page) => page.changes);
+      expect(all.find((change) => change.id === kept.id)).toMatchObject({
+        collection: "ledger.entries",
+        op: "upsert",
+        entity: { id: kept.id, amount: "11.11" },
+      });
+      const removal = all.filter((change) => change.id === removed.id).at(-1)!;
+      expect(removal).toMatchObject({
+        op: "delete",
+        version: removed.version + 1,
+      });
+      expect(removal).not.toHaveProperty("entity");
+      // An upsert whose entity is gone by now carries no body; the removal follows it.
+      for (const change of all.filter(
+        (item) => item.id === removed.id && item.op === "upsert",
+      ))
+        expect(change).not.toHaveProperty("entity");
+      await expect(app.sync.changes(s, { since: end })).resolves.toEqual({
+        cursor: end,
+        hasMore: false,
+        changes: [],
+      });
+      await expect(app.sync.changes(s, { since: end + 1 })).resolves.toEqual({
+        reset: true,
+      });
+      await expect(app.sync.changes(s, { since: -1 })).rejects.toMatchObject({
+        code: "invalid",
+      });
+    });
+
+    it("leaves collections without the read capability out of the feed and refuses them in snapshots", async () => {
+      const refused = new Set(["cards:read"]);
+      const limited = {
+        authorize: async (token: string | undefined, capability: string) => {
+          if (refused.has(capability))
+            throw new ApplicationFailure("forbidden");
+          return workspace.authorize(token, capability as never);
+        },
+      };
+      const app = build();
+      const sync = new Sync(limited, new PostgresSync(app.database, app.enc));
+      const tenantId = await tenantOf(s);
+      const start = await cursorOf(tenantId);
+      const card = await app.cards.create(s, {
+        nickname: "Cartão fora do alcance",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 3,
+        dueDay: 13,
+        creditLimit: null,
+        payAccountId: null,
+        currency: "BRL",
+      });
+      const account = await app.accounts.create(s, details, randomUUID());
+      const page = await sync.changes(s, { since: start });
+      if (page.reset) throw new Error("unexpected reset");
+      expect(page.cursor).toBe(await cursorOf(tenantId));
+      expect(page.changes.map((change) => change.id)).toEqual([account.id]);
+      expect(JSON.stringify(page)).not.toContain(card.id);
+      await expect(
+        sync.snapshot(s, { collections: "cards.cards" }),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    });
+
+    it("answers each module's write with its changed entities, and nothing for a rolled-back one", async () => {
+      const app = build();
+      const captured = async <T>(write: () => Promise<T>) => {
+        const { result, committed } = await captureCommits(write);
+        expect(committed.cursor).not.toBeNull();
+        return {
+          result,
+          sync: await app.sync.written(s, {
+            cursor: committed.cursor!,
+            changes: committed.changes,
+          }),
+        };
+      };
+      const bodyOf = (
+        sync: Awaited<ReturnType<typeof captured>>["sync"],
+        collection: string,
+        id: string,
+      ) =>
+        sync.changes.find(
+          (change) => change.collection === collection && change.id === id,
+        )?.entity;
+      const account = await captured(() =>
+        app.accounts.create(s, details, randomUUID()),
+      );
+      expect(
+        bodyOf(account.sync, "accounts.accounts", account.result.id),
+      ).toMatchObject({
+        version: 1,
+        nickname: details.nickname,
+      });
+      const movement = await captured(() =>
+        app.ledger.create(s, {
+          requestId: randomUUID(),
+          details: entry(account.result.id, { amount: "77.07" }),
+        }),
+      );
+      expect(
+        bodyOf(movement.sync, "ledger.entries", movement.result.id),
+      ).toMatchObject({ amount: "77.07", version: movement.result.version });
+      expect(movement.sync.cursor).toBe(await cursorOf(await tenantOf(s)));
+      const card = await captured(() =>
+        app.cards.create(s, {
+          nickname: "Cartão da resposta",
+          institutionId: null,
+          last4: null,
+          product: "",
+          closingDay: 8,
+          dueDay: 18,
+          creditLimit: "1500.00",
+          payAccountId: null,
+          currency: "BRL",
+        }),
+      );
+      expect(bodyOf(card.sync, "cards.cards", card.result.id)).toMatchObject({
+        creditLimit: "1500.00",
+      });
+      const goal = await captured(() =>
+        app.planning.createGoal(s, {
+          kind: "goal",
+          name: "Meta da resposta",
+          target: "300.00",
+          deadline: "2027-05-10",
+          priority: 1,
+          accountId: account.result.id,
+          categoryId: null,
+          emergencyMonths: null,
+          essentialCategoryIds: [],
+          essentialMonthly: null,
+        }),
+      );
+      expect(bodyOf(goal.sync, "planning.goals", goal.result.id)).toMatchObject(
+        {
+          target: "300.00",
+        },
+      );
+      const asset = await captured(() =>
+        app.investments.createAsset(s, {
+          name: "Ativo da resposta",
+          ticker: "RESP3",
+          assetClass: "stock",
+          listed: true,
+          currency: "BRL",
+        }),
+      );
+      expect(
+        bodyOf(asset.sync, "investments.assets", asset.result.id),
+      ).toMatchObject({ ticker: "RESP3" });
+      const shared = await captured(() =>
+        app.sharing.create(s, {
+          requestId: randomUUID(),
+          entryId: null,
+          description: "Partilha da resposta",
+          date: "2026-11-01",
+          total: "40.00",
+          method: "equal",
+          paidBy: "__me__",
+          participants: [
+            { person: "__me__", value: null },
+            { person: "Pessoa Sintética", value: null },
+          ],
+        }),
+      );
+      expect(
+        bodyOf(shared.sync, "sharing.expenses", shared.result.id),
+      ).toMatchObject({ total: "40.00" });
+      const report = await captured(() =>
+        app.reports.saveVersion(s, {
+          type: "summary",
+          from: "2026-10-01",
+          to: "2026-11-30",
+        }),
+      );
+      const reportBody = bodyOf(
+        report.sync,
+        "reports.versions",
+        report.result.id,
+      );
+      expect(reportBody).toMatchObject({ version: 1 });
+      expect(reportBody).not.toHaveProperty("document");
+
+      const context = await workspace.authorize(s, "ledger:write");
+      const { committed } = await captureCommits(async () => {
+        await app.database
+          .run(context, "ledger:write", async (tx) => {
+            await app.ledgerRepo.changeLedgerIn(tx, context, (state) => {
+              state.views.push({
+                id: randomUUID(),
+                version: 0,
+                name: "Visão desfeita",
+              } as never);
+            });
+            throw new ApplicationFailure("invalid");
+          })
+          .catch(() => undefined);
+      });
+      expect(committed).toEqual({ cursor: null, changes: [] });
     });
 
     it("erases the log and the cursor with the tenant", async () => {
