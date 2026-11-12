@@ -8,7 +8,7 @@ import type {
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
-import { uncategorizedCategory } from "@/modules/transactions/application/validation";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 
 const leg = (
   entryId: string,

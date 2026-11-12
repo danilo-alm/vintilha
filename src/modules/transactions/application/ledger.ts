@@ -38,7 +38,7 @@ import {
   transferLinkSchema,
   uncategorizedCategory,
   viewSchema,
-} from "./validation";
+} from "../contracts/validation";
 import { z } from "zod";
 import { defaultLabelIcon } from "../domain/label-icon";
 

@@ -8,7 +8,7 @@ import type { Accounts } from "@/modules/accounts/application/accounts";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { Cards } from "@/modules/cards/application/cards";
 import type { Investments } from "@/modules/investments/application/investments";
-import { day } from "@/modules/transactions/application/validation";
+import { day } from "@/modules/transactions/contracts/validation";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
   financeProducts,

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormDialog, useFormDialog } from "@/components/ui/form-dialog";
 import { cn } from "@/lib/utils";
-import type { Filters } from "../application/validation";
+import type { Filters } from "../contracts/validation";
 import { MutationError, useMutation } from "./mutation";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

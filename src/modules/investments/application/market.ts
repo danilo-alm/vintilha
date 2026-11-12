@@ -20,7 +20,7 @@ import {
   type Quote,
 } from "../domain/portfolio";
 import type { InvestmentsRepository, InvestmentsRuntime } from "./investments";
-import { quoteDetailsSchema } from "./validation";
+import { quoteDetailsSchema } from "../contracts/validation";
 
 /** The shared, tenant-free market reads this use case depends on. */
 export interface MarketReader {

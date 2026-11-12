@@ -12,7 +12,7 @@ import {
   accountOrderSchema,
   accountRequestIdSchema,
   accountDetailsSchema,
-} from "./validation";
+} from "../contracts/validation";
 
 export interface AccountRepository {
   list(context: AccessContext): Promise<Account[]>;

@@ -6,7 +6,7 @@ import {
 } from "@/modules/access/application/access";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
-import { day } from "@/modules/transactions/application/validation";
+import { day } from "@/modules/transactions/contracts/validation";
 import { Money, legs } from "@/modules/transactions/domain/ledger";
 import { toPresentation } from "@/modules/currencies/domain/fx";
 import {

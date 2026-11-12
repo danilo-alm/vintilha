@@ -49,7 +49,7 @@ import {
   manualQuoteDetailsSchema,
   price,
   quoteChangeSchema,
-} from "./validation";
+} from "../contracts/validation";
 
 /**
  * What happened to the manual quote an operation asked for. "kept" means the day already had a

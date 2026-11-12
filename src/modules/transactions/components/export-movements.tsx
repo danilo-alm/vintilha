@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
-import type { Filters } from "../application/validation";
+import type { Filters } from "../contracts/validation";
 
 export function ExportMovements({ filters }: { filters: Filters }) {
   const t = useTranslations("LedgerFlow");

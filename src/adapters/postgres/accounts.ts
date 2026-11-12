@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
-import { accountDetailsSchema } from "@/modules/accounts/application/validation";
+import { accountDetailsSchema } from "@/modules/accounts/contracts/validation";
 import type {
   Account,
   AccountDetails,

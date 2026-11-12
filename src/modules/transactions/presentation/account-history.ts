@@ -1,4 +1,4 @@
-import type { Filters } from "../application/validation";
+import type { Filters } from "../contracts/validation";
 
 export const accountViews = [
   "all",

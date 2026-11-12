@@ -12,7 +12,7 @@ import type { Planning } from "@/modules/planning/application/planning";
 import { addDays } from "@/modules/planning/domain/calendar";
 import { addMonths, daysInMonth } from "@/modules/cards/domain/card";
 import type { Ledger } from "@/modules/transactions/application/ledger";
-import { day } from "@/modules/transactions/application/validation";
+import { day } from "@/modules/transactions/contracts/validation";
 
 export const reportTypes = [
   "summary",

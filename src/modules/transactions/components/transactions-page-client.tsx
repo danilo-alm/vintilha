@@ -24,7 +24,7 @@ import { EntryList } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { LedgerSummary } from "@/modules/transactions/components/summary";
-import { uncategorizedCategory } from "@/modules/transactions/application/validation";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { LedgerCharts } from "@/modules/transactions/components/ledger-charts";
 import { kinds, statuses } from "@/modules/transactions/domain/ledger";
 import { institutions } from "@/modules/institutions/catalog";

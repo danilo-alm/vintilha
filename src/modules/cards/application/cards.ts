@@ -38,7 +38,7 @@ import {
   paymentSchema,
   termsPreviewSchema,
   viewQuerySchema,
-} from "./validation";
+} from "../contracts/validation";
 
 export interface CardsState {
   cards: Card[];

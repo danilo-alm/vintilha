@@ -13,7 +13,7 @@ import {
   entryCapacity,
   type LedgerRepository,
 } from "@/modules/transactions/application/ledger";
-import { day } from "@/modules/transactions/application/validation";
+import { day } from "@/modules/transactions/contracts/validation";
 import {
   Money,
   legs,

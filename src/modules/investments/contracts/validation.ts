@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { day } from "@/modules/transactions/application/validation";
+import { day } from "@/modules/transactions/contracts/validation";
 import {
   assetClasses,
   causes,

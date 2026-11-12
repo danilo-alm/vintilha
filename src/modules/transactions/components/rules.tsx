@@ -12,7 +12,7 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ruleSchema } from "../application/validation";
+import { ruleSchema } from "../contracts/validation";
 import type { Label, Rule, RuleDetails } from "../domain/ledger";
 import { defaultLabelIcon } from "../domain/label-icon";
 import { LabelIcon } from "./label-icon";

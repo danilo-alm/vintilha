@@ -1,6 +1,6 @@
 import { privateHttp } from "@/entrypoints/application";
 import { json, readJson } from "@/entrypoints/http";
-import { accountChangeSchema } from "@/modules/accounts/application/validation";
+import { accountChangeSchema } from "@/modules/accounts/contracts/validation";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
 type Context = { params: Promise<{ id: string }> };

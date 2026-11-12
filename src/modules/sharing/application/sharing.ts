@@ -8,7 +8,7 @@ import type {
   Ledger,
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
-import { amount, day } from "@/modules/transactions/application/validation";
+import { amount, day } from "@/modules/transactions/contracts/validation";
 import { Money } from "@/modules/transactions/domain/ledger";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApplicationFailure } from "@/modules/access/application/access";
-import { labelSchema } from "@/modules/transactions/application/validation";
+import { labelSchema } from "@/modules/transactions/contracts/validation";
 import { privateHttp } from "@/entrypoints/application";
 import { json, readJson } from "@/entrypoints/http";
 

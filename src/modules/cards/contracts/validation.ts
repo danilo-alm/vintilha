@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { institutions } from "@/modules/institutions/catalog";
-import { amount, day } from "@/modules/transactions/application/validation";
+import { amount, day } from "@/modules/transactions/contracts/validation";
 import { cardBrands, chargeKinds, obligationTypes } from "../domain/card";
 
 const text = (max: number) =>

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { amount, day } from "@/modules/transactions/application/validation";
-import { cycle } from "@/modules/cards/application/validation";
+import { amount, day } from "@/modules/transactions/contracts/validation";
+import { cycle } from "@/modules/cards/contracts/validation";
 import { goalKinds } from "../domain/goal";
 import { recurrenceUnits } from "../domain/recurrence";
 

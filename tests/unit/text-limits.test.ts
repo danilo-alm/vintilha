@@ -2,20 +2,20 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
-import { accountDetailsSchema } from "@/modules/accounts/application/validation";
+import { accountDetailsSchema } from "@/modules/accounts/contracts/validation";
 import { initialAccess } from "@/modules/administration/application/administration";
 import { referenceSchema } from "@/modules/balances/application/balances";
-import { cardDetailsSchema } from "@/modules/cards/application/validation";
-import { assetDetailsSchema } from "@/modules/investments/application/validation";
+import { cardDetailsSchema } from "@/modules/cards/contracts/validation";
+import { assetDetailsSchema } from "@/modules/investments/contracts/validation";
 import {
   budgetDetailsSchema,
   envelopeSchema,
-} from "@/modules/planning/application/validation";
+} from "@/modules/planning/contracts/validation";
 import { Reconciliations } from "@/modules/reconciliation/application/reconciliations";
 import {
   detailsSchema,
   filtersSchema,
-} from "@/modules/transactions/application/validation";
+} from "@/modules/transactions/contracts/validation";
 
 describe("submitted free-text limits", () => {
   it.each([

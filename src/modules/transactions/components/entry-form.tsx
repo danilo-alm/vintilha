@@ -21,7 +21,7 @@ import {
   type EntryView,
   type Label,
 } from "../domain/ledger";
-import { detailsSchema } from "../application/validation";
+import { detailsSchema } from "../contracts/validation";
 import { normalizeAmount, splitBalance } from "../presentation/split-balance";
 import { defaultLabelIcon } from "../domain/label-icon";
 import { Textarea } from "@/components/ui/textarea";

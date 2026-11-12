@@ -1,4 +1,4 @@
-import type { Filters } from "../application/validation";
+import type { Filters } from "../contracts/validation";
 
 /** Filters as URL parameters. Several accounts become one repeated `accountIds` parameter. */
 export function filtersQuery(filters: Filters | Record<string, unknown>) {

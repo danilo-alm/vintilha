@@ -76,7 +76,7 @@ import {
   recurrenceDetailsSchema,
   scenarioChangeSchema,
   scenarioDetailsSchema,
-} from "./validation";
+} from "../contracts/validation";
 
 export interface Scenario {
   id: string;

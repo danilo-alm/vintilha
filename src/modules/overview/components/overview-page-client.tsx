@@ -41,7 +41,7 @@ import {
   MonthlyChart,
   NetWorthChart,
 } from "@/modules/overview/components/overview-charts";
-import { uncategorizedCategory } from "@/modules/transactions/application/validation";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { Money } from "@/modules/transactions/domain/ledger";

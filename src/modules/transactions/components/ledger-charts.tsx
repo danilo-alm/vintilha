@@ -25,8 +25,8 @@ import type {
   MonthlyMovements,
   movementCharts,
 } from "../domain/charts";
-import type { Filters } from "../application/validation";
-import { uncategorizedCategory } from "../application/validation";
+import type { Filters } from "../contracts/validation";
+import { uncategorizedCategory } from "../contracts/validation";
 import { formatMoney, MoneyValue } from "./money-value";
 
 /**
