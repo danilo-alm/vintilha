@@ -134,6 +134,13 @@
       "when": 1793577600018,
       "tag": "0019_report_pdf_retention",
       "breakpoints": false
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793577600019,
+      "tag": "0020_sync_changes",
+      "breakpoints": false
     }
   ]
 }

@@ -10,7 +10,20 @@ import {
   type ReportFile,
   type ReportFilesRepository,
 } from "@/modules/reports/application/files";
-import type { TenantDatabase } from "./tenant-database";
+import {
+  recordSyncChange,
+  type TenantDatabase,
+  type TenantTransaction,
+} from "./tenant-database";
+
+/** Report files change outside the state store: each new row version enters the change log. */
+const recordFile = (tx: TenantTransaction, row: Record<string, unknown>) =>
+  recordSyncChange(tx, {
+    collection: "reports.files",
+    id: String(row.id),
+    version: Number(row.version),
+    op: "upsert",
+  });
 
 const file = (row: Record<string, unknown>): ReportFile => ({
   id: String(row.id),
@@ -29,16 +42,24 @@ export class PostgresReportFiles implements ReportFilesRepository {
   async request(context: AccessContext, reportId: string, locale: PdfLocale) {
     return this.database.run(context, "reports:write", async (tx) => {
       const { rows } = await tx.execute(sql`
+        WITH previous AS (
+          SELECT version FROM vintilha.report_files
+          WHERE tenant_id=${context.tenantId}::uuid AND report_id=${reportId}::uuid AND locale=${locale} AND template_version=1
+        )
         INSERT INTO vintilha.report_files(tenant_id, id, report_id, locale)
         VALUES(${context.tenantId}::uuid, ${randomUUID()}::uuid, ${reportId}::uuid, ${locale})
         ON CONFLICT(tenant_id, report_id, locale, template_version) DO UPDATE SET
+          version = report_files.version + CASE WHEN ${reset} THEN 1 ELSE 0 END,
           status = CASE WHEN ${reset} THEN 'pending' ELSE report_files.status END,
           attempts = CASE WHEN ${reset} THEN 0 ELSE report_files.attempts END,
           object_id = CASE WHEN ${reset} THEN NULL ELSE report_files.object_id END,
           expires_at = CASE WHEN ${reset} THEN NULL ELSE report_files.expires_at END,
           completed_at = CASE WHEN ${reset} THEN NULL ELSE report_files.completed_at END
-        RETURNING id, report_id, locale, status, object_id, expires_at`);
-      return file(rows[0]!);
+        RETURNING id, report_id, locale, status, object_id, expires_at, version, (SELECT version FROM previous) AS previous`);
+      const row = rows[0]!;
+      if (row.previous === null || Number(row.previous) !== Number(row.version))
+        recordFile(tx, row);
+      return file(row);
     });
   }
   async find(context: AccessContext, reportId: string, locale: PdfLocale) {
@@ -82,16 +103,18 @@ export class PostgresReportFiles implements ReportFilesRepository {
     return this.database.run(context, "reports:write", async (tx) => {
       const attemptId = randomUUID();
       const { rows } =
-        await tx.execute(sql`UPDATE vintilha.report_files SET status='processing', attempts=attempts+1, attempt_id=${attemptId}::uuid, lease_until=now()+interval '2 minutes'
+        await tx.execute(sql`UPDATE vintilha.report_files SET status='processing', attempts=attempts+1, attempt_id=${attemptId}::uuid, lease_until=now()+interval '2 minutes', version=version+1
         WHERE tenant_id=${context.tenantId}::uuid AND id=${id}::uuid AND attempts < 3 AND (status='pending' OR (status='processing' AND lease_until < now()))
-        RETURNING id, report_id, locale, status, object_id`);
+        RETURNING id, report_id, locale, status, object_id, version`);
       // Exhaustion caused by repeated process death must become a visible failure as well.
       if (!rows.length) {
-        await tx.execute(
-          sql`UPDATE vintilha.report_files SET status='failed' WHERE tenant_id=${context.tenantId}::uuid AND id=${id}::uuid AND status='processing' AND lease_until < now() AND attempts >= 3`,
+        const failed = await tx.execute(
+          sql`UPDATE vintilha.report_files SET status='failed', version=version+1 WHERE tenant_id=${context.tenantId}::uuid AND id=${id}::uuid AND status='processing' AND lease_until < now() AND attempts >= 3 RETURNING id, version`,
         );
+        for (const row of failed.rows) recordFile(tx, row);
         return null;
       }
+      recordFile(tx, rows[0]!);
       return { file: file(rows[0]!), attemptId };
     });
   }
@@ -106,17 +129,21 @@ export class PostgresReportFiles implements ReportFilesRepository {
       );
       if (!rows.length) return false;
       await upload();
-      await tx.execute(
-        sql`UPDATE vintilha.report_files SET status='ready', object_id=${claim.attemptId}::uuid, completed_at=statement_timestamp(), lease_until=NULL WHERE tenant_id=${context.tenantId}::uuid AND id=${claim.file.id}::uuid AND attempt_id=${claim.attemptId}::uuid`,
+      const published = await tx.execute(
+        sql`UPDATE vintilha.report_files SET status='ready', object_id=${claim.attemptId}::uuid, completed_at=statement_timestamp(), lease_until=NULL, version=version+1 WHERE tenant_id=${context.tenantId}::uuid AND id=${claim.file.id}::uuid AND attempt_id=${claim.attemptId}::uuid RETURNING id, version`,
       );
+      for (const row of published.rows) recordFile(tx, row);
       return true;
     });
   }
   async fail(context: AccessContext, claim: FileClaim) {
     await this.database.run(context, "reports:write", async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
-      await tx.execute(sql`UPDATE vintilha.report_files SET status=CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END, lease_until=NULL
-        WHERE tenant_id=${context.tenantId}::uuid AND id=${claim.file.id}::uuid AND attempt_id=${claim.attemptId}::uuid AND status='processing'`);
+      const { rows } =
+        await tx.execute(sql`UPDATE vintilha.report_files SET status=CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END, lease_until=NULL, version=version+1
+        WHERE tenant_id=${context.tenantId}::uuid AND id=${claim.file.id}::uuid AND attempt_id=${claim.attemptId}::uuid AND status='processing'
+        RETURNING id, version`);
+      for (const row of rows) recordFile(tx, row);
     });
   }
   async recoverPublication(

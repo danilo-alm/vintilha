@@ -29,7 +29,10 @@ import { ChromiumPdfRenderer } from "@/adapters/pdf/chromium";
 import { formatWorkerPdf } from "@/adapters/pdf/report-document";
 import { workerInstanceHealthy } from "@/adapters/jobs/probe";
 import { todayInBrazil } from "@/lib/brazil-date";
-import type { AccessContext } from "@/modules/access/application/access";
+import {
+  ApplicationFailure,
+  type AccessContext,
+} from "@/modules/access/application/access";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
 import { RecordEnvelope } from "@/adapters/crypto/envelope";
@@ -48,6 +51,8 @@ import {
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { PostgresLedger } from "@/adapters/postgres/ledger";
 import { PostgresStateStore } from "@/adapters/postgres/state-store";
+import { syncTables } from "@/adapters/postgres/sync-collections";
+import { isSyncCollection } from "@/modules/sync/contracts/collections";
 import type { SharedExpense } from "@/modules/sharing/domain/sharing";
 import { PostgresBalances } from "@/adapters/postgres/balances";
 import { Ledger } from "@/modules/transactions/application/ledger";
@@ -295,7 +300,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await migratorPool.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(19);
+    expect(rows[0].count).toBe(20);
     for (const connectionString of [webUrl, workerUrl]) {
       await expect(
         migrateProductionDatabase(
@@ -316,7 +321,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(19);
+    expect(rows[0].count).toBe(20);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -855,8 +860,8 @@ describe("persistent encrypted ledger and balance references", () => {
       );
     }
   });
-  const build = () => {
-    const database = new TenantDatabase(pool, workspace);
+  const build = (runtimePool: Pool = pool) => {
+    const database = new TenantDatabase(runtimePool, workspace);
     const enc = new TenantKeys(keys);
     const accountRepo = new PostgresAccounts(database);
     const ledgerRepo = new PostgresLedger(database, enc);
@@ -1059,8 +1064,8 @@ describe("encrypted state store for cards, planning and investments", () => {
       );
     }
   });
-  const build = () => {
-    const database = new TenantDatabase(pool, workspace);
+  const build = (runtimePool: Pool = pool) => {
+    const database = new TenantDatabase(runtimePool, workspace);
     const enc = new TenantKeys(keys);
     const accountRepo = new PostgresAccounts(database);
     const ledgerRepo = new PostgresLedger(database, enc);
@@ -2040,6 +2045,12 @@ describe("administration console", () => {
       ).rows[0]?.id as string | undefined;
     const tenantId = await tenantOf(person.id);
     expect(tenantId).toBeTruthy();
+    // The account above entered the change log, which must go with the workspace.
+    const logged = await admin.query(
+      "SELECT count(*)::int AS total FROM vintilha.sync_changes WHERE tenant_id=$1",
+      [tenantId],
+    );
+    expect(logged.rows[0].total).toBeGreaterThan(0);
 
     await expect(
       service.delete(ownerCookie, person.id, {
@@ -2399,8 +2410,8 @@ describe("pending modules on real PostgreSQL", () => {
       },
     };
   };
-  const build = () => {
-    const database = new TenantDatabase(pool, workspace);
+  const build = (runtimePool: Pool = pool) => {
+    const database = new TenantDatabase(runtimePool, workspace);
     const enc = new TenantKeys(keys);
     const accountRepo = new PostgresAccounts(database);
     const ledgerRepo = new PostgresLedger(database, enc);
@@ -2479,6 +2490,9 @@ describe("pending modules on real PostgreSQL", () => {
     const notificationsRepo = new PostgresNotifications(database, enc);
     const storage = memoryStorage();
     return {
+      database,
+      enc,
+      ledgerRepo,
       storage,
       accounts: new Accounts(workspace, accountRepo),
       ledger,
@@ -2598,6 +2612,8 @@ describe("pending modules on real PostgreSQL", () => {
       "report_schedules",
       "period_closings",
       "api_tokens",
+      "sync_changes",
+      "sync_cursors",
     ];
     for (const table of tables) {
       const { rows } = await admin.query(
@@ -3459,6 +3475,391 @@ describe("pending modules on real PostgreSQL", () => {
     await app.tokens.revoke(g, record.id);
     await expect(verifier.verify(token)).resolves.toBeNull();
     expect((await app.tokens.list(g))[0]).not.toHaveProperty("hash");
+  });
+
+  describe("sync change log", () => {
+    const s = workspace.start().token,
+      t = workspace.start().token;
+    const tenantOf = async (token: string) =>
+      (await workspace.authorize(token, "accounts:read")).tenantId;
+    beforeAll(async () => {
+      for (const token of [s, t]) {
+        const context = await workspace.authorize(token, "accounts:read");
+        await admin.query(
+          "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+          [context.tenantId, context.actorId],
+        );
+      }
+    });
+    const cursorOf = async (tenantId: string) =>
+      Number(
+        (
+          await admin.query(
+            "SELECT seq FROM vintilha.sync_cursors WHERE tenant_id=$1",
+            [tenantId],
+          )
+        ).rows[0]?.seq ?? 0,
+      );
+    const changesOf = async (tenantId: string, after = 0) =>
+      (
+        await admin.query(
+          `SELECT seq::int AS seq, collection, entity_id::text AS id, version, op
+             FROM vintilha.sync_changes WHERE tenant_id=$1 AND seq > $2 ORDER BY seq`,
+          [tenantId, after],
+        )
+      ).rows as {
+        seq: number;
+        collection: string;
+        id: string;
+        version: number;
+        op: string;
+      }[];
+    const versionOf = async (table: string, id: string) =>
+      Number(
+        (
+          await admin.query(
+            `SELECT version FROM vintilha.${table} WHERE id=$1`,
+            [id],
+          )
+        ).rows[0]?.version,
+      );
+
+    it("logs exactly the committed entities of each repository, with their stored versions", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const start = await cursorOf(tenantId);
+      const requestId = randomUUID();
+      const account = await app.accounts.create(s, details, requestId);
+      // An idempotent replay changes nothing and logs nothing.
+      await app.accounts.create(s, details, requestId);
+      const revised = await app.accounts.update(s, account.id, 1, {
+        ...details,
+        nickname: "Conta sintética revisada",
+      });
+      const created = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id),
+      });
+      const edited = await app.ledger.update(s, created.id, {
+        version: created.version,
+        details: entry(account.id, { amount: "4321.09" }),
+      });
+      await app.ledger.remove(s, created.id, { version: edited.version });
+      const card = await app.cards.create(s, {
+        nickname: "Cartão sintético do registro",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 10,
+        dueDay: 20,
+        creditLimit: "9876.54",
+        payAccountId: null,
+        currency: "BRL",
+      });
+      const asset = await app.investments.createAsset(s, {
+        name: "Ativo sintético do registro",
+        ticker: "SYNC3",
+        assetClass: "stock",
+        listed: true,
+        currency: "BRL",
+      });
+      const report = await app.reports.saveVersion(s, {
+        type: "summary",
+        from: "2026-10-01",
+        to: "2026-11-30",
+      });
+      const files = new PostgresReportFiles(app.database);
+      const context = await workspace.authorize(s, "reports:write");
+      const file = await files.request(context, report.id, "pt-BR");
+      // Asking again for a pending file changes nothing.
+      await files.request(context, report.id, "pt-BR");
+      const claim = await files.claim(context, file.id);
+      expect(claim).not.toBeNull();
+
+      const changes = await changesOf(tenantId, start);
+      expect(changes.map((change) => change.seq)).toEqual(
+        changes.map((_, index) => start + index + 1),
+      );
+      expect(await cursorOf(tenantId)).toBe(start + changes.length);
+      const of = (collection: string, id: string) =>
+        changes
+          .filter(
+            (change) => change.collection === collection && change.id === id,
+          )
+          .map(({ version, op }) => ({ version, op }));
+      expect(of("accounts.accounts", account.id)).toEqual([
+        { version: 1, op: "upsert" },
+        { version: revised.version, op: "upsert" },
+      ]);
+      expect(of("ledger.entries", created.id)).toEqual([
+        { version: 1, op: "upsert" },
+        { version: edited.version, op: "upsert" },
+        { version: edited.version + 1, op: "delete" },
+      ]);
+      // The tombstone keeps the row version its envelope is bound to.
+      expect(await versionOf("ledger_entries", created.id)).toBe(
+        edited.version,
+      );
+      expect(of("cards.cards", card.id)).toEqual([
+        { version: 1, op: "upsert" },
+      ]);
+      expect(of("investments.assets", asset.id)).toEqual([
+        { version: 1, op: "upsert" },
+      ]);
+      expect(of("reports.versions", report.id)).toEqual([
+        { version: 1, op: "upsert" },
+      ]);
+      expect(of("reports.files", file.id)).toEqual([
+        { version: 1, op: "upsert" },
+        { version: 2, op: "upsert" },
+      ]);
+      expect(await versionOf("report_files", file.id)).toBe(2);
+      // Every upsert matches the version stored for it; nothing internal is logged.
+      const tables = Object.entries(syncTables);
+      for (const change of changes.filter((item) => item.op === "upsert")) {
+        const [table] = tables.find(([, name]) => name === change.collection)!;
+        const latest = changes.filter((item) => item.id === change.id).at(-1)!;
+        if (latest === change)
+          expect([
+            change.collection,
+            await versionOf(table, change.id),
+          ]).toEqual([change.collection, change.version]);
+      }
+      const logged = new Set(changes.map((change) => change.collection));
+      for (const name of logged) expect(isSyncCollection(name)).toBe(true);
+      expect(logged.has("ledger.entries")).toBe(true);
+      expect(changes.some((change) => change.id === requestId)).toBe(false);
+    });
+
+    it("logs nothing when the transaction fails", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const start = await cursorOf(tenantId);
+      const context = await workspace.authorize(s, "ledger:write");
+      const viewId = randomUUID();
+      await expect(
+        app.database.run(context, "ledger:write", async (tx) => {
+          await app.ledgerRepo.changeLedgerIn(tx, context, (state) => {
+            state.views.push({
+              id: viewId,
+              version: 0,
+              name: "Visão sintética desfeita",
+            } as never);
+          });
+          throw new ApplicationFailure("invalid");
+        }),
+      ).rejects.toMatchObject({ code: "invalid" });
+      const account = await app.accounts.create(s, details, randomUUID());
+      await expect(
+        app.accounts.update(s, account.id, 7, details),
+      ).rejects.toMatchObject({ code: "conflict" });
+      expect(await changesOf(tenantId, start)).toEqual([
+        {
+          seq: start + 1,
+          collection: "accounts.accounts",
+          id: account.id,
+          version: 1,
+          op: "upsert",
+        },
+      ]);
+      expect(await rowText("ledger_views", viewId)).toBe("undefined");
+    });
+
+    it("refuses a state store over a table missing from the sync map", () => {
+      const app = build();
+      expect(
+        () =>
+          new PostgresStateStore(
+            app.database,
+            app.enc,
+            { items: { table: "unmapped_items", purpose: "unmapped-item" } },
+            { read: "ledger:read", write: "ledger:write" },
+            "unmapped",
+          ),
+      ).toThrow("sync collection map");
+    });
+
+    it("orders concurrent commits of different modules by commit, without gaps or deadlock", async () => {
+      const wide = new Pool({ connectionString: webUrl, max: 6 });
+      pools.push(wide);
+      const app = build(wide);
+      const tenantId = await tenantOf(s);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const start = await cursorOf(tenantId);
+      // Hold the cursor in an open transaction: later commits of the tenant must wait for it.
+      const holder = await wide.connect();
+      let committed = false;
+      try {
+        await holder.query("BEGIN");
+        await holder.query(
+          "SELECT set_config('vintilha.tenant_id', $1, true)",
+          [tenantId],
+        );
+        await holder.query(
+          "UPDATE vintilha.sync_cursors SET seq = seq + 1 WHERE tenant_id = $1",
+          [tenantId],
+        );
+        const writes = Promise.all([
+          app.ledger.create(s, {
+            requestId: randomUUID(),
+            details: entry(account.id),
+          }),
+          app.cards.create(s, {
+            nickname: "Cartão concorrente",
+            institutionId: null,
+            last4: null,
+            product: "",
+            closingDay: 5,
+            dueDay: 15,
+            creditLimit: null,
+            payAccountId: null,
+            currency: "BRL",
+          }),
+          app.planning.createGoal(s, {
+            kind: "goal",
+            name: "Meta concorrente",
+            target: "500.00",
+            deadline: "2027-05-10",
+            priority: 1,
+            accountId: account.id,
+            categoryId: null,
+            emergencyMonths: null,
+            essentialCategoryIds: [],
+            essentialMonthly: null,
+          }),
+          // Composed write: sharing and ledger locks in one transaction.
+          app.sharing.create(s, {
+            requestId: randomUUID(),
+            entryId: null,
+            description: "Partilha concorrente",
+            date: "2026-11-01",
+            total: "30.00",
+            method: "equal",
+            paidBy: "__me__",
+            participants: [
+              { person: "__me__", value: null },
+              { person: "Pessoa Sintética", value: null },
+            ],
+          }),
+        ]).then((result) => {
+          committed = true;
+          return result;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        expect(committed).toBe(false);
+        expect(await changesOf(tenantId, start)).toEqual([]);
+        await holder.query(
+          "INSERT INTO vintilha.sync_changes (tenant_id, seq, collection, entity_id, version, op) VALUES ($1, $2, 'accounts.accounts', $3, 9, 'upsert')",
+          [tenantId, start + 1, account.id],
+        );
+        await holder.query("COMMIT");
+        await writes;
+      } finally {
+        if (!committed) await holder.query("ROLLBACK").catch(() => undefined);
+        holder.release();
+      }
+      const changes = await changesOf(tenantId, start);
+      expect(changes[0]).toMatchObject({ seq: start + 1, version: 9 });
+      expect(changes.map((change) => change.seq)).toEqual(
+        changes.map((_, index) => start + index + 1),
+      );
+      expect(new Set(changes.map((change) => change.collection))).toEqual(
+        new Set([
+          "accounts.accounts",
+          "ledger.entries",
+          "cards.cards",
+          "planning.goals",
+          "sharing.expenses",
+        ]),
+      );
+    });
+
+    it("isolates the log and the cursor between tenants under RLS", async () => {
+      const app = build();
+      const [mine, other] = [await tenantOf(s), await tenantOf(t)];
+      await app.accounts.create(t, details, randomUUID());
+      const context = await workspace.authorize(t, "accounts:read");
+      const writer = await workspace.authorize(t, "accounts:write");
+      const seen = await app.database.run(
+        context,
+        "accounts:read",
+        async (tx) => {
+          const changes = await tx.execute(
+            sql`SELECT DISTINCT tenant_id::text AS tenant FROM vintilha.sync_changes`,
+          );
+          const cursors = await tx.execute(
+            sql`SELECT tenant_id::text AS tenant FROM vintilha.sync_cursors`,
+          );
+          return [...changes.rows, ...cursors.rows].map((row) => row.tenant);
+        },
+      );
+      expect(new Set(seen)).toEqual(new Set([other]));
+      await expect(
+        app.database.run(writer, "accounts:write", (tx) =>
+          tx.execute(
+            sql`INSERT INTO vintilha.sync_changes (tenant_id, seq, collection, entity_id, version, op) VALUES (${mine}::uuid, 999999, 'accounts.accounts', ${randomUUID()}::uuid, 1, 'upsert')`,
+          ),
+        ),
+      ).rejects.toThrow("Persistence unavailable");
+      await expect(
+        app.database.run(writer, "accounts:write", (tx) =>
+          tx.execute(
+            sql`UPDATE vintilha.sync_cursors SET seq = seq + 100 WHERE tenant_id = ${mine}::uuid`,
+          ),
+        ),
+      ).resolves.toMatchObject({ rowCount: 0 });
+      await expect(
+        pool.query("DELETE FROM vintilha.sync_changes"),
+      ).rejects.toMatchObject({ code: "42501" });
+    });
+
+    it("keeps only metadata in the log: no value, name or description", async () => {
+      const tenantId = await tenantOf(s);
+      const { rows: columns } = await admin.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='vintilha' AND table_name='sync_changes' ORDER BY ordinal_position",
+      );
+      expect(columns.map((row) => row.column_name)).toEqual([
+        "tenant_id",
+        "seq",
+        "collection",
+        "entity_id",
+        "version",
+        "op",
+        "changed_at",
+      ]);
+      const { rows } = await admin.query(
+        "SELECT row_to_json(c)::text AS row FROM vintilha.sync_changes c WHERE tenant_id=$1",
+        [tenantId],
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      const text = rows.map((row) => row.row).join("\n");
+      for (const secret of [
+        "1234.56",
+        "4321.09",
+        "9876.54",
+        "Compra sintética",
+        "Conta sintética revisada",
+        "Cartão sintético do registro",
+      ])
+        expect(text).not.toContain(secret);
+    });
+
+    it("erases the log and the cursor with the tenant", async () => {
+      const u = workspace.start().token;
+      const context = await workspace.authorize(u, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+      const app = build();
+      await app.accounts.create(u, details, randomUUID());
+      expect(await changesOf(context.tenantId)).toHaveLength(1);
+      await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [
+        context.tenantId,
+      ]);
+      expect(await changesOf(context.tenantId)).toEqual([]);
+      expect(await cursorOf(context.tenantId)).toBe(0);
+    });
   });
 });
 

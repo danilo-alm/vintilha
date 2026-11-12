@@ -11,7 +11,7 @@ import {
   type AccessContext,
 } from "@/modules/access/application/access";
 import { ProtectionFailure } from "@/modules/protection/application/encryption";
-import { TenantDatabase } from "./tenant-database";
+import { recordSyncChange, TenantDatabase } from "./tenant-database";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
@@ -93,6 +93,12 @@ export class PostgresAccounts implements AccountRepository {
         await tx.execute(
           sql`INSERT INTO vintilha.account_requests (tenant_id, id, account_id, data) VALUES (${context.tenantId}::uuid, ${requestId}::uuid, ${id}::uuid, ${JSON.stringify(details)}::jsonb)`,
         );
+      recordSyncChange(tx, {
+        collection: "accounts.accounts",
+        id,
+        version: 1,
+        op: "upsert",
+      });
       return { ...payload, id, tenantId: context.tenantId, version: 1 };
     });
   }
@@ -129,6 +135,12 @@ export class PostgresAccounts implements AccountRepository {
       await tx.execute(
         sql`UPDATE vintilha.accounts SET version = ${version + 1}, data = ${JSON.stringify(payload)}::jsonb WHERE tenant_id = ${context.tenantId}::uuid AND id = ${id}::uuid AND version = ${version}`,
       );
+      recordSyncChange(tx, {
+        collection: "accounts.accounts",
+        id,
+        version: version + 1,
+        op: "upsert",
+      });
       return {
         ...payload,
         id,

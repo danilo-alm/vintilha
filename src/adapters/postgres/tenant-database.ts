@@ -10,10 +10,50 @@ import {
   type ContextAuthorization,
 } from "@/modules/access/application/access";
 import { ProtectionFailure } from "@/modules/protection/application/encryption";
+import type { SyncChange } from "@/modules/sync/contracts/collections";
 
 type Transaction = Parameters<Parameters<NodePgDatabase["transaction"]>[0]>[0];
 /** A transaction already scoped to one authorized tenant (RLS context set). */
 export type TenantTransaction = Transaction;
+
+/** Entities changed by each open tenant transaction, keyed by collection and id. */
+const collectors = new WeakMap<Transaction, Map<string, SyncChange>>();
+
+/**
+ * Records that an entity changed in this transaction. Repeated changes to the same entity keep
+ * only the last version. The log is written once, at commit, by `TenantDatabase.run`.
+ */
+export function recordSyncChange(tx: TenantTransaction, change: SyncChange) {
+  const collector = collectors.get(tx);
+  if (!collector) throw new Error("Write outside a tenant transaction");
+  collector.set(`${change.collection}:${change.id}`, change);
+}
+
+/**
+ * Allocates the tenant cursor once, after every module lock of the transaction, then appends the
+ * changes. The cursor row lock serializes commits of one tenant, so a reader never sees a later
+ * `seq` before an earlier one is committed.
+ */
+async function writeSyncChanges(
+  tx: Transaction,
+  tenantId: string,
+  changes: readonly SyncChange[],
+) {
+  const { rows } = await tx.execute(
+    sql`INSERT INTO vintilha.sync_cursors (tenant_id, seq) VALUES (${tenantId}::uuid, ${changes.length}) ON CONFLICT (tenant_id) DO UPDATE SET seq = vintilha.sync_cursors.seq + EXCLUDED.seq RETURNING seq::text AS seq`,
+  );
+  const first = BigInt(String(rows[0]!.seq)) - BigInt(changes.length) + 1n;
+  const records = changes.map((change, index) => ({
+    collection: change.collection,
+    id: change.id,
+    version: change.version,
+    op: change.op,
+    seq: (first + BigInt(index)).toString(),
+  }));
+  await tx.execute(
+    sql`INSERT INTO vintilha.sync_changes (tenant_id, seq, collection, entity_id, version, op) SELECT ${tenantId}::uuid, c.seq::bigint, c.collection, c.id::uuid, c.version, c.op FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb) AS c(collection text, id text, version integer, op text, seq text)`,
+  );
+}
 
 /** No instance is exported to a page or HTTP entrypoint without an identity adapter. */
 export class TenantDatabase {
@@ -82,9 +122,13 @@ export class TenantDatabase {
           sql`SELECT id FROM vintilha.tenants WHERE id = ${context.tenantId}::uuid AND owner_user_id = ${context.actorId}::uuid`,
         );
         if (owner.rows.length !== 1) throw new ApplicationFailure("forbidden");
+        const collector = new Map<string, SyncChange>();
+        collectors.set(tx, collector);
         const result = await operation(tx);
         for (const grant of grants)
           await this.authorization.verify(grant.context, grant.capability);
+        if (collector.size)
+          await writeSyncChanges(tx, context.tenantId, [...collector.values()]);
         return result;
       });
     } catch (error) {

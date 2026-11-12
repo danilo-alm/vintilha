@@ -10,10 +10,12 @@ import {
   type TenantKeyService,
 } from "@/modules/protection/application/encryption";
 import { PostgresDataKeys } from "./data-keys";
-import type {
-  TenantDatabase,
-  TenantTransaction as Tx,
+import {
+  recordSyncChange,
+  type TenantDatabase,
+  type TenantTransaction as Tx,
 } from "./tenant-database";
+import { syncCollectionOf } from "./sync-collections";
 import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
 export interface Versioned {
@@ -68,13 +70,16 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
   ) {
     if (!privateRuntimeAllowed(process.env))
       throw new Error("Synthetic persistence disabled in production");
-    for (const item of Object.values(spec) as CollectionSpec[])
+    for (const item of Object.values(spec) as CollectionSpec[]) {
       if (
         !identifier.test(item.table) ||
         (item.parent && !identifier.test(item.parent.column)) ||
         (item.range && item.range.some((column) => !identifier.test(column)))
       )
         throw new Error("Invalid collection specification");
+      // Throws for a table missing from the sync map, so no write can escape the change log.
+      syncCollectionOf(item.table);
+    }
   }
   private scope(
     context: AccessContext,
@@ -219,6 +224,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       keyof S & string,
       CollectionSpec,
     ][]) {
+      const collection = syncCollectionOf(spec.table);
       const before = new Map(
         (state[key] as Versioned[]).map((item) => [item.id, item]),
       );
@@ -227,10 +233,18 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       for (const id of before.keys()) {
         if (kept.has(id)) continue;
         if (!spec.softDelete) throw new ApplicationFailure("invalid");
-        // The envelope is bound to this row version, so it stays readable for audit.
+        // The envelope is bound to this row version, so it stays readable for audit. The row keeps
+        // its version; the removal is ordered in the change log as the next version.
         await tx.execute(
           sql`UPDATE vintilha.${sql.identifier(spec.table)} SET data = data || jsonb_build_object('deletedAt', now()) WHERE tenant_id = ${context.tenantId}::uuid AND id = ${id}::uuid`,
         );
+        if (collection)
+          recordSyncChange(tx, {
+            collection,
+            id,
+            version: before.get(id)!.version + 1,
+            op: "delete",
+          });
       }
       const fingerprint = (item: Versioned) => {
         const { data, secret } = this.split(spec, structuredClone(item));
@@ -278,6 +292,13 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           if (rows.length !== 1) throw new ApplicationFailure("conflict");
         }
         item.version = version;
+        if (collection)
+          recordSyncChange(tx, {
+            collection,
+            id: item.id,
+            version,
+            op: "upsert",
+          });
       }
     }
     return result;
