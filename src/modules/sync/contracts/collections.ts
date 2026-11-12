@@ -1,4 +1,4 @@
-import type { AccountCapability } from "@/modules/access/application/access";
+import type { AccountCapability } from "@/modules/access/contracts/capabilities";
 
 /**
  * Logical, stable names of the collections that take part in entity sync (D-54). Clients only
