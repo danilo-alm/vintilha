@@ -11,6 +11,7 @@ import {
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore, type Versioned } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { collectionSpecs as specs } from "./collection-specs";
 
 /** The reference id is the account id (one reference per account). */
 interface Stored extends Versioned {
@@ -26,14 +27,7 @@ export class PostgresBalances implements BalanceRepository {
     this.store = new PostgresStateStore<{ references: Stored[] }>(
       database,
       keys,
-      {
-        references: {
-          table: "balance_references",
-          purpose: "balance-reference",
-          // The date is readable; the balance and the revisions (which repeat balances) are sealed.
-          secret: ["amount", "history"],
-        },
-      },
+      { references: specs["balances.references"] },
       { read: "balances:read", write: "balances:write" },
       "balances",
     );

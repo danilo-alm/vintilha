@@ -17,8 +17,13 @@ describe("sync collection map", () => {
     expect(new Set(mapped).size).toBe(mapped.length);
   });
 
-  it("keeps idempotency records and API tokens out of the log", () => {
-    for (const table of ["ledger_requests", "account_requests", "api_tokens"])
+  it("keeps idempotency records, API tokens and Open Finance out of the log", () => {
+    for (const table of [
+      "ledger_requests",
+      "account_requests",
+      "api_tokens",
+      "open_finance_connections",
+    ])
       expect(syncCollectionOf(table)).toBeNull();
   });
 

@@ -17,6 +17,7 @@ import type { AccessContext } from "@/modules/access/application/access";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore, type Versioned } from "./state-store";
 import type { TenantDatabase, TenantTransaction } from "./tenant-database";
+import { collectionSpecs as specs, internalSpecs } from "./collection-specs";
 
 /**
  * Readable part of a divided entry (category and note) stays in `data`, as D-36 requires; only the
@@ -83,65 +84,17 @@ export class PostgresLedger implements LedgerRepository {
       database,
       keys,
       {
-        entries: {
-          table: "ledger_entries",
-          purpose: "ledger-entry",
-          secret: [
-            "amount",
-            "history",
-            "origin",
-            "splitAmounts",
-            "destinationAmount",
-            "mergedEnd",
-            "mergedFrom",
-          ],
-          parent: { column: "account_id", field: "accountId" },
-          range: ["entry_date", "dest_date"],
-          softDelete: true,
-        },
-        labels: {
-          table: "ledger_labels",
-          purpose: "ledger-label",
-          softDelete: true,
-        },
-        requests: {
-          table: "ledger_requests",
-          purpose: "ledger-request",
-          secret: ["fingerprint"],
-          parent: { column: "entry_id", field: "entryId" },
-          lazy: true,
-        },
-        rules: {
-          table: "ledger_rules",
-          purpose: "ledger-rule",
-          softDelete: true,
-        },
-        views: {
-          table: "ledger_views",
-          purpose: "ledger-view",
-          secret: ["min", "max"],
-          softDelete: true,
-        },
-        batches: { table: "ledger_batches", purpose: "ledger-batch" },
-        rates: { table: "fx_rates", purpose: "fx-rate", softDelete: true },
-        dismissals: { table: "review_dismissals", purpose: "review-dismissal" },
-        attachments: {
-          table: "attachments",
-          purpose: "attachment",
-          softDelete: true,
-        },
-        reconciliations: {
-          table: "reconciliations",
-          purpose: "reconciliation",
-          secret: ["statementBalance"],
-          softDelete: true,
-        },
-        imports: {
-          table: "import_batches",
-          purpose: "import-batch",
-          secret: ["rows", "counts"],
-          lazy: true,
-        },
+        entries: specs["ledger.entries"],
+        labels: specs["ledger.labels"],
+        requests: internalSpecs.ledgerRequests,
+        rules: specs["ledger.rules"],
+        views: specs["ledger.views"],
+        batches: specs["ledger.batches"],
+        rates: specs["ledger.rates"],
+        dismissals: specs["ledger.reviewDismissals"],
+        attachments: specs["ledger.attachments"],
+        reconciliations: specs["ledger.reconciliations"],
+        imports: specs["ledger.imports"],
       },
       { read: "ledger:read", write: "ledger:write" },
       "ledger",

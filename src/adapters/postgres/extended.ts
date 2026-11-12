@@ -21,6 +21,7 @@ import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import { PostgresLedger } from "./ledger";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { collectionSpecs as specs } from "./collection-specs";
 
 type StoredSharing<T extends SharedExpense | PersonalObligation> = Omit<
   T,
@@ -72,18 +73,8 @@ export class PostgresSharing implements SharingRepository {
       database,
       keys,
       {
-        expenses: {
-          table: "shared_expenses",
-          purpose: "shared-expense",
-          secret: ["total", "shares", "settlementAmounts"],
-          softDelete: true,
-        },
-        obligations: {
-          table: "personal_obligations",
-          purpose: "personal-obligation",
-          secret: ["amount", "settlementAmounts"],
-          softDelete: true,
-        },
+        expenses: specs["sharing.expenses"],
+        obligations: specs["sharing.obligations"],
       },
       { read: "sharing:read", write: "sharing:write" },
       "sharing",
@@ -140,11 +131,8 @@ export class PostgresNotifications implements NotificationsRepository {
       database,
       keys,
       {
-        notifications: { table: "notifications", purpose: "notification" },
-        preferences: {
-          table: "notification_preferences",
-          purpose: "notification-preferences",
-        },
+        notifications: specs["notifications.notifications"],
+        preferences: specs["notifications.preferences"],
       },
       { read: "notifications:read", write: "notifications:write" },
       "notifications",
@@ -164,17 +152,9 @@ export class PostgresReports implements ReportsRepository {
       database,
       keys,
       {
-        versions: {
-          table: "report_versions",
-          purpose: "report-version",
-          secret: ["document"],
-        },
-        schedules: { table: "report_schedules", purpose: "report-schedule" },
-        closings: {
-          table: "period_closings",
-          purpose: "period-closing",
-          secret: ["totals"],
-        },
+        versions: specs["reports.versions"],
+        schedules: specs["reports.schedules"],
+        closings: specs["reports.closings"],
       },
       { read: "reports:read", write: "reports:write" },
       "reports",

@@ -8,8 +8,8 @@ import { normalizeAssetClass } from "@/modules/investments/domain/portfolio";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { collectionSpecs as specs } from "./collection-specs";
 
-const byAsset = { column: "asset_id", field: "assetId" } as const;
 export class PostgresInvestments implements InvestmentsRepository {
   private readonly store: PostgresStateStore<InvestmentsState>;
   constructor(
@@ -20,42 +20,13 @@ export class PostgresInvestments implements InvestmentsRepository {
       database,
       keys,
       {
-        assets: { table: "invest_assets", purpose: "invest-asset" },
-        declarations: {
-          table: "invest_declarations",
-          purpose: "invest-declaration",
-          secret: ["quantity", "costTotal", "history"],
-          parent: byAsset,
-        },
-        quotes: {
-          table: "invest_quotes",
-          purpose: "invest-quote",
-          parent: byAsset,
-        },
-        incomes: {
-          table: "invest_incomes",
-          purpose: "invest-income",
-          secret: ["unitValue", "total", "eligibleQuantity"],
-          parent: byAsset,
-        },
-        items: {
-          table: "networth_items",
-          purpose: "networth-item",
-          secret: ["value", "principal", "history", "debt"],
-        },
-        operations: {
-          table: "invest_operations",
-          purpose: "invest-operation",
-          secret: ["quantity", "unitPrice", "grossTotal", "costs"],
-          parent: byAsset,
-          softDelete: true,
-        },
-        events: {
-          table: "invest_events",
-          purpose: "invest-event",
-          parent: byAsset,
-          softDelete: true,
-        },
+        assets: specs["investments.assets"],
+        declarations: specs["investments.declarations"],
+        quotes: specs["investments.quotes"],
+        incomes: specs["investments.incomes"],
+        items: specs["investments.netWorthItems"],
+        operations: specs["investments.operations"],
+        events: specs["investments.events"],
       },
       { read: "investments:read", write: "investments:write" },
       "investments",

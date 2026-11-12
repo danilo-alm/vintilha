@@ -10,6 +10,7 @@ import type {
 } from "@/modules/api-tokens/application/tokens";
 import type { AccessContext } from "@/modules/access/application/access";
 import { PostgresStateStore } from "@/adapters/postgres/state-store";
+import { internalSpecs } from "@/adapters/postgres/collection-specs";
 
 const compact = (uuid: string) => uuid.replaceAll("-", "");
 const expand = (hex: string) =>
@@ -37,7 +38,7 @@ export class PostgresTokens implements TokensRepository {
     this.store = new PostgresStateStore<{ tokens: ApiToken[] }>(
       database,
       keys,
-      { tokens: { table: "api_tokens", purpose: "api-token" } },
+      { tokens: internalSpecs.apiTokens },
       { read: "tokens:read", write: "tokens:write" },
       "tokens",
     );

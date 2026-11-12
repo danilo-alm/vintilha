@@ -8,6 +8,7 @@ import type {
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { internalSpecs } from "./collection-specs";
 type StoredConnection = FinanceConnection & { values: Record<string, string> };
 /** Metadata remains queryable; exact financial strings live only in the envelope. */
 export function splitFinanceConnection(
@@ -79,13 +80,7 @@ export class PostgresOpenFinance implements FinanceRepository {
     this.store = new PostgresStateStore<{ connections: StoredConnection[] }>(
       database,
       keys,
-      {
-        connections: {
-          table: "open_finance_connections",
-          purpose: "open-finance-v1",
-          secret: ["values"],
-        },
-      },
+      { connections: internalSpecs.financeConnections },
       { read: "accounts:read", write: "accounts:write" },
       "finance-state",
     );

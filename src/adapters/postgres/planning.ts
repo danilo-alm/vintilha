@@ -6,6 +6,7 @@ import type { AccessContext } from "@/modules/access/application/access";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { collectionSpecs as specs } from "./collection-specs";
 
 export class PostgresPlanning implements PlanningRepository {
   private readonly store: PostgresStateStore<PlanningState>;
@@ -14,36 +15,12 @@ export class PostgresPlanning implements PlanningRepository {
       database,
       keys,
       {
-        budgets: {
-          table: "planning_budgets",
-          purpose: "planning-budget",
-          secret: ["limit"],
-        },
-        goals: {
-          table: "planning_goals",
-          purpose: "planning-goal",
-          secret: ["target", "essentialMonthly", "contributions"],
-        },
-        recurrences: {
-          table: "planning_recurrences",
-          purpose: "planning-recurrence",
-          secret: ["amount", "exceptions"],
-        },
-        scenarios: {
-          table: "planning_scenarios",
-          purpose: "planning-scenario",
-          secret: ["adjustments"],
-        },
-        dismissals: {
-          table: "planning_dismissals",
-          purpose: "planning-dismissal",
-          secret: ["signature"],
-        },
-        envelopes: {
-          table: "planning_envelopes",
-          purpose: "planning-envelope",
-          secret: ["allocations"],
-        },
+        budgets: specs["planning.budgets"],
+        goals: specs["planning.goals"],
+        recurrences: specs["planning.recurrences"],
+        scenarios: specs["planning.scenarios"],
+        dismissals: specs["planning.dismissals"],
+        envelopes: specs["planning.envelopes"],
       },
       { read: "planning:read", write: "planning:write" },
       "planning",

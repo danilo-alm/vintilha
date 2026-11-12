@@ -6,6 +6,7 @@ import type { AccessContext } from "@/modules/access/application/access";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
+import { collectionSpecs as specs } from "./collection-specs";
 
 export class PostgresCards implements CardsRepository {
   private readonly store: PostgresStateStore<CardsState>;
@@ -14,21 +15,9 @@ export class PostgresCards implements CardsRepository {
       database,
       keys,
       {
-        cards: { table: "cards", purpose: "card", secret: ["creditLimit"] },
-        charges: {
-          table: "card_charges",
-          purpose: "card-charge",
-          secret: ["amount"],
-          parent: { column: "card_id", field: "cardId" },
-          softDelete: true,
-        },
-        obligations: {
-          table: "card_obligations",
-          purpose: "card-obligation",
-          secret: ["financedAmount", "installmentAmount"],
-          parent: { column: "card_id", field: "cardId" },
-          softDelete: true,
-        },
+        cards: specs["cards.cards"],
+        charges: specs["cards.charges"],
+        obligations: specs["cards.obligations"],
       },
       { read: "cards:read", write: "cards:write" },
       "cards",

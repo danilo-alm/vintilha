@@ -7,7 +7,6 @@ import type { AccountCapability } from "@/modules/access/application/access";
  */
 export const syncCollections = {
   "accounts.accounts": { read: "accounts:read" },
-  "accounts.financeConnections": { read: "accounts:read" },
   "balances.references": { read: "balances:read" },
   "ledger.entries": { read: "ledger:read" },
   "ledger.labels": { read: "ledger:read" },
