@@ -44,7 +44,7 @@ import {
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { shareOfLargest } from "@/modules/overview/read-models/overview";
 
 const asList = (value: string | string[] | undefined) =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
@@ -183,10 +183,7 @@ export function OverviewPageClient({
       expenseHref: point.hasExpense ? href("expense") : null,
     };
   });
-  const largest = data.categories.reduce(
-    (max, item) => (new Money(item.amount).gt(max) ? item.amount : max),
-    "0",
-  );
+  const ratioOf = shareOfLargest(data.categories);
   const netWorth = data.netWorth.at(-1);
   return (
     <>
@@ -386,11 +383,7 @@ export function OverviewPageClient({
               categoryId: categoryId ?? uncategorizedCategory,
             })
           }
-          ratioOf={(amount) =>
-            new Money(largest).gt(0)
-              ? new Money(amount).div(largest).times(100).toNumber()
-              : 0
-          }
+          ratioOf={ratioOf}
         />
         <MerchantsBlock
           merchants={data.merchants}

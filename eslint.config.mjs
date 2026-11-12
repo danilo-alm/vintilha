@@ -45,7 +45,6 @@ const pendingMoneyArithmetic = [
   "src/modules/investments/components/investment-forms.tsx",
   "src/modules/investments/components/net-worth-page-client.tsx",
   "src/modules/investments/components/operation-form.tsx",
-  "src/modules/overview/components/overview-page-client.tsx",
   "src/modules/reconciliation/components/reconciliation-card.tsx",
   "src/modules/reconciliation/components/reconciliation-detail-client.tsx",
   "src/modules/reports/components/report-detail-client.tsx",
