@@ -21,9 +21,11 @@ import {
   RestoreEnvelope,
 } from "@/modules/planning/components/envelope-editor";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
-import type { envelopeMonth } from "@/modules/planning/domain/budget";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import {
+  envelopeProgress,
+  envelopesTotals,
+} from "@/modules/planning/read-models/planning";
 
 export function EnvelopesPageClient({
   input,
@@ -66,11 +68,8 @@ export function EnvelopesPageClient({
   const categoryName = (id: string) =>
     categories.find((c) => c.id === id)?.name ?? "";
   const monthLabel = monthName(view.month);
-  const sum = (pick: (r: ReturnType<typeof envelopeMonth>) => string) =>
-    view.items
-      .reduce((total, { result }) => total.plus(pick(result)), new Money(0))
-      .toFixed(2);
-  const negative = new Money(view.toAssign).isNegative();
+  const totals = envelopesTotals(view);
+  const negative = totals.overAssigned;
   return (
     <>
       <PageHeader
@@ -112,13 +111,13 @@ export function EnvelopesPageClient({
           {view.items.length > 0 && (
             <StatGrid className="min-w-0 flex-1 basis-72 grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
               <Stat label={x("envelopeAssigned")}>
-                <MoneyValue value={sum((r) => r.assigned)} />
+                <MoneyValue value={totals.assigned} />
               </Stat>
               <Stat label={x("envelopeSpent")}>
-                <MoneyValue value={sum((r) => r.spent)} />
+                <MoneyValue value={totals.spent} />
               </Stat>
               <Stat label={t("available")}>
-                <MoneyValue value={sum((r) => r.available)} tone="auto" />
+                <MoneyValue value={totals.available} tone="auto" />
               </Stat>
             </StatGrid>
           )}
@@ -139,14 +138,8 @@ export function EnvelopesPageClient({
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {view.items.map(({ envelope, result }) => {
-            const base = new Money(result.carry).plus(result.assigned);
-            const over = new Money(result.available).isNegative();
             // Display only: the figures themselves stay exact strings.
-            const percent = base.gt(0)
-              ? Number(new Money(result.spent).div(base).times(100).toFixed(0))
-              : new Money(result.spent).gt(0)
-                ? 100
-                : 0;
+            const { over, percent } = envelopeProgress(result);
             const names = envelope.categoryIds
               .map(categoryName)
               .filter(Boolean);
