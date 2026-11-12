@@ -55,6 +55,14 @@ import { syncTables } from "@/adapters/postgres/sync-collections";
 import { PostgresSync } from "@/adapters/postgres/sync";
 import { captureCommits } from "@/adapters/postgres/committed-changes";
 import { Sync } from "@/modules/sync/application/sync";
+import { setBalanceReference } from "@/modules/balances/commands/set-reference";
+import { editAccount } from "@/modules/accounts/commands/accounts";
+import type { AccountRecord } from "@/modules/accounts/domain/account";
+import {
+  toBalanceReference,
+  type BalancesState,
+} from "@/modules/balances/domain/balance";
+import { balanceSummaries } from "@/modules/balances/read-models/balances";
 import { isSyncCollection } from "@/modules/sync/contracts/collections";
 import type { SharedExpense } from "@/modules/sharing/domain/sharing";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -4116,6 +4124,115 @@ describe("pending modules on real PostgreSQL", () => {
           .catch(() => undefined);
       });
       expect(committed).toEqual({ cursor: null, changes: [] });
+    });
+
+    it("accounts and balances: commands on a synced copy match the stored entities, and read models match the server", async () => {
+      const app = build();
+      const account = await app.accounts.create(s, details, randomUUID());
+      await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "12.34", date: "2026-11-03" }),
+      });
+      const collections = "accounts.accounts,balances.references";
+      const before = await app.sync.snapshot(s, { collections });
+      const input = {
+        version: null,
+        date: "2026-11-01",
+        amount: "500.05",
+        note: "Saldo sintético",
+      };
+      await app.balances.setReference(s, account.id, input);
+      const edit = { ...details, nickname: "Conta sintética editada" };
+      await app.accounts.update(s, account.id, 1, edit);
+      const after = await app.sync.snapshot(s, { collections });
+
+      const draft = {
+        references: structuredClone(
+          before.collections["balances.references"] ?? [],
+        ) as unknown as BalancesState["references"],
+      };
+      const expected = setBalanceReference(
+        draft,
+        { ...input, accountId: account.id },
+        { now: "2026-11-10T12:00:00.000Z" },
+      );
+      expect(
+        after.collections["balances.references"]!.find(
+          (item) => item.id === account.id,
+        ),
+      ).toEqual({ ...expected, version: 1 });
+      const { id, version, ...record } = before.collections[
+        "accounts.accounts"
+      ]!.find((item) => item.id === account.id)!;
+      expect(
+        after.collections["accounts.accounts"]!.find(
+          (item) => item.id === account.id,
+        ),
+      ).toEqual({
+        ...editAccount(record as unknown as AccountRecord, edit),
+        id,
+        version: version + 1,
+      });
+
+      const ledger = await app.sync.snapshot(s, {
+        collections:
+          "accounts.accounts,balances.references,ledger.entries,ledger.rates",
+      });
+      const fromSync = balanceSummaries(
+        {
+          accounts: ledger.collections["accounts.accounts"] as never,
+          references: (
+            ledger.collections[
+              "balances.references"
+            ] as unknown as BalancesState["references"]
+          ).map(toBalanceReference),
+          entries: ledger.collections["ledger.entries"] as never,
+          rates: ledger.collections["ledger.rates"] as never,
+        },
+        [],
+        "2026-11-10",
+      );
+      const byAccount = <T extends { accountId: string }>(list: T[]) =>
+        [...list].sort((x, y) => x.accountId.localeCompare(y.accountId));
+      expect(byAccount(fromSync)).toEqual(
+        byAccount(await app.balances.summaries(s)),
+      );
+      expect(
+        fromSync.find((item) => item.accountId === account.id),
+      ).toMatchObject({ balance: "487.71" });
+    });
+
+    it("names the entity of a conflict so its current version can be read", async () => {
+      const app = build();
+      const account = await app.accounts.create(s, details, randomUUID());
+      await app.accounts.update(s, account.id, 1, details);
+      const failure = await app.accounts
+        .update(s, account.id, 1, details)
+        .catch((error: unknown) => error);
+      expect(failure).toMatchObject({
+        code: "conflict",
+        subject: { collection: "accounts.accounts", id: account.id },
+      });
+      await expect(
+        app.sync.current(s, (failure as ApplicationFailure).subject!),
+      ).resolves.toMatchObject({ id: account.id, version: 2 });
+      await app.balances.setReference(s, account.id, {
+        version: null,
+        date: "2026-11-01",
+        amount: "1.00",
+        note: "",
+      });
+      await expect(
+        app.balances.setReference(s, account.id, {
+          version: null,
+          date: "2026-11-01",
+          amount: "2.00",
+          note: "",
+        }),
+      ).rejects.toMatchObject({
+        code: "conflict",
+        subject: { collection: "balances.references", id: account.id },
+      });
     });
 
     it("erases the log and the cursor with the tenant", async () => {

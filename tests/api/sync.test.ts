@@ -187,6 +187,52 @@ describe("the sync field of confirmed writes", () => {
     expect(sync.written).not.toHaveBeenCalled();
   });
 
+  it("answers a conflict with the entity as it is now", async () => {
+    const current = vi.fn(async () => ({ ...account, version: 3 }));
+    app({
+      accounts: {
+        create: vi.fn(async () => {
+          throw new ApplicationFailure("conflict", {
+            collection: "accounts.accounts",
+            id: entityId,
+          });
+        }),
+      },
+      sync: { current },
+    });
+    const response = await createAccount(write());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "conflict",
+      current: { ...account, version: 3 },
+    });
+    expect(current).toHaveBeenCalledWith(cookie, {
+      collection: "accounts.accounts",
+      id: entityId,
+    });
+  });
+
+  it("still answers the conflict when the current entity cannot be read", async () => {
+    app({
+      accounts: {
+        create: vi.fn(async () => {
+          throw new ApplicationFailure("conflict", {
+            collection: "accounts.accounts",
+            id: entityId,
+          });
+        }),
+      },
+      sync: {
+        current: vi.fn(async () => {
+          throw new ApplicationFailure("forbidden");
+        }),
+      },
+    });
+    const response = await createAccount(write());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "conflict", current: null });
+  });
+
   it("does not leak one request's changes into another", async () => {
     const { sync } = app();
     await createAccount(write());

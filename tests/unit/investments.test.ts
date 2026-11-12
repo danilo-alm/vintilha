@@ -8,7 +8,10 @@ import {
   Balances,
   type BalanceRepository,
 } from "@/modules/balances/application/balances";
-import type { BalanceReference } from "@/modules/balances/domain/balance";
+import {
+  toBalanceReference,
+  type BalancesState,
+} from "@/modules/balances/domain/balance";
 import {
   Investments,
   type InvestmentsRepository,
@@ -313,25 +316,11 @@ async function setup() {
     workspace,
     { id: randomUUID, today: () => "2026-11-10" },
   );
-  let references: BalanceReference[] = [];
+  const balanceState = new MemoryState<BalancesState>({ references: [] });
   const repo: BalanceRepository = {
-    list: async () => structuredClone(references),
-    save: async (_c, accountId, expected, details, recordedAt) => {
-      const previous = references.find((r) => r.accountId === accountId);
-      if ((previous?.version ?? null) !== expected) throw new Error("conflict");
-      const next: BalanceReference = {
-        ...details,
-        accountId,
-        recordedAt,
-        version: (previous?.version ?? 0) + 1,
-        history: [],
-      };
-      references = [
-        ...references.filter((r) => r.accountId !== accountId),
-        next,
-      ];
-      return next;
-    },
+    list: async () =>
+      (await balanceState.read()).references.map(toBalanceReference),
+    change: (c, f) => balanceState.change(c, f),
   };
   const balances = new Balances(
     workspace,

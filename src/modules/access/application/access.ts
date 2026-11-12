@@ -4,6 +4,7 @@ export {
   ApplicationFailure,
   isApplicationFailure,
   type FailureCode,
+  type FailureSubject,
 } from "../contracts/failures";
 
 export interface AccessContext {

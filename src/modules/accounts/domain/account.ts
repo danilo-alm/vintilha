@@ -20,6 +20,13 @@ export interface AccountDetails {
   maskedIdentifier?: string | null;
 }
 
+/** What is stored and synced for an account, besides its id and version. */
+export interface AccountRecord extends AccountDetails {
+  archived: boolean;
+  /** Manual position in lists; ties fall back to the nickname. */
+  sortOrder?: number;
+}
+
 export interface Account extends AccountDetails {
   readonly id: string;
   readonly tenantId: string;

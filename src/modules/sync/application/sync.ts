@@ -14,6 +14,7 @@ import {
   changesQuerySchema,
   snapshotQuerySchema,
   type SyncChangesPage,
+  type SyncEntity,
   type SyncEntityChange,
   type SyncSnapshot,
   type SyncWriteResult,
@@ -108,6 +109,21 @@ export class Sync {
       parsed.data.since,
       parsed.data.limit,
     );
+  }
+  /** The current entity a conflict is about, so the client can show both versions. */
+  async current(
+    session: string | undefined,
+    subject: { collection: SyncCollection; id: string },
+  ): Promise<SyncEntity | null> {
+    const { grants, readable } = await this.authorize(
+      session,
+      [subject.collection],
+      true,
+    );
+    const [change] = await this.repository.entities(grants, readable, [
+      { ...subject, version: 0, op: "upsert" },
+    ]);
+    return change?.entity ?? null;
   }
   /** The entities a confirmed write changed, for the `sync` field of its answer. */
   async written(

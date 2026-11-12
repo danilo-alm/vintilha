@@ -5,10 +5,7 @@ import {
   type AccessContext,
   type IdentityAccess,
 } from "@/modules/access/application/access";
-import type {
-  Account,
-  AccountDetails,
-} from "@/modules/accounts/domain/account";
+import type { Account, AccountRecord } from "@/modules/accounts/domain/account";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import {
   emptyLedgerState,
@@ -186,9 +183,11 @@ export class SyntheticWorkspace
 
   async create(
     context: AccessContext,
-    details: AccountDetails,
+    record: AccountRecord,
     requestId?: string,
   ) {
+    const { archived, sortOrder, ...details } = record;
+    void sortOrder;
     const accounts = this.scoped(context, true);
     const requests =
       this.accountRequests.get(accounts) ??
@@ -206,7 +205,7 @@ export class SyntheticWorkspace
       ...details,
       id: randomUUID(),
       tenantId: context.tenantId,
-      archived: false,
+      archived,
       version: 1,
     };
     accounts.set(account.id, account);
@@ -218,13 +217,20 @@ export class SyntheticWorkspace
     context: AccessContext,
     id: string,
     version: number,
-    change: Partial<AccountDetails> & { archived?: boolean },
+    change: (current: AccountRecord) => AccountRecord,
   ) {
     const accounts = this.scoped(context, true);
     const account = accounts.get(id);
     if (!account) throw new ApplicationFailure("notFound");
-    if (account.version !== version) throw new ApplicationFailure("conflict");
-    const updated = { ...account, ...change, version: account.version + 1 };
+    const { id: _id, tenantId, version: current, ...record } = account;
+    void _id;
+    const next = change(record);
+    if (current !== version)
+      throw new ApplicationFailure("conflict", {
+        collection: "accounts.accounts",
+        id,
+      });
+    const updated = { ...next, id, tenantId, version: current + 1 };
     accounts.set(id, updated);
     return { ...updated };
   }

@@ -4,6 +4,7 @@ import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import type { AccountDetails } from "@/modules/accounts/domain/account";
 import { moduleCatalog } from "@/modules/roadmap/catalog";
+import { newAccount } from "@/modules/accounts/commands/accounts";
 
 const details: AccountDetails = {
   nickname: "Conta Exemplo",
@@ -59,7 +60,9 @@ describe("authorized synthetic accounts", () => {
   it("does not allow writes with a read grant or a copied context", async () => {
     const { workspace, a } = setup();
     const context = await workspace.authorize(a, "accounts:read");
-    await expect(workspace.create(context, details)).rejects.toMatchObject({
+    await expect(
+      workspace.create(context, newAccount(details)),
+    ).rejects.toMatchObject({
       code: "forbidden",
     });
     await expect(workspace.list({ ...context })).rejects.toMatchObject({
@@ -79,7 +82,7 @@ describe("authorized synthetic accounts", () => {
     const secondContext = await workspace.authorize(second, "accounts:write");
     workspace.end(second);
     await expect(
-      workspace.create(secondContext, details),
+      workspace.create(secondContext, newAccount(details)),
     ).rejects.toMatchObject({ code: "unauthenticated" });
   });
   it("preserves data across archive/restore and refuses stale concurrent writes", async () => {

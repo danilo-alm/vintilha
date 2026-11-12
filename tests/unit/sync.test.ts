@@ -147,6 +147,42 @@ describe("entity sync use case", () => {
   });
 });
 
+describe("current entity of a conflict", () => {
+  it("reads the subject with its module's read capability", async () => {
+    const { sync, repository } = setup();
+    repository.entities.mockResolvedValue([
+      {
+        collection: "cards.cards",
+        id: id(1),
+        version: 0,
+        op: "upsert",
+        entity: { id: id(1), version: 4 },
+      },
+    ]);
+    await expect(
+      sync.current("session", { collection: "cards.cards", id: id(1) }),
+    ).resolves.toEqual({ id: id(1), version: 4 });
+    const [grants, , changes] = repository.entities.mock.calls[0]!;
+    expect(grants.map((grant) => grant.capability)).toEqual(["cards:read"]);
+    expect(changes).toEqual([
+      { collection: "cards.cards", id: id(1), version: 0, op: "upsert" },
+    ]);
+  });
+
+  it("answers null when the entity is gone, and refuses without the capability", async () => {
+    const { sync } = setup();
+    await expect(
+      sync.current("session", { collection: "cards.cards", id: id(1) }),
+    ).resolves.toBeNull();
+    await expect(
+      setup(["cards:read"]).sync.current("session", {
+        collection: "cards.cards",
+        id: id(1),
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+});
+
 describe("latest change per entity", () => {
   it("keeps the last change of each entity in the order of those last changes", () => {
     expect(

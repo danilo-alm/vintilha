@@ -50,6 +50,8 @@ export async function privateHttp(
     cookie: string | undefined,
   ) => Promise<Response>,
 ) {
+  let app: Awaited<ReturnType<typeof application>> | undefined;
+  const cookie = request.headers.get("cookie") ?? undefined;
   try {
     if (
       mutation &&
@@ -57,34 +59,40 @@ export async function privateHttp(
         new URL(process.env.APP_URL ?? "").origin
     )
       throw new ApplicationFailure("forbidden");
-    const app = await application();
-    const cookie = request.headers.get("cookie") ?? undefined;
+    app = await application();
     await app.access.authorize(
       cookie,
       mutation ? "accounts:write" : "accounts:read",
     );
     if (!mutation) return await operation(app, cookie);
+    const ready = app;
     const { result, committed } = await captureCommits(() =>
-      operation(app, cookie),
+      operation(ready, cookie),
     );
-    return await withSync(app, cookie, result, committed);
+    return await withSync(ready, cookie, result, committed);
   } catch (error) {
-    if (isApplicationFailure(error))
-      return json(
-        { error: error.code },
-        (
-          {
-            invalid: 400,
-            unauthenticated: 401,
-            forbidden: 403,
-            notFound: 404,
-            conflict: 409,
-            capacity: 429,
-            passwordChangeRequired: 403,
-            serviceUnavailable: 503,
-          } as const
-        )[error.code],
-      );
+    if (isApplicationFailure(error)) {
+      const status = (
+        {
+          invalid: 400,
+          unauthenticated: 401,
+          forbidden: 403,
+          notFound: 404,
+          conflict: 409,
+          capacity: 429,
+          passwordChangeRequired: 403,
+          serviceUnavailable: 503,
+        } as const
+      )[error.code];
+      // A conflict answers with the entity as it is now, so both versions can be shown.
+      if (error.code === "conflict" && error.subject && app) {
+        const current = await app.sync
+          .current(cookie, error.subject)
+          .catch(() => null);
+        return json({ error: error.code, current }, status);
+      }
+      return json({ error: error.code }, status);
+    }
     return json({ error: "unavailable" }, 503);
   }
 }

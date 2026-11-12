@@ -42,8 +42,6 @@ const moneyArithmetic = {
 const pendingMoneyArithmetic = [
   "src/app/app/reports/page.tsx",
   "src/app/app/sharing/page.tsx",
-  "src/modules/accounts/components/accounts-page-client.tsx",
-  "src/modules/balances/components/statement-comparison.tsx",
   "src/modules/cards/components/cards-page-client.tsx",
   "src/modules/cards/components/charge-detail-client.tsx",
   "src/modules/cards/components/charge-form.tsx",

@@ -7,7 +7,15 @@ import {
   presentAccount,
   type Account,
   type AccountDetails,
+  type AccountRecord,
 } from "../domain/account";
+import {
+  archiveAccount,
+  editAccount,
+  newAccount,
+  orderAccounts,
+  placeAccount,
+} from "../commands/accounts";
 import {
   accountOrderSchema,
   accountRequestIdSchema,
@@ -17,19 +25,18 @@ import {
 export interface AccountRepository {
   list(context: AccessContext): Promise<Account[]>;
   find(context: AccessContext, id: string): Promise<Account | undefined>;
+  /** Stores the new record; a repeated `requestId` with the same details returns the first one. */
   create(
     context: AccessContext,
-    details: AccountDetails,
+    record: AccountRecord,
     requestId?: string,
   ): Promise<Account>;
+  /** Applies a command to the current record when `version` still matches, in one transaction. */
   update(
     context: AccessContext,
     id: string,
     version: number,
-    change: Partial<AccountDetails> & {
-      archived?: boolean;
-      sortOrder?: number;
-    },
+    change: (current: AccountRecord) => AccountRecord,
   ): Promise<Account>;
 }
 
@@ -56,16 +63,10 @@ export class Accounts {
     const current = await this.repository.list(
       await this.access.authorize(session, "accounts:read"),
     );
-    for (const item of parsed.data) {
-      const account = current.find((a) => a.id === item.id);
-      if (!account) throw new ApplicationFailure("notFound");
-      if (account.version !== item.version)
-        throw new ApplicationFailure("conflict");
-    }
-    for (const [index, item] of parsed.data.entries())
-      await this.repository.update(context, item.id, item.version, {
-        sortOrder: index + 1,
-      });
+    for (const item of orderAccounts(current, parsed.data))
+      await this.repository.update(context, item.id, item.version, (record) =>
+        placeAccount(record, item.sortOrder),
+      );
     return this.list(session);
   }
 
@@ -90,7 +91,7 @@ export class Accounts {
     )
       throw new ApplicationFailure("invalid");
     return presentAccount(
-      await this.repository.create(context, details, requestId),
+      await this.repository.create(context, newAccount(details), requestId),
     );
   }
 
@@ -103,16 +104,10 @@ export class Accounts {
     const context = await this.access.authorize(session, "accounts:write");
     this.validateVersion(version);
     const details = this.validate(input);
-    const current = await this.repository.find(
-      await this.access.authorize(session, "accounts:read"),
-      id,
-    );
-    if (!current) throw new ApplicationFailure("notFound");
-    // Existing movements are denominated in this currency: it never changes by editing the account.
-    if (current.currency !== details.currency)
-      throw new ApplicationFailure("invalid");
     return presentAccount(
-      await this.repository.update(context, id, version, details),
+      await this.repository.update(context, id, version, (record) =>
+        editAccount(record, details),
+      ),
     );
   }
 
@@ -126,7 +121,9 @@ export class Accounts {
     this.validateVersion(version);
     if (typeof archived !== "boolean") throw new ApplicationFailure("invalid");
     return presentAccount(
-      await this.repository.update(context, id, version, { archived }),
+      await this.repository.update(context, id, version, (record) =>
+        archiveAccount(record, archived),
+      ),
     );
   }
 

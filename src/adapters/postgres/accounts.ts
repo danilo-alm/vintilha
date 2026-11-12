@@ -2,10 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import { accountDetailsSchema } from "@/modules/accounts/contracts/validation";
-import type {
-  Account,
-  AccountDetails,
-} from "@/modules/accounts/domain/account";
+import type { Account, AccountRecord } from "@/modules/accounts/domain/account";
 import {
   ApplicationFailure,
   type AccessContext,
@@ -60,9 +57,13 @@ export class PostgresAccounts implements AccountRepository {
   }
   async create(
     context: AccessContext,
-    details: AccountDetails,
+    record: AccountRecord,
     requestId?: string,
   ) {
+    // The idempotency record keeps the details the person sent, as before.
+    const { archived, sortOrder, ...details } = record;
+    void archived;
+    void sortOrder;
     return this.database.run(context, "accounts:write", async (tx) => {
       // Serialize creation/retries for this tenant only, including concurrent requests.
       await tx.execute(
@@ -85,7 +86,7 @@ export class PostgresAccounts implements AccountRepository {
         }
       }
       const id = randomUUID();
-      const payload: Stored = { ...details, archived: false };
+      const payload: Stored = storedAccount.parse(record);
       await tx.execute(
         sql`INSERT INTO vintilha.accounts (tenant_id, id, version, data) VALUES (${context.tenantId}::uuid, ${id}::uuid, 1, ${JSON.stringify(payload)}::jsonb)`,
       );
@@ -106,10 +107,7 @@ export class PostgresAccounts implements AccountRepository {
     context: AccessContext,
     id: string,
     version: number,
-    change: Partial<AccountDetails> & {
-      archived?: boolean;
-      sortOrder?: number;
-    },
+    change: (current: AccountRecord) => AccountRecord,
   ) {
     return this.database.run(context, "accounts:write", async (tx) => {
       if (!z.string().uuid().safeParse(id).success)
@@ -118,20 +116,17 @@ export class PostgresAccounts implements AccountRepository {
         sql`SELECT id::text AS id, version, data FROM vintilha.accounts WHERE tenant_id = ${context.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`,
       );
       if (!rows[0]) throw new ApplicationFailure("notFound");
-      if (Number(rows[0].version) !== version)
-        throw new ApplicationFailure("conflict");
       const previous = this.unpack(context, rows[0]);
-      const payload = storedAccount.parse({
-        nickname: previous.nickname,
-        institutionId: previous.institutionId,
-        type: previous.type,
-        currency: previous.currency,
-        favorite: previous.favorite,
-        maskedIdentifier: previous.maskedIdentifier ?? null,
-        sortOrder: previous.sortOrder ?? 0,
-        archived: previous.archived,
-        ...change,
-      });
+      const { id: _id, tenantId, version: _version, ...record } = previous;
+      void _id;
+      void tenantId;
+      void _version;
+      const payload = storedAccount.parse(change(record));
+      if (Number(rows[0].version) !== version)
+        throw new ApplicationFailure("conflict", {
+          collection: "accounts.accounts",
+          id,
+        });
       await tx.execute(
         sql`UPDATE vintilha.accounts SET version = ${version + 1}, data = ${JSON.stringify(payload)}::jsonb WHERE tenant_id = ${context.tenantId}::uuid AND id = ${id}::uuid AND version = ${version}`,
       );

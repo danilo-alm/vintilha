@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
 import type { BalanceSummary } from "../domain/balance";
 
 /**
@@ -50,8 +49,8 @@ export function StatementComparison({
         {action}
       </Card>
     );
-  const { amount, difference, date } = statement;
-  const matches = difference !== null && new Money(difference).isZero();
+  const { amount, difference, date, calculated, result } = statement;
+  const matches = result === "matches";
   return (
     <Card className="p-4" role="group" aria-labelledby="statement-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -78,11 +77,7 @@ export function StatementComparison({
         <Stat label={t("statementCalculated")}>
           <MoneyValue
             className="whitespace-normal!"
-            value={
-              difference === null
-                ? null
-                : new Money(amount).minus(difference).toFixed(2)
-            }
+            value={calculated}
             currency={currency}
           />
         </Stat>
@@ -114,11 +109,7 @@ export function StatementComparison({
           <p className="mt-1 text-xs leading-4 text-muted-foreground">
             {difference === null
               ? t("statementNoCalculation")
-              : t(
-                  new Money(difference).gt(0)
-                    ? "statementMore"
-                    : "statementLess",
-                )}
+              : t(result === "above" ? "statementMore" : "statementLess")}
           </p>
         )}
       </div>

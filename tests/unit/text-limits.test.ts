@@ -70,7 +70,7 @@ describe("submitted free-text limits", () => {
             history: [],
           },
         ],
-        save: async () => {
+        change: async () => {
           throw new Error("Not used by reconciliation");
         },
       },

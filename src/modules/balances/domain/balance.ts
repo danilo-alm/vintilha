@@ -22,6 +22,29 @@ export interface BalanceReference extends BalanceReferenceDetails {
   recordedAt: string;
   history: BalanceReferenceRevision[];
 }
+/** Stored and synced shape: one reference per account, whose id is the account id. */
+export interface StoredBalanceReference extends BalanceReferenceDetails {
+  id: string;
+  version: number;
+  recordedAt: string;
+  history: BalanceReferenceRevision[];
+}
+export interface BalancesState {
+  references: StoredBalanceReference[];
+}
+export function toBalanceReference(
+  item: StoredBalanceReference,
+): BalanceReference {
+  return {
+    accountId: item.id,
+    version: item.version,
+    date: item.date,
+    amount: item.amount,
+    note: item.note,
+    recordedAt: item.recordedAt,
+    history: item.history,
+  };
+}
 export interface BalanceSummary {
   accountId: string;
   status: "unavailable" | "calculated";
@@ -35,17 +58,24 @@ export interface BalanceSummary {
    */
   presentation: string | null;
   /** Latest statement balance the user informed, compared with the calculated one (RF-01/04). */
-  statement?: {
-    amount: string;
-    date: string;
-    difference: string | null;
-  } | null;
+  statement?: StatementComparison | null;
   movementsCounted: number;
   /** Posted movements before the reference date: not counted, they require review (D-28). */
   movementsBeforeReference: number;
   pendingCount: number;
   pendingAmount: string;
   latestMovement: string | null;
+}
+/** The bank's figure next to the calculated one; neither replaces the other. */
+export interface StatementComparison {
+  amount: string;
+  date: string;
+  /** Statement minus calculated balance on the statement date; null without a reference then. */
+  difference: string | null;
+  /** Calculated balance on the statement date; null without a reference then. */
+  calculated: string | null;
+  /** How the statement relates to the calculated balance; null when it cannot be compared. */
+  result: "matches" | "above" | "below" | null;
 }
 export interface MovementLeg extends Leg {
   status: "posted" | "pending";
@@ -129,4 +159,24 @@ export function balanceAt(
     )
     .reduce((sum, leg) => sum.plus(leg.amount), new Money(reference.amount))
     .toFixed(2);
+}
+
+/** Compares the statement with the calculated balance on the statement's date. */
+export function compareStatement(
+  statement: { amount: string; date: string },
+  calculated: string | null,
+): StatementComparison {
+  if (calculated === null)
+    return { ...statement, difference: null, calculated: null, result: null };
+  const difference = new Money(statement.amount).minus(calculated);
+  return {
+    ...statement,
+    difference: difference.toFixed(2),
+    calculated,
+    result: difference.isZero()
+      ? "matches"
+      : difference.gt(0)
+        ? "above"
+        : "below",
+  };
 }

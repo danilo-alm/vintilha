@@ -284,7 +284,11 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           const { rows } = await tx.execute(
             sql`UPDATE vintilha.${sql.identifier(spec.table)} SET version = ${version}, data = ${json}::jsonb${spec.secret?.length ? sql`, secret = ${envelope}` : sql``} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid AND version = ${previous.version} RETURNING id`,
           );
-          if (rows.length !== 1) throw new ApplicationFailure("conflict");
+          if (rows.length !== 1)
+            throw new ApplicationFailure(
+              "conflict",
+              collection ? { collection, id: item.id } : undefined,
+            );
         }
         item.version = version;
         if (collection)

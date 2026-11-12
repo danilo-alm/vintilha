@@ -24,9 +24,8 @@ import { AccountForm } from "@/modules/accounts/components/account-form";
 import { AccountOrder } from "@/modules/accounts/components/account-order";
 import { AccountsPageSkeleton } from "@/modules/accounts/components/accounts-page-skeleton";
 import { useAccountsQuery, useBalancesQuery } from "@/lib/private-query";
-import { presentationCurrency } from "@/modules/currencies/domain/fx";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { accountsPage } from "@/modules/accounts/read-models/accounts-page";
 
 export function AccountsPageClient() {
   const searchParams = useSearchParams();
@@ -61,31 +60,17 @@ export function AccountsPageClient() {
   }
   if (!accounts || !summaries) return <AccountsPageSkeleton />;
 
-  const filtered = accounts.filter((account) => account.archived === archived);
-  const list = [...filtered].sort(
-    filtered.some((account) => account.sortOrder > 0)
-      ? (a, b) => Number(a.sortOrder === 0) - Number(b.sortOrder === 0)
-      : (a, b) => Number(b.favorite) - Number(a.favorite),
-  );
+  const {
+    list,
+    summaryOf,
+    total,
+    missing,
+    withoutRate,
+    missingCurrencies,
+    hasConverted,
+  } = accountsPage(accounts, summaries, { archived });
   const ordering =
     searchParams.get("order") === "true" && !archived && list.length > 1;
-  const summaryOf = (id: string) =>
-    summaries.find((item) => item.accountId === id);
-  const shown = list.map((account) => summaryOf(account.id));
-  const known = shown.filter((item) => item?.presentation);
-  const total = known
-    .reduce((sum, item) => sum.plus(item!.presentation!), new Money(0))
-    .toFixed(2);
-  const missing = shown.filter((item) => !item?.balance).length;
-  const withoutRate = shown.filter(
-    (item) => item?.balance && !item.presentation,
-  );
-  const missingCurrencies = [
-    ...new Set(withoutRate.map((item) => item!.currency)),
-  ];
-  const hasConverted = known.some(
-    (item) => item!.currency !== presentationCurrency,
-  );
   const newAccount = (
     <FormDialog title={t("new")} triggerLabel={t("new")}>
       <AccountForm basePath="/app" apiPath="/api" />
@@ -176,10 +161,10 @@ export function AccountsPageClient() {
           {!archived && (
             <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-3">
               <MetricCard
-                primary={known.length > 0}
+                primary={total !== null}
                 className="col-span-2 md:col-span-1"
                 label={b("totalTitle")}
-                value={<MoneyValue value={known.length > 0 ? total : null} />}
+                value={<MoneyValue value={total} />}
                 description={hasConverted ? extras("convertedNote") : undefined}
                 icon={Scale}
               />
@@ -197,14 +182,14 @@ export function AccountsPageClient() {
               />
             </div>
           )}
-          {!archived && withoutRate.length > 0 && (
+          {!archived && withoutRate > 0 && (
             <Notice
               tone="warning"
               role="note"
               title={extras("noRateTitle")}
               className="mb-3"
             >
-              {extras("noRateNote", { count: withoutRate.length })}{" "}
+              {extras("noRateNote", { count: withoutRate })}{" "}
               <Link
                 href={`/app/accounts/rates${missingCurrencies.length === 1 ? `?currency=${missingCurrencies[0]}` : ""}`}
                 className="font-medium text-primary underline-offset-2 hover:underline"
