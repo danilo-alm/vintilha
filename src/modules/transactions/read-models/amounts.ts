@@ -21,3 +21,23 @@ export function sameDecimal(a: string, b: string) {
     return false;
   }
 }
+
+/** The size of a signed decimal, with two places. */
+export function absoluteAmount(value: string) {
+  return new Money(value).abs().toFixed(2);
+}
+
+/** Whether a decimal value is below zero. */
+export function isNegative(value: string) {
+  return new Money(value).isNegative();
+}
+
+/** Whether a decimal value is zero. */
+export function isZeroAmount(value: string) {
+  return new Money(value).isZero();
+}
+
+/** Whether a decimal value is above a limit. */
+export function exceeds(value: string, limit: string) {
+  return new Money(value).gt(limit);
+}

@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { closingDrift } from "@/modules/reports/read-models/closings";
+import {
+  createObligation,
+  createSplit,
+  reimbursementDetails,
+  removeShared,
+  settle,
+  type SharingState,
+} from "@/modules/sharing/commands/sharing";
+import { me } from "@/modules/sharing/domain/sharing";
+import {
+  balanceSides,
+  sharingOverview,
+  splitRemaining,
+} from "@/modules/sharing/read-models/sharing";
+import { emptyLedgerState } from "@/modules/transactions/domain/ledger";
+
+const tenantId = "11111111-1111-4111-8111-111111111111";
+const account = "22222222-2222-4222-8222-222222222222";
+let counter = 0;
+const context = {
+  now: "2026-11-12T10:00:00.000Z",
+  newId: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`,
+};
+const empty = (): SharingState => ({ expenses: [], obligations: [] });
+const split = (state: SharingState, total = "100.00") =>
+  createSplit(state, {
+    requestId: context.newId(),
+    entryId: null,
+    description: "Jantar sintético",
+    date: "2026-11-01",
+    total,
+    method: "equal",
+    paidBy: me,
+    participants: [
+      { person: me, value: null },
+      { person: "Pessoa A", value: null },
+      { person: "Pessoa B", value: null },
+    ],
+  });
+
+describe("sharing commands", () => {
+  it("splits equally to the cent and refuses a split without the owner", () => {
+    const state = empty();
+    const expense = split(state);
+    const shares = Object.values(expense.shares);
+    expect(shares.sort()).toEqual(["33.33", "33.33", "33.34"]);
+    expect(() =>
+      createSplit(state, {
+        requestId: context.newId(),
+        entryId: null,
+        description: "Sem mim",
+        date: "2026-11-01",
+        total: "10.00",
+        method: "equal",
+        paidBy: "Pessoa A",
+        participants: [
+          { person: "Pessoa A", value: null },
+          { person: "Pessoa B", value: null },
+        ],
+      }),
+    ).toThrowError(expect.objectContaining({ code: "invalid" }));
+  });
+
+  it("settles no more than is open, with the cash movement in the same unit", () => {
+    const state = empty();
+    const ledger = structuredClone(emptyLedgerState());
+    const expense = split(state);
+    const open = expense.shares["Pessoa A"]!;
+    const body = (amount: string) => ({
+      requestId: context.newId(),
+      person: "Pessoa A",
+      amount,
+      accountId: account,
+      date: "2026-11-02",
+    });
+    const over = body("33.35");
+    expect(() =>
+      settle(
+        state,
+        ledger,
+        {
+          id: expense.id,
+          body: over,
+          tenantId,
+          details: reimbursementDetails(expense, over),
+        },
+        context,
+      ),
+    ).toThrowError(expect.objectContaining({ code: "invalid" }));
+    const exact = body(open);
+    const payment = settle(
+      state,
+      ledger,
+      {
+        id: expense.id,
+        body: exact,
+        tenantId,
+        details: reimbursementDetails(expense, exact),
+      },
+      context,
+    );
+    expect(ledger.entries).toEqual([
+      expect.objectContaining({
+        id: payment.entryId,
+        kind: "reimbursement",
+        direction: "in",
+        amount: open,
+      }),
+    ]);
+    // The same request again returns the same settlement, without a second movement.
+    expect(
+      settle(
+        state,
+        ledger,
+        {
+          id: expense.id,
+          body: exact,
+          tenantId,
+          details: reimbursementDetails(expense, exact),
+        },
+        context,
+      ),
+    ).toEqual(payment);
+    expect(ledger.entries).toHaveLength(1);
+    expect(() => removeShared(state, { id: expense.id })).toThrowError(
+      expect.objectContaining({ code: "conflict" }),
+    );
+  });
+
+  it("keeps a direct debt once per request and refuses a different one under it", () => {
+    const state = empty();
+    const input = {
+      requestId: context.newId(),
+      debtor: me,
+      creditor: "Pessoa A",
+      amount: "10.00",
+      date: "2026-11-01",
+      description: "Empréstimo sintético",
+    };
+    const first = createObligation(state, input);
+    expect(createObligation(state, input)).toBe(first);
+    expect(() =>
+      createObligation(state, { ...input, amount: "10.01" }),
+    ).toThrowError(expect.objectContaining({ code: "conflict" }));
+  });
+});
+
+describe("sharing and closing read models", () => {
+  it("shows who owes whom and the size of each side", () => {
+    const state = empty();
+    split(state);
+    const overview = sharingOverview(state);
+    expect(overview.expenses[0]).toMatchObject({
+      disbursed: "100.00",
+      myShare: expect.stringMatching(/^33\.3[34]$/u),
+    });
+    const sides = balanceSides([
+      { person: "A", balance: "10.01" },
+      { person: "B", balance: "-0.02" },
+      { person: "C", balance: "0.00" },
+    ]);
+    expect(sides).toMatchObject({ owedTotal: "10.01", owingTotal: "0.02" });
+    expect(sides.owed.map((b) => b.person)).toEqual(["A"]);
+  });
+
+  it("says what is left to assign in a split typed by amounts", () => {
+    expect(splitRemaining("100.00", ["33.33", "33.33"])).toBe("33.34");
+    expect(splitRemaining("100.00", ["60.00", "40.01"])).toBe("-0.01");
+    expect(splitRemaining(null, ["1.00"])).toBeNull();
+  });
+
+  it("measures how far a closed period moved since closing", () => {
+    expect(
+      closingDrift({ currentResult: "100.00", totals: { result: "99.99" } }),
+    ).toBe("0.01");
+  });
+});

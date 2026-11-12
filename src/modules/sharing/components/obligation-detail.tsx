@@ -10,9 +10,9 @@ import { Panel } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { me, type Settlement } from "../domain/sharing";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { DeleteSplit } from "./delete-split";
 import { SettleAction } from "./settle-form";
+import { isPositive } from "@/modules/transactions/read-models/amounts";
 
 export function ObligationDetail({
   item,
@@ -41,7 +41,7 @@ export function ObligationDetail({
     });
   const iReceive = item.creditor === me;
   const other = iReceive ? item.debtor : item.creditor;
-  const hasOpen = new Money(item.open).gt(0);
+  const hasOpen = isPositive(item.open);
   const name = (person: string) => (person === me ? t("you") : person);
   return (
     <>

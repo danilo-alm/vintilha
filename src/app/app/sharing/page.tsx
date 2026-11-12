@@ -17,7 +17,11 @@ import { SettleAction } from "@/modules/sharing/components/settle-form";
 import { NewRecordAction } from "@/modules/sharing/components/new-record";
 import { me } from "@/modules/sharing/domain/sharing";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { balanceSides } from "@/modules/sharing/read-models/sharing";
+import {
+  absoluteAmount,
+  isPositive,
+} from "@/modules/transactions/read-models/amounts";
 
 export default async function SharingPage({
   searchParams,
@@ -58,12 +62,9 @@ export default async function SharingPage({
       ].filter((p) => p !== me),
     ),
   ].sort((a, b) => a.localeCompare(b));
-  const owed = overview.balances.filter((b) => new Money(b.balance).gt(0));
-  const owing = overview.balances.filter((b) => new Money(b.balance).lt(0));
-  const totalOf = (list: typeof owed) =>
-    list
-      .reduce((sum, b) => sum.plus(new Money(b.balance).abs()), new Money(0))
-      .toFixed(2);
+  const { owed, owing, owedTotal, owingTotal } = balanceSides(
+    overview.balances,
+  );
   const person =
     typeof input.person === "string" && people.includes(input.person)
       ? input.person
@@ -86,7 +87,10 @@ export default async function SharingPage({
   ) => (
     <Panel icon={icon} tone={tone} title={title}>
       <p className="text-xl leading-7 font-semibold tracking-tight [overflow-wrap:anywhere]">
-        <MoneyValue value={list.length ? totalOf(list) : "0.00"} tone="auto" />
+        <MoneyValue
+          value={list === owed ? owedTotal : owingTotal}
+          tone="auto"
+        />
       </p>
       {list.length === 0 ? (
         <p className="mt-1 text-xs leading-4 text-muted-foreground">{empty}</p>
@@ -111,7 +115,7 @@ export default async function SharingPage({
                   {b.person}
                 </span>
                 <span className="shrink-0 font-medium">
-                  <MoneyValue value={new Money(b.balance).abs().toFixed(2)} />
+                  <MoneyValue value={absoluteAmount(b.balance)} />
                 </span>
               </Link>
             </li>
@@ -167,7 +171,7 @@ export default async function SharingPage({
             {obligations.map((item) => {
               const iReceive = item.creditor === me;
               const other = iReceive ? item.debtor : item.creditor;
-              const hasOpen = new Money(item.open).gt(0);
+              const hasOpen = isPositive(item.open);
               return (
                 <li key={item.id} className="min-w-0">
                   <CollectionCard
@@ -234,9 +238,7 @@ export default async function SharingPage({
           <ul className="grid gap-3 lg:grid-cols-2">
             {expenses.map((expense) => {
               const iPaid = expense.paidBy === me;
-              const open = expense.open.filter((o) =>
-                new Money(o.amount).gt(0),
-              );
+              const open = expense.open.filter((o) => isPositive(o.amount));
               return (
                 <li key={expense.id} className="min-w-0">
                   <CollectionCard

@@ -39,16 +39,7 @@ const moneyArithmetic = {
  * Pending in phase 3: interface files that still compute money. Each module removes its own
  * entries when its read models take over the arithmetic; the list only shrinks.
  */
-const pendingMoneyArithmetic = [
-  "src/app/app/reports/page.tsx",
-  "src/app/app/sharing/page.tsx",
-  "src/modules/reports/components/report-detail-client.tsx",
-  "src/modules/sharing/components/obligation-detail.tsx",
-  "src/modules/sharing/components/obligation-form.tsx",
-  "src/modules/sharing/components/settle-form.tsx",
-  "src/modules/sharing/components/sharing-detail-client.tsx",
-  "src/modules/sharing/components/split-form.tsx",
-];
+const pendingMoneyArithmetic = [];
 
 const impure = "Código compartilhado é puro: o valor chega por parâmetro.";
 

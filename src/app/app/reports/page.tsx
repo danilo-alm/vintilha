@@ -32,9 +32,9 @@ import {
 } from "@/modules/reports/components/report-actions";
 import { ReportDocumentView } from "@/modules/reports/components/report-document";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import { closingDrift } from "@/modules/reports/read-models/closings";
 
 const tabs = ["build", "versions", "closing", "schedules"] as const;
 type Tab = (typeof tabs)[number];
@@ -232,9 +232,7 @@ export default async function ReportsPage({
           <ul className="grid gap-3 lg:grid-cols-2">
             {closings.map((closing) => {
               const open = closing.status === "closed";
-              const difference = new Money(closing.currentResult)
-                .minus(closing.totals.result)
-                .toFixed(2);
+              const difference = closingDrift(closing);
               return (
                 <li key={closing.id} className="min-w-0">
                   <Card className="h-full p-3.5">

@@ -17,7 +17,7 @@ import { SettleAction } from "@/modules/sharing/components/settle-form";
 import type { Sharing } from "@/modules/sharing/application/sharing";
 import { me } from "@/modules/sharing/domain/sharing";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { isPositive } from "@/modules/transactions/read-models/amounts";
 
 type Overview = Awaited<ReturnType<Sharing["overview"]>>;
 type Expense = Overview["expenses"][number];
@@ -74,7 +74,7 @@ export function SharingDetailClient({
     );
   if (!expense) return null;
   const iPaid = expense.paidBy === me;
-  const open = expense.open.filter((item) => new Money(item.amount).gt(0));
+  const open = expense.open.filter((item) => isPositive(item.amount));
   const openFor = (person: string) =>
     open.find((item) => item.person === person)?.amount ?? null;
   const name = (value: string) => (value === me ? t("you") : value);

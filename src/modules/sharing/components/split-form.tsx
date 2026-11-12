@@ -16,13 +16,19 @@ import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { computeShares, me, shareMethods } from "../domain/sharing";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Field, FieldError, FieldLegend } from "@/components/ui/field";
+import { splitRemaining } from "@/modules/sharing/read-models/sharing";
+import {
+  absoluteAmount,
+  isNegative,
+  isPositive,
+  isZeroAmount,
+} from "@/modules/transactions/read-models/amounts";
 
 export interface LinkableEntry {
   id: string;
@@ -34,8 +40,7 @@ export interface LinkableEntry {
 type Row = { key: string; person: string; value: string };
 const moneyPattern = /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/;
 const weightPattern = /^\d{1,12}(\.\d{1,4})?$/;
-const positive = (text: string) =>
-  moneyPattern.test(text) && new Money(text).gt(0);
+const positive = (text: string) => moneyPattern.test(text) && isPositive(text);
 const maxPeople = 30;
 
 /**
@@ -97,12 +102,10 @@ export function SplitForm({
   );
   const remaining =
     method === "amount" && positive(totalText) && valuesValid
-      ? inputs
-          .reduce(
-            (rest, input) => rest.minus(input.value!),
-            new Money(totalText),
-          )
-          .toFixed(2)
+      ? splitRemaining(
+          totalText,
+          inputs.map((input) => input.value!),
+        )
       : null;
   const names = rows
     .filter((row) => row.key !== "me")
@@ -355,21 +358,15 @@ export function SplitForm({
                 role="status"
                 className={cn(
                   "text-[13px] font-medium",
-                  new Money(remaining).isZero()
-                    ? "text-success"
-                    : "text-warning",
+                  isZeroAmount(remaining) ? "text-success" : "text-warning",
                 )}
               >
-                {new Money(remaining).isZero() ? (
+                {isZeroAmount(remaining) ? (
                   t("amountClosed")
                 ) : (
                   <>
-                    {t(
-                      new Money(remaining).isNegative()
-                        ? "amountOver"
-                        : "amountMissing",
-                    )}{" "}
-                    <MoneyValue value={new Money(remaining).abs().toFixed(2)} />
+                    {t(isNegative(remaining) ? "amountOver" : "amountMissing")}{" "}
+                    <MoneyValue value={absoluteAmount(remaining)} />
                   </>
                 )}
               </p>

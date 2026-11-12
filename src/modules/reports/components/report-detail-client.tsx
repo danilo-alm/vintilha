@@ -12,8 +12,8 @@ import { ReportDocumentView } from "@/modules/reports/components/report-document
 import { PdfDownload } from "@/modules/reports/components/pdf-download";
 import type { ReportVersion } from "@/modules/reports/application/reports";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
 import type { ReactNode } from "react";
+import { closingDrift } from "@/modules/reports/read-models/closings";
 
 type DetailResponse = {
   version: Pick<
@@ -94,11 +94,7 @@ export function ReportDetailClient({
           {t("changedNote")}{" "}
           <span className="whitespace-nowrap">
             {t("changedDifference")}{" "}
-            <MoneyValue
-              value={new Money(closing.currentResult)
-                .minus(closing.totals.result)
-                .toFixed(2)}
-            />
+            <MoneyValue value={closingDrift(closing)} />
           </span>{" "}
           <Link
             href="/app/reports?tab=closing"

@@ -247,7 +247,7 @@ export class Ledger {
         },
         this.context(),
       );
-    return { context, apply };
+    return { context, apply, clock: this.context() };
   }
   async update(session: string | undefined, id: string, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");

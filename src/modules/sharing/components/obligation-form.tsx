@@ -15,8 +15,8 @@ import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { me } from "../domain/sharing";
+import { isPositive } from "@/modules/transactions/read-models/amounts";
 
 const moneyPattern = /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/;
 
@@ -55,7 +55,7 @@ export function ObligationForm({
           /[\u0000-\u001f\u007f]/u.test(person)
             ? ["person"]
             : []),
-          ...(!moneyPattern.test(normalized) || !new Money(normalized).gt(0)
+          ...(!moneyPattern.test(normalized) || !isPositive(normalized)
             ? ["amount"]
             : []),
           ...(!description.trim() ? ["description"] : []),

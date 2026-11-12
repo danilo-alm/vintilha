@@ -16,9 +16,12 @@ import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import {
+  exceeds,
+  isPositive,
+} from "@/modules/transactions/read-models/amounts";
 
 const pattern = /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/;
 
@@ -58,9 +61,7 @@ function SettleFields({
         const value = normalizeMoney(amount);
         // Decimal comparison only: the server decides again with the exact open amount.
         const invalid =
-          !pattern.test(value) ||
-          !new Money(value).gt(0) ||
-          new Money(value).gt(limit);
+          !pattern.test(value) || !isPositive(value) || exceeds(value, limit);
         setBad(invalid);
         if (invalid) {
           document.getElementById(`settle-${expenseId}-amount`)?.focus();
