@@ -5,7 +5,7 @@ import type { AccountView } from "@/modules/accounts/domain/account";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { formatDay } from "@/modules/transactions/components/entry-list";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { differenceResult } from "@/modules/balances/domain/balance";
 import type { Reconciliations } from "../application/reconciliations";
 
 export type ReconciliationListItem = Awaited<
@@ -24,8 +24,7 @@ export async function ReconciliationCard({
   const institution = findInstitution(account?.institutionId ?? null);
   const currency = account?.currency ?? "BRL";
   const open = item.status === "open";
-  const matches =
-    item.difference !== null && new Money(item.difference).isZero();
+  const matches = differenceResult(item.difference) === "matches";
   return (
     <li className="min-w-0">
       <CollectionCard

@@ -161,6 +161,15 @@ export function balanceAt(
     .toFixed(2);
 }
 
+/** How the bank's figure relates to the calculated one, from their difference (bank − calculated). */
+export function differenceResult(
+  difference: string | null,
+): "matches" | "above" | "below" | null {
+  if (difference === null) return null;
+  const value = new Money(difference);
+  return value.isZero() ? "matches" : value.gt(0) ? "above" : "below";
+}
+
 /** Compares the statement with the calculated balance on the statement's date. */
 export function compareStatement(
   statement: { amount: string; date: string },
@@ -168,15 +177,11 @@ export function compareStatement(
 ): StatementComparison {
   if (calculated === null)
     return { ...statement, difference: null, calculated: null, result: null };
-  const difference = new Money(statement.amount).minus(calculated);
+  const difference = new Money(statement.amount).minus(calculated).toFixed(2);
   return {
     ...statement,
-    difference: difference.toFixed(2),
+    difference,
     calculated,
-    result: difference.isZero()
-      ? "matches"
-      : difference.gt(0)
-        ? "above"
-        : "below",
+    result: differenceResult(difference),
   };
 }

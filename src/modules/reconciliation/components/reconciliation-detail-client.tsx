@@ -29,7 +29,8 @@ import {
 } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Money, type Label } from "@/modules/transactions/domain/ledger";
+import type { Label } from "@/modules/transactions/domain/ledger";
+import { differenceResult } from "@/modules/balances/domain/balance";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 
 /** One condition for closing: what it is, whether it holds, and how to resolve it when it does not. */
@@ -152,10 +153,9 @@ export function ReconciliationDetailClient({
   const toLabel = formatDay(item.to, locale);
   const noReference = item.limitation === "noReference";
   const beforeReference = !noReference && item.calculated === null;
-  const hasDifference =
-    item.difference !== null && !new Money(item.difference).isZero();
-  const matches =
-    item.difference !== null && new Money(item.difference).isZero();
+  const comparison = differenceResult(item.difference);
+  const hasDifference = comparison === "above" || comparison === "below";
+  const matches = comparison === "matches";
   const shownMovements = 50;
 
   return (
@@ -218,9 +218,7 @@ export function ReconciliationDetailClient({
             {hasDifference && (
               <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                 {t(
-                  new Money(item.difference!).gt(0)
-                    ? "differenceMore"
-                    : "differenceLess",
+                  comparison === "above" ? "differenceMore" : "differenceLess",
                 )}
               </p>
             )}
