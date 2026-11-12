@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileImage, FileText, Paperclip, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
+import { invalidatePrivateMutation } from "@/lib/private-query";
 import { useHydrated } from "@/lib/use-hydrated";
 import { FileInput } from "@/components/ui/file-input";
 
@@ -57,6 +59,7 @@ export function AttachmentsPanel({
   const x = useTranslations("LedgerExtras");
   const locale = useLocale();
   const ready = useHydrated();
+  const queryClient = useQueryClient();
   const [items, setItems] = useState(initial);
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -70,14 +73,11 @@ export function AttachmentsPanel({
     try {
       const body = new FormData();
       body.append("file", file);
-      const response = await fetch(
-        `/api/ledger/entries/${entryId}/attachments`,
-        {
-          method: "POST",
-          body,
-        },
-      );
+      const url = `/api/ledger/entries/${entryId}/attachments`;
+      const response = await fetch(url, { method: "POST", body });
       if (!response.ok) return setFailure(failureOf(response.status));
+      // A cached detail would otherwise reopen without the new file.
+      await invalidatePrivateMutation(queryClient, url, "POST");
       const { attachment } = (await response.json()) as {
         attachment: AttachmentItem;
       };
@@ -197,10 +197,14 @@ export function AttachmentsPanel({
           confirmLabel={x("attachmentDeleteConfirm")}
           variant="danger"
           onConfirm={async () => {
-            const response = await fetch(`/api/attachments/${removing.id}`, {
-              method: "DELETE",
-            }).catch(() => null);
-            if (response?.ok) return removing.id;
+            const url = `/api/attachments/${removing.id}`;
+            const response = await fetch(url, { method: "DELETE" }).catch(
+              () => null,
+            );
+            if (response?.ok) {
+              await invalidatePrivateMutation(queryClient, url, "DELETE");
+              return removing.id;
+            }
             return {
               error: x(
                 `attachmentError_${response ? failureOf(response.status) : "failed"}`,

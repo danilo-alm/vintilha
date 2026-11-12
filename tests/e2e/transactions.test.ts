@@ -407,3 +407,80 @@ describe("account history", () => {
     await ui(movement).toBeVisible();
   });
 });
+
+describe("cached movement lists after organization writes", () => {
+  it("shows a saved view right away and drops it after deletion, also after returning to the list", async () => {
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context);
+    await seedEntry(context, account.id);
+    await applyDisplay(context, page, english);
+    await page.goto(`${e2e().origin}/app/transactions?status=posted`);
+    const name = "Synthetic posted view";
+
+    await page.getByRole("button", { name: "Save view" }).click();
+    const dialog = page.getByRole("dialog", { name: "Save filter view" });
+    await dialog.getByRole("textbox", { name: "View name" }).fill(name);
+    await dialog.getByRole("button", { name: "Save view" }).click();
+    await ui(page.getByRole("link", { name })).toBeVisible();
+
+    // Client-side navigation keeps the in-memory cache: the list must not be stale.
+    await page.locator('nav a[href="/app/accounts"]').first().click();
+    await page.waitForURL("**/app/accounts");
+    await page.goBack();
+    await ui(page.getByRole("link", { name })).toBeVisible();
+
+    await page.getByRole("button", { name: `Delete view ${name}` }).click();
+    await page
+      .getByRole("dialog", { name: `Delete view ${name}?` })
+      .getByRole("button", { name: "Delete view" })
+      .click();
+    await ui(page.getByRole("link", { name })).toHaveCount(0);
+    await page.locator('nav a[href="/app/accounts"]').first().click();
+    await page.waitForURL("**/app/accounts");
+    await page.goBack();
+    await ui(page.getByRole("button", { name: "Save view" })).toBeVisible();
+    await ui(page.getByRole("link", { name })).toHaveCount(0);
+    await context.close();
+  });
+
+  it("does not bring back a deleted receipt when the cached movement detail reopens", async () => {
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context);
+    const entry = await seedEntry(context, account.id);
+    const fileName = "synthetic-receipt.pdf";
+    const upload = await context.request.post(
+      `${e2e().origin}/api/ledger/entries/${entry.id}/attachments`,
+      {
+        headers: { Origin: e2e().origin },
+        multipart: {
+          file: {
+            name: fileName,
+            mimeType: "application/pdf",
+            buffer: Buffer.from("%PDF-1.4\n% synthetic receipt\n%%EOF\n"),
+          },
+        },
+      },
+    );
+    expect(upload.ok(), await upload.text()).toBe(true);
+    await applyDisplay(context, page, english);
+    await page.goto(`${e2e().origin}/app/transactions/${entry.id}`);
+
+    await page.getByRole("button", { name: `Delete ${fileName}` }).click();
+    await page
+      .getByRole("dialog", { name: "Delete this receipt?" })
+      .getByRole("button", { name: "Delete receipt" })
+      .click();
+    await ui(
+      page.getByRole("button", { name: `Download ${fileName}` }),
+    ).toHaveCount(0);
+
+    await page.locator('nav a[href="/app/accounts"]').first().click();
+    await page.waitForURL("**/app/accounts");
+    await page.goBack();
+    await ui(page.getByText("No receipts attached.")).toBeVisible();
+    await ui(
+      page.getByRole("button", { name: `Delete ${fileName}` }),
+    ).toHaveCount(0);
+    await context.close();
+  });
+});

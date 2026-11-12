@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import {
@@ -516,5 +518,117 @@ describe("private browser query cache", () => {
       await invalidatePrivateMutation(client, path, method);
       expect(client.getQueryData(assetKey)).toEqual({ synthetic: "asset" });
     }
+  });
+
+  it("refreshes cached saved views after creating or deleting one, without touching financial results", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    for (const [path, method] of [
+      ["/api/ledger/views", "POST"],
+      ["/api/ledger/views/synthetic-id", "DELETE"],
+    ] as const) {
+      client.setQueryData(privateQueryKeys.ledgerViews, [{ synthetic: true }]);
+      client.setQueryData(privateQueryKeys.ledger("status=posted"), {
+        synthetic: "ledger",
+      });
+      client.setQueryData(privateQueryKeys.balances, { synthetic: "balances" });
+      await invalidatePrivateMutation(client, path, method, {});
+      expect(client.getQueryData(privateQueryKeys.ledgerViews)).toBeUndefined();
+      expect(
+        client.getQueryData(privateQueryKeys.ledger("status=posted")),
+      ).toEqual({ synthetic: "ledger" });
+      expect(client.getQueryData(privateQueryKeys.balances)).toEqual({
+        synthetic: "balances",
+      });
+    }
+  });
+
+  it("refreshes only movement details after attaching or removing a file", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    const detailKey = ["private", "ledger", "detail", "synthetic-entry", ""];
+    for (const [path, method] of [
+      ["/api/ledger/entries/synthetic-entry/attachments", "POST"],
+      ["/api/attachments/synthetic-attachment", "DELETE"],
+    ] as const) {
+      client.setQueryData(detailKey, { synthetic: "detail" });
+      client.setQueryData(privateQueryKeys.ledger("status=posted"), {
+        synthetic: "ledger",
+      });
+      client.setQueryData(privateQueryKeys.balances, { synthetic: "balances" });
+      client.setQueryData(privateQueryKeys.overview("month=2026-11"), {
+        synthetic: "overview",
+      });
+      await invalidatePrivateMutation(client, path, method);
+      expect(client.getQueryData(detailKey)).toBeUndefined();
+      expect(
+        client.getQueryData(privateQueryKeys.ledger("status=posted")),
+      ).toEqual({ synthetic: "ledger" });
+      expect(client.getQueryData(privateQueryKeys.balances)).toEqual({
+        synthetic: "balances",
+      });
+      expect(
+        client.getQueryData(privateQueryKeys.overview("month=2026-11")),
+      ).toEqual({ synthetic: "overview" });
+    }
+  });
+
+  it("maps every private write route to cached resources or a written exemption", () => {
+    // Writes that change nothing any cached screen reads. A new route must be
+    // mapped in privateMutationResources or justified here.
+    const exempt: Record<string, string> = {
+      "POST /api/cards/[id]/terms-preview": "read-only invoice preview",
+      "POST /api/external/ask": "assistant answer, no stored financial data",
+      "POST /api/external/suggest-category": "suggestion only",
+      "POST /api/imports/preview": "read-only import preview",
+      "POST /api/ledger/batch/preview": "read-only batch preview",
+      "POST /api/ledger/rules":
+        "rules change data only when applied (/apply is mapped); the rules screen is server-rendered",
+      "PATCH /api/ledger/rules/[id]": "same as POST /api/ledger/rules",
+      "DELETE /api/ledger/rules/[id]": "same as POST /api/ledger/rules",
+      "POST /api/open-finance":
+        "consent creation; the connections panel keeps its own state",
+      "POST /api/open-finance/[id]/preview": "read-only consent preview",
+      "POST /api/open-finance/[id]/refresh":
+        "consent status only; data arrives through confirm/sync",
+      "POST /api/open-finance/[id]/revoke":
+        "stops future syncs; imported history stays unchanged",
+      "POST /api/planning/scenarios/run": "read-only scenario simulation",
+    };
+    // Areas without browser-cached financial screens.
+    const outside =
+      /^\/api\/(auth|admin|access|tokens|notifications|mcp|v1|export)(\/|$)/;
+    const root = join(process.cwd(), "src/app/api");
+    const routes = (readdirSync(root, { recursive: true }) as string[]).filter(
+      (file) => file.endsWith("route.ts"),
+    );
+    const unmapped: string[] = [];
+    for (const file of routes) {
+      const source = readFileSync(join(root, file), "utf8");
+      const route =
+        `/api/${file.replace(/\\/g, "/").replace(/\/?route\.ts$/, "")}`.replace(
+          /\/$/,
+          "",
+        );
+      if (outside.test(route)) continue;
+      for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
+        if (
+          !new RegExp(`export (async function|const) ${method}\\b`).test(source)
+        )
+          continue;
+        const name = `${method} ${route}`;
+        const path = route.replace(/\[[^\]]+\]/g, "synthetic-id");
+        const mapped = privateMutationResources(path, method, {
+          apply: true,
+          action: "edit",
+        }).length;
+        if (!mapped && !(name in exempt)) unmapped.push(name);
+        if (mapped && name in exempt) unmapped.push(`stale exemption: ${name}`);
+      }
+    }
+    expect(routes.length).toBeGreaterThan(50);
+    expect(unmapped).toEqual([]);
   });
 });

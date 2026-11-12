@@ -155,3 +155,47 @@ it("retries a transient account detail failure in English", async () => {
   );
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it("archives in place, refreshing the cached detail and discarding sibling account results without reloading the page", async () => {
+  let archived = false;
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      archived = true;
+      return jsonResponse({
+        account: { ...page.account, archived, version: 3 },
+      });
+    }
+    return jsonResponse({
+      ...page,
+      account: { ...page.account, archived, version: archived ? 3 : 2 },
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const client = makeClient();
+  client.setQueryData(["private", "accounts"], [{ synthetic: "accounts" }]);
+  client.setQueryData(["private", "planning", "summary"], {
+    synthetic: "planning",
+  });
+  renderUi(<AccountDetailClient id="synthetic-account" view="all" />, {
+    queryClient: client,
+    locale: "pt-BR",
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Arquivar conta" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Restaurar conta" }),
+  ).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledWith("/api/accounts/synthetic-account", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "archive", version: 2, archived: true }),
+  });
+  expect(client.getQueryData(["private", "accounts"])).toBeUndefined();
+  expect(
+    client.getQueryData(["private", "planning", "summary"]),
+  ).toBeUndefined();
+  expect(reload).not.toHaveBeenCalled();
+});

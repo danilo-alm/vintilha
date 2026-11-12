@@ -59,6 +59,14 @@ export function privateMutationResources(
       body.apply !== true)
   )
     return [];
+  // Saved views and attachments change no amounts: refresh only what lists them.
+  if (/^\/api\/ledger\/views(\/|$)/.test(pathname))
+    return ["ledger/views"] as const;
+  if (
+    /^\/api\/ledger\/entries\/[^/]+\/attachments$/.test(pathname) ||
+    /^\/api\/attachments\/[^/]+$/.test(pathname)
+  )
+    return ["ledger/detail"] as const;
   if (/^\/api\/ledger\/rules(\/|$)/.test(pathname))
     return /^\/api\/ledger\/rules\/[^/]+\/apply$/.test(pathname)
       ? ([

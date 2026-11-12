@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useMutation } from "@/modules/transactions/components/mutation";
 import type { AccountView } from "../domain/account";
 
 export function ArchiveButton({
@@ -17,10 +17,14 @@ export function ArchiveButton({
 }) {
   const t = useTranslations("PersistentAccounts");
   const ready = useHydrated();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState<
-    "conflict" | "unauthenticated" | "unavailable" | null
-  >(null);
+  const { pending, error, send } = useMutation();
+  // The shared mutation invalidates every cached screen that shows this account.
+  const failed =
+    error === null
+      ? null
+      : error === "conflict" || error === "unauthenticated"
+        ? error
+        : "unavailable";
   return (
     <div>
       <Button
@@ -28,36 +32,13 @@ export function ArchiveButton({
         size="sm"
         disabled={!ready || pending}
         aria-busy={pending}
-        onClick={async () => {
-          setPending(true);
-          setFailed(null);
-          try {
-            const response = await fetch(`${apiPath}/accounts/${account.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "archive",
-                version: account.version,
-                archived: !account.archived,
-              }),
-            });
-            if (!response.ok) {
-              setFailed(
-                response.status === 409
-                  ? "conflict"
-                  : response.status === 401
-                    ? "unauthenticated"
-                    : "unavailable",
-              );
-              setPending(false);
-              return;
-            }
-            window.location.reload();
-          } catch {
-            setFailed("unavailable");
-            setPending(false);
-          }
-        }}
+        onClick={() =>
+          send(`${apiPath}/accounts/${account.id}`, "PATCH", {
+            action: "archive",
+            version: account.version,
+            archived: !account.archived,
+          })
+        }
       >
         {t(pending ? "saving" : account.archived ? "restore" : "archive")}
       </Button>
