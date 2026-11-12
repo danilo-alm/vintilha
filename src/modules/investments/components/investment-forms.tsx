@@ -7,7 +7,7 @@ import {
   type Values,
 } from "@/components/forms/resource-form";
 import { Notice } from "@/components/ui/notice";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { sameDecimal } from "@/modules/transactions/read-models/amounts";
 import {
   causes,
   incomeKinds,
@@ -153,13 +153,8 @@ export function reservedQuoteSource(
     return "market";
   return null;
 }
-const samePrice = (typed: unknown, stored: string) => {
-  try {
-    return new Money(decimal(typed)).eq(stored);
-  } catch {
-    return false;
-  }
-};
+const samePrice = (typed: unknown, stored: string) =>
+  sameDecimal(decimal(typed), stored);
 
 export function QuoteForm({
   assetId,

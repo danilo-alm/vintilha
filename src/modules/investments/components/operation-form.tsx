@@ -2,7 +2,8 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { sameDecimal } from "@/modules/transactions/read-models/amounts";
+import { marketReferencePrice } from "@/modules/investments/read-models/investments";
 import { normalizeMoney } from "@/components/forms/resource-form";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
@@ -65,24 +66,8 @@ const validPrice = (value: string) =>
 const validQuantity = (value: string) =>
   quantityPattern.test(value) && positive(value);
 /** The market figure as a storable unit price: six places at most, never zero. */
-function referencePrice(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  try {
-    const value = new Money(raw)
-      .toDecimalPlaces(6, Money.ROUND_HALF_EVEN)
-      .toFixed();
-    return validPrice(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-function sameAmount(a: string, b: string) {
-  try {
-    return new Money(normalizeMoney(a)).eq(b);
-  } catch {
-    return false;
-  }
-}
+const referencePrice = (raw: unknown) => marketReferencePrice(raw, validPrice);
+const sameAmount = (a: string, b: string) => sameDecimal(normalizeMoney(a), b);
 
 /**
  * Buy or sell of one asset. A new operation starts from the delayed market price when there is

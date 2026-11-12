@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+import {
+  addOperation,
+  addQuote,
+  changeNetWorthItem,
+  createAsset,
+  createNetWorthItem,
+  priced,
+  recordMarketQuotes,
+  removeOperation,
+} from "@/modules/investments/commands/investments";
+import type { InvestmentsState } from "@/modules/investments/domain/state";
+import {
+  installmentsSum,
+  marketReferencePrice,
+  monthEnds,
+  portfolioView,
+} from "@/modules/investments/read-models/investments";
+import { sameDecimal } from "@/modules/transactions/read-models/amounts";
+
+let counter = 0;
+const context = {
+  now: "2026-11-12T10:00:00.000Z",
+  newId: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`,
+};
+const empty = (): InvestmentsState => ({
+  assets: [],
+  declarations: [],
+  quotes: [],
+  incomes: [],
+  items: [],
+  operations: [],
+  events: [],
+});
+const account = "11111111-1111-4111-8111-111111111111";
+const withAsset = () => {
+  const state = empty();
+  const asset = createAsset(
+    state,
+    {
+      details: {
+        name: "Ativo sintético",
+        ticker: "SINT3",
+        assetClass: "stock",
+        listed: true,
+        currency: "BRL",
+      } as never,
+    },
+    context,
+  );
+  return { state, asset };
+};
+const operation = (
+  assetId: string,
+  type: "buy" | "sell",
+  quantity: string,
+  date: string,
+  extra: Record<string, unknown> = {},
+) =>
+  ({
+    assetId,
+    accountId: account,
+    type,
+    date,
+    quantity,
+    unitPrice: "10.00",
+    grossTotal: null,
+    costs: "0.00",
+    note: "",
+    ...extra,
+  }) as never;
+
+describe("investment commands", () => {
+  it("derives the unit price from the traded total to six places", () => {
+    expect(
+      priced({ unitPrice: null, grossTotal: "86420.13", quantity: "3" }),
+    ).toMatchObject({ unitPrice: "28806.71" });
+    expect(
+      priced({ unitPrice: null, grossTotal: "1.00", quantity: "7" }),
+    ).toMatchObject({ unitPrice: "0.142857" });
+    expect(() =>
+      priced({ unitPrice: null, grossTotal: "0.01", quantity: "100000000" }),
+    ).toThrowError(expect.objectContaining({ code: "invalid" }));
+  });
+
+  it("never lets a sale or a removal leave a position negative", () => {
+    const { state, asset } = withAsset();
+    addOperation(
+      state,
+      operation(asset.id, "buy", "10", "2026-10-01"),
+      context,
+    );
+    expect(() =>
+      addOperation(
+        state,
+        operation(asset.id, "sell", "10.00000001", "2026-10-02"),
+        context,
+      ),
+    ).toThrowError(expect.objectContaining({ code: "invalid" }));
+    const { operation: sale } = addOperation(
+      state,
+      operation(asset.id, "sell", "10", "2026-10-02"),
+      context,
+    );
+    const buy = state.operations.find((item) => item.type === "buy")!;
+    expect(() => removeOperation(state, { id: buy.id })).toThrowError(
+      expect.objectContaining({ code: "conflict" }),
+    );
+    removeOperation(state, { id: sale.id });
+    expect(state.operations).toHaveLength(1);
+  });
+
+  it("records the typed price as the day's quote unless the day already has one", () => {
+    const { state, asset } = withAsset();
+    const first = addOperation(
+      state,
+      operation(asset.id, "buy", "1", "2026-10-01", { recordQuote: true }),
+      context,
+    );
+    expect(first.quote).toEqual({
+      outcome: "recorded",
+      date: "2026-10-01",
+      price: "10.00",
+    });
+    const second = addOperation(
+      state,
+      operation(asset.id, "buy", "1", "2026-10-01", {
+        recordQuote: true,
+        unitPrice: "11.00",
+      }),
+      context,
+    );
+    expect(second.quote).toMatchObject({ outcome: "kept" });
+    expect(state.quotes).toHaveLength(1);
+  });
+
+  it("keeps an existing quote when market prices are recorded", () => {
+    const { state, asset } = withAsset();
+    addQuote(
+      state,
+      {
+        assetId: asset.id,
+        date: "2026-11-10",
+        price: "20.00",
+        nature: "manual",
+        source: "Pessoa",
+      } as never,
+      context,
+    );
+    const candidate = (date: string) => ({
+      assetId: asset.id,
+      date,
+      price: "21.00",
+      nature: "close" as const,
+      source: "Mercado",
+    });
+    expect(
+      recordMarketQuotes(
+        state,
+        {
+          looked: [
+            {
+              assetId: asset.id,
+              status: "found",
+              failure: null,
+              candidate: candidate("2026-11-10"),
+            },
+            {
+              assetId: asset.id,
+              status: "found",
+              failure: null,
+              candidate: candidate("2026-11-11"),
+            },
+            {
+              assetId: asset.id,
+              status: "not-found",
+              failure: null,
+              candidate: null,
+            },
+            {
+              assetId: asset.id,
+              status: "found",
+              failure: null,
+              candidate: null,
+            },
+          ],
+        },
+        context,
+      ).map((item) => item.outcome),
+    ).toEqual(["kept", "recorded", "not-found", "unavailable"]);
+    expect(state.quotes.map((q) => q.price)).toEqual(["20.00", "21.00"]);
+  });
+
+  it("keeps the previous valuation of a net worth item in its history", () => {
+    const state = empty();
+    const item = createNetWorthItem(
+      state,
+      {
+        side: "asset",
+        kind: "vehicle",
+        name: "Carro sintético",
+        value: "50000.00",
+        valueDate: "2026-01-01",
+        principal: null,
+        note: "",
+        debt: null,
+      } as never,
+      context,
+    );
+    changeNetWorthItem(
+      state,
+      {
+        id: item.id,
+        change: {
+          action: "edit",
+          version: 0,
+          details: { ...item, value: "48000.00", valueDate: "2026-11-01" },
+        } as never,
+      },
+      context,
+    );
+    expect(state.items[0]!.history).toEqual([
+      { date: "2026-01-01", value: "50000.00", recordedAt: context.now },
+    ]);
+  });
+});
+
+describe("investment read models", () => {
+  it("values only what has a price and never adds missing values as zero", () => {
+    const { state, asset } = withAsset();
+    addOperation(state, operation(asset.id, "buy", "3", "2026-10-01"), context);
+    expect(portfolioView(state, "2026-11-12")).toMatchObject({
+      total: null,
+      partial: true,
+      withoutPrice: [asset.id],
+    });
+    addQuote(
+      state,
+      {
+        assetId: asset.id,
+        date: "2026-11-10",
+        price: "33.33",
+        nature: "manual",
+        source: "Pessoa",
+      } as never,
+      context,
+    );
+    expect(portfolioView(state, "2026-11-12")).toMatchObject({
+      total: "99.99",
+      partial: false,
+    });
+  });
+
+  it("lists month ends ending today", () => {
+    expect(monthEnds("2026-03-15", 3)).toEqual([
+      "2026-01-31",
+      "2026-02-28",
+      "2026-03-15",
+    ]);
+  });
+
+  it("sums remaining installments and rounds market prices to storable ones", () => {
+    expect(
+      installmentsSum({
+        installmentAmount: "333.33",
+        installmentsRemaining: 3,
+      }),
+    ).toBe("999.99");
+    const valid = (value: string) =>
+      /^(0|[1-9]\d*)(\.\d{1,6})?$/.test(value) && /[1-9]/.test(value);
+    expect(marketReferencePrice("12.3456785", valid)).toBe("12.345678");
+    expect(marketReferencePrice("0.0000001", valid)).toBeNull();
+    expect(marketReferencePrice(12, valid)).toBeNull();
+    expect(sameDecimal("10", "10.00")).toBe(true);
+    expect(sameDecimal("abc", "10.00")).toBe(false);
+  });
+});

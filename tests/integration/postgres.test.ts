@@ -73,6 +73,21 @@ import {
 } from "@/modules/transactions/domain/ledger";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { filtersSchema } from "@/modules/transactions/contracts/validation";
+import { addCharge } from "@/modules/cards/commands/cards";
+import { changeGoal } from "@/modules/planning/commands/planning";
+import { addOperation } from "@/modules/investments/commands/investments";
+import type { InvestmentsState } from "@/modules/investments/domain/state";
+import { portfolioView } from "@/modules/investments/read-models/investments";
+import type { PlanningState } from "@/modules/planning/domain/state";
+import {
+  budgetsView,
+  goalsView,
+} from "@/modules/planning/read-models/planning";
+import type { CardsState } from "@/modules/cards/domain/card";
+import {
+  cardPayments,
+  cardsCollection,
+} from "@/modules/cards/read-models/cards";
 import { isSyncCollection } from "@/modules/sync/contracts/collections";
 import type { SharedExpense } from "@/modules/sharing/domain/sharing";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -4265,6 +4280,222 @@ describe("pending modules on real PostgreSQL", () => {
       expect(
         ledgerQuery(after.state, accounts, filtersSchema.parse(filters)),
       ).toEqual(await app.ledger.query(s, filters));
+    });
+
+    it("cards: commands on a synced copy match the stored entities, and the collection read model matches the server", async () => {
+      const app = build();
+      const card = await app.cards.create(s, {
+        nickname: "Cartão de paridade",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 10,
+        dueDay: 20,
+        creditLimit: "2000.00",
+        payAccountId: null,
+        currency: "BRL",
+      });
+      const collections = "cards.cards,cards.charges,cards.obligations";
+      const before = await app.sync.snapshot(s, { collections });
+      const input = {
+        requestId: randomUUID(),
+        details: {
+          kind: "purchase" as const,
+          date: "2026-11-05",
+          description: "Compra de paridade",
+          merchant: "Loja",
+          amount: "333.33",
+          installments: 3,
+          installmentNumber: null,
+          firstCycle: "2026-11",
+          categoryId: null,
+          refundOf: null,
+        },
+      };
+      const charge = await app.cards.addCharge(s, card.id, input);
+      const after = await app.sync.snapshot(s, { collections });
+      const draft = structuredClone({
+        cards: before.collections["cards.cards"],
+        charges: before.collections["cards.charges"],
+        obligations: before.collections["cards.obligations"],
+      }) as unknown as CardsState;
+      const expected = addCharge(
+        draft,
+        { cardId: card.id, ...input },
+        { newId: () => charge.id },
+      );
+      expect(
+        after.collections["cards.charges"]!.find(
+          (item) => item.id === charge.id,
+        ),
+      ).toEqual({ ...expected, version: 1 });
+
+      const ledger = await app.sync.snapshot(s, {
+        collections: "ledger.entries",
+      });
+      const state = {
+        cards: after.collections["cards.cards"],
+        charges: after.collections["cards.charges"],
+        obligations: after.collections["cards.obligations"],
+      } as unknown as CardsState;
+      expect(
+        cardsCollection(
+          state,
+          cardPayments(ledger.collections["ledger.entries"] as never),
+          "2026-11",
+          "2026-11-12",
+        ),
+      ).toEqual(await app.cards.collection(s, { month: "2026-11" }));
+    });
+
+    it("planning: commands on a synced copy match the stored entities, and the budget and goal read models match the server", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const goal = await app.planning.createGoal(s, {
+        kind: "goal",
+        name: "Meta de paridade",
+        target: "900.00",
+        deadline: "2027-05-10",
+        priority: 1,
+        accountId: account.id,
+        categoryId: null,
+        emergencyMonths: null,
+        essentialCategoryIds: [],
+        essentialMonthly: null,
+      });
+      const collections =
+        "planning.budgets,planning.goals,planning.recurrences,planning.scenarios,planning.dismissals,planning.envelopes";
+      const planningOf = (
+        snapshot: Awaited<ReturnType<typeof app.sync.snapshot>>,
+      ) =>
+        ({
+          budgets: snapshot.collections["planning.budgets"],
+          goals: snapshot.collections["planning.goals"],
+          recurrences: snapshot.collections["planning.recurrences"],
+          scenarios: snapshot.collections["planning.scenarios"],
+          dismissals: snapshot.collections["planning.dismissals"],
+          envelopes: snapshot.collections["planning.envelopes"],
+        }) as unknown as PlanningState;
+      const before = await app.sync.snapshot(s, { collections });
+      const change = {
+        action: "contribute" as const,
+        version: goal.version,
+        requestId: randomUUID(),
+        date: "2026-11-02",
+        amount: "123.45",
+        note: "",
+      };
+      await app.planning.changeGoal(s, goal.id, change);
+      const after = await app.sync.snapshot(s, { collections });
+      const draft = structuredClone(planningOf(before));
+      const expected = changeGoal(draft, { id: goal.id, change });
+      expect(
+        after.collections["planning.goals"]!.find(
+          (item) => item.id === goal.id,
+        ),
+      ).toEqual({ ...expected, version: goal.version + 1 });
+
+      const sources = await app.sync.snapshot(s, {
+        collections:
+          "ledger.entries,ledger.labels,ledger.rates,cards.charges,accounts.accounts,balances.references",
+      });
+      const ledger = {
+        entries: (
+          sources.collections["ledger.entries"] as unknown as EntryRecord[]
+        ).map((record) => entryFromRecord(record, tenantId)),
+        labels: sources.collections["ledger.labels"] as never,
+        rates: sources.collections["ledger.rates"] as never,
+      };
+      const state = planningOf(after);
+      expect(
+        budgetsView(
+          {
+            state,
+            ledger,
+            charges: sources.collections["cards.charges"] as never,
+            today: "2026-11-12",
+          },
+          { month: "2026-11" },
+        ),
+      ).toEqual(await app.planning.budgets(s, { month: "2026-11" }));
+      const summaries = await app.balances.summaries(s);
+      expect(
+        goalsView({ state, ledger, summaries, today: "2026-11-12" }),
+      ).toEqual(await app.planning.goals(s));
+    });
+
+    it("investments: commands on a synced copy match the stored entities, and the portfolio read model matches the server", async () => {
+      const app = build();
+      const broker = await app.accounts.create(
+        s,
+        { ...details, type: "investment" },
+        randomUUID(),
+      );
+      const asset = await app.investments.createAsset(s, {
+        name: "Ativo de paridade",
+        ticker: "PARI3",
+        assetClass: "stock",
+        listed: true,
+        currency: "BRL",
+      });
+      const collections =
+        "investments.assets,investments.declarations,investments.quotes,investments.incomes,investments.netWorthItems,investments.operations,investments.events";
+      const stateOf = (
+        snapshot: Awaited<ReturnType<typeof app.sync.snapshot>>,
+      ) =>
+        ({
+          assets: snapshot.collections["investments.assets"],
+          declarations: snapshot.collections["investments.declarations"],
+          quotes: snapshot.collections["investments.quotes"],
+          incomes: snapshot.collections["investments.incomes"],
+          items: snapshot.collections["investments.netWorthItems"],
+          operations: snapshot.collections["investments.operations"],
+          events: snapshot.collections["investments.events"],
+        }) as unknown as InvestmentsState;
+      const before = await app.sync.snapshot(s, { collections });
+      const input = {
+        assetId: asset.id,
+        accountId: broker.id,
+        type: "buy" as const,
+        date: "2026-10-01",
+        quantity: "7",
+        unitPrice: null,
+        grossTotal: "100.00",
+        costs: "1.11",
+        note: "",
+        recordQuote: true,
+      };
+      const saved = await app.investments.addOperation(s, input);
+      const after = await app.sync.snapshot(s, { collections });
+      const draft = structuredClone(stateOf(before));
+      const ids = [
+        saved.id,
+        ...after.collections["investments.quotes"]!.filter(
+          (q) =>
+            !before.collections["investments.quotes"]!.some(
+              (b) => b.id === q.id,
+            ),
+        ).map((q) => q.id),
+      ];
+      const expected = addOperation(draft, input, {
+        newId: () => ids.shift()!,
+      });
+      expect(
+        after.collections["investments.operations"]!.find(
+          (item) => item.id === saved.id,
+        ),
+      ).toEqual({ ...expected.operation, version: 1 });
+      expect(after.collections["investments.quotes"]).toEqual(
+        expect.arrayContaining(
+          draft.quotes
+            .filter((q) => q.version === 0)
+            .map((q) => ({ ...q, version: 1 })),
+        ),
+      );
+      expect(portfolioView(stateOf(after), "2026-11-12")).toEqual(
+        await app.investments.portfolio(s, { date: "2026-11-12" }),
+      );
     });
 
     it("names the entity of a conflict so its current version can be read", async () => {

@@ -21,6 +21,7 @@ import {
 } from "../domain/portfolio";
 import type { InvestmentsRepository, InvestmentsRuntime } from "./investments";
 import { quoteDetailsSchema } from "../contracts/validation";
+import { recordMarketQuotes } from "../commands/investments";
 
 /** The shared, tenant-free market reads this use case depends on. */
 export interface MarketReader {
@@ -232,51 +233,22 @@ export class InvestmentMarket {
     }[] = [];
     for (const asset of targets)
       looked.push({ asset, view: await this.market.quote(asset.ticker!) });
-    const items = await this.repository.change(context, (current) => {
-      return looked.map(({ asset, view }): QuoteRecordItem => {
-        if (view.status !== "found")
-          return {
-            assetId: asset.id,
-            outcome: view.status === "not-found" ? "not-found" : "unavailable",
-            date: null,
-            failure: view.status === "unavailable" ? view.failure : null,
-          };
-        const candidate = quoteCandidate(asset, view, today);
-        if (!candidate)
-          return {
-            assetId: asset.id,
-            outcome: "unavailable",
-            date: null,
-            failure: "invalid-response",
-          };
-        if (!current.assets.some((a) => a.id === asset.id))
-          throw new ApplicationFailure("notFound");
-        if (
-          current.quotes.some(
-            (q) => q.assetId === asset.id && q.date === candidate.date,
-          )
-        )
-          return {
-            assetId: asset.id,
-            outcome: "kept",
-            date: candidate.date,
-            failure: null,
-          };
-        if (current.quotes.length >= 20000)
-          throw new ApplicationFailure("capacity");
-        current.quotes.push({
-          ...candidate,
-          id: this.runtime.id(),
-          version: 0,
-        });
-        return {
-          assetId: asset.id,
-          outcome: "recorded",
-          date: candidate.date,
-          failure: null,
-        };
-      });
-    });
+    const items: QuoteRecordItem[] = await this.repository.change(
+      context,
+      (current) =>
+        recordMarketQuotes(
+          current,
+          {
+            looked: looked.map(({ asset, view }) => ({
+              assetId: asset.id,
+              status: view.status,
+              failure: view.status === "unavailable" ? view.failure : null,
+              candidate: quoteCandidate(asset, view, today),
+            })),
+          },
+          { newId: () => this.runtime.id() },
+        ),
+    );
     const count = (outcome: QuoteRecordOutcome) =>
       items.filter((item) => item.outcome === outcome).length;
     return {

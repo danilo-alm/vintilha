@@ -18,7 +18,7 @@ import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { NetWorthItemForm } from "@/modules/investments/components/investment-forms";
 import { NetWorthChart } from "@/modules/investments/components/investment-charts";
 import { DecimalValue } from "@/modules/investments/components/values";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { installmentsSum } from "@/modules/investments/read-models/investments";
 
 export function NetWorthPageClient({ skeleton }: { skeleton: ReactNode }) {
   const t = useTranslations("Investments");
@@ -240,12 +240,8 @@ export function NetWorthPageClient({ skeleton }: { skeleton: ReactNode }) {
                           >
                             <p className="mb-2 text-xs leading-4 text-muted-foreground">
                               {extras("installmentsSum")}:{" "}
-                              <MoneyValue
-                                value={new Money(terms.installmentAmount)
-                                  .times(terms.installmentsRemaining)
-                                  .toFixed(2)}
-                              />
-                              . {extras("installmentsSumNote")}
+                              <MoneyValue value={installmentsSum(terms)} />.{" "}
+                              {extras("installmentsSumNote")}
                               {truncated &&
                                 ` ${extras("scheduleLimited", {
                                   shown: schedule.length,
