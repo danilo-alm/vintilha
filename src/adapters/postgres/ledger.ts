@@ -3,8 +3,6 @@ import type {
   Attachment,
   BatchChange,
   Dismissal,
-  Entry,
-  EntrySplit,
   ImportBatch,
   Label,
   Reconciliation,
@@ -18,16 +16,13 @@ import type { TenantKeyService } from "@/modules/protection/application/encrypti
 import { PostgresStateStore, type Versioned } from "./state-store";
 import type { TenantDatabase, TenantTransaction } from "./tenant-database";
 import { collectionSpecs as specs, internalSpecs } from "./collection-specs";
+import {
+  entryFromRecord,
+  entryToRecord,
+  type EntryRecord,
+} from "@/modules/transactions/domain/ledger";
 
-/**
- * Readable part of a divided entry (category and note) stays in `data`, as D-36 requires; only the
- * value of each part goes to the envelope, keyed by the part's id.
- */
-type StoredEntry = Omit<Entry, "tenantId" | "splits"> &
-  Versioned & {
-    splits?: Omit<EntrySplit, "amount">[] | null;
-    splitAmounts?: Record<string, string> | null;
-  };
+type StoredEntry = EntryRecord & Versioned;
 type StoredLabel = Label & Versioned;
 interface StoredRequest extends Versioned {
   entryId: string;
@@ -45,32 +40,6 @@ interface Rows {
   attachments: Attachment[];
   reconciliations: Reconciliation[];
   imports: ImportBatch[];
-}
-function toStored({ tenantId, splits, ...entry }: Entry): StoredEntry {
-  void tenantId;
-  return {
-    ...entry,
-    splits:
-      splits?.map(({ id, categoryId, note }) => ({ id, categoryId, note })) ??
-      null,
-    splitAmounts: splits
-      ? Object.fromEntries(splits.map((part) => [part.id, part.amount]))
-      : null,
-  } as StoredEntry;
-}
-function fromStored(
-  { splits, splitAmounts, ...entry }: StoredEntry,
-  tenantId: string,
-): Entry {
-  return {
-    ...entry,
-    tenantId,
-    splits:
-      splits?.map((part) => ({
-        ...part,
-        amount: splitAmounts?.[part.id] ?? "0.00",
-      })) ?? null,
-  };
 }
 
 /**
@@ -108,7 +77,7 @@ export class PostgresLedger implements LedgerRepository {
     const rows = await this.store.read(context, { range, include });
     return {
       ...rows,
-      entries: rows.entries.map((e) => fromStored(e, context.tenantId)),
+      entries: rows.entries.map((e) => entryFromRecord(e, context.tenantId)),
       requests: {},
     };
   }
@@ -137,7 +106,7 @@ export class PostgresLedger implements LedgerRepository {
   ): T {
     const state: LedgerState = {
       ...rows,
-      entries: rows.entries.map((e) => fromStored(e, context.tenantId)),
+      entries: rows.entries.map((e) => entryFromRecord(e, context.tenantId)),
       requests: Object.fromEntries(
         rows.requests.map((r) => [
           r.id,
@@ -146,7 +115,7 @@ export class PostgresLedger implements LedgerRepository {
       ),
     };
     const result = change(state);
-    rows.entries = state.entries.map(toStored);
+    rows.entries = state.entries.map(entryToRecord);
     rows.labels = state.labels as StoredLabel[];
     rows.rules = state.rules;
     rows.views = state.views;

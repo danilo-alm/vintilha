@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useFormDialog } from "@/components/ui/form-dialog";
 import { Select } from "@/components/ui/select";
-import { normalizeAmount } from "../presentation/split-balance";
+import { normalizeAmount } from "../read-models/split-balance";
 import { MutationError, useMutation } from "./mutation";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

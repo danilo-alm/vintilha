@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitBalance } from "@/modules/transactions/presentation/split-balance";
+import { splitBalance } from "@/modules/transactions/read-models/split-balance";
 
 const parts = (...amounts: string[]) => amounts.map((amount) => ({ amount }));
 

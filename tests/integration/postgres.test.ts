@@ -63,6 +63,16 @@ import {
   type BalancesState,
 } from "@/modules/balances/domain/balance";
 import { balanceSummaries } from "@/modules/balances/read-models/balances";
+import { updateEntry } from "@/modules/transactions/commands/ledger";
+import {
+  emptyLedgerState,
+  entryFromRecord,
+  entryToRecord,
+  type EntryDetails,
+  type EntryRecord,
+} from "@/modules/transactions/domain/ledger";
+import { ledgerQuery } from "@/modules/transactions/read-models/query";
+import { filtersSchema } from "@/modules/transactions/contracts/validation";
 import { isSyncCollection } from "@/modules/sync/contracts/collections";
 import type { SharedExpense } from "@/modules/sharing/domain/sharing";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -4200,6 +4210,61 @@ describe("pending modules on real PostgreSQL", () => {
       expect(
         fromSync.find((item) => item.accountId === account.id),
       ).toMatchObject({ balance: "487.71" });
+    });
+
+    it("movements: commands on a synced copy match the stored entities, and the query read model matches the server", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const created = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "40.40" }),
+      });
+      const ledgerState = async () => {
+        const snapshot = await app.sync.snapshot(s, {
+          collections:
+            "ledger.entries,ledger.labels,ledger.rules,ledger.attachments,ledger.rates",
+        });
+        const state = emptyLedgerState();
+        state.entries = (
+          snapshot.collections["ledger.entries"] as unknown as EntryRecord[]
+        ).map((record) => entryFromRecord(record, tenantId));
+        state.labels = snapshot.collections["ledger.labels"] as never;
+        state.rules = snapshot.collections["ledger.rules"] as never;
+        state.attachments = snapshot.collections["ledger.attachments"] as never;
+        state.rates = snapshot.collections["ledger.rates"] as never;
+        return { state, snapshot };
+      };
+      const before = await ledgerState();
+      const edit = {
+        version: created.version,
+        details: entry(account.id, { amount: "41.41", payee: "Outra loja" }),
+      };
+      await app.ledger.update(s, created.id, edit);
+      const after = await ledgerState();
+      const expected = updateEntry(
+        before.state,
+        { id: created.id, ...edit, details: edit.details as EntryDetails },
+        { now: "2026-11-10T12:00:00.000Z", newId: randomUUID },
+      );
+      const stored = after.snapshot.collections["ledger.entries"]!.find(
+        (item) => item.id === created.id,
+      );
+      expect(stored).toEqual(
+        entryToRecord(
+          before.state.entries.find((item) => item.id === expected.id)!,
+        ),
+      );
+
+      const filters = { accountId: account.id };
+      const accounts = (
+        await app.sync.snapshot(s, { collections: "accounts.accounts" })
+      ).collections["accounts.accounts"]!.sort((x, y) =>
+        x.id.localeCompare(y.id),
+      ) as never;
+      expect(
+        ledgerQuery(after.state, accounts, filtersSchema.parse(filters)),
+      ).toEqual(await app.ledger.query(s, filters));
     });
 
     it("names the entity of a conflict so its current version can be read", async () => {

@@ -574,3 +574,62 @@ export function topMerchants(
       count: item.count,
     }));
 }
+
+/** The user-visible fields of an entry, without its bookkeeping. */
+export function detailsOf(entry: Entry): EntryDetails {
+  const {
+    id,
+    tenantId,
+    version,
+    origin,
+    history,
+    reconciliationId,
+    ruleId,
+    ruleExempt,
+    mergedEnd,
+    mergedFrom,
+    ...details
+  } = entry;
+  void [id, tenantId, version, origin, history];
+  void [reconciliationId, ruleId, ruleExempt, mergedEnd, mergedFrom];
+  return details;
+}
+
+/**
+ * Stored and synced shape of an entry. The readable part of a divided entry (category and note)
+ * stays apart from the value of each part, which is sealed with the other values (D-36).
+ */
+export type EntryRecord = Omit<Entry, "tenantId" | "splits"> & {
+  splits?: Omit<EntrySplit, "amount">[] | null;
+  splitAmounts?: Record<string, string> | null;
+};
+export function entryToRecord({
+  tenantId,
+  splits,
+  ...entry
+}: Entry): EntryRecord {
+  void tenantId;
+  return {
+    ...entry,
+    splits:
+      splits?.map(({ id, categoryId, note }) => ({ id, categoryId, note })) ??
+      null,
+    splitAmounts: splits
+      ? Object.fromEntries(splits.map((part) => [part.id, part.amount]))
+      : null,
+  };
+}
+export function entryFromRecord(
+  { splits, splitAmounts, ...entry }: EntryRecord,
+  tenantId: string,
+): Entry {
+  return {
+    ...entry,
+    tenantId,
+    splits:
+      splits?.map((part) => ({
+        ...part,
+        amount: splitAmounts?.[part.id] ?? "0.00",
+      })) ?? null,
+  };
+}

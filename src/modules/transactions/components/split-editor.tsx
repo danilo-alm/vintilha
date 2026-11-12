@@ -6,7 +6,7 @@ import { Check, Plus, Split, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { splitBalance } from "../presentation/split-balance";
+import { splitBalance } from "../read-models/split-balance";
 import { MoneyValue } from "./money-value";
 import { Input } from "@/components/ui/input";
 

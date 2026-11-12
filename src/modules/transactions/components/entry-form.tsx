@@ -22,7 +22,7 @@ import {
   type Label,
 } from "../domain/ledger";
 import { detailsSchema } from "../contracts/validation";
-import { normalizeAmount, splitBalance } from "../presentation/split-balance";
+import { normalizeAmount, splitBalance } from "../read-models/split-balance";
 import { defaultLabelIcon } from "../domain/label-icon";
 import { Textarea } from "@/components/ui/textarea";
 import { MutationError, useMutation } from "./mutation";

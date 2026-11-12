@@ -1,0 +1,735 @@
+import type { z } from "zod";
+import { ApplicationFailure } from "@/modules/access/contracts/failures";
+import type { FxRate } from "@/modules/currencies/domain/fx";
+import type { CommandContext } from "@/modules/sync/contracts/command";
+import type {
+  batchApplySchema,
+  batchPreviewSchema,
+  labelSchema,
+  rateSchema,
+  ruleSchema,
+  viewSchema,
+} from "../contracts/validation";
+import {
+  Money,
+  applyRule,
+  detailsOf,
+  matchingRule,
+  presentEntry,
+  type Entry,
+  type EntryDetails,
+  type EntrySplit,
+  type Label,
+  type LedgerState,
+  type Rule,
+  type SavedView,
+} from "../domain/ledger";
+import { defaultLabelIcon } from "../domain/label-icon";
+
+/** Entries a tenant can hold while every read still loads them; imports need real history. */
+export const entryCapacity = 20000;
+
+type Context = Pick<CommandContext, "now" | "newId">;
+type CardPayment = { cardId: string; cycle: string; invoiceTotal: string };
+
+/** Categories, tags and split categories must exist in the tenant's labels. */
+export function checkReferences(state: LedgerState, details: EntryDetails) {
+  const has = (id: string, type: Label["type"]) =>
+    state.labels.some((item) => item.id === id && item.type === type);
+  if (details.categoryId && !has(details.categoryId, "category"))
+    throw new ApplicationFailure("notFound");
+  if (details.tagIds.some((id) => !has(id, "tag")))
+    throw new ApplicationFailure("notFound");
+  for (const part of details.splits ?? [])
+    if (part.categoryId && !has(part.categoryId, "category"))
+      throw new ApplicationFailure("notFound");
+}
+/** Parts get a stable id; validation guarantees they add up to the amount. */
+export function withSplitIds<T extends EntryDetails>(
+  details: T,
+  newId: () => string,
+): T {
+  if (!details.splits) return details;
+  return {
+    ...details,
+    splits: details.splits.map((part): EntrySplit => ({
+      ...part,
+      id: part.id ?? newId(),
+    })),
+  };
+}
+/** Manual choices always win: a rule only fills what the user left empty. */
+export function applyRules<T extends EntryDetails>(
+  state: LedgerState,
+  details: T,
+) {
+  const rule = matchingRule(state.rules, details);
+  return rule
+    ? { details: applyRule(rule, details) as T, ruleId: rule.id }
+    : { details, ruleId: null };
+}
+/** A new revision of the entry, keeping the previous ones in its history. */
+export function revise(entry: Entry, recordedAt: string) {
+  entry.version += 1;
+  entry.history.push({
+    version: entry.version,
+    recordedAt,
+    details: structuredClone(detailsOf(entry)),
+  });
+}
+
+const entrySubject = (id: string) =>
+  ({ collection: "ledger.entries", id }) as const;
+
+// ---- labels ----
+
+export function saveLabel(
+  state: LedgerState,
+  input: {
+    id?: string;
+    version?: number;
+    data: z.infer<typeof labelSchema>;
+  },
+  context: Context,
+): Label {
+  const { id, version, data } = input;
+  const previous = id ? state.labels.find((item) => item.id === id) : undefined;
+  if (id && !previous) throw new ApplicationFailure("notFound");
+  if (previous && previous.version !== version)
+    throw new ApplicationFailure("conflict", {
+      collection: "ledger.labels",
+      id: previous.id,
+    });
+  if (previous && previous.type !== data.type)
+    throw new ApplicationFailure("invalid");
+  if (
+    state.labels.some(
+      (item) =>
+        item.id !== id &&
+        item.type === data.type &&
+        item.name.toLowerCase() === data.name.toLowerCase(),
+    )
+  )
+    throw new ApplicationFailure("conflict");
+  let parent = data.parentId;
+  const seen = new Set(id ? [id] : []);
+  while (parent) {
+    if (seen.has(parent)) throw new ApplicationFailure("invalid");
+    seen.add(parent);
+    const label = state.labels.find(
+      (item) => item.id === parent && item.type === "category",
+    );
+    if (!label) throw new ApplicationFailure("notFound");
+    parent = label.parentId;
+  }
+  if (!id && state.labels.length >= 200)
+    throw new ApplicationFailure("capacity");
+  const label: Label = {
+    ...data,
+    icon: data.icon ?? previous?.icon ?? defaultLabelIcon(data.type),
+    id: id ?? context.newId(),
+    version: (previous?.version ?? 0) + 1,
+  };
+  state.labels = [...state.labels.filter((item) => item.id !== id), label];
+  return label;
+}
+
+/** Removes a label, moving its records, children and rules to the replacement (or to none). */
+export function removeLabel(
+  state: LedgerState,
+  input: { id: string; version: number; replacementId: string | null },
+  context: Pick<CommandContext, "now">,
+) {
+  const { id, version, replacementId } = input;
+  const label = state.labels.find((item) => item.id === id);
+  if (!label) throw new ApplicationFailure("notFound");
+  if (label.version !== version)
+    throw new ApplicationFailure("conflict", {
+      collection: "ledger.labels",
+      id,
+    });
+  if (replacementId) {
+    if (replacementId === id) throw new ApplicationFailure("invalid");
+    const target = state.labels.find((item) => item.id === replacementId);
+    if (!target || target.type !== label.type)
+      throw new ApplicationFailure("notFound");
+  }
+  let affected = 0;
+  for (const entry of state.entries) {
+    const uses =
+      label.type === "tag"
+        ? entry.tagIds.includes(id)
+        : entry.categoryId === id ||
+          (entry.splits ?? []).some((part) => part.categoryId === id);
+    if (!uses) continue;
+    affected += 1;
+    if (label.type === "tag")
+      entry.tagIds = [
+        ...new Set(
+          entry.tagIds.flatMap((tag) =>
+            tag === id ? (replacementId ? [replacementId] : []) : [tag],
+          ),
+        ),
+      ];
+    else {
+      if (entry.categoryId === id) entry.categoryId = replacementId;
+      for (const part of entry.splits ?? [])
+        if (part.categoryId === id) part.categoryId = replacementId;
+    }
+    revise(entry, context.now);
+  }
+  for (const child of state.labels)
+    if (child.parentId === id) child.parentId = label.parentId;
+  for (const rule of state.rules) {
+    if (rule.setCategoryId === id) rule.setCategoryId = replacementId;
+    rule.addTagIds = rule.addTagIds.filter((tag) => tag !== id);
+  }
+  state.labels = state.labels.filter((item) => item.id !== id);
+  return { id, affected };
+}
+
+// ---- entries ----
+
+/** Imports one record of a connected account, preserving every manual revision. */
+export function importConnectedEntry(
+  state: LedgerState,
+  input: {
+    tenantId: string;
+    requestId: string;
+    externalId: string;
+    connectionId: string;
+    resourceId: string;
+    institutionId: string;
+    consultedAt: string;
+    details: EntryDetails;
+  },
+  context: Context,
+): "created" | "updated" | "duplicates" | "review" {
+  const request = state.requests[input.requestId];
+  const existing = state.entries.find(
+    (e) => e.origin.externalId === input.externalId,
+  );
+  if (request && !existing) return "review"; // A local deletion must never be resurrected.
+  if (existing) {
+    if (existing.accountId !== input.details.accountId) return "review";
+    const before = existing.origin.original;
+    if (existing.ruleExempt || existing.reconciliationId) {
+      return before.amount === input.details.amount &&
+        before.status === input.details.status
+        ? "duplicates"
+        : "review";
+    }
+    let changed = false;
+    for (const key of ["amount", "date", "status"] as const) {
+      if (
+        existing[key] === before[key] &&
+        existing[key] !== input.details[key]
+      ) {
+        Object.assign(existing, { [key]: input.details[key] });
+        changed = true;
+      }
+    }
+    if (!changed) return "duplicates";
+    existing.origin.original = structuredClone(input.details);
+    existing.origin.consultedAt = input.consultedAt;
+    existing.version += 1;
+    existing.history.push({
+      version: existing.version,
+      recordedAt: context.now,
+      details: structuredClone(detailsOf(existing)),
+    });
+    return "updated";
+  }
+  // A possible manual/file duplicate needs a decision; do not merge by amount alone.
+  if (
+    state.entries.some(
+      (e) =>
+        e.accountId === input.details.accountId &&
+        e.date === input.details.date &&
+        e.amount === input.details.amount &&
+        e.description === input.details.description,
+    )
+  )
+    return "review";
+  if (state.entries.length >= entryCapacity)
+    throw new ApplicationFailure("capacity");
+  const { details, ruleId } = applyRules(state, input.details);
+  checkReferences(state, details);
+  const recordedAt = context.now;
+  const entry: Entry = {
+    ...details,
+    id: context.newId(),
+    tenantId: input.tenantId,
+    version: 1,
+    ruleId,
+    origin: {
+      type: "import",
+      recordedAt,
+      original: structuredClone(input.details),
+      externalId: input.externalId,
+      connectionId: input.connectionId,
+      resourceId: input.resourceId,
+      institutionId: input.institutionId,
+      consultedAt: input.consultedAt,
+    },
+    history: [{ version: 1, recordedAt, details: structuredClone(details) }],
+  };
+  state.entries.push(entry);
+  state.requests[input.requestId] = {
+    entryId: entry.id,
+    fingerprint: input.externalId,
+  };
+  return "created";
+}
+
+/**
+ * Records a manual movement, or a card payment that never exceeds what the invoice owes. A
+ * repeated `requestId` answers the first entry; a different request under it is a conflict.
+ */
+export function insertEntry(
+  state: LedgerState,
+  input: {
+    tenantId: string;
+    requestId: string;
+    details: EntryDetails;
+    payment: CardPayment | null;
+  },
+  context: Context,
+) {
+  const { requestId, payment, details: provided } = input;
+  const fingerprint = JSON.stringify(provided);
+  const previous = state.requests[requestId];
+  if (previous) {
+    const existing = state.entries.find((item) => item.id === previous.entryId);
+    // A retried request after the entry was removed must not bring it back.
+    if (previous.fingerprint !== fingerprint || !existing)
+      throw new ApplicationFailure("conflict");
+    return presentEntry(existing);
+  }
+  const { details, ruleId } = applyRules(
+    state,
+    withSplitIds(provided, context.newId),
+  );
+  checkReferences(state, details);
+  if (payment) {
+    // Atomic under the tenant lock: payments never exceed what the invoice owes.
+    const paid = state.entries
+      .filter(
+        (item) =>
+          item.cardPayment?.cardId === payment.cardId &&
+          item.cardPayment.cycle === payment.cycle &&
+          item.status === "posted",
+      )
+      .reduce((sum, item) => sum.plus(item.amount), new Money(0));
+    if (paid.plus(details.amount).gt(payment.invoiceTotal))
+      throw new ApplicationFailure("invalid");
+  }
+  if (state.entries.length >= entryCapacity)
+    throw new ApplicationFailure("capacity");
+  const recordedAt = context.now;
+  const entry: Entry = {
+    ...details,
+    id: context.newId(),
+    tenantId: input.tenantId,
+    version: 1,
+    ruleId,
+    origin: {
+      type: "manual" as const,
+      recordedAt,
+      // What the user or source gave, before any rule: the original stays traceable (RF-02).
+      original: structuredClone(provided),
+    },
+    history: [{ version: 1, recordedAt, details: structuredClone(details) }],
+  };
+  state.entries.push(entry);
+  state.requests[requestId] = { fingerprint, entryId: entry.id };
+  return presentEntry(entry);
+}
+
+/** A manual edit wins over rules, and a reviewed record leaves its conciliation. */
+export function updateEntry(
+  state: LedgerState,
+  input: {
+    id: string;
+    version: number;
+    details: EntryDetails;
+    confirmReconciled?: boolean;
+  },
+  context: Context,
+) {
+  const { id, version, details: provided, confirmReconciled } = input;
+  const entry = state.entries.find((item) => item.id === id);
+  if (!entry) throw new ApplicationFailure("notFound");
+  if (entry.version !== version)
+    throw new ApplicationFailure("conflict", entrySubject(id));
+  // Nature is immutable: transfers are edited as one linked operation.
+  if (entry.kind !== provided.kind) throw new ApplicationFailure("invalid");
+  if (entry.reconciliationId && !confirmReconciled)
+    throw new ApplicationFailure("conflict");
+  const details = withSplitIds(provided, context.newId);
+  checkReferences(state, details);
+  // Cleared optional fields must not survive from the previous revision.
+  Object.assign(
+    entry,
+    {
+      splits: null,
+      direction: null,
+      destinationAmount: null,
+      destinationCurrency: null,
+    },
+    details,
+    { version: version + 1 },
+  );
+  entry.ruleExempt = true;
+  if (entry.reconciliationId) entry.reconciliationId = null;
+  entry.history.push({
+    version: entry.version,
+    recordedAt: context.now,
+    details: structuredClone(details),
+  });
+  return presentEntry(entry);
+}
+
+/**
+ * Removes a typing mistake. The row stays as a tombstone, so balances, invoices and analyses stop
+ * counting it at once. Conciliated records ask confirmation.
+ */
+export function removeEntry(
+  state: LedgerState,
+  input: { id: string; version: number; confirmReconciled?: boolean },
+) {
+  const { id } = input;
+  const entry = state.entries.find((item) => item.id === id);
+  if (!entry) throw new ApplicationFailure("notFound");
+  if (entry.version !== input.version)
+    throw new ApplicationFailure("conflict", entrySubject(id));
+  if (entry.reconciliationId && !input.confirmReconciled)
+    throw new ApplicationFailure("conflict");
+  state.entries = state.entries.filter((item) => item.id !== id);
+  state.attachments = state.attachments.filter((item) => item.entryId !== id);
+  return { id };
+}
+
+// ---- batch editing ----
+
+/** What a batch change does to one entry; categories never touch transfers, splits or payments. */
+export function batchEffect(
+  entry: Entry,
+  change: z.infer<typeof batchPreviewSchema>["change"],
+) {
+  const categorizable =
+    (entry.kind === "income" || entry.kind === "expense") &&
+    !entry.cardPayment &&
+    !entry.splits?.length;
+  const categoryId =
+    change.categoryId !== undefined && categorizable
+      ? change.categoryId
+      : entry.categoryId;
+  const tagIds = [
+    ...new Set([
+      ...entry.tagIds.filter((id) => !change.removeTagIds?.includes(id)),
+      ...(change.addTagIds ?? []),
+    ]),
+  ].slice(0, 20);
+  return {
+    categoryId,
+    tagIds,
+    payee: change.payee ?? entry.payee,
+    status: change.status ?? entry.status,
+  };
+}
+
+/** All or nothing: one stale version or foreign id rejects the whole selection. */
+export function applyBatch(
+  state: LedgerState,
+  input: z.infer<typeof batchApplySchema>,
+  context: Pick<CommandContext, "now">,
+) {
+  const { items, change, requestId } = input;
+  const done = state.batches.find((item) => item.id === requestId);
+  if (done) return { batchId: done.id, affected: done.items.length };
+  for (const id of [
+    ...(change.categoryId ? [change.categoryId] : []),
+    ...(change.addTagIds ?? []),
+  ])
+    if (!state.labels.some((label) => label.id === id))
+      throw new ApplicationFailure("notFound");
+  const now = context.now;
+  const batchItems = [];
+  for (const { id, version } of items) {
+    const entry = state.entries.find((item) => item.id === id);
+    if (!entry) throw new ApplicationFailure("notFound");
+    if (entry.version !== version)
+      throw new ApplicationFailure("conflict", entrySubject(id));
+    if (entry.reconciliationId) continue;
+    const next = batchEffect(entry, change);
+    const before = {
+      categoryId: entry.categoryId,
+      tagIds: [...entry.tagIds],
+      payee: entry.payee,
+      status: entry.status,
+    };
+    if (
+      next.categoryId === before.categoryId &&
+      next.payee === before.payee &&
+      next.status === before.status &&
+      next.tagIds.join() === before.tagIds.join()
+    )
+      continue;
+    Object.assign(entry, next);
+    entry.ruleExempt = true;
+    revise(entry, now);
+    batchItems.push({ entryId: id, before, versionAfter: entry.version });
+  }
+  state.batches.push({
+    id: requestId,
+    version: 0,
+    recordedAt: now,
+    items: batchItems,
+    undoneAt: null,
+  });
+  return { batchId: requestId, affected: batchItems.length };
+}
+
+/** Undo refuses to run over later edits: it never overwrites a newer correction. */
+export function undoBatch(
+  state: LedgerState,
+  input: { batchId: string },
+  context: Pick<CommandContext, "now">,
+) {
+  const { batchId } = input;
+  const batch = state.batches.find((item) => item.id === batchId);
+  if (!batch) throw new ApplicationFailure("notFound");
+  if (batch.undoneAt) throw new ApplicationFailure("conflict");
+  for (const item of batch.items) {
+    const entry = state.entries.find((e) => e.id === item.entryId);
+    if (!entry || entry.version !== item.versionAfter)
+      throw new ApplicationFailure("conflict");
+    Object.assign(entry, item.before);
+    revise(entry, context.now);
+  }
+  batch.undoneAt = context.now;
+  return { batchId, restored: batch.items.length };
+}
+
+// ---- rules ----
+
+export function saveRule(
+  state: LedgerState,
+  input: { id?: string; version?: number; data: z.infer<typeof ruleSchema> },
+  context: Pick<CommandContext, "newId">,
+) {
+  const { id, version, data } = input;
+  for (const labelId of [
+    ...(data.setCategoryId ? [data.setCategoryId] : []),
+    ...data.addTagIds,
+  ])
+    if (!state.labels.some((label) => label.id === labelId))
+      throw new ApplicationFailure("notFound");
+  if (id) {
+    const rule = state.rules.find((item) => item.id === id);
+    if (!rule) throw new ApplicationFailure("notFound");
+    if (rule.version !== version)
+      throw new ApplicationFailure("conflict", {
+        collection: "ledger.rules",
+        id,
+      });
+    Object.assign(rule, data);
+    return rule;
+  }
+  if (state.rules.length >= 200) throw new ApplicationFailure("capacity");
+  const rule: Rule = { ...data, id: context.newId(), version: 0 };
+  state.rules.push(rule);
+  return rule;
+}
+
+export function removeRule(state: LedgerState, input: { id: string }) {
+  if (!state.rules.some((item) => item.id === input.id))
+    throw new ApplicationFailure("notFound");
+  state.rules = state.rules.filter((item) => item.id !== input.id);
+  return { id: input.id };
+}
+
+/** Only this rule decides here; records the user corrected by hand stay out. */
+export function ruleTargets(state: LedgerState, ruleId: string) {
+  const rule = state.rules.find((item) => item.id === ruleId);
+  if (!rule) throw new ApplicationFailure("notFound");
+  return {
+    rule,
+    targets: state.entries.filter(
+      (entry) =>
+        !entry.ruleExempt &&
+        !entry.reconciliationId &&
+        matchingRule([{ ...rule, active: true }], entry),
+    ),
+  };
+}
+
+export function applyRuleToHistory(
+  state: LedgerState,
+  input: { ruleId: string },
+  context: Pick<CommandContext, "now">,
+) {
+  const { rule, targets } = ruleTargets(state, input.ruleId);
+  let affected = 0;
+  for (const entry of targets) {
+    const next = applyRule(rule, entry);
+    if (
+      next.categoryId === entry.categoryId &&
+      next.payee === entry.payee &&
+      next.tagIds.join() === entry.tagIds.join()
+    )
+      continue;
+    entry.categoryId = next.categoryId;
+    entry.payee = next.payee;
+    entry.tagIds = next.tagIds;
+    entry.ruleId = rule.id;
+    revise(entry, context.now);
+    affected += 1;
+  }
+  return { affected };
+}
+
+// ---- saved views ----
+
+export function saveView(
+  state: LedgerState,
+  input: z.infer<typeof viewSchema>,
+  context: Pick<CommandContext, "newId">,
+) {
+  const { min = null, max = null, ...filters } = input.filters;
+  if (state.views.length >= 50) throw new ApplicationFailure("capacity");
+  if (
+    state.views.some(
+      (view) => view.name.toLowerCase() === input.name.toLowerCase(),
+    )
+  )
+    throw new ApplicationFailure("conflict");
+  const view: SavedView = {
+    id: context.newId(),
+    version: 0,
+    name: input.name,
+    filters: filters as SavedView["filters"],
+    min,
+    max,
+  };
+  state.views.push(view);
+  return view;
+}
+
+export function removeView(state: LedgerState, input: { id: string }) {
+  if (!state.views.some((item) => item.id === input.id))
+    throw new ApplicationFailure("notFound");
+  state.views = state.views.filter((item) => item.id !== input.id);
+  return { id: input.id };
+}
+
+// ---- own transfers ----
+
+/**
+ * Associates an outflow and an inflow as one transfer. The inflow leaves the active list but is
+ * kept inside the operation, so the association can be undone with every field intact.
+ */
+export function linkTransfer(
+  state: LedgerState,
+  input: {
+    outflowId: string;
+    inflowId: string;
+    outflowVersion: number;
+    inflowVersion: number;
+  },
+  context: Pick<CommandContext, "now">,
+) {
+  const { outflowId, inflowId, outflowVersion, inflowVersion } = input;
+  const out = state.entries.find((item) => item.id === outflowId);
+  const inn = state.entries.find((item) => item.id === inflowId);
+  if (!out || !inn) throw new ApplicationFailure("notFound");
+  if (out.version !== outflowVersion)
+    throw new ApplicationFailure("conflict", entrySubject(outflowId));
+  if (inn.version !== inflowVersion)
+    throw new ApplicationFailure("conflict", entrySubject(inflowId));
+  if (
+    out.kind !== "expense" ||
+    inn.kind !== "income" ||
+    out.accountId === inn.accountId ||
+    out.cardPayment ||
+    out.reconciliationId ||
+    inn.reconciliationId
+  )
+    throw new ApplicationFailure("invalid");
+  const sameCurrency = out.currency === inn.currency;
+  if (sameCurrency && !new Money(out.amount).eq(inn.amount))
+    throw new ApplicationFailure("invalid");
+  const previous = structuredClone(detailsOf(out));
+  const { tenantId, ...end } = inn;
+  void tenantId;
+  Object.assign(out, {
+    kind: "transfer",
+    destinationAccountId: inn.accountId,
+    destinationDate: inn.date,
+    destinationAmount: sameCurrency ? null : inn.amount,
+    destinationCurrency: sameCurrency ? null : inn.currency,
+    categoryId: null,
+    splits: null,
+    status: "posted",
+    mergedFrom: previous,
+    mergedEnd: structuredClone(end),
+  });
+  revise(out, context.now);
+  state.entries = state.entries.filter((item) => item.id !== inflowId);
+  return presentEntry(out);
+}
+
+export function unlinkTransfer(
+  state: LedgerState,
+  input: { id: string; tenantId: string },
+  context: Context,
+) {
+  const entry = state.entries.find((item) => item.id === input.id);
+  if (!entry) throw new ApplicationFailure("notFound");
+  if (!entry.mergedFrom || !entry.mergedEnd)
+    throw new ApplicationFailure("invalid");
+  const { mergedFrom, mergedEnd } = entry;
+  Object.assign(entry, mergedFrom, {
+    destinationAmount: null,
+    destinationCurrency: null,
+    mergedFrom: null,
+    mergedEnd: null,
+  });
+  revise(entry, context.now);
+  // The second end returns under a new id: its previous row remains a tombstone.
+  const restored: Entry = {
+    ...structuredClone(mergedEnd),
+    id: context.newId(),
+    tenantId: input.tenantId,
+    version: 1,
+  };
+  state.entries.push(restored);
+  return { outflow: presentEntry(entry), inflow: presentEntry(restored) };
+}
+
+// ---- exchange rates ----
+
+/** One rate per currency and day: saving the same day replaces it. */
+export function saveRate(
+  state: LedgerState,
+  input: z.infer<typeof rateSchema>,
+  context: Pick<CommandContext, "newId">,
+) {
+  if (!new Money(input.rate).gt(0)) throw new ApplicationFailure("invalid");
+  const previous = state.rates.find(
+    (item) => item.currency === input.currency && item.date === input.date,
+  );
+  if (previous) return Object.assign(previous, input);
+  if (state.rates.length >= 5000) throw new ApplicationFailure("capacity");
+  const rate: FxRate = { ...input, id: context.newId(), version: 0 };
+  state.rates.push(rate);
+  return rate;
+}
+
+export function removeRate(state: LedgerState, input: { id: string }) {
+  if (!state.rates.some((item) => item.id === input.id))
+    throw new ApplicationFailure("notFound");
+  state.rates = state.rates.filter((item) => item.id !== input.id);
+  return { id: input.id };
+}
