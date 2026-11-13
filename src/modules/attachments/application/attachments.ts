@@ -4,7 +4,7 @@ import {
   type IdentityAccess,
 } from "@/modules/access/application/access";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
-import type { Attachment } from "@/modules/transactions/domain/ledger";
+import { addAttachment, removeAttachment } from "../commands/attachments";
 
 /** Private object storage. Keys are built by the application and never come from the user. */
 export interface ObjectStorage {
@@ -81,22 +81,20 @@ export class Attachments {
     const objectKey = `tenants/${context.tenantId}/attachments/${id}`;
     const sealed = await this.cipher.seal(context, id, file.bytes);
     await storage.put(objectKey, sealed, "application/octet-stream");
-    return this.ledger.changeLedger(context, (state) => {
-      if (!state.entries.some((entry) => entry.id === entryId))
-        throw new ApplicationFailure("notFound");
-      const attachment: Attachment = {
-        id,
-        version: 0,
-        entryId,
-        fileName: name,
-        contentType: file.type,
-        size: file.bytes.byteLength,
-        objectKey,
-        recordedAt: this.runtime.now(),
-      };
-      state.attachments.push(attachment);
-      return attachment;
-    });
+    return this.ledger.changeLedger(context, (state) =>
+      addAttachment(
+        state,
+        {
+          id,
+          entryId,
+          fileName: name,
+          contentType: file.type,
+          size: file.bytes.byteLength,
+          objectKey,
+        },
+        { now: this.runtime.now() },
+      ),
+    );
   }
   async download(session: string | undefined, id: string) {
     const storage = this.available();
@@ -113,12 +111,9 @@ export class Attachments {
   async remove(session: string | undefined, id: string) {
     const storage = this.available();
     const context = await this.access.authorize(session, "ledger:write");
-    const removed = await this.ledger.changeLedger(context, (state) => {
-      const attachment = state.attachments.find((item) => item.id === id);
-      if (!attachment) throw new ApplicationFailure("notFound");
-      state.attachments = state.attachments.filter((item) => item.id !== id);
-      return attachment;
-    });
+    const removed = await this.ledger.changeLedger(context, (state) =>
+      removeAttachment(state, { id }),
+    );
     // The record is already gone; a failed cleanup leaves only an unreachable sealed object.
     await storage.delete(removed.objectKey).catch(() => undefined);
     return { id };

@@ -14,74 +14,23 @@ import { addMonths, daysInMonth } from "@/modules/cards/domain/card";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import { day } from "@/modules/transactions/contracts/validation";
 
-export const reportTypes = [
-  "summary",
-  "categories",
-  "cash-flow",
-  "card-bases",
-  "budgets",
-  "net-worth",
-] as const;
-export type ReportType = (typeof reportTypes)[number];
-export interface ReportCell {
-  /** `money` values are exact decimal strings; the interface formats them. */
-  kind: "text" | "money" | "number" | "date";
-  value: string | null;
-}
-export interface ReportSection {
-  key: string;
-  /** Translation keys under the Reports namespace. */
-  columns: string[];
-  rows: ReportCell[][];
-}
-/** Everything a reader needs to reproduce the numbers: nothing depends on the screen state. */
-export interface ReportDocument {
-  type: ReportType;
-  from: string;
-  to: string;
-  currency: "BRL";
-  basis: string;
-  accountNames: string[];
-  generatedAt: string;
-  sections: ReportSection[];
-  limitations: string[];
-}
-export interface ReportVersion {
-  id: string;
-  version: number;
-  type: ReportType;
-  from: string;
-  to: string;
-  /** Sequential per type and period: regenerating adds a version, never replaces one. */
-  number: number;
-  generatedAt: string;
-  origin: "manual" | "schedule" | "closing";
-  document: ReportDocument;
-}
-export interface ReportSchedule {
-  id: string;
-  version: number;
-  type: ReportType;
-  frequency: "weekly" | "monthly";
-  nextRun: string;
-  active: boolean;
-}
-export interface PeriodClosing {
-  id: string;
-  version: number;
-  month: string;
-  status: "closed" | "reopened";
-  closedAt: string;
-  note: string;
-  reportVersionId: string;
-  /** Totals when closed; later changes appear as a difference, never overwrite this. */
-  totals: { income: string; expense: string; result: string };
-}
-export interface ReportsState {
-  versions: ReportVersion[];
-  schedules: ReportSchedule[];
-  closings: PeriodClosing[];
-}
+import {
+  reportTypes,
+  type ReportCell,
+  type ReportDocument,
+  type ReportsState,
+} from "../domain/state";
+export {
+  reportTypes,
+  type PeriodClosing,
+  type ReportCell,
+  type ReportDocument,
+  type ReportSchedule,
+  type ReportSection,
+  type ReportsState,
+  type ReportType,
+  type ReportVersion,
+} from "../domain/state";
 export interface ReportsRepository {
   read(context: AccessContext): Promise<ReportsState>;
   change<T>(
@@ -114,17 +63,15 @@ const buildSchema = z
   })
   .strict()
   .refine((v) => v.from <= v.to);
-const scheduleSchema = z
-  .object({
-    type: z.enum(reportTypes),
-    frequency: z.enum(["weekly", "monthly"]),
-    nextRun: day,
-  })
-  .strict();
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const closeSchema = z
-  .object({ month, note: z.string().max(500).trim().default("") })
-  .strict();
+import { closeSchema, scheduleSchema } from "../contracts/validation";
+import {
+  appendReportVersion,
+  closePeriod,
+  createSchedule,
+  reopenPeriod,
+  runScheduleOccurrence,
+  setScheduleActive,
+} from "../commands/reports";
 const text = (value: string | null): ReportCell => ({ kind: "text", value });
 const money = (value: string | null): ReportCell => ({ kind: "money", value });
 
@@ -344,43 +291,19 @@ export class Reports {
       }
     }
   }
-  private nextNumber(
-    state: ReportsState,
-    type: ReportType,
-    from: string,
-    to: string,
-  ) {
-    return (
-      state.versions
-        .filter((v) => v.type === type && v.from === from && v.to === to)
-        .reduce((max, v) => Math.max(max, v.number), 0) + 1
-    );
-  }
-  private appendVersion(
-    state: ReportsState,
-    document: ReportDocument,
-    origin: ReportVersion["origin"],
-  ) {
-    if (state.versions.length >= 2000) throw new ApplicationFailure("capacity");
-    const version: ReportVersion = {
-      id: this.runtime.id(),
-      version: 0,
-      type: document.type,
-      from: document.from,
-      to: document.to,
-      number: this.nextNumber(state, document.type, document.from, document.to),
-      generatedAt: document.generatedAt,
-      origin,
-      document,
-    };
-    state.versions.push(version);
-    return version;
+  /** New ids for the shared commands. */
+  private context() {
+    return { newId: () => this.runtime.id() };
   }
   async saveVersion(session: string | undefined, input: unknown) {
     const document = await this.build(session, input);
     const context = await this.access.authorize(session, "reports:write");
     return this.repository.change(context, (state) =>
-      this.appendVersion(state, document, "manual"),
+      appendReportVersion(
+        state,
+        { document, origin: "manual" },
+        this.context(),
+      ),
     );
   }
   async versions(session: string | undefined) {
@@ -409,18 +332,9 @@ export class Reports {
     const context = await this.access.authorize(session, "reports:write");
     const parsed = scheduleSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.change(context, (state) => {
-      if (state.schedules.length >= 20)
-        throw new ApplicationFailure("capacity");
-      const schedule: ReportSchedule = {
-        ...parsed.data,
-        id: this.runtime.id(),
-        version: 0,
-        active: true,
-      };
-      state.schedules.push(schedule);
-      return schedule;
-    });
+    return this.repository.change(context, (state) =>
+      createSchedule(state, parsed.data, this.context()),
+    );
   }
   async setScheduleActive(
     session: string | undefined,
@@ -428,12 +342,9 @@ export class Reports {
     active: boolean,
   ) {
     const context = await this.access.authorize(session, "reports:write");
-    return this.repository.change(context, (state) => {
-      const schedule = state.schedules.find((item) => item.id === id);
-      if (!schedule) throw new ApplicationFailure("notFound");
-      schedule.active = active;
-      return schedule;
-    });
+    return this.repository.change(context, (state) =>
+      setScheduleActive(state, { id, active }),
+    );
   }
   /**
    * Worker entry: one overdue occurrence per schedule per round, using the persisted nextRun.
@@ -463,19 +374,14 @@ export class Reports {
         days !== null
           ? addDays(schedule.nextRun, days)
           : nextMonthly(schedule.nextRun);
-      await this.repository.change(context, (draft) => {
-        const current = draft.schedules.find((item) => item.id === schedule.id);
-        // Rechecked under the lock: two tabs opening the area generate one version.
-        if (
-          !current ||
-          !current.active ||
-          current.version !== schedule.version ||
-          current.nextRun !== schedule.nextRun
-        )
-          return;
-        generated.push(this.appendVersion(draft, document, "schedule").id);
-        current.nextRun = nextRun;
-      });
+      const id = await this.repository.change(context, (draft) =>
+        runScheduleOccurrence(
+          draft,
+          { schedule, document, nextRun },
+          this.context(),
+        ),
+      );
+      if (id) generated.push(id);
     }
     return generated;
   }
@@ -506,43 +412,28 @@ export class Reports {
     const document = await this.build(session, { type: "summary", from, to });
     const totals = await this.services.ledger.query(session, { from, to });
     const context = await this.access.authorize(session, "reports:write");
-    return this.repository.change(context, (state) => {
-      const previous = state.closings.find(
-        (item) => item.month === parsed.data.month,
-      );
-      if (previous?.status === "closed")
-        throw new ApplicationFailure("conflict");
-      const version = this.appendVersion(state, document, "closing");
-      const values = {
-        status: "closed" as const,
-        closedAt: document.generatedAt,
-        note: parsed.data.note,
-        reportVersionId: version.id,
-        totals: {
-          income: totals.totals?.income ?? "0.00",
-          expense: totals.totals?.expense ?? "0.00",
-          result: totals.totals?.result ?? "0.00",
+    return this.repository.change(context, (state) =>
+      closePeriod(
+        state,
+        {
+          month: parsed.data.month,
+          note: parsed.data.note,
+          document,
+          totals: {
+            income: totals.totals?.income ?? "0.00",
+            expense: totals.totals?.expense ?? "0.00",
+            result: totals.totals?.result ?? "0.00",
+          },
         },
-      };
-      if (previous) return Object.assign(previous, values);
-      const closing: PeriodClosing = {
-        ...values,
-        id: this.runtime.id(),
-        version: 0,
-        month: parsed.data.month,
-      };
-      state.closings.push(closing);
-      return closing;
-    });
+        this.context(),
+      ),
+    );
   }
   async reopenPeriod(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "reports:write");
-    return this.repository.change(context, (state) => {
-      const closing = state.closings.find((item) => item.id === id);
-      if (!closing) throw new ApplicationFailure("notFound");
-      closing.status = "reopened";
-      return closing;
-    });
+    return this.repository.change(context, (state) =>
+      reopenPeriod(state, { id }),
+    );
   }
 }
 export function monthRange(cycle: string) {

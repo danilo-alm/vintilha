@@ -5,29 +5,10 @@ import {
   type IdentityAccess,
 } from "@/modules/access/application/access";
 
-export const tokenScopes = [
-  "accounts",
-  "ledger",
-  "cards",
-  "planning",
-  "investments",
-  "reports",
-] as const;
-export type TokenScope = (typeof tokenScopes)[number];
-export interface ApiToken {
-  id: string;
-  version: number;
-  name: string;
-  /** Read only by design (RF-30): a token never holds a write capability. */
-  scopes: TokenScope[];
-  /** Short label from the token id, to recognize it in the list. The secret is never stored or shown again. */
-  prefix: string;
-  hash: string;
-  createdAt: string;
-  expiresAt: string | null;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-}
+import { type ApiToken } from "../domain/token";
+export { tokenScopes, type ApiToken, type TokenScope } from "../domain/token";
+import { tokenScopes } from "../domain/token";
+import { createToken, revokeToken } from "../commands/tokens";
 export interface TokensRepository {
   read(context: AccessContext): Promise<{ tokens: ApiToken[] }>;
   change<T>(
@@ -71,32 +52,19 @@ export class ApiTokens {
     if (!parsed.success) throw new ApplicationFailure("invalid");
     const id = this.runtime.id();
     const { token, hash } = this.secrets.issue(context.tenantId, id);
-    const created = await this.repository.change(context, (state) => {
-      if (state.tokens.filter((item) => !item.revokedAt).length >= 20)
-        throw new ApplicationFailure("capacity");
-      const item: ApiToken = {
-        ...parsed.data,
-        scopes: [...new Set(parsed.data.scopes)],
-        id,
-        version: 0,
-        prefix: `vtl_${id.slice(0, 8)}`,
-        hash,
-        createdAt: this.runtime.now(),
-        lastUsedAt: null,
-        revokedAt: null,
-      };
-      state.tokens.push(item);
-      return item;
-    });
+    const created = await this.repository.change(context, (state) =>
+      createToken(
+        state,
+        { ...parsed.data, id, hash },
+        { now: this.runtime.now() },
+      ),
+    );
     return { token, record: present(created) };
   }
   async revoke(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "tokens:write");
-    return this.repository.change(context, (state) => {
-      const item = state.tokens.find((token) => token.id === id);
-      if (!item) throw new ApplicationFailure("notFound");
-      item.revokedAt ??= this.runtime.now();
-      return present(item);
-    });
+    return this.repository.change(context, (state) =>
+      present(revokeToken(state, { id }, { now: this.runtime.now() })),
+    );
   }
 }

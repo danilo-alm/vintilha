@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
   ApplicationFailure,
   type IdentityAccess,
@@ -11,7 +10,6 @@ import {
   duplicateCandidates,
   isCategorized,
   transferCandidates,
-  type Dismissal,
   type Entry,
 } from "@/modules/transactions/domain/ledger";
 
@@ -43,9 +41,8 @@ export interface ReviewItem {
   >[];
   detail: Record<string, string | number | null>;
 }
-const dismissSchema = z
-  .object({ key: z.string().min(1).max(400), signature: z.string().max(400) })
-  .strict();
+import { dismissSchema } from "../contracts/validation";
+import { dismissReviewItem } from "../commands/review";
 const brief = ({
   id,
   version,
@@ -187,22 +184,11 @@ export class Review {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = dismissSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.ledger.changeLedger(context, (state) => {
-      const previous = state.dismissals.find(
-        (item) => item.key === parsed.data.key,
-      );
-      if (previous) {
-        previous.signature = parsed.data.signature;
-        return previous;
-      }
-      const dismissal: Dismissal = {
-        ...parsed.data,
-        id: this.runtime.id(),
-        version: 0,
-        recordedAt: this.runtime.now(),
-      };
-      state.dismissals.push(dismissal);
-      return dismissal;
-    });
+    return this.ledger.changeLedger(context, (state) =>
+      dismissReviewItem(state, parsed.data, {
+        now: this.runtime.now(),
+        newId: () => this.runtime.id(),
+      }),
+    );
   }
 }

@@ -220,3 +220,9 @@ export function suspiciousCharges(
   }
   return out;
 }
+
+/** Notifications and preferences, as stored and synced. */
+export interface NotificationsState {
+  notifications: Notification[];
+  preferences: NotificationPreferences[];
+}

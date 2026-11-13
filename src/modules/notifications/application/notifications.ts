@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
   ApplicationFailure,
   type AccessContext,
@@ -6,12 +5,8 @@ import {
 } from "@/modules/access/application/access";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
 import {
-  defaultPreferences,
-  mergeNotifications,
-  notificationTypes,
   suspiciousCharges,
   visibleNotifications,
-  type Notification,
   type NotificationEvent,
   type NotificationPreferences,
 } from "../domain/notifications";
@@ -20,38 +15,15 @@ import type { Review } from "@/modules/review/application/review";
 import { addDays } from "@/modules/planning/domain/calendar";
 import { Money } from "@/modules/transactions/domain/ledger";
 
-const hour = z.number().int().min(0).max(23);
-const preferencesSchema = z
-  .object({
-    version: z.number().int().min(0),
-    types: z
-      .partialRecord(
-        z.enum(notificationTypes),
-        z
-          .object({
-            enabled: z.boolean(),
-            frequency: z.enum(["immediate", "daily", "weekly"]),
-          })
-          .strict(),
-      )
-      .refine((types) =>
-        notificationTypes.every(
-          (type) => type === "report-pdf-ready" || types[type] !== undefined,
-        ),
-      ),
-    digestHour: hour,
-    digestWeekday: z.number().int().min(0).max(6),
-    quietStart: hour.nullable(),
-    quietEnd: hour.nullable(),
-    mutedUntil: z.string().datetime().nullable(),
-    dueSoonDays: z.number().int().min(1).max(30),
-  })
-  .strict();
-
-export interface NotificationsState {
-  notifications: Notification[];
-  preferences: NotificationPreferences[];
-}
+import { preferencesSchema } from "../contracts/validation";
+import {
+  markNotificationsRead,
+  preferencesOf,
+  refreshNotifications,
+  savePreferences,
+} from "../commands/notifications";
+import type { NotificationsState } from "../domain/notifications";
+export type { NotificationsState } from "../domain/notifications";
 export interface NotificationsRepository {
   read(context: AccessContext): Promise<NotificationsState>;
   change<T>(
@@ -86,18 +58,7 @@ export class Notifications {
     ) => Promise<ReadyReportFile[]> = async () => [],
   ) {}
   private preferencesOf(state: NotificationsState) {
-    const saved = state.preferences[0];
-    if (!saved) return defaultPreferences(this.runtime.id());
-    return {
-      ...saved,
-      types: {
-        ...saved.types,
-        "report-pdf-ready": saved.types["report-pdf-ready"] ?? {
-          enabled: true,
-          frequency: "immediate",
-        },
-      },
-    } satisfies NotificationPreferences;
+    return preferencesOf(state, this.runtime.id);
   }
   private async events(
     session: string | undefined,
@@ -211,25 +172,13 @@ export class Notifications {
     }
     const context = await this.access.authorize(session, "notifications:write");
     const now = this.runtime.now();
-    return this.repository.change(context, (state) => {
-      const preferences = this.preferencesOf(state);
-      if (preferences.version !== this.preferencesOf(read).version)
-        throw new ApplicationFailure("conflict");
-      if (!state.preferences.length) state.preferences.push(preferences);
-      mergeNotifications(
-        state.notifications,
-        events,
-        preferences,
-        now,
-        this.runtime.id,
-      );
-      const items = visibleNotifications(state.notifications, preferences, now);
-      return {
-        items,
-        unread: items.filter((item) => !item.readAt).length,
-        preferences,
-      };
-    });
+    return this.repository.change(context, (state) =>
+      refreshNotifications(
+        state,
+        { events, expectedVersion: this.preferencesOf(read).version },
+        { now, newId: this.runtime.id },
+      ),
+    );
   }
   async center(session: string | undefined) {
     const context = await this.access.authorize(session, "notifications:read");
@@ -260,36 +209,16 @@ export class Notifications {
   async markRead(session: string | undefined, ids: "all" | string[]) {
     const context = await this.access.authorize(session, "notifications:write");
     const now = this.runtime.now();
-    return this.repository.change(context, (state) => {
-      for (const item of state.notifications)
-        if (!item.readAt && (ids === "all" || ids.includes(item.id)))
-          item.readAt = now;
-      return {
-        ok: true,
-        unread: visibleNotifications(
-          state.notifications,
-          this.preferencesOf(state),
-          now,
-        ).filter((item) => !item.readAt).length,
-      };
-    });
+    return this.repository.change(context, (state) =>
+      markNotificationsRead(state, { ids }, { now, newId: this.runtime.id }),
+    );
   }
   async savePreferences(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "notifications:write");
     const parsed = preferencesSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    const { version, types, ...rest } = parsed.data;
-    return this.repository.change(context, (state) => {
-      const current = this.preferencesOf(state);
-      if (state.preferences.length && current.version !== version)
-        throw new ApplicationFailure("conflict");
-      const next = {
-        ...current,
-        ...rest,
-        types: { ...current.types, ...types },
-      };
-      state.preferences[0] = next;
-      return next;
-    });
+    return this.repository.change(context, (state) =>
+      savePreferences(state, parsed.data, { newId: this.runtime.id }),
+    );
   }
 }
