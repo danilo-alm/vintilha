@@ -54,6 +54,7 @@ import { PostgresStateStore } from "@/adapters/postgres/state-store";
 import { syncTables } from "@/adapters/postgres/sync-collections";
 import { PostgresSync } from "@/adapters/postgres/sync";
 import { captureCommits } from "@/adapters/postgres/committed-changes";
+import { nextEntityId, withClientIds } from "@/adapters/postgres/client-ids";
 import { Sync } from "@/modules/sync/application/sync";
 import { setBalanceReference } from "@/modules/balances/commands/set-reference";
 import { editAccount } from "@/modules/accounts/commands/accounts";
@@ -905,7 +906,7 @@ describe("persistent encrypted ledger and balance references", () => {
     return {
       accounts: new Accounts(workspace, accountRepo),
       ledger: new Ledger(workspace, ledgerRepo, accountRepo, {
-        id: randomUUID,
+        id: nextEntityId,
         now: clock,
       }),
       balances: new Balances(
@@ -2453,7 +2454,7 @@ describe("pending modules on real PostgreSQL", () => {
     const ledgerRepo = new PostgresLedger(database, enc);
     const balanceRepo = new PostgresBalances(database, enc);
     const clock = () => "2026-11-10T12:00:00.000Z";
-    const runtime = { id: randomUUID, now: clock };
+    const runtime = { id: nextEntityId, now: clock };
     const ledger = new Ledger(workspace, ledgerRepo, accountRepo, runtime);
     const reconciliations = new Reconciliations(
       workspace,
@@ -2479,7 +2480,7 @@ describe("pending modules on real PostgreSQL", () => {
       ledger,
       accountRepo,
       {
-        id: randomUUID,
+        id: nextEntityId,
         today,
       },
     );
@@ -2491,7 +2492,7 @@ describe("pending modules on real PostgreSQL", () => {
       ledgerRepo,
       balances,
       cards,
-      { id: randomUUID, today, now: clock },
+      { id: nextEntityId, today, now: clock },
     );
     const planningRepo = new PostgresPlanning(database, enc);
     const planning = new Planning(
@@ -2501,7 +2502,7 @@ describe("pending modules on real PostgreSQL", () => {
       accountRepo,
       cards,
       balances,
-      { id: randomUUID, today },
+      { id: nextEntityId, today },
       ledger,
     );
     const imports = new Imports(
@@ -2545,7 +2546,7 @@ describe("pending modules on real PostgreSQL", () => {
         sharingRepo,
         ledgerRepo,
         ledger,
-        randomUUID,
+        nextEntityId,
       ),
       reports: new Reports(
         workspace,
@@ -2558,7 +2559,7 @@ describe("pending modules on real PostgreSQL", () => {
           planning,
           investments,
         },
-        { id: randomUUID, now: clock, today },
+        { id: nextEntityId, now: clock, today },
       ),
       notifications: new Notifications(
         workspace,
@@ -2566,7 +2567,7 @@ describe("pending modules on real PostgreSQL", () => {
         ledgerRepo,
         planning,
         review,
-        { id: randomUUID, now: clock, today },
+        { id: nextEntityId, now: clock, today },
       ),
       attachments: new Attachments(
         workspace,
@@ -4583,6 +4584,59 @@ describe("pending modules on real PostgreSQL", () => {
         hasMore: false,
         changes: [],
       });
+    });
+
+    it("creates entities with the ids a client sent, and refuses an id already used", async () => {
+      const app = build();
+      const accountId = randomUUID();
+      const account = await withClientIds([accountId], () =>
+        app.accounts.create(s, details, randomUUID()),
+      );
+      expect(account.id).toBe(accountId);
+      const [entryId, otherId] = [randomUUID(), randomUUID()];
+      const created = await withClientIds([entryId], () =>
+        app.ledger.create(s, {
+          requestId: randomUUID(),
+          details: entry(account.id),
+        }),
+      );
+      expect(created.id).toBe(entryId);
+      await expect(
+        withClientIds([accountId], () =>
+          app.accounts.create(s, details, randomUUID()),
+        ),
+      ).rejects.toMatchObject({
+        code: "conflict",
+        subject: { collection: "accounts.accounts", id: accountId },
+      });
+      await expect(
+        withClientIds([entryId], () =>
+          app.ledger.create(s, {
+            requestId: randomUUID(),
+            details: entry(account.id),
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "conflict" });
+      // A removed entity's id stays taken: its tombstone is never reused.
+      await app.ledger.remove(s, entryId, { version: created.version });
+      await expect(
+        withClientIds([entryId], () =>
+          app.ledger.create(s, {
+            requestId: randomUUID(),
+            details: entry(account.id),
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code: "conflict",
+        subject: { collection: "ledger.entries", id: entryId },
+      });
+      const fresh = await withClientIds([otherId], () =>
+        app.ledger.create(s, {
+          requestId: randomUUID(),
+          details: entry(account.id),
+        }),
+      );
+      expect(fresh.id).toBe(otherId);
     });
 
     it("erases the log and the cursor with the tenant", async () => {

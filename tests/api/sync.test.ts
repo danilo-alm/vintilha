@@ -233,6 +233,16 @@ describe("the sync field of confirmed writes", () => {
     expect(await response.json()).toEqual({ error: "conflict", current: null });
   });
 
+  it("refuses malformed client entity ids before reaching the use case", async () => {
+    const { accounts } = app();
+    const request = write();
+    request.headers.set("x-entity-ids", "not-a-uuid");
+    const response = await createAccount(request);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid" });
+    expect(accounts.create).not.toHaveBeenCalled();
+  });
+
   it("does not leak one request's changes into another", async () => {
     const { sync } = app();
     await createAccount(write());

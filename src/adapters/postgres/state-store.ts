@@ -16,6 +16,7 @@ import {
   type TenantTransaction as Tx,
 } from "./tenant-database";
 import { syncCollectionOf } from "./sync-collections";
+import { isClientId } from "./client-ids";
 import type { CollectionSpec } from "./collection-specs";
 import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
@@ -225,6 +226,35 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       );
       const after = next[key] as Versioned[];
       const kept = new Set(after.map((item) => item.id));
+      // An id the client generated must name a new entity: never one listed twice, an existing
+      // one, or a removed one (tombstones are not loaded, so they are checked in the table).
+      const clientNew = after.filter(
+        (item) => !before.has(item.id) && isClientId(item.id),
+      );
+      if (
+        kept.size !== after.length &&
+        after.some(
+          (item, index) =>
+            isClientId(item.id) &&
+            after.findIndex((other) => other.id === item.id) !== index,
+        )
+      )
+        throw new ApplicationFailure(
+          "conflict",
+          collection
+            ? { collection, id: after.find((i) => isClientId(i.id))!.id }
+            : undefined,
+        );
+      for (const item of clientNew) {
+        const { rows: taken } = await tx.execute(
+          sql`SELECT 1 FROM vintilha.${sql.identifier(spec.table)} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid`,
+        );
+        if (taken.length)
+          throw new ApplicationFailure(
+            "conflict",
+            collection ? { collection, id: item.id } : undefined,
+          );
+      }
       for (const id of before.keys()) {
         if (kept.has(id)) continue;
         if (!spec.softDelete) throw new ApplicationFailure("invalid");

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { nextEntityId } from "@/adapters/postgres/client-ids";
 import type { IdentityAccess } from "@/modules/access/application/access";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { todayInBrazil } from "@/lib/brazil-date";
@@ -36,7 +36,7 @@ export function financialServices(
   database: TenantDatabase,
   keys: TenantKeyService,
   runtime = {
-    id: randomUUID,
+    id: nextEntityId,
     now: () => new Date().toISOString(),
     today: () => todayInBrazil(),
   },

@@ -9,7 +9,7 @@ import {
 } from "@/modules/access/application/access";
 import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import { recordSyncChange, TenantDatabase } from "./tenant-database";
-import { randomUUID } from "node:crypto";
+import { isClientId, nextEntityId } from "./client-ids";
 import { isDeepStrictEqual } from "node:util";
 import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
@@ -85,7 +85,17 @@ export class PostgresAccounts implements AccountRepository {
           return this.unpack(context, found.rows[0]);
         }
       }
-      const id = randomUUID();
+      const id = nextEntityId();
+      if (isClientId(id)) {
+        const { rows: taken } = await tx.execute(
+          sql`SELECT 1 FROM vintilha.accounts WHERE tenant_id = ${context.tenantId}::uuid AND id = ${id}::uuid`,
+        );
+        if (taken.length)
+          throw new ApplicationFailure("conflict", {
+            collection: "accounts.accounts",
+            id,
+          });
+      }
       const payload: Stored = storedAccount.parse(record);
       await tx.execute(
         sql`INSERT INTO vintilha.accounts (tenant_id, id, version, data) VALUES (${context.tenantId}::uuid, ${id}::uuid, 1, ${JSON.stringify(payload)}::jsonb)`,

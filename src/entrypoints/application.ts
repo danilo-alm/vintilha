@@ -8,6 +8,7 @@ import {
 } from "@/modules/access/application/access";
 import { json } from "./http";
 import { captureCommits } from "@/adapters/postgres/committed-changes";
+import { parseEntityIds, withClientIds } from "@/adapters/postgres/client-ids";
 import { destination } from "@/modules/administration/application/administration";
 
 export async function privatePage() {
@@ -66,8 +67,11 @@ export async function privateHttp(
     );
     if (!mutation) return await operation(app, cookie);
     const ready = app;
-    const { result, committed } = await captureCommits(() =>
-      operation(ready, cookie),
+    // Ids a client generated when it ran the same command locally, in the order it used them.
+    const ids = parseEntityIds(request.headers.get("x-entity-ids"));
+    if (ids === null) throw new ApplicationFailure("invalid");
+    const { result, committed } = await withClientIds(ids, () =>
+      captureCommits(() => operation(ready, cookie)),
     );
     return await withSync(ready, cookie, result, committed);
   } catch (error) {
