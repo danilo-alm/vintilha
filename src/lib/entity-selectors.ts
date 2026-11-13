@@ -20,6 +20,11 @@ import {
   type EntryRecord,
   type LedgerState,
 } from "@/modules/transactions/domain/ledger";
+import { isApplicationFailure } from "@/modules/access/contracts/failures";
+import { filtersSchema } from "@/modules/transactions/contracts/validation";
+import type { Label, SavedView } from "@/modules/transactions/domain/ledger";
+import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
+import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
 
@@ -29,10 +34,12 @@ type Stored<T> = T & { id: string; version: number };
 function useSelected<T>(
   collections: readonly SyncCollection[],
   select: (state: EntityState) => T,
+  /** Parameters the selection also depends on (filters, month). */
+  parameters = "",
 ) {
   const { state, error, retry } = useSyncedState(collections);
   const key = state
-    ? collections.map((name) => state.revisions[name] ?? 0).join(",")
+    ? `${collections.map((name) => state.revisions[name] ?? 0).join(",")}|${parameters}`
     : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const data = useMemo(() => (state ? select(state) : null), [key]);
@@ -91,9 +98,10 @@ export function balancesOf(state: EntityState, today = todayInBrazil()) {
   return balanceSummaries(
     {
       accounts: list<Stored<AccountRecord>>(state, "accounts.accounts"),
-      references: list<StoredBalanceReference>(state, "balances.references").map(
-        toBalanceReference,
-      ),
+      references: list<StoredBalanceReference>(
+        state,
+        "balances.references",
+      ).map(toBalanceReference),
       entries: ledger.entries,
       rates: ledger.rates,
     },
@@ -109,3 +117,50 @@ export function useAccounts() {
 export function useBalances() {
   return useSelected(balanceCollections, (state) => balancesOf(state));
 }
+
+/** Labels, saved views (by name) and accounts, as the movement forms and filters need them. */
+export function useLedgerSupport() {
+  return useSelected(
+    ["accounts.accounts", "ledger.labels", "ledger.views"],
+    (state) => ({
+      accounts: accountsOf(state),
+      labels: list<Label>(state, "ledger.labels"),
+      views: [...list<SavedView>(state, "ledger.views")].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    }),
+  );
+}
+
+/**
+ * The movements screen for a query string, as `/api/ledger/entries` answers it. Filters that do
+ * not parse, or name an unknown account or label, are `invalid` instead of a result.
+ */
+export function useLedgerResult(query: string) {
+  return useSelected(
+    ["accounts.accounts", ...ledgerCollections],
+    (
+      state,
+    ): { invalid: true } | { invalid: false; result: LedgerQueryView } => {
+      const parsed = filtersSchema.safeParse(
+        filtersFromQuery(new URLSearchParams(query)),
+      );
+      if (!parsed.success) return { invalid: true };
+      try {
+        return {
+          invalid: false,
+          result: ledgerQuery(
+            ledgerStateOf(state),
+            accountsOf(state),
+            parsed.data,
+          ),
+        };
+      } catch (error) {
+        if (isApplicationFailure(error)) return { invalid: true };
+        throw error;
+      }
+    },
+    query,
+  );
+}
+type LedgerQueryView = ReturnType<typeof ledgerQuery>;

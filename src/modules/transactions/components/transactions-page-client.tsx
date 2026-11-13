@@ -12,13 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  PrivateQueryError,
-  useAccountsQuery,
-  useLedgerLabelsQuery,
-  useLedgerQuery,
-  useLedgerViewsQuery,
-} from "@/lib/private-query";
+import { useLedgerResult, useLedgerSupport } from "@/lib/entity-selectors";
 import { canonicalQuery } from "@/lib/private-query-keys";
 import { EntryList } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
@@ -65,30 +59,19 @@ export function TransactionsPageClient() {
   const x = useTranslations("LedgerExtras");
   const accountT = useTranslations("PersistentAccounts");
   const query = new URLSearchParams(canonicalQuery(searchParams.toString()));
-  const accountsQuery = useAccountsQuery();
-  const labelsQuery = useLedgerLabelsQuery();
-  const viewsQuery = useLedgerViewsQuery();
-  const resultQuery = useLedgerQuery(query.toString());
-  const list = accountsQuery.data;
-  const labels = labelsQuery.data;
-  const views = viewsQuery.data;
-  const result = resultQuery.data;
-  const invalidQuery =
-    resultQuery.error instanceof PrivateQueryError &&
-    [400, 404].includes(resultQuery.error.status);
-  const queryFailed =
-    accountsQuery.isError ||
-    labelsQuery.isError ||
-    viewsQuery.isError ||
-    (resultQuery.isError && !invalidQuery);
+  const support = useLedgerSupport();
+  const ledger = useLedgerResult(query.toString());
+  const list = support.data?.accounts;
+  const labels = support.data?.labels;
+  const views = support.data?.views;
+  const result =
+    ledger.data && !ledger.data.invalid ? ledger.data.result : undefined;
+  const invalidQuery = ledger.data?.invalid === true;
+  const queryFailed = support.error || ledger.error;
   if (queryFailed) {
     const retry = () => {
-      void Promise.all([
-        accountsQuery.refetch(),
-        labelsQuery.refetch(),
-        viewsQuery.refetch(),
-        resultQuery.refetch(),
-      ]);
+      support.retry();
+      ledger.retry();
     };
     return (
       <div className="space-y-3">

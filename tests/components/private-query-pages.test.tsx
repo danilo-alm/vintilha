@@ -5,7 +5,6 @@ import { EntityStore } from "@/lib/entity-store";
 import { AccountsPageClient } from "@/modules/accounts/components/accounts-page-client";
 import { TransactionsPageClient } from "@/modules/transactions/components/transactions-page-client";
 import type { AccountView } from "@/modules/accounts/domain/account";
-import type { LedgerQueryResult } from "@/lib/private-query";
 import { jsonResponse, navigation, Providers, renderUi } from "./render";
 
 const clients: QueryClient[] = [];
@@ -33,23 +32,6 @@ const account: AccountView = {
   version: 1,
   sortOrder: 0,
 };
-
-const ledgerResult = {
-  filters: { status: "pending" },
-  entries: [],
-  evidence: [],
-  pending: [],
-  unconverted: [],
-  charts: { monthly: [], categories: [] },
-  totals: {
-    income: "0.00",
-    expense: "0.00",
-    result: "0.00",
-    transferIn: "0.00",
-    transferOut: "0.00",
-    cashMovement: "0.00",
-  },
-} as unknown as LedgerQueryResult;
 
 const accountRecord = {
   id: account.id,
@@ -173,93 +155,125 @@ it("shows an error instead of values when the synced entities cannot be read", a
   expect(screen.queryByText(/100\.00/)).not.toBeInTheDocument();
 });
 
-it("uses cached ledger results for the active filter and keeps them on rerender", async () => {
-  navigation.searchParams = new URLSearchParams("status=pending&q=mercado");
-  const requested: string[] = [];
+const record = (id: string, description: string, status: string) => ({
+  id,
+  version: 1,
+  kind: "expense",
+  amount: "12.34",
+  currency: "BRL",
+  accountId: account.id,
+  destinationAccountId: null,
+  date: "2026-01-05",
+  destinationDate: null,
+  description,
+  payee: "",
+  notes: "",
+  categoryId: null,
+  tagIds: [],
+  status,
+  splits: null,
+  splitAmounts: null,
+  ruleId: null,
+  origin: {
+    type: "manual",
+    recordedAt: "2026-01-05T12:00:00.000Z",
+    original: {},
+  },
+  history: [],
+});
+function ledgerFetch() {
+  const snapshots: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    requested.push(url);
-    if (url === "/api/accounts") return jsonResponse({ accounts: [account] });
-    if (url === "/api/ledger/labels") return jsonResponse({ labels: [] });
-    if (url === "/api/ledger/views") return jsonResponse({ views: [] });
-    if (url.startsWith("/api/ledger/entries?"))
-      return jsonResponse(ledgerResult);
-    throw new Error(`Unexpected query ${url}`);
+    const url = new URL(String(input), "http://vintilha.test");
+    if (url.pathname !== "/api/sync/snapshot")
+      throw new Error(`Unexpected query ${url}`);
+    const names = url.searchParams.get("collections")!.split(",");
+    snapshots.push(...names);
+    return jsonResponse({
+      cursor: 3,
+      collections: Object.fromEntries(
+        names.map((name) => [
+          name,
+          name === "accounts.accounts"
+            ? [accountRecord]
+            : name === "ledger.entries"
+              ? [
+                  record("e1", "Mercado sintético", "pending"),
+                  record("e2", "Farmácia sintética", "posted"),
+                ]
+              : [],
+        ]),
+      ),
+    });
   });
   vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, snapshots };
+}
 
+it("filters the synced movements on the client and reads nothing again on rerender", async () => {
+  navigation.searchParams = new URLSearchParams("status=pending&q=mercado");
+  const { fetchMock } = ledgerFetch();
   const queryClient = makeClient();
+  const entityStore = new EntityStore();
   const view = renderUi(<TransactionsPageClient />, {
     locale: "en",
     queryClient,
+    entityStore,
   });
   await waitFor(() =>
-    expect(screen.getByText("Transactions")).toBeInTheDocument(),
+    expect(screen.getByText("Mercado sintético")).toBeInTheDocument(),
   );
-  expect(requested).toContain("/api/ledger/entries?q=mercado&status=pending");
-
+  expect(screen.queryByText("Farmácia sintética")).not.toBeInTheDocument();
+  const reads = fetchMock.mock.calls.length;
   view.rerender(
-    <Providers locale="en" queryClient={queryClient}>
+    <Providers locale="en" queryClient={queryClient} entityStore={entityStore}>
       <TransactionsPageClient />
     </Providers>,
   );
-  await waitFor(() => {
-    expect(
-      requested.filter((url) => url.startsWith("/api/ledger/entries?")).length,
-    ).toBe(1);
-  });
+  expect(screen.getByText("Mercado sintético")).toBeInTheDocument();
+  expect(fetchMock.mock.calls.length).toBe(reads);
 });
 
-it("submits filters through client navigation and reuses cached queries on return", async () => {
+it("submits filters through client navigation and answers them without new reads", async () => {
   navigation.searchParams = new URLSearchParams();
-  let ledgerReads = 0;
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/accounts") return jsonResponse({ accounts: [account] });
-    if (url === "/api/ledger/labels") return jsonResponse({ labels: [] });
-    if (url === "/api/ledger/views") return jsonResponse({ views: [] });
-    if (url.startsWith("/api/ledger/entries?")) {
-      ledgerReads += 1;
-      return jsonResponse(ledgerResult);
-    }
-    throw new Error(`Unexpected query ${url}`);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
+  const { fetchMock } = ledgerFetch();
   const queryClient = makeClient();
+  const entityStore = new EntityStore();
   const view = renderUi(<TransactionsPageClient />, {
     locale: "en",
     queryClient,
+    entityStore,
   });
-  await waitFor(() => {
-    expect(ledgerReads).toBe(1);
-    expect(screen.getByText("Transactions")).toBeInTheDocument();
-  });
+  await waitFor(() =>
+    expect(screen.getByText("Farmácia sintética")).toBeInTheDocument(),
+  );
+  const reads = fetchMock.mock.calls.length;
 
   fireEvent.change(screen.getByPlaceholderText("Search transactions"), {
-    target: { value: "market" },
+    target: { value: "mercado" },
   });
   fireEvent.submit(
     screen.getByPlaceholderText("Search transactions").closest("form")!,
   );
   expect(navigation.router.push).toHaveBeenCalledWith(
-    "/app/transactions?q=market",
+    "/app/transactions?q=mercado",
   );
 
-  navigation.searchParams = new URLSearchParams("q=market");
+  navigation.searchParams = new URLSearchParams("q=mercado");
   view.rerender(
-    <Providers locale="en" queryClient={queryClient}>
+    <Providers locale="en" queryClient={queryClient} entityStore={entityStore}>
       <TransactionsPageClient />
     </Providers>,
   );
-  await waitFor(() => expect(ledgerReads).toBe(2));
+  expect(screen.getByText("Mercado sintético")).toBeInTheDocument();
+  expect(screen.queryByText("Farmácia sintética")).not.toBeInTheDocument();
 
   navigation.searchParams = new URLSearchParams();
   view.rerender(
-    <Providers locale="en" queryClient={queryClient}>
+    <Providers locale="en" queryClient={queryClient} entityStore={entityStore}>
       <TransactionsPageClient />
     </Providers>,
   );
   expect(screen.getByPlaceholderText("Search transactions")).toHaveValue("");
-  expect(ledgerReads).toBe(2);
+  expect(fetchMock.mock.calls.length).toBe(reads);
 });
