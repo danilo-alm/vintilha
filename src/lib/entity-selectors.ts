@@ -25,6 +25,12 @@ import { filtersSchema } from "@/modules/transactions/contracts/validation";
 import type { Label, SavedView } from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
+import type { CardsState } from "@/modules/cards/domain/card";
+import { viewQuerySchema } from "@/modules/cards/contracts/validation";
+import {
+  cardPayments,
+  cardsCollection,
+} from "@/modules/cards/read-models/cards";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
 
@@ -164,3 +170,41 @@ export function useLedgerResult(query: string) {
   );
 }
 type LedgerQueryView = ReturnType<typeof ledgerQuery>;
+
+export function cardsStateOf(state: EntityState): CardsState {
+  return {
+    cards: list(state, "cards.cards"),
+    charges: list(state, "cards.charges"),
+    obligations: list(state, "cards.obligations"),
+  } as CardsState;
+}
+const cardCollections = [
+  "accounts.accounts",
+  "cards.cards",
+  "cards.charges",
+  "cards.obligations",
+  "ledger.entries",
+] as const satisfies readonly SyncCollection[];
+
+/** The Cards collection for a month, as `/api/cards/collection` answers it. */
+export function useCardsCollection(month: string) {
+  return useSelected(
+    cardCollections,
+    (state) => {
+      const today = todayInBrazil();
+      const valid = viewQuerySchema.safeParse({ month });
+      return {
+        ...cardsCollection(
+          cardsStateOf(state),
+          cardPayments(ledgerStateOf(state).entries),
+          (valid.success ? valid.data.month : undefined) ?? today.slice(0, 7),
+          today,
+        ),
+        accounts: accountsOf(state)
+          .filter((account) => !account.archived)
+          .map(({ id, nickname }) => ({ id, nickname })),
+      };
+    },
+    month,
+  );
+}

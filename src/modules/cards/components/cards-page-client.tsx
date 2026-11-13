@@ -26,7 +26,7 @@ import { pendingOutstanding } from "@/modules/cards/read-models/cards";
 import { Field } from "@/components/ui/field";
 import { MonthField } from "@/components/ui/date-field";
 import { Notice } from "@/components/ui/notice";
-import { useCardsCollectionQuery } from "@/lib/private-query";
+import { useCardsCollection } from "@/lib/entity-selectors";
 import { CardsPageSkeleton } from "./cards-page-skeleton";
 
 export function CardsPageClient({
@@ -36,11 +36,11 @@ export function CardsPageClient({
   month: string;
   archived: boolean;
 }) {
-  const query = useCardsCollectionQuery(month);
+  const query = useCardsCollection(month);
   const extras = useTranslations("CardsExtras");
   const t = useTranslations("Cards");
   const format = useFormatter();
-  if (query.isError) {
+  if (query.error) {
     return (
       <div className="space-y-3">
         <PageHeader title={t("title")} description={t("intro")} />
@@ -49,7 +49,7 @@ export function CardsPageClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {t("retry")}
           </button>

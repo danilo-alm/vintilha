@@ -1,12 +1,19 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, fireEvent } from "@testing-library/react";
 import { CardsPageClient } from "@/modules/cards/components/cards-page-client";
-import { privateQueryKeys } from "@/lib/private-query";
+import { EntityStore } from "@/lib/entity-store";
 import { jsonResponse, Providers, renderUi } from "./render";
 
 const clients: QueryClient[] = [];
-afterEach(() => clients.splice(0).forEach((client) => client.clear()));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-12T15:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  clients.splice(0).forEach((client) => client.clear());
+});
 
 function makeClient() {
   const client = new QueryClient({
@@ -16,45 +23,81 @@ function makeClient() {
   return client;
 }
 
-const collection = {
-  overview: [
+const collections: Record<string, unknown[]> = {
+  "accounts.accounts": [
     {
-      card: {
-        id: "synthetic-card",
-        nickname: "Cartão sintético",
-        institutionId: null,
-        last4: "1234",
-        product: null,
-        closingDay: 10,
-        dueDay: 17,
-        brand: null,
-        archived: false,
-      },
-      open: { closing: "2026-11-10", total: "125.50" },
-      pending: [{ outstanding: "80.25" }],
-      limit: { limit: "1000.00", used: "80.25", available: "919.75" },
-      nextDue: "2026-11-17",
+      id: "synthetic-account",
+      version: 1,
+      nickname: "Conta sintética",
+      institutionId: null,
+      type: "checking",
+      currency: "BRL",
+      favorite: false,
+      maskedIdentifier: null,
+      archived: false,
+      sortOrder: 0,
     },
   ],
-  accounts: [{ id: "synthetic-account", nickname: "Conta sintética" }],
-  views: {
-    month: "2026-11",
-    consumption: { total: "125.50", count: 1, incomplete: false },
-    commitments: { total: "80.25", count: 1 },
-    cash: { total: "0.00", count: 0 },
-    separateBases: true,
-  },
-  obligationTotal: null,
+  "cards.cards": [
+    {
+      id: "synthetic-card",
+      version: 1,
+      nickname: "Cartão sintético",
+      institutionId: null,
+      last4: "1234",
+      product: "",
+      closingDay: 10,
+      dueDay: 17,
+      creditLimit: "1000.00",
+      payAccountId: "synthetic-account",
+      currency: "BRL",
+      archived: false,
+    },
+  ],
+  "cards.charges": [
+    {
+      id: "synthetic-charge",
+      version: 1,
+      cardId: "synthetic-card",
+      kind: "purchase",
+      date: "2026-11-11",
+      description: "Compra sintética",
+      merchant: "Loja",
+      amount: "125.50",
+      installments: 1,
+      installmentNumber: null,
+      firstCycle: "2026-12",
+      categoryId: null,
+      refundOf: null,
+      requestId: null,
+      planGroupId: null,
+    },
+  ],
+  "cards.obligations": [],
+  "ledger.entries": [],
+};
+const snapshot = (input: RequestInfo | URL) => {
+  const names = new URL(String(input), "http://vintilha.test").searchParams
+    .get("collections")!
+    .split(",");
+  return jsonResponse({
+    cursor: 1,
+    collections: Object.fromEntries(
+      names.map((name) => [name, collections[name] ?? []]),
+    ),
+  });
 };
 
 it("shows the collection, keeps month in status filters, and shows the archived empty state", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => jsonResponse(collection)),
+    vi.fn(async (input) => snapshot(input)),
   );
   const client = makeClient();
+  const entityStore = new EntityStore();
   const view = renderUi(<CardsPageClient month="2026-11" archived={false} />, {
     queryClient: client,
+    entityStore,
     locale: "pt-BR",
   });
   await waitFor(() =>
@@ -68,7 +111,7 @@ it("shows the collection, keeps month in status filters, and shows the archived 
     "/app/cards?month=2026-11&archived=true",
   );
   view.rerender(
-    <Providers queryClient={client} locale="pt-BR">
+    <Providers queryClient={client} entityStore={entityStore} locale="pt-BR">
       <CardsPageClient month="2026-11" archived={true} />
     </Providers>,
   );
@@ -80,29 +123,22 @@ it("shows the collection, keeps month in status filters, and shows the archived 
   ).not.toBeInTheDocument();
 });
 
-it("hides stale financial values after a failed refresh and retries in English", async () => {
-  let failing = false;
+it("shows no financial values when the cards cannot be read, and retries in English", async () => {
+  let failing = true;
   let reads = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => {
+    vi.fn(async (input) => {
       reads += 1;
       return failing
         ? jsonResponse({ error: "unavailable" }, 503)
-        : jsonResponse(collection);
+        : snapshot(input);
     }),
   );
-  const client = makeClient();
   renderUi(<CardsPageClient month="2026-11" archived={false} />, {
-    queryClient: client,
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
     locale: "en",
-  });
-  await waitFor(() =>
-    expect(screen.getAllByText(/125\.50/).length).toBeGreaterThan(0),
-  );
-  failing = true;
-  await client.invalidateQueries({
-    queryKey: privateQueryKeys.cards("2026-11"),
   });
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -115,5 +151,5 @@ it("hides stale financial values after a failed refresh and retries in English",
   await waitFor(() =>
     expect(screen.getAllByText(/125\.50/).length).toBeGreaterThan(0),
   );
-  expect(reads).toBe(3);
+  expect(reads).toBe(2);
 });
