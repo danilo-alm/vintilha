@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { EntityStore } from "./entity-store";
 import {
   QueryCache,
   QueryClient,
@@ -39,6 +46,34 @@ function createQueryClient() {
 }
 
 let browserQueryClient: { scope: string; client: QueryClient } | undefined;
+let browserEntityStore: { scope: string; store: EntityStore } | undefined;
+
+/** The tab's entity store for this tenant; a new tenant starts empty. */
+export function getPrivateEntityStore(scope: string, client: QueryClient) {
+  const create = () =>
+    new EntityStore((error) =>
+      handlePrivateSessionFailure(client, error.status, error.code),
+    );
+  if (typeof window === "undefined") return create();
+  if (browserEntityStore?.scope !== scope) {
+    browserEntityStore?.store.clear();
+    browserEntityStore = { scope, store: create() };
+  }
+  return browserEntityStore.store;
+}
+const EntityStoreContext = createContext<EntityStore | null>(null);
+/** Provides a given entity store; the private area and tests use it. */
+export const EntityStoreProvider = EntityStoreContext.Provider;
+let detachedEntityStore: EntityStore | undefined;
+/** The private area's store; outside it, an isolated one that nothing else shares. */
+export function useEntityStore() {
+  const store = useContext(EntityStoreContext);
+  if (store) return store;
+  detachedEntityStore ??= new EntityStore();
+  return detachedEntityStore;
+}
+/** Interval of the feed read while the tab is visible (no live events before phase 5). */
+export const entitySyncIntervalMs = 30_000;
 const handledSessionFailures = new WeakSet<QueryClient>();
 
 export function getPrivateQueryClient(scope: string) {
@@ -56,6 +91,8 @@ function clearAndBroadcastPrivateSession(
 ) {
   client?.removeQueries({ queryKey: ["private"] });
   browserQueryClient?.client.clear();
+  browserEntityStore?.store.clear();
+  browserEntityStore = undefined;
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(privateQuerySessionChannel);
     channel.postMessage({
@@ -99,6 +136,24 @@ export function PrivateQueryProvider({
   scope: string;
 }) {
   const [client] = useState(() => getPrivateQueryClient(scope));
+  const [store] = useState(() => getPrivateEntityStore(scope, client));
+  useEffect(() => {
+    // The feed covers what other tabs, devices and the worker changed: on focus, when the
+    // network returns, and on an interval while the tab is visible.
+    const catchUp = () => {
+      if (document.visibilityState === "visible") void store.catchUp();
+    };
+    const timer = window.setInterval(catchUp, entitySyncIntervalMs);
+    window.addEventListener("focus", catchUp);
+    window.addEventListener("online", catchUp);
+    document.addEventListener("visibilitychange", catchUp);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", catchUp);
+      window.removeEventListener("online", catchUp);
+      document.removeEventListener("visibilitychange", catchUp);
+    };
+  }, [store]);
   useEffect(() => {
     const channel =
       typeof BroadcastChannel === "undefined"
@@ -115,6 +170,7 @@ export function PrivateQueryProvider({
       if (handledSessionFailures.has(client)) return;
       handledSessionFailures.add(client);
       client.clear();
+      store.clear();
       const destination =
         change !== "session-changed" &&
         change.destination === "/change-password"
@@ -127,7 +183,14 @@ export function PrivateQueryProvider({
       channel?.removeEventListener("message", clearOnSessionChange);
       channel?.close();
       client.clear();
+      store.clear();
     };
-  }, [client]);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  }, [client, store]);
+  return (
+    <QueryClientProvider client={client}>
+      <EntityStoreContext.Provider value={store}>
+        {children}
+      </EntityStoreContext.Provider>
+    </QueryClientProvider>
+  );
 }

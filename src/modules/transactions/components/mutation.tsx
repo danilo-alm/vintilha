@@ -5,7 +5,10 @@ import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { invalidatePrivateMutation } from "@/lib/private-query";
-import { handlePrivateSessionFailure } from "@/lib/private-query-client";
+import {
+  handlePrivateSessionFailure,
+  useEntityStore,
+} from "@/lib/private-query-client";
 export type MutationFailure =
   | "invalid"
   | "conflict"
@@ -16,6 +19,7 @@ export type MutationFailure =
 export function useMutation() {
   const dialog = useFormDialog();
   const queryClient = useQueryClient();
+  const entities = useEntityStore();
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<MutationFailure | null>(null);
@@ -58,6 +62,8 @@ export function useMutation() {
         return null;
       }
       const result = await response.json();
+      // The write's own entities first; screens not on entities yet still refresh their reads.
+      entities.applyWrite(result?.sync);
       await invalidatePrivateMutation(queryClient, url, method, body);
       return result;
     } catch {

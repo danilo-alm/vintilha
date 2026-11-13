@@ -4,6 +4,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
 import { FinancialPrivacyProvider } from "@/components/financial/privacy-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { EntityStore } from "@/lib/entity-store";
+import { EntityStoreProvider } from "@/lib/private-query-client";
 import en from "@/messages/en.json";
 import pt from "@/messages/pt-BR.json";
 
@@ -31,12 +33,15 @@ export function Providers({
   locale = "pt-BR",
   hidden = false,
   queryClient,
+  entityStore,
 }: {
   children: ReactNode;
   locale?: Locale;
   hidden?: boolean;
   queryClient?: QueryClient;
+  entityStore?: EntityStore;
 }) {
+  const [defaultEntityStore] = useState(() => new EntityStore());
   const [defaultQueryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   );
@@ -51,7 +56,9 @@ export function Providers({
     >
       <FinancialPrivacyProvider initialHidden={hidden}>
         <QueryClientProvider client={queryClient ?? defaultQueryClient}>
-          {children}
+          <EntityStoreProvider value={entityStore ?? defaultEntityStore}>
+            {children}
+          </EntityStoreProvider>
         </QueryClientProvider>
       </FinancialPrivacyProvider>
     </NextIntlClientProvider>
@@ -63,6 +70,7 @@ export function renderUi(
     locale?: Locale;
     hidden?: boolean;
     queryClient?: QueryClient;
+    entityStore?: EntityStore;
   } = {},
 ) {
   return render(<Providers {...options}>{ui}</Providers>);
