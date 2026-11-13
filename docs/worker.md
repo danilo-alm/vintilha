@@ -105,3 +105,7 @@ Consultadas em **07/11/2026**: [pg-boss/requisitos](https://github.com/timgit/pg
 A tarefa `finance.sync` revalida proprietário/tenant e capacidades de contas, ledger, cartões e investimentos. Só vínculos com confirmação inicial aplicam dados; consultas usam a lógica compartilhada, IDs estáveis, checkpoints e preservação de edições. Periodicidade local mínima de três horas, sem forçar atualização bancária; falhas mantêm resultado parcial e backoff. O conector usa sandbox e as mesmas credenciais específicas de servidor, sem dados/credenciais em payloads da fila.
 
 Exclusão do tenant produz retry de revogação em `vintilha_jobs.finance_revocations`: somente referência opaca/modo, tentativas, próxima execução e confirmação. O worker pode revogar sem ler os dados financeiros excluídos; falha não é desconexão concluída. Tentativas são horárias e confirmações são removidas após sete dias. Ver [contrato e cobertura](open-finance.md).
+
+## Retenção do registro de mudanças
+
+A cada rodada, o worker chama `vintilha_jobs.compact_sync_changes(SYNC_CHANGE_RETENTION_DAYS, 5000)` (migração [0021_sync_retention](../migrations/0021_sync_retention.sql)), que apaga em lotes as linhas de `vintilha.sync_changes` mais antigas que a retenção (padrão 90 dias). A função é `SECURITY DEFINER`, executável só pela role do worker; nenhuma role de runtime recebe `DELETE` no registro. Clientes com cursor anterior ao retido recebem `reset` ([sincronização por entidades](sincronizacao-por-entidades.md)).

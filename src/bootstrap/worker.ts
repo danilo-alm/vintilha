@@ -53,6 +53,14 @@ export async function startWorker(
     .max(60000)
     .default(60000)
     .parse(env.WORKER_DISPATCH_INTERVAL_MS);
+  // Change log retention (sincronizacao-por-entidades.md): older cursors reload the snapshot.
+  const syncRetentionDays = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3650)
+    .default(90)
+    .parse(env.SYNC_CHANGE_RETENTION_DAYS);
   const financialPool = new Pool({
     connectionString,
     max: 3,
@@ -209,6 +217,10 @@ export async function startWorker(
         }
         await email.run();
         await tickerCatalogSync?.runIfDue();
+        await operationalPool.query(
+          "SELECT vintilha_jobs.compact_sync_changes($1, 5000)",
+          [syncRetentionDays],
+        );
         if (storage) await purgeExpiredReportObjects(operationalPool, storage);
         failure = null;
         await heartbeat();

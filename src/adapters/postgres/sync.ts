@@ -176,7 +176,12 @@ export class PostgresSync implements SyncRepository {
       );
       const first = oldest.rows[0]?.seq ? Number(oldest.rows[0].seq) : null;
       // A cursor from the future or older than the retained log cannot be continued.
-      if (since > cursor || (first !== null && since < first - 1))
+      // A cursor from the future, or one older than the retained log (also when compaction left
+      // nothing for this tenant), cannot be continued.
+      if (
+        since > cursor ||
+        (since < cursor && (first === null || since < first - 1))
+      )
         return { reset: true };
       const { rows } = await tx.execute(
         sql`SELECT seq::text AS seq, collection, entity_id::text AS id, version, op FROM vintilha.sync_changes WHERE tenant_id = ${context.tenantId}::uuid AND seq > ${since} ORDER BY seq LIMIT ${limit + 1}`,

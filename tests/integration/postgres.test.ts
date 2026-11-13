@@ -336,7 +336,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await migratorPool.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(20);
+    expect(rows[0].count).toBe(21);
     for (const connectionString of [webUrl, workerUrl]) {
       await expect(
         migrateProductionDatabase(
@@ -357,7 +357,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(20);
+    expect(rows[0].count).toBe(21);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -4528,6 +4528,60 @@ describe("pending modules on real PostgreSQL", () => {
       ).rejects.toMatchObject({
         code: "conflict",
         subject: { collection: "balances.references", id: account.id },
+      });
+    });
+
+    it("compacts changes older than the retention through the worker, and resets cursors left behind", async () => {
+      const u = workspace.start().token;
+      const context = await workspace.authorize(u, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+      const app = build();
+      await app.accounts.create(u, details, randomUUID());
+      await app.accounts.create(u, details, randomUUID());
+      // The first change is old; the second is recent.
+      await admin.query(
+        "UPDATE vintilha.sync_changes SET changed_at = now() - interval '100 days' WHERE tenant_id = $1 AND seq = 1",
+        [context.tenantId],
+      );
+      await expect(
+        workerPool.query("DELETE FROM vintilha.sync_changes"),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        pool.query("SELECT vintilha_jobs.compact_sync_changes(90, 100)"),
+      ).rejects.toMatchObject({ code: "42501" });
+      const { rows } = await workerPool.query(
+        "SELECT vintilha_jobs.compact_sync_changes(90, 100) AS removed",
+      );
+      expect(rows[0].removed).toBeGreaterThanOrEqual(1);
+      expect((await changesOf(context.tenantId)).map((c) => c.seq)).toEqual([
+        2,
+      ]);
+      await expect(app.sync.changes(u, { since: 0 })).resolves.toEqual({
+        reset: true,
+      });
+      await expect(app.sync.changes(u, { since: 1 })).resolves.toMatchObject({
+        cursor: 2,
+        hasMore: false,
+      });
+      // Everything compacted: a cursor behind the tenant's cursor still resets.
+      await admin.query(
+        "UPDATE vintilha.sync_changes SET changed_at = now() - interval '100 days' WHERE tenant_id = $1",
+        [context.tenantId],
+      );
+      await workerPool.query(
+        "SELECT vintilha_jobs.compact_sync_changes(90, 100)",
+      );
+      expect(await changesOf(context.tenantId)).toEqual([]);
+      await expect(app.sync.changes(u, { since: 1 })).resolves.toEqual({
+        reset: true,
+      });
+      await expect(app.sync.changes(u, { since: 2 })).resolves.toEqual({
+        cursor: 2,
+        hasMore: false,
+        changes: [],
       });
     });
 
