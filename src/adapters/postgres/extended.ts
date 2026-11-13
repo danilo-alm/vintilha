@@ -15,7 +15,11 @@ import type {
 import type {
   SharedExpense,
   PersonalObligation,
-  Settlement,
+} from "@/modules/sharing/domain/sharing";
+import {
+  openSharing,
+  storeSharing,
+  type StoredSharing,
 } from "@/modules/sharing/domain/sharing";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import { PostgresLedger } from "./ledger";
@@ -23,43 +27,9 @@ import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
 import { collectionSpecs as specs } from "./collection-specs";
 
-type StoredSharing<T extends SharedExpense | PersonalObligation> = Omit<
-  T,
-  "settlements"
-> & {
-  settlements: Omit<Settlement, "amount">[];
-  settlementAmounts: Record<string, string>;
-};
 interface SharingRows {
   expenses: StoredSharing<SharedExpense>[];
   obligations: StoredSharing<PersonalObligation>[];
-}
-function storeSharing<T extends SharedExpense | PersonalObligation>(
-  item: T,
-): StoredSharing<T> {
-  return {
-    ...item,
-    settlements: item.settlements.map(({ amount, ...metadata }) => {
-      void amount;
-      return metadata;
-    }),
-    settlementAmounts: Object.fromEntries(
-      item.settlements.map((payment) => [payment.id, payment.amount]),
-    ),
-  };
-}
-function openSharing<T extends SharedExpense | PersonalObligation>(
-  item: StoredSharing<T>,
-): T {
-  const { settlementAmounts, ...rest } = item;
-  return {
-    ...rest,
-    settlements: item.settlements.map((payment) => ({
-      ...payment,
-      // Existing splits stored the complete settlement in the envelope; continue to read them.
-      amount: settlementAmounts?.[payment.id] ?? (payment as Settlement).amount,
-    })),
-  } as unknown as T;
 }
 export class PostgresSharing implements SharingRepository {
   private readonly store: PostgresStateStore<SharingRows>;

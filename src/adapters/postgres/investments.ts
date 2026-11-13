@@ -4,7 +4,7 @@ import type {
   InvestmentsState,
 } from "@/modules/investments/application/investments";
 import type { AccessContext } from "@/modules/access/application/access";
-import { normalizeAssetClass } from "@/modules/investments/domain/portfolio";
+import { investmentsFromStored } from "@/modules/investments/domain/state";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
@@ -33,7 +33,7 @@ export class PostgresInvestments implements InvestmentsRepository {
     );
   }
   async read(context: AccessContext) {
-    return upgrade(await this.store.read(context));
+    return investmentsFromStored(await this.store.read(context));
   }
   activeTickerIds(context: AccessContext, tickers: readonly string[]) {
     return this.database.run(context, "investments:read", async (tx) => {
@@ -55,11 +55,4 @@ export class PostgresInvestments implements InvestmentsRepository {
   change<T>(context: AccessContext, change: (state: InvestmentsState) => T) {
     return this.store.change(context, change);
   }
-}
-
-/** Records written before ON and PN shares merged into one class read as that class. */
-function upgrade(state: InvestmentsState) {
-  for (const asset of state.assets)
-    asset.assetClass = normalizeAssetClass(asset.assetClass);
-  return state;
 }

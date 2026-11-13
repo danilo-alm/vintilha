@@ -139,3 +139,43 @@ export function openAmount(item: SharedExpense, person: string) {
     .reduce((sum, settlement) => sum.plus(settlement.amount), new Money(0));
   return owed.minus(settled).toFixed(2);
 }
+
+/**
+ * Stored and synced shape of a split or debt: settlement metadata stays readable and their
+ * values are kept apart, sealed with the other financial values (D-36).
+ */
+export type StoredSharing<T extends SharedExpense | PersonalObligation> = Omit<
+  T,
+  "settlements"
+> & {
+  settlements: Omit<Settlement, "amount">[];
+  settlementAmounts: Record<string, string>;
+};
+
+export function storeSharing<T extends SharedExpense | PersonalObligation>(
+  item: T,
+): StoredSharing<T> {
+  return {
+    ...item,
+    settlements: item.settlements.map(({ amount, ...metadata }) => {
+      void amount;
+      return metadata;
+    }),
+    settlementAmounts: Object.fromEntries(
+      item.settlements.map((payment) => [payment.id, payment.amount]),
+    ),
+  };
+}
+export function openSharing<T extends SharedExpense | PersonalObligation>(
+  item: StoredSharing<T>,
+): T {
+  const { settlementAmounts, ...rest } = item;
+  return {
+    ...rest,
+    settlements: item.settlements.map((payment) => ({
+      ...payment,
+      // Existing splits stored the complete settlement in the envelope; continue to read them.
+      amount: settlementAmounts?.[payment.id] ?? (payment as Settlement).amount,
+    })),
+  } as unknown as T;
+}

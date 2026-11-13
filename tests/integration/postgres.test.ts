@@ -32,6 +32,7 @@ import { todayInBrazil } from "@/lib/brazil-date";
 import {
   ApplicationFailure,
   type AccessContext,
+  type AccountCapability,
 } from "@/modules/access/application/access";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
@@ -61,6 +62,7 @@ import { editAccount } from "@/modules/accounts/commands/accounts";
 import type { AccountRecord } from "@/modules/accounts/domain/account";
 import {
   toBalanceReference,
+  type BalanceReference,
   type BalancesState,
 } from "@/modules/balances/domain/balance";
 import { balanceSummaries } from "@/modules/balances/read-models/balances";
@@ -69,6 +71,7 @@ import {
   emptyLedgerState,
   entryFromRecord,
   entryToRecord,
+  type Entry,
   type EntryDetails,
   type EntryRecord,
 } from "@/modules/transactions/domain/ledger";
@@ -79,6 +82,9 @@ import { changeGoal } from "@/modules/planning/commands/planning";
 import { addOperation } from "@/modules/investments/commands/investments";
 import type { InvestmentsState } from "@/modules/investments/domain/state";
 import { portfolioView } from "@/modules/investments/read-models/investments";
+import { investmentsFromStored } from "@/modules/investments/domain/state";
+import { openSharing } from "@/modules/sharing/domain/sharing";
+import { syncCollections } from "@/modules/sync/contracts/collections";
 import type { PlanningState } from "@/modules/planning/domain/state";
 import {
   budgetsView,
@@ -2422,6 +2428,7 @@ describe("operational provisioning failure reasons", () => {
   });
 });
 
+type Wrap = <R extends object>(repo: R) => R;
 describe("pending modules on real PostgreSQL", () => {
   const g = workspace.start().token,
     h = workspace.start().token;
@@ -2447,12 +2454,12 @@ describe("pending modules on real PostgreSQL", () => {
       },
     };
   };
-  const build = (runtimePool: Pool = pool) => {
+  const build = (runtimePool: Pool = pool, wrap: Wrap = (repo) => repo) => {
     const database = new TenantDatabase(runtimePool, workspace);
     const enc = new TenantKeys(keys);
     const accountRepo = new PostgresAccounts(database);
-    const ledgerRepo = new PostgresLedger(database, enc);
-    const balanceRepo = new PostgresBalances(database, enc);
+    const ledgerRepo = wrap(new PostgresLedger(database, enc));
+    const balanceRepo = wrap(new PostgresBalances(database, enc));
     const clock = () => "2026-11-10T12:00:00.000Z";
     const runtime = { id: nextEntityId, now: clock };
     const ledger = new Ledger(workspace, ledgerRepo, accountRepo, runtime);
@@ -2472,7 +2479,7 @@ describe("pending modules on real PostgreSQL", () => {
       reconciliations,
     );
     const today = () => "2026-11-12";
-    const cardRepo = new PostgresCards(database, enc);
+    const cardRepo = wrap(new PostgresCards(database, enc));
     const cards = new Cards(
       workspace,
       cardRepo,
@@ -2484,7 +2491,7 @@ describe("pending modules on real PostgreSQL", () => {
         today,
       },
     );
-    const investmentRepo = new PostgresInvestments(database, enc);
+    const investmentRepo = wrap(new PostgresInvestments(database, enc));
     const investments = new Investments(
       workspace,
       investmentRepo,
@@ -2494,7 +2501,7 @@ describe("pending modules on real PostgreSQL", () => {
       cards,
       { id: nextEntityId, today, now: clock },
     );
-    const planningRepo = new PostgresPlanning(database, enc);
+    const planningRepo = wrap(new PostgresPlanning(database, enc));
     const planning = new Planning(
       workspace,
       planningRepo,
@@ -2522,14 +2529,23 @@ describe("pending modules on real PostgreSQL", () => {
       planning,
       runtime,
     );
-    const sharingRepo = new PostgresSharing(database, enc);
-    const reportsRepo = new PostgresReports(database, enc);
-    const notificationsRepo = new PostgresNotifications(database, enc);
+    const sharingRepo = wrap(new PostgresSharing(database, enc));
+    const reportsRepo = wrap(new PostgresReports(database, enc));
+    const notificationsRepo = wrap(new PostgresNotifications(database, enc));
     const storage = memoryStorage();
     return {
       database,
       enc,
       ledgerRepo,
+      repos: {
+        balanceRepo,
+        cardRepo,
+        planningRepo,
+        investmentRepo,
+        sharingRepo,
+        reportsRepo,
+        notificationsRepo,
+      },
       sync: new Sync(workspace, new PostgresSync(database, enc)),
       storage,
       accounts: new Accounts(workspace, accountRepo),
@@ -4637,6 +4653,599 @@ describe("pending modules on real PostgreSQL", () => {
         }),
       );
       expect(fresh.id).toBe(otherId);
+    });
+
+    it("every command of a scenario across modules writes what the same command does on a copy of the state", async () => {
+      const failures: string[] = [];
+      const pool200 = () => Array.from({ length: 200 }, () => randomUUID());
+      const plain = (value: unknown): unknown =>
+        JSON.parse(JSON.stringify(value ?? null));
+      const comparable = (
+        state: Record<string, unknown>,
+      ): Record<string, unknown> =>
+        Object.fromEntries(
+          Object.entries(plain(state) as Record<string, unknown>)
+            .filter(([key]) => key !== "requests")
+            .map(([key, value]) => [
+              key,
+              // Movements compare in their stored and synced form, where an absent division
+              // and `null` are the same record.
+              key === "entries" && Array.isArray(value)
+                ? comparable({
+                    records: (value as Entry[]).map((item) =>
+                      entryToRecord(item),
+                    ),
+                  }).records
+                : value &&
+                    typeof value === "object" &&
+                    !Array.isArray(value) &&
+                    Object.values(value).some(Array.isArray)
+                  ? comparable(value as Record<string, unknown>)
+                  : Array.isArray(value)
+                    ? value
+                        .map((item) => {
+                          const { version, ...rest } = item as {
+                            version?: number;
+                          };
+                          void version;
+                          return rest as { id?: string };
+                        })
+                        .sort((a, b) =>
+                          String(a.id).localeCompare(String(b.id)),
+                        )
+                    : value,
+            ]),
+        );
+      const codeOf = (error: unknown) =>
+        (error as { code?: string })?.code ?? String(error);
+      const check = async <S>(
+        name: string,
+        read: () => Promise<S>,
+        apply: (copy: S) => unknown,
+        real: () => Promise<unknown>,
+      ) => {
+        const ids = pool200();
+        const copy = structuredClone(await read());
+        let replay: string | null = null;
+        try {
+          withClientIds(ids, () => apply(copy));
+        } catch (error) {
+          replay = codeOf(error);
+        }
+        let outcome: string | null = null;
+        let result: unknown;
+        try {
+          result = await withClientIds(ids, real);
+        } catch (error) {
+          outcome = codeOf(error);
+          if (outcome !== replay)
+            failures.push(`${name}: server ${outcome}, command ${replay}`);
+          throw error;
+        }
+        if (replay) failures.push(`${name}: server ok, command ${replay}`);
+        else
+          try {
+            expect(comparable(copy as Record<string, unknown>)).toEqual(
+              comparable((await read()) as Record<string, unknown>),
+            );
+          } catch {
+            const left = comparable(copy as Record<string, unknown>);
+            const right = comparable((await read()) as Record<string, unknown>);
+            const fields = Object.keys(left).flatMap((key) => {
+              const a = left[key] as { id?: string }[] | unknown;
+              const b = right[key] as { id?: string }[] | unknown;
+              if (!Array.isArray(a) || !Array.isArray(b))
+                return JSON.stringify(a) === JSON.stringify(b) ? [] : [key];
+              return [...a, ...b]
+                .map((item) => item.id)
+                .filter((id, i, all) => all.indexOf(id) === i)
+                .flatMap((id) => {
+                  const x = (a.find((item) => item.id === id) ?? {}) as Record<
+                    string,
+                    unknown
+                  >;
+                  const y = (b.find((item) => item.id === id) ?? {}) as Record<
+                    string,
+                    unknown
+                  >;
+                  return [...new Set([...Object.keys(x), ...Object.keys(y)])]
+                    .filter(
+                      (f) => JSON.stringify(x[f]) !== JSON.stringify(y[f]),
+                    )
+                    .map((f) =>
+                      `${key}.${f}: ${JSON.stringify(x[f])} vs ${JSON.stringify(y[f])}`.slice(
+                        0,
+                        300,
+                      ),
+                    );
+                });
+            });
+            failures.push(`${name}: ${fields.join(" | ")}`);
+          }
+        return result;
+      };
+      let session = "";
+      const readCapability: Record<string, AccountCapability> = {
+        PostgresLedger: "ledger:read",
+        PostgresBalances: "balances:read",
+        PostgresCards: "cards:read",
+        PostgresPlanning: "planning:read",
+        PostgresInvestments: "investments:read",
+        PostgresSharing: "sharing:read",
+        PostgresReports: "reports:read",
+        PostgresNotifications: "notifications:read",
+      };
+      const reading = (target: object) =>
+        workspace.authorize(session, readCapability[target.constructor.name]!);
+      const parity: Wrap = (repo) =>
+        new Proxy(repo, {
+          get(target, property, receiver) {
+            const original = Reflect.get(target, property, receiver);
+            if (typeof original !== "function") return original;
+            const any = target as unknown as Record<
+              string,
+              (...args: unknown[]) => Promise<unknown>
+            >;
+            const name = `${target.constructor.name}.${String(property)}`;
+            if (property === "changeLedger")
+              return (
+                context: AccessContext,
+                fn: (state: unknown) => unknown,
+              ) =>
+                check(
+                  name,
+                  async () =>
+                    any.readLedger!.call(
+                      target,
+                      await reading(target),
+                      undefined,
+                      ["imports"],
+                    ),
+                  fn,
+                  () => original.call(target, context, fn),
+                );
+            if (property === "change" && "list" in target)
+              return (
+                context: AccessContext,
+                fn: (state: unknown) => unknown,
+              ) =>
+                check(
+                  name,
+                  async () => ({
+                    references: (
+                      (await any.list!.call(
+                        target,
+                        await reading(target),
+                      )) as BalanceReference[]
+                    ).map(({ accountId, ...rest }) => ({
+                      ...rest,
+                      id: accountId,
+                    })),
+                  }),
+                  fn,
+                  () => original.call(target, context, fn),
+                );
+            if (property === "change")
+              return (
+                context: AccessContext,
+                fn: (state: unknown) => unknown,
+              ) =>
+                check(
+                  name,
+                  async () => any.read!.call(target, await reading(target)),
+                  fn,
+                  () => original.call(target, context, fn),
+                );
+            if (property === "changeWithLedger")
+              return (
+                context: AccessContext,
+                ledgerContext: AccessContext,
+                fn: (state: unknown, ledger: unknown) => unknown,
+              ) => {
+                const ledger = (target as unknown as { ledger: PostgresLedger })
+                  .ledger;
+                return check(
+                  name,
+                  async () => ({
+                    sharing: await any.read!.call(
+                      target,
+                      await reading(target),
+                    ),
+                    ledger: await ledger.readLedger(
+                      await workspace.authorize(session, "ledger:read"),
+                      undefined,
+                      ["imports"],
+                    ),
+                  }),
+                  (both: { sharing: unknown; ledger: unknown }) =>
+                    fn(both.sharing, both.ledger),
+                  () => original.call(target, context, ledgerContext, fn),
+                );
+              };
+            return original.bind(target);
+          },
+        });
+      const app = build(pool, parity);
+      const v = workspace.start().token;
+      session = v;
+      const owner = await workspace.authorize(v, "accounts:read");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [owner.tenantId, owner.actorId],
+      );
+      const account = await app.accounts.create(v, details, randomUUID());
+      const other = await app.accounts.create(v, details, randomUUID());
+      const broker = await app.accounts.create(
+        v,
+        { ...details, type: "investment" },
+        randomUUID(),
+      );
+      // Balances and movements.
+      await app.balances.setReference(v, account.id, {
+        version: null,
+        date: "2026-10-01",
+        amount: "1000.00",
+        note: "",
+      });
+      const label = await app.ledger.saveLabel(v, {
+        name: "Mercado sintético",
+        type: "category",
+        icon: "shopping",
+        parentId: null,
+      });
+      const spent = await app.ledger.create(v, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "33.33", categoryId: label.id }),
+      });
+      const edited = await app.ledger.update(v, spent.id, {
+        version: spent.version,
+        details: entry(account.id, { amount: "33.34", categoryId: label.id }),
+      });
+      const out = await app.ledger.create(v, {
+        requestId: randomUUID(),
+        details: entry(account.id, { amount: "50.00", date: "2026-11-03" }),
+      });
+      const inn = await app.ledger.create(v, {
+        requestId: randomUUID(),
+        details: entry(other.id, {
+          kind: "income",
+          amount: "50.00",
+          date: "2026-11-03",
+        }),
+      });
+      const linked = await app.ledger.linkTransfer(v, {
+        outflowId: out.id,
+        inflowId: inn.id,
+        outflowVersion: out.version,
+        inflowVersion: inn.version,
+      });
+      await app.ledger.unlinkTransfer(v, linked.id);
+      await app.ledger.saveRate(v, {
+        currency: "USD",
+        date: "2026-11-01",
+        rate: "5.4321",
+        source: "Sintética",
+      });
+      const view = await app.ledger.saveView(v, {
+        name: "Visão de paridade",
+        filters: {},
+      });
+      await app.ledger.removeView(v, view.id);
+      await app.ledger.remove(v, edited.id, { version: edited.version });
+      // Cards.
+      const card = await app.cards.create(v, {
+        nickname: "Cartão de cenário",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 10,
+        dueDay: 20,
+        creditLimit: "1000.00",
+        payAccountId: account.id,
+        currency: "BRL",
+      });
+      const purchase = await app.cards.addCharge(v, card.id, {
+        requestId: randomUUID(),
+        details: {
+          kind: "purchase",
+          date: "2026-10-05",
+          description: "Compra de cenário",
+          merchant: "Loja",
+          amount: "100.00",
+          installments: 3,
+          installmentNumber: null,
+          firstCycle: "2026-10",
+          categoryId: null,
+          refundOf: null,
+        },
+      });
+      await app.cards.addCharge(v, card.id, {
+        requestId: randomUUID(),
+        details: {
+          kind: "refund",
+          date: "2026-10-06",
+          description: "Estorno de cenário",
+          merchant: "Loja",
+          amount: "10.00",
+          installments: 1,
+          installmentNumber: null,
+          firstCycle: "2026-10",
+          categoryId: null,
+          refundOf: purchase.id,
+        },
+      });
+      await app.cards.update(v, card.id, {
+        action: "archive",
+        version: card.version,
+        archived: true,
+      });
+      // Planning.
+      const goal = await app.planning.createGoal(v, {
+        kind: "goal",
+        name: "Meta de cenário",
+        target: "600.00",
+        deadline: "2027-05-10",
+        priority: 1,
+        accountId: account.id,
+        categoryId: null,
+        emergencyMonths: null,
+        essentialCategoryIds: [],
+        essentialMonthly: null,
+      });
+      await app.planning.changeGoal(v, goal.id, {
+        action: "contribute",
+        version: goal.version,
+        requestId: randomUUID(),
+        date: "2026-11-02",
+        amount: "12.34",
+        note: "",
+      });
+      await app.planning.createBudget(v, {
+        name: "Limite de cenário",
+        categoryId: label.id,
+        limit: "500.00",
+        startMonth: "2026-11",
+        carryOver: "reset",
+        cardBase: "consumption",
+        alertPercent: 80,
+      });
+      const recurrence = await app.planning.createRecurrence(v, {
+        name: "Aluguel de cenário",
+        kind: "expense",
+        amount: "1500.00",
+        amountType: "fixed",
+        unit: "month",
+        interval: 1,
+        startDate: "2026-01-05",
+        endDate: null,
+        accountId: account.id,
+        categoryId: null,
+        active: true,
+      });
+      await app.planning.changeRecurrence(v, recurrence.id, {
+        action: "skip",
+        version: recurrence.version,
+        date: "2026-12-05",
+      });
+      const a = await app.planning.createEnvelope(v, {
+        name: "Envelope A",
+        categoryIds: [],
+      });
+      const b = await app.planning.createEnvelope(v, {
+        name: "Envelope B",
+        categoryIds: [],
+      });
+      const allocated = await app.planning.changeEnvelope(v, a.id, {
+        action: "allocate",
+        version: a.version,
+        month: "2026-11",
+        amount: "100.00",
+      });
+      await app.planning.changeEnvelope(v, a.id, {
+        action: "move",
+        version: allocated.version,
+        month: "2026-11",
+        amount: "33.33",
+        toId: b.id,
+      });
+      // Investments.
+      const asset = await app.investments.createAsset(v, {
+        name: "Ativo de cenário",
+        ticker: "CENA3",
+        assetClass: "stock",
+        listed: true,
+        currency: "BRL",
+      });
+      const operation = await app.investments.addOperation(v, {
+        assetId: asset.id,
+        accountId: broker.id,
+        type: "buy",
+        date: "2026-10-01",
+        quantity: "7",
+        unitPrice: null,
+        grossTotal: "100.00",
+        costs: "1.11",
+        note: "",
+        recordQuote: true,
+      });
+      await app.investments.removeOperation(v, operation.id);
+      // Sharing, settled with a reimbursement in the same unit of work.
+      const shared = await app.sharing.create(v, {
+        requestId: randomUUID(),
+        entryId: null,
+        description: "Partilha de cenário",
+        date: "2026-11-01",
+        total: "90.00",
+        method: "equal",
+        paidBy: "__me__",
+        participants: [
+          { person: "__me__", value: null },
+          { person: "Pessoa Sintética", value: null },
+        ],
+      });
+      await app.sharing.settle(v, shared.id, {
+        requestId: randomUUID(),
+        person: "Pessoa Sintética",
+        amount: "45.00",
+        accountId: account.id,
+        date: "2026-11-04",
+      });
+      // Reconciliation and reports.
+      const conference = await app.reconciliations.start(v, {
+        requestId: randomUUID(),
+        accountId: other.id,
+        from: "2026-11-01",
+        to: "2026-11-05",
+        statementBalance: "10.00",
+      });
+      await app.reconciliations.remove(v, conference.id);
+      await app.reports.saveVersion(v, {
+        type: "summary",
+        from: "2026-10-01",
+        to: "2026-10-31",
+      });
+      expect(failures).toEqual([]);
+    });
+
+    it("rebuilds from the synced collections exactly the state every read model receives on the server", async () => {
+      const app = build();
+      const tenantId = await tenantOf(s);
+      const all = Object.keys(syncCollections).join(",");
+      const synced = (await app.sync.snapshot(s, { collections: all }))
+        .collections as Record<string, Record<string, unknown>[]>;
+      const ctx = (capability: AccountCapability) =>
+        workspace.authorize(s, capability);
+      const sorted = (value: unknown) =>
+        Object.fromEntries(
+          Object.entries(
+            JSON.parse(JSON.stringify(value)) as Record<string, unknown>,
+          ).map(([key, list]) => [
+            key,
+            Array.isArray(list)
+              ? [...list].sort((a, b) =>
+                  String(a.id).localeCompare(String(b.id)),
+                )
+              : list,
+          ]),
+        );
+      const ledger = await app.ledgerRepo.readLedger(
+        await ctx("ledger:read"),
+        undefined,
+        ["imports"],
+      );
+      const { requests, ...ledgerState } = ledger;
+      void requests;
+      expect(
+        sorted({
+          entries: (synced["ledger.entries"] as unknown as EntryRecord[]).map(
+            (record) => entryFromRecord(record, tenantId),
+          ),
+          labels: synced["ledger.labels"],
+          rules: synced["ledger.rules"],
+          views: synced["ledger.views"],
+          batches: synced["ledger.batches"],
+          rates: synced["ledger.rates"],
+          dismissals: synced["ledger.reviewDismissals"],
+          attachments: synced["ledger.attachments"],
+          reconciliations: synced["ledger.reconciliations"],
+          imports: synced["ledger.imports"],
+        }),
+      ).toEqual(sorted(ledgerState));
+      expect(
+        sorted({
+          references: (
+            synced[
+              "balances.references"
+            ] as unknown as BalancesState["references"]
+          ).map(toBalanceReference),
+        }),
+      ).toEqual(
+        sorted({
+          references: await app.repos.balanceRepo.list(
+            await ctx("balances:read"),
+          ),
+        }),
+      );
+      expect(
+        sorted({
+          cards: synced["cards.cards"],
+          charges: synced["cards.charges"],
+          obligations: synced["cards.obligations"],
+        }),
+      ).toEqual(sorted(await app.repos.cardRepo.read(await ctx("cards:read"))));
+      expect(
+        sorted({
+          budgets: synced["planning.budgets"],
+          goals: synced["planning.goals"],
+          recurrences: synced["planning.recurrences"],
+          scenarios: synced["planning.scenarios"],
+          dismissals: synced["planning.dismissals"],
+          envelopes: synced["planning.envelopes"],
+        }),
+      ).toEqual(
+        sorted(await app.repos.planningRepo.read(await ctx("planning:read"))),
+      );
+      expect(
+        sorted(
+          investmentsFromStored({
+            assets: synced["investments.assets"],
+            declarations: synced["investments.declarations"],
+            quotes: synced["investments.quotes"],
+            incomes: synced["investments.incomes"],
+            items: synced["investments.netWorthItems"],
+            operations: synced["investments.operations"],
+            events: synced["investments.events"],
+          } as unknown as InvestmentsState),
+        ),
+      ).toEqual(
+        sorted(
+          await app.repos.investmentRepo.read(await ctx("investments:read")),
+        ),
+      );
+      expect(
+        sorted({
+          expenses: synced["sharing.expenses"]!.map((item) =>
+            openSharing(item as never),
+          ),
+          obligations: synced["sharing.obligations"]!.map((item) =>
+            openSharing(item as never),
+          ),
+        }),
+      ).toEqual(
+        sorted(await app.repos.sharingRepo.read(await ctx("sharing:read"))),
+      );
+      const reports = await app.repos.reportsRepo.read(
+        await ctx("reports:read"),
+      );
+      expect(
+        sorted({
+          versions: synced["reports.versions"],
+          schedules: synced["reports.schedules"],
+          closings: synced["reports.closings"],
+        }),
+      ).toEqual(
+        sorted({
+          // Report content stays online-only: everything else matches.
+          versions: reports.versions.map(({ document, ...rest }) => {
+            void document;
+            return rest;
+          }),
+          schedules: reports.schedules,
+          closings: reports.closings,
+        }),
+      );
+      expect(
+        sorted({
+          notifications: synced["notifications.notifications"],
+          preferences: synced["notifications.preferences"],
+        }),
+      ).toEqual(
+        sorted(
+          await app.repos.notificationsRepo.read(
+            await ctx("notifications:read"),
+          ),
+        ),
+      );
     });
 
     it("erases the log and the cursor with the tenant", async () => {

@@ -1,3 +1,4 @@
+import { normalizeAssetClass } from "./portfolio";
 import type { CorporateEvent, Operation } from "./performance";
 import type {
   Asset,
@@ -16,4 +17,11 @@ export interface InvestmentsState {
   items: NetWorthItem[];
   operations: Operation[];
   events: CorporateEvent[];
+}
+
+/** Records written before ON and PN shares merged into one class read as that class. */
+export function investmentsFromStored(state: InvestmentsState) {
+  for (const asset of state.assets)
+    asset.assetClass = normalizeAssetClass(asset.assetClass);
+  return state;
 }
