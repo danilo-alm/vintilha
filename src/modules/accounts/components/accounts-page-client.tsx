@@ -23,14 +23,14 @@ import { AccountCard } from "@/modules/accounts/components/account-card";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { AccountOrder } from "@/modules/accounts/components/account-order";
 import { AccountsPageSkeleton } from "@/modules/accounts/components/accounts-page-skeleton";
-import { useAccountsQuery, useBalancesQuery } from "@/lib/private-query";
+import { useAccounts, useBalances } from "@/lib/entity-selectors";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { accountsPage } from "@/modules/accounts/read-models/accounts-page";
 
 export function AccountsPageClient() {
   const searchParams = useSearchParams();
-  const accountsQuery = useAccountsQuery();
-  const balancesQuery = useBalancesQuery();
+  const accountsQuery = useAccounts();
+  const balancesQuery = useBalances();
   const t = useTranslations("PersistentAccounts");
   const b = useTranslations("Balances");
   const extras = useTranslations("AccountsExtras");
@@ -38,9 +38,10 @@ export function AccountsPageClient() {
   const accounts = accountsQuery.data;
   const summaries = balancesQuery.data;
 
-  if (accountsQuery.isError || balancesQuery.isError) {
+  if (accountsQuery.error || balancesQuery.error) {
     const retry = () => {
-      void Promise.all([accountsQuery.refetch(), balancesQuery.refetch()]);
+      accountsQuery.retry();
+      balancesQuery.retry();
     };
     return (
       <div className="space-y-3">

@@ -9,6 +9,7 @@ import {
   type AccountDetails,
   type AccountRecord,
 } from "../domain/account";
+import { accountList } from "../read-models/accounts-page";
 import {
   archiveAccount,
   editAccount,
@@ -48,12 +49,7 @@ export class Accounts {
 
   async list(session: string | undefined) {
     const context = await this.access.authorize(session, "accounts:read");
-    return (await this.repository.list(context))
-      .map(presentAccount)
-      .sort(
-        (a, b) =>
-          a.sortOrder - b.sortOrder || a.nickname.localeCompare(b.nickname),
-      );
+    return accountList(await this.repository.list(context));
   }
   /** Saves the order chosen by the user; a stale version rejects the whole list. */
   async reorder(session: string | undefined, input: unknown) {

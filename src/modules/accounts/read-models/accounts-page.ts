@@ -1,4 +1,9 @@
 import {
+  presentAccount,
+  type Account,
+  type AccountRecord,
+} from "../domain/account";
+import {
   presentationCurrency,
   type CurrencyCode,
 } from "@/modules/currencies/domain/fx";
@@ -59,4 +64,18 @@ export function accountsPage<A extends ListedAccount, S extends AccountBalance>(
     missingCurrencies: [...new Set(withoutRate.map((item) => item.currency))],
     hasConverted: known.some((item) => item.currency !== presentationCurrency),
   };
+}
+
+/** Accounts as the lists show them: manual order first, then by nickname. */
+export function accountList(
+  accounts: readonly (
+    Account | (AccountRecord & { id: string; version: number })
+  )[],
+) {
+  return accounts
+    .map((account) => presentAccount({ tenantId: "", ...account } as Account))
+    .sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder || a.nickname.localeCompare(b.nickname),
+    );
 }

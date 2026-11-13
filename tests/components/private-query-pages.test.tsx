@@ -1,10 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { EntityStore } from "@/lib/entity-store";
 import { AccountsPageClient } from "@/modules/accounts/components/accounts-page-client";
 import { TransactionsPageClient } from "@/modules/transactions/components/transactions-page-client";
-import { invalidatePrivateMutation } from "@/lib/private-query";
-import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import type { LedgerQueryResult } from "@/lib/private-query";
 import { jsonResponse, navigation, Providers, renderUi } from "./render";
@@ -35,29 +34,6 @@ const account: AccountView = {
   sortOrder: 0,
 };
 
-function summary(balance: string): BalanceSummary {
-  return {
-    accountId: account.id,
-    status: "calculated",
-    reference: {
-      date: "2026-01-01",
-      amount: "100.00",
-      note: "synthetic test balance",
-      version: 1,
-      recordedAt: "2026-01-01T12:00:00.000Z",
-    },
-    balance,
-    currency: "BRL",
-    presentation: balance,
-    statement: null,
-    movementsCounted: 0,
-    movementsBeforeReference: 0,
-    pendingCount: 0,
-    pendingAmount: "0.00",
-    latestMovement: null,
-  };
-}
-
 const ledgerResult = {
   filters: { status: "pending" },
   entries: [],
@@ -75,28 +51,62 @@ const ledgerResult = {
   },
 } as unknown as LedgerQueryResult;
 
-it("renders account balances from the query cache and updates after invalidation", async () => {
-  let currentBalance = "100.00";
-  let accountReads = 0;
-  let balanceReads = 0;
+const accountRecord = {
+  id: account.id,
+  version: 1,
+  nickname: account.nickname,
+  institutionId: null,
+  type: "checking",
+  currency: "BRL",
+  favorite: false,
+  maskedIdentifier: null,
+  archived: false,
+  sortOrder: 0,
+};
+const reference = (amount: string, version = 1) => ({
+  id: account.id,
+  version,
+  date: "2026-01-01",
+  amount,
+  note: "synthetic test balance",
+  recordedAt: "2026-01-01T12:00:00.000Z",
+  history: [],
+});
+const snapshot = (collections: string) =>
+  jsonResponse({
+    cursor: 7,
+    collections: Object.fromEntries(
+      collections
+        .split(",")
+        .map((name) => [
+          name,
+          name === "accounts.accounts"
+            ? [accountRecord]
+            : name === "balances.references"
+              ? [reference("100.00")]
+              : [],
+        ]),
+    ),
+  });
+
+it("renders account balances from the synced entities, reads them once and updates after a write", async () => {
+  const snapshots: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/accounts") {
-      accountReads += 1;
-      return jsonResponse({ accounts: [account] });
-    }
-    if (url === "/api/accounts/balances") {
-      balanceReads += 1;
-      return jsonResponse([summary(currentBalance)]);
+    const url = new URL(String(input), "http://vintilha.test");
+    if (url.pathname === "/api/sync/snapshot") {
+      snapshots.push(url.searchParams.get("collections")!);
+      return snapshot(url.searchParams.get("collections")!);
     }
     throw new Error(`Unexpected query ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
 
+  const entityStore = new EntityStore();
   const queryClient = makeClient();
   const view = renderUi(<AccountsPageClient />, {
     locale: "pt-BR",
     queryClient,
+    entityStore,
   });
   await waitFor(() =>
     expect(screen.getAllByText(/100,00/).length).toBeGreaterThan(0),
@@ -104,44 +114,59 @@ it("renders account balances from the query cache and updates after invalidation
   expect(screen.getByText("Contas")).toBeInTheDocument();
 
   view.rerender(
-    <Providers locale="pt-BR" queryClient={queryClient}>
+    <Providers
+      locale="pt-BR"
+      queryClient={queryClient}
+      entityStore={entityStore}
+    >
       <AccountsPageClient />
     </Providers>,
   );
-  await waitFor(() => {
-    expect(accountReads).toBe(1);
-    expect(balanceReads).toBe(1);
-  });
+  // Every collection the page needs was read once; a revisit reads nothing.
+  await waitFor(() =>
+    expect(snapshots.flatMap((item) => item.split(",")).sort()).toEqual(
+      [
+        "accounts.accounts",
+        "balances.references",
+        "ledger.entries",
+        "ledger.rates",
+        "ledger.reconciliations",
+      ].sort(),
+    ),
+  );
 
-  currentBalance = "125.00";
-  await invalidatePrivateMutation(queryClient, "/api/ledger/entries", "POST");
+  // A confirmed write answers with its entities; the balance changes without another read.
+  act(() =>
+    entityStore.applyWrite({
+      cursor: 7,
+      changes: [
+        {
+          collection: "balances.references",
+          id: account.id,
+          version: 2,
+          op: "upsert",
+          entity: reference("125.00", 2),
+        },
+      ],
+    }),
+  );
   await waitFor(() =>
     expect(screen.getAllByText(/125,00/).length).toBeGreaterThan(0),
   );
   expect(screen.queryByText(/100,00/)).not.toBeInTheDocument();
-  expect(balanceReads).toBe(2);
+  expect(fetchMock).toHaveBeenCalledTimes(snapshots.length);
 });
 
-it("shows an error instead of cached account values when a refresh fails", async () => {
-  let failBalances = false;
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/accounts") return jsonResponse({ accounts: [account] });
-    if (url === "/api/accounts/balances")
-      return failBalances
-        ? jsonResponse({ error: "unavailable" }, 503)
-        : jsonResponse([summary("100.00")]);
-    throw new Error(`Unexpected query ${url}`);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  const queryClient = makeClient();
-  renderUi(<AccountsPageClient />, { locale: "en", queryClient });
-  await waitFor(() =>
-    expect(screen.getAllByText(/100\.00/).length).toBeGreaterThan(0),
+it("shows an error instead of values when the synced entities cannot be read", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => jsonResponse({ error: "unavailable" }, 503)),
   );
-  failBalances = true;
-  await queryClient.invalidateQueries({ queryKey: ["private", "balances"] });
+  renderUi(<AccountsPageClient />, {
+    locale: "en",
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+  });
   await waitFor(() =>
     expect(screen.getByText(/Try again or sign in/)).toBeInTheDocument(),
   );
