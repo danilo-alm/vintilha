@@ -1,13 +1,19 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { OverviewPageClient } from "@/modules/overview/components/overview-page-client";
-import { privateQueryKeys } from "@/lib/private-query";
+import { EntityStore } from "@/lib/entity-store";
 import { jsonResponse, navigation, Providers, renderUi } from "./render";
 
 const clients: QueryClient[] = [];
-afterEach(() => clients.splice(0).forEach((client) => client.clear()));
-
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-10T15:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  clients.splice(0).forEach((client) => client.clear());
+});
 function makeClient() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
@@ -21,109 +27,91 @@ const skeleton = (
     Loading
   </div>
 );
-const result = {
-  accounts: [
-    { id: "synthetic-account", nickname: "Conta sintética", currency: "BRL" },
+const account = (id: string, nickname: string) => ({
+  id,
+  version: 1,
+  nickname,
+  institutionId: null,
+  type: "checking",
+  currency: "BRL",
+  favorite: false,
+  maskedIdentifier: null,
+  archived: false,
+  sortOrder: 0,
+});
+const base: Record<string, unknown[]> = {
+  "accounts.accounts": [
+    account("0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a", "Conta sintética"),
+    account("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b", "Outra conta sintética"),
   ],
-  labels: [],
-  data: {
-    month: "2026-11",
-    today: "2026-11-10",
-    period: { from: "2026-11-01", to: "2026-11-10" },
-    reference: { from: "2026-10-01", to: "2026-10-10" },
-    inProgress: true,
-    totals: { income: "20.00", expense: "10.00", result: "10.00" },
-    comparison: { income: null, expense: null, result: null },
-    unconverted: 0,
-    invoices: { hasCards: false, more: 0, rows: [] },
-    agenda: [],
-    review: { total: 0, byType: {} },
-    budget: null,
-    goals: [],
-    netWorth: [],
-    categories: [],
-    merchants: [],
-  },
-  monthly: [],
-  balance: {
-    knownCount: 1,
-    total: "1000.00",
-    missing: 0,
-    beforeReference: 0,
-  },
+  "balances.references": [
+    {
+      id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+      version: 1,
+      date: "2026-01-01",
+      amount: "1000.00",
+      note: "",
+      recordedAt: "2026-01-01T12:00:00.000Z",
+      history: [],
+    },
+  ],
 };
+function serve(collections: Record<string, unknown[]>, failing = () => false) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (failing()) return jsonResponse({ error: "unavailable" }, 503);
+    const names = new URL(String(input), "http://vintilha.test").searchParams
+      .get("collections")!
+      .split(",");
+    return jsonResponse({
+      cursor: 1,
+      collections: Object.fromEntries(
+        names.map((name) => [name, collections[name] ?? []]),
+      ),
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
-it("uses a separate private query for each overview month and account filter", async () => {
-  const requested: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      requested.push(String(input));
-      expect(init).toMatchObject({
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      return jsonResponse(result);
-    }),
-  );
+it("computes each month and account filter from the synced entities without new reads", async () => {
+  const fetchMock = serve(base);
   const client = makeClient();
-  const first = { month: "2026-11", accountId: "synthetic-account" };
+  const entityStore = new EntityStore();
+  const first = {
+    month: "2026-11",
+    accountId: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+  };
   const view = renderUi(
     <OverviewPageClient input={first} skeleton={skeleton} />,
-    { queryClient: client, locale: "pt-BR" },
+    { queryClient: client, entityStore, locale: "pt-BR" },
   );
   expect(screen.getByRole("status")).toHaveAttribute("data-page-skeleton");
   await waitFor(() =>
     expect(screen.getAllByText(/1\.000,00/u).length).toBeGreaterThan(0),
   );
-  expect(requested).toEqual([
-    "/api/overview/page?accountIds=synthetic-account&month=2026-11",
-  ]);
-
-  view.rerender(
-    <Providers queryClient={client} locale="pt-BR">
-      <OverviewPageClient
-        input={{ month: "2026-10", accountIds: ["synthetic-account"] }}
-        skeleton={skeleton}
-      />
-    </Providers>,
-  );
-  await waitFor(() => expect(requested).toHaveLength(2));
-  expect(requested[1]).toBe(
-    "/api/overview/page?accountIds=synthetic-account&month=2026-10",
-  );
-
-  view.rerender(
-    <Providers queryClient={client} locale="pt-BR">
-      <OverviewPageClient input={first} skeleton={skeleton} />
-    </Providers>,
-  );
-  expect(screen.getAllByText(/1\.000,00/u).length).toBeGreaterThan(0);
-  expect(requested).toHaveLength(2);
+  const reads = fetchMock.mock.calls.length;
+  for (const input of [
+    { month: "2026-10", accountIds: ["0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a"] },
+    first,
+  ]) {
+    view.rerender(
+      <Providers queryClient={client} entityStore={entityStore} locale="pt-BR">
+        <OverviewPageClient input={input} skeleton={skeleton} />
+      </Providers>,
+    );
+    expect(screen.getAllByText(/1\.000,00/u).length).toBeGreaterThan(0);
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(reads);
 });
 
-it("hides stale overview values after an error and retries in English", async () => {
-  let failing = false;
-  let reads = 0;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => {
-      reads += 1;
-      return failing
-        ? jsonResponse({ error: "unavailable" }, 503)
-        : jsonResponse(result);
-    }),
-  );
-  const client = makeClient();
+it("shows no values when the entities cannot be read, and retries in English", async () => {
+  let failing = true;
+  serve(base, () => failing);
   renderUi(<OverviewPageClient input={{}} skeleton={skeleton} />, {
-    queryClient: client,
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
     locale: "en",
   });
-  await waitFor(() =>
-    expect(screen.getAllByText(/1,000\.00/u).length).toBeGreaterThan(0),
-  );
-  failing = true;
-  await client.invalidateQueries({ queryKey: privateQueryKeys.overview("") });
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
       "The overview could not be loaded",
@@ -135,33 +123,50 @@ it("hides stale overview values after an error and retries in English", async ()
   await waitFor(() =>
     expect(screen.getAllByText(/1,000\.00/u).length).toBeGreaterThan(0),
   );
-  expect(reads).toBe(3);
 });
 
-it("renders only invoice summary rows supplied by the overview response", async () => {
-  const invoice = {
-    cardId: "synthetic-card",
-    nickname: "Cartão sintético",
-    institutionId: null,
-    cycle: "2026-11",
-    amount: "42.00",
-    due: "2026-11-20",
-    status: "open",
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      jsonResponse({
-        ...result,
-        data: {
-          ...result.data,
-          invoices: { hasCards: true, more: 2, rows: [invoice] },
-        },
-      }),
-    ),
-  );
+it("lists the open invoice of a card once, as a link to it", async () => {
+  serve({
+    ...base,
+    "cards.cards": [
+      {
+        id: "synthetic-card",
+        version: 1,
+        nickname: "Cartão sintético",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 15,
+        dueDay: 25,
+        creditLimit: null,
+        payAccountId: null,
+        currency: "BRL",
+        archived: false,
+      },
+    ],
+    "cards.charges": [
+      {
+        id: "synthetic-charge",
+        version: 1,
+        cardId: "synthetic-card",
+        kind: "purchase",
+        date: "2026-11-05",
+        description: "Compra sintética",
+        merchant: "Loja",
+        amount: "42.00",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: "2026-11",
+        categoryId: null,
+        refundOf: null,
+        requestId: null,
+        planGroupId: null,
+      },
+    ],
+  });
   renderUi(<OverviewPageClient input={{}} skeleton={skeleton} />, {
     queryClient: makeClient(),
+    entityStore: new EntityStore(),
     locale: "pt-BR",
   });
   await waitFor(() =>
@@ -170,35 +175,22 @@ it("renders only invoice summary rows supplied by the overview response", async 
     ).toBeVisible(),
   );
   expect(screen.getAllByText("Cartão sintético")).toHaveLength(1);
-  expect(screen.getByRole("link", { name: "Abrir cartões" })).toHaveTextContent(
-    "Mais 2",
-  );
+  expect(screen.getAllByText(/42,00/u).length).toBeGreaterThan(0);
 });
 
-it("changes account filters through the client router and reuses the earlier filter", async () => {
-  const accounts = [
-    ...result.accounts,
-    {
-      id: "synthetic-second",
-      nickname: "Outra conta sintética",
-      currency: "BRL",
-    },
-  ];
-  const requested: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
-      requested.push(String(input));
-      return jsonResponse({ ...result, accounts });
-    }),
-  );
+it("changes account filters through the client router and computes each one locally", async () => {
+  const fetchMock = serve(base);
   const client = makeClient();
+  const entityStore = new EntityStore();
   const view = renderUi(
     <OverviewPageClient
-      input={{ month: "2026-11", accountIds: ["synthetic-account"] }}
+      input={{
+        month: "2026-11",
+        accountIds: ["0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a"],
+      }}
       skeleton={skeleton}
     />,
-    { queryClient: client, locale: "en" },
+    { queryClient: client, entityStore, locale: "en" },
   );
   await waitFor(() =>
     expect(
@@ -207,35 +199,23 @@ it("changes account filters through the client router and reuses the earlier fil
   );
   fireEvent.submit(screen.getByRole("form", { name: "Accounts analyzed" }));
   expect(navigation.router.push).toHaveBeenCalledWith(
-    "/app?month=2026-11&accountIds=synthetic-account",
+    "/app?month=2026-11&accountIds=0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
   );
-
+  const reads = fetchMock.mock.calls.length;
   view.rerender(
-    <Providers queryClient={client} locale="en">
+    <Providers queryClient={client} entityStore={entityStore} locale="en">
       <OverviewPageClient
-        input={{ month: "2026-11", accountIds: ["synthetic-second"] }}
+        input={{
+          month: "2026-11",
+          accountIds: ["0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b"],
+        }}
         skeleton={skeleton}
       />
     </Providers>,
-  );
-  await waitFor(() => expect(requested).toHaveLength(2));
-  await waitFor(() =>
-    expect(
-      screen.getByRole("form", { name: "Accounts analyzed" }),
-    ).toBeVisible(),
   );
   fireEvent.submit(screen.getByRole("form", { name: "Accounts analyzed" }));
   expect(navigation.router.push).toHaveBeenLastCalledWith(
-    "/app?month=2026-11&accountIds=synthetic-second",
+    "/app?month=2026-11&accountIds=0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
   );
-
-  view.rerender(
-    <Providers queryClient={client} locale="en">
-      <OverviewPageClient
-        input={{ month: "2026-11", accountIds: ["synthetic-account"] }}
-        skeleton={skeleton}
-      />
-    </Providers>,
-  );
-  expect(requested).toHaveLength(2);
+  expect(fetchMock).toHaveBeenCalledTimes(reads);
 });

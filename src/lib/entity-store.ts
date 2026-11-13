@@ -49,7 +49,8 @@ export class EntityStore {
   private readonly listeners = new Set<() => void>();
   private readonly pending = new Map<SyncCollection, Promise<void>>();
   private catchingUp: Promise<void> | null = null;
-  private cleared = false;
+  /** Advances on each clear, so answers requested before it are dropped. */
+  private generation = 0;
 
   constructor(
     private readonly onFailure: (error: EntitySyncError) => void = () => {},
@@ -64,8 +65,8 @@ export class EntityStore {
     };
   };
 
-  private set(next: EntityState) {
-    if (this.cleared || next === this.state) return;
+  private set(next: EntityState, generation = this.generation) {
+    if (generation !== this.generation || next === this.state) return;
     this.state = next;
     for (const listener of this.listeners) listener();
   }
@@ -83,10 +84,11 @@ export class EntityStore {
       .map((name) => this.pending.get(name))
       .filter((item): item is Promise<void> => !!item);
     if (missing.length) {
+      const generation = this.generation;
       const load = getJson<SyncSnapshot>(
         `/api/sync/snapshot?collections=${missing.join(",")}`,
       )
-        .then((snapshot) => this.set(hydrate(this.state, snapshot)))
+        .then((snapshot) => this.set(hydrate(this.state, snapshot), generation))
         .catch((error: unknown) => {
           this.failed(error);
           throw error;
@@ -111,10 +113,11 @@ export class EntityStore {
   /** Reads the feed after the local cursor until it is current; a reset reloads the snapshot. */
   catchUp(): Promise<void> {
     if (this.catchingUp) return this.catchingUp;
+    const generation = this.generation;
     const run = async () => {
       for (;;) {
         const cursor = this.state.cursor;
-        if (cursor === null || this.cleared) return;
+        if (cursor === null || generation !== this.generation) return;
         const page = await getJson<SyncChangesPage>(
           `/api/sync/changes?since=${cursor}`,
         );
@@ -128,6 +131,7 @@ export class EntityStore {
         }
         this.set(
           advanceCursor(applyChanges(this.state, page.changes), page.cursor),
+          generation,
         );
         if (!page.hasMore) return;
       }
@@ -142,7 +146,7 @@ export class EntityStore {
 
   /** Logout, tenant change, expired session or another tab's notice: nothing is kept. */
   clear() {
-    this.cleared = true;
+    this.generation += 1;
     this.state = emptyEntityState();
     this.pending.clear();
     for (const listener of this.listeners) listener();

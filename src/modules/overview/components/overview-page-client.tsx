@@ -14,7 +14,7 @@ import {
   Rocket,
   Scale,
 } from "lucide-react";
-import { useOverviewPageQuery } from "@/lib/private-query";
+import { useOverviewPage } from "@/lib/entity-selectors";
 import { MetricCard } from "@/components/financial/metric-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -69,8 +69,8 @@ export function OverviewPageClient({
   const filters = new URLSearchParams();
   if (requested) filters.set("month", requested);
   for (const id of accountIds) filters.append("accountIds", id);
-  const query = useOverviewPageQuery(filters.toString());
-  if (query.isError)
+  const query = useOverviewPage(filters.toString());
+  if (query.error)
     return (
       <>
         <PageHeader title={a("overview")} />
@@ -79,7 +79,7 @@ export function OverviewPageClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {t("retry")}
           </button>

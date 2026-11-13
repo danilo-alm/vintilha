@@ -61,6 +61,10 @@ export function getPrivateEntityStore(scope: string, client: QueryClient) {
   }
   return browserEntityStore.store;
 }
+/** The tab's current entity store, for writes made outside React state (forms with fetch). */
+export function currentEntityStore() {
+  return browserEntityStore?.store;
+}
 const EntityStoreContext = createContext<EntityStore | null>(null);
 /** Provides a given entity store; the private area and tests use it. */
 export const EntityStoreProvider = EntityStoreContext.Provider;

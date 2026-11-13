@@ -31,6 +31,38 @@ import {
   cardPayments,
   cardsCollection,
 } from "@/modules/cards/read-models/cards";
+import { balancesOn } from "@/modules/balances/read-models/balances";
+import {
+  allCardInvoices,
+  cardOverview,
+} from "@/modules/cards/read-models/cards";
+import { incompleteImports } from "@/modules/imports/read-models/imports";
+import {
+  investmentsFromStored,
+  type InvestmentsState,
+} from "@/modules/investments/domain/state";
+import {
+  monthEnds,
+  netWorthSeriesView,
+} from "@/modules/investments/read-models/investments";
+import { overviewQuerySchema } from "@/modules/overview/contracts/validation";
+import {
+  overviewInput,
+  overviewMonth,
+  overviewPage,
+  overviewRequests,
+  overviewSummaries,
+  overviewSupport,
+} from "@/modules/overview/read-models/overview";
+import type { PlanningState } from "@/modules/planning/domain/state";
+import {
+  agendaView,
+  budgetsView,
+  goalsView,
+  liveState,
+  suggestionsView,
+} from "@/modules/planning/read-models/planning";
+import { reviewCounts, reviewItems } from "@/modules/review/read-models/review";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
 
@@ -206,5 +238,154 @@ export function useCardsCollection(month: string) {
       };
     },
     month,
+  );
+}
+
+const everything = [
+  "accounts.accounts",
+  "balances.references",
+  ...ledgerCollections,
+  "ledger.imports",
+  "cards.cards",
+  "cards.charges",
+  "cards.obligations",
+  "planning.budgets",
+  "planning.goals",
+  "planning.recurrences",
+  "planning.scenarios",
+  "planning.dismissals",
+  "planning.envelopes",
+  "investments.assets",
+  "investments.declarations",
+  "investments.quotes",
+  "investments.incomes",
+  "investments.netWorthItems",
+  "investments.operations",
+  "investments.events",
+] as const satisfies readonly SyncCollection[];
+
+export function planningStateOf(state: EntityState): PlanningState {
+  return {
+    budgets: list(state, "planning.budgets"),
+    goals: list(state, "planning.goals"),
+    recurrences: list(state, "planning.recurrences"),
+    scenarios: list(state, "planning.scenarios"),
+    dismissals: list(state, "planning.dismissals"),
+    envelopes: list(state, "planning.envelopes"),
+  } as PlanningState;
+}
+export function investmentsStateOf(state: EntityState): InvestmentsState {
+  return investmentsFromStored(
+    structuredClone({
+      assets: list(state, "investments.assets"),
+      declarations: list(state, "investments.declarations"),
+      quotes: list(state, "investments.quotes"),
+      incomes: list(state, "investments.incomes"),
+      items: list(state, "investments.netWorthItems"),
+      operations: list(state, "investments.operations"),
+      events: list(state, "investments.events"),
+    }) as InvestmentsState,
+  );
+}
+
+/** The private home for a query string, as `/api/overview/page` answers it. */
+export function overviewPageOf(
+  state: EntityState,
+  query: string,
+  today = todayInBrazil(),
+) {
+  const accounts = accountsOf(state);
+  const ledger = ledgerStateOf(state);
+  const support = overviewSupport(accounts, ledger.labels);
+  const empty = { ...support, data: null, monthly: [], balance: null };
+  if (!support.accounts.length) return empty;
+  const parsed = overviewQuerySchema.safeParse(
+    overviewInput(new URLSearchParams(query)),
+  );
+  if (!parsed.success) return empty;
+  try {
+    const plan = overviewRequests(today, parsed.data);
+    const ask = (filters: unknown) =>
+      ledgerQuery(ledger, accounts, filtersSchema.parse(filters));
+    const cards = cardsStateOf(state);
+    const payments = cardPayments(ledger.entries);
+    const invoices = allCardInvoices(cards, payments, today).cards;
+    const planning = planningStateOf(state);
+    const summaries = balancesOf(state, today);
+    const references = list<StoredBalanceReference>(
+      state,
+      "balances.references",
+    ).map(toBalanceReference);
+    const dates = monthEnds(today, plan.netWorthMonths);
+    const month = overviewMonth({
+      ...plan,
+      today,
+      current: ask(plan.current),
+      before: ask(plan.before),
+      cardOverview: cardOverview(cards, payments, today),
+      agenda: agendaView(
+        {
+          live: liveState(planning, ledger.entries),
+          ledger,
+          cards: invoices,
+          today,
+        },
+        plan.agenda,
+      ),
+      budgets: budgetsView(
+        { state: planning, ledger, charges: cards.charges, today },
+        { month: plan.month },
+      ),
+      goals: goalsView({ state: planning, ledger, summaries, today }),
+      series: netWorthSeriesView({
+        state: investmentsStateOf(state),
+        accounts,
+        cards: invoices,
+        dates,
+        balancesByDate: balancesOn(
+          {
+            accounts,
+            references,
+            entries: ledger.entries,
+            rates: ledger.rates,
+          },
+          dates,
+        ),
+      }),
+      queue: reviewCounts(
+        reviewItems({
+          state: ledger,
+          summaries,
+          incomplete: incompleteImports(ledger.imports),
+          suggestions: suggestionsView(planning, ledger),
+        }),
+      ),
+    });
+    return overviewPage({
+      accounts: support.accounts,
+      labels: support.labels,
+      month,
+      history: ask(plan.history),
+      summaries: overviewSummaries(
+        summaries,
+        support.accounts,
+        parsed.data.accountIds,
+      ),
+    });
+  } catch (error) {
+    if (
+      isApplicationFailure(error) &&
+      ["invalid", "notFound"].includes(error.code)
+    )
+      return empty;
+    throw error;
+  }
+}
+
+export function useOverviewPage(query: string) {
+  return useSelected(
+    everything,
+    (state) => overviewPageOf(state, query),
+    query,
   );
 }

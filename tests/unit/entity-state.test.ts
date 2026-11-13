@@ -160,4 +160,40 @@ describe("entity store", () => {
     store.clear();
     expect(store.getState()).toEqual(emptyEntityState());
   });
+
+  it("stays usable after being cleared and drops answers requested before it", async () => {
+    let answer: (value: Response) => void = () => {};
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            cursor: 2,
+            collections: { "ledger.entries": [entity("b", 1)] },
+          }),
+          { headers: { "content-type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const store = new EntityStore();
+    const stale = store.ensure(["ledger.entries"]);
+    store.clear();
+    await store.ensure(["ledger.entries"]);
+    answer(
+      new Response(
+        JSON.stringify({
+          cursor: 1,
+          collections: { "ledger.entries": [entity("a", 1)] },
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    await stale;
+    expect(entitiesOf(store.getState(), "ledger.entries")).toEqual([
+      entity("b", 1),
+    ]);
+  });
 });

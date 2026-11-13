@@ -1,6 +1,7 @@
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { cardOverview as cardOverviewOf } from "@/modules/cards/read-models/cards";
 import { addMonths, daysInMonth } from "@/modules/cards/domain/card";
+import { addDays } from "@/modules/planning/domain/calendar";
 import type {
   agendaView,
   budgetsView,
@@ -284,4 +285,106 @@ export function shareOfLargest(items: readonly { amount: string }[]) {
     new Money(largest).gt(0)
       ? new Money(amount).div(largest).times(100).toNumber()
       : 0;
+}
+
+/**
+ * What the home reads from each area for a month and account filter: the month and the same days
+ * of the previous one, six months of history, the next two weeks of agenda, the month's budgets and
+ * six months of net worth.
+ */
+export function overviewRequests(
+  today: string,
+  query: { month?: string; accountIds?: string[] },
+) {
+  const periods = monthPeriods(today, query.month);
+  const filter = query.accountIds ? { accountIds: query.accountIds } : {};
+  const accountIds = query.accountIds ?? [];
+  return {
+    ...periods,
+    current: { ...periods.period, ...filter },
+    before: { ...periods.reference, ...filter },
+    history: {
+      from: `${addMonths(periods.month, -5)}-01`,
+      to: periods.period.to,
+      ...(accountIds.length ? { accountIds } : {}),
+    },
+    agenda: { from: today, to: addDays(today, 14) },
+    netWorthMonths: 6,
+  };
+}
+
+/** Balances of the accounts shown on the home, within the account filter. */
+export function overviewSummaries<S extends { accountId: string }>(
+  summaries: readonly S[],
+  accounts: readonly { id: string }[],
+  accountIds: readonly string[] = [],
+) {
+  return summaries.filter(
+    (summary) =>
+      accounts.some((account) => account.id === summary.accountId) &&
+      (!accountIds.length || accountIds.includes(summary.accountId)),
+  );
+}
+
+/** Active accounts and labels the home's filters and forms need. */
+export function overviewSupport<
+  A extends {
+    id: string;
+    nickname: string;
+    currency: string;
+    archived: boolean;
+  },
+  L extends {
+    id: string;
+    name: string;
+    type: string;
+    icon: string;
+    parentId: string | null;
+  },
+>(accounts: readonly A[], labels: readonly L[]) {
+  const active = accounts
+    .filter((account) => !account.archived)
+    .map(
+      ({
+        id,
+        nickname,
+        currency,
+      }): Pick<A, "id" | "nickname" | "currency"> => ({
+        id,
+        nickname,
+        currency,
+      }),
+    );
+  return {
+    accounts: active,
+    labels: active.length
+      ? labels.map(
+          ({
+            id,
+            name,
+            type,
+            icon,
+            parentId,
+          }): Pick<L, "id" | "name" | "type" | "icon" | "parentId"> => ({
+            id,
+            name,
+            type,
+            icon,
+            parentId,
+          }),
+        )
+      : [],
+  };
+}
+
+/** The home's query string as the overview input: one month, and accounts from either key. */
+export function overviewInput(params: URLSearchParams) {
+  const months = params.getAll("month");
+  const accountIds = [
+    ...new Set([...params.getAll("accountIds"), ...params.getAll("accountId")]),
+  ];
+  return {
+    ...(months.length === 1 && months[0] ? { month: months[0] } : {}),
+    ...(accountIds.length ? { accountIds } : {}),
+  };
 }

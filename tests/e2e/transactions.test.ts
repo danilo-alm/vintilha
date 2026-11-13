@@ -124,7 +124,7 @@ describe("creating from a filtered list", () => {
   });
 });
 
-it("reuses module data on return and refreshes balances after a saved movement", async () => {
+it("reads entities once, never a projection route, and shows a saved movement and its balance without reloading", async () => {
   const { context, page } = await signedIn();
   const account = await seedAccount(context, {
     nickname: "Conta cache sintética · Instituto Brasileiro de Reservas",
@@ -137,23 +137,29 @@ it("reuses module data on return and refreshes balances after a saved movement",
   const { origin } = e2e();
   await applyDisplay(context, page, english);
 
-  const reads = { accounts: 0, balances: 0, ledger: 0 };
+  const reads = { projection: 0, snapshots: 0 };
   let documentNavigations = 0;
   page.on("request", (request) => {
     if (request.isNavigationRequest() && request.resourceType() === "document")
       documentNavigations += 1;
   });
+  // The screens compute from synced entities: the old projection routes are never read.
   await page.route("**/api/accounts**", async (route) => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
-    if (request.method() === "GET" && pathname === "/api/accounts")
-      reads.accounts += 1;
-    if (request.method() === "GET" && pathname === "/api/accounts/balances")
-      reads.balances += 1;
+    if (
+      request.method() === "GET" &&
+      ["/api/accounts", "/api/accounts/balances"].includes(pathname)
+    )
+      reads.projection += 1;
     await route.continue();
   });
   await page.route("**/api/ledger/entries**", async (route) => {
-    if (route.request().method() === "GET") reads.ledger += 1;
+    if (route.request().method() === "GET") reads.projection += 1;
+    await route.continue();
+  });
+  await page.route("**/api/sync/snapshot**", async (route) => {
+    reads.snapshots += 1;
     await route.continue();
   });
 
@@ -164,8 +170,7 @@ it("reuses module data on return and refreshes balances after a saved movement",
       exact: false,
     }),
   ).toBeVisible();
-  await expect.poll(() => reads.ledger).toBe(1);
-  await expect.poll(() => reads.accounts).toBe(1);
+  expect(reads.projection).toBe(0);
 
   await page.locator('aside nav a[href="/app/accounts"]').click();
   await ui(
@@ -177,7 +182,7 @@ it("reuses module data on return and refreshes balances after a saved movement",
   await ui(
     page.locator(`#account-${account.id}-primary`).getByText(/124,975\.00/u),
   ).toBeVisible();
-  await expect.poll(() => reads.balances).toBe(1);
+  const loaded = reads.snapshots;
 
   await page.goBack();
   await ui(
@@ -186,7 +191,7 @@ it("reuses module data on return and refreshes balances after a saved movement",
       exact: false,
     }),
   ).toBeVisible();
-  expect(reads).toEqual({ accounts: 1, balances: 1, ledger: 1 });
+  expect(reads).toEqual({ projection: 0, snapshots: loaded });
 
   const documentNavigationsBeforeSearch = documentNavigations;
   await page.getByPlaceholder("Search transactions").fill("cache");
@@ -202,7 +207,7 @@ it("reuses module data on return and refreshes balances after a saved movement",
       exact: false,
     }),
   ).toBeVisible();
-  await expect.poll(() => reads.ledger).toBe(2);
+  expect(reads).toEqual({ projection: 0, snapshots: loaded });
 
   await page.locator('aside nav a[href="/app/accounts"]').click();
   await ui(
@@ -215,7 +220,7 @@ it("reuses module data on return and refreshes balances after a saved movement",
       exact: false,
     }),
   ).toBeVisible();
-  expect(reads.ledger).toBe(2);
+  expect(reads).toEqual({ projection: 0, snapshots: loaded });
 
   await page
     .getByRole("button", { name: "New transaction", exact: true })
@@ -243,13 +248,13 @@ it("reuses module data on return and refreshes balances after a saved movement",
       exact: false,
     }),
   ).toBeVisible();
-  await expect.poll(() => reads.ledger).toBe(3);
 
   await page.locator('aside nav a[href="/app/accounts"]').click();
   await ui(
     page.locator(`#account-${account.id}-primary`).getByText(/124,935\.00/u),
   ).toBeVisible();
-  await expect.poll(() => reads.balances).toBe(2);
+  // The write's answer updated the list and the balance: nothing was loaded again.
+  expect(reads).toEqual({ projection: 0, snapshots: loaded });
 
   const open = async (href: string) => {
     const desktopLink = page.locator(`aside nav a[href="${href}"]`);

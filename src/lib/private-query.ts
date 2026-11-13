@@ -9,6 +9,7 @@ import type { Investments } from "@/modules/investments/application/investments"
 import type { Planning } from "@/modules/planning/application/planning";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { ImportBatch, Label } from "@/modules/transactions/domain/ledger";
+import { currentEntityStore } from "./private-query-client";
 import {
   privateMutationResources,
   privateQueryKeys,
@@ -190,15 +191,22 @@ export function useInvestmentsNetWorthQuery() {
   });
 }
 
-/** Invalidate after the server confirms the write. Aggregates always come from a fresh read. */
+/**
+ * After the server confirms a write. Screens on entities catch up through the change feed (writes
+ * through `useMutation` already applied their own answer); the others refresh their reads.
+ */
 export async function invalidatePrivateMutation(
   client: ReturnType<typeof useQueryClient>,
   path: string,
   method: string,
   body?: unknown,
 ) {
-  await Promise.all(
-    privateMutationResources(path, method, body).map(async (resource) => {
+  const entities = currentEntityStore();
+  await Promise.all([
+    privateMutationResources(path, method, body).length && entities
+      ? entities.catchUp()
+      : undefined,
+    ...privateMutationResources(path, method, body).map(async (resource) => {
       const queryKey = ["private", ...resource.split("/")];
       // Inactive results would otherwise flash old financial values on revisit.
       client.removeQueries({
@@ -207,7 +215,7 @@ export async function invalidatePrivateMutation(
       });
       await client.invalidateQueries({ queryKey, refetchType: "active" });
     }),
-  );
+  ]);
 }
 
 export { privateQueryKeys } from "./private-query-keys";
