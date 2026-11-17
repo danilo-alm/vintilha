@@ -163,6 +163,30 @@ describe("architecture boundaries", () => {
     );
     expect(offending.map((file) => name(file))).toEqual([]);
   });
+  it("mark the client screens a page renders as client modules", () => {
+    // A page under src/app renders these directly; without the directive the hook runs on the
+    // server and the screen fails before reading anything.
+    const pages = files.filter((file) => /\/page\.tsx$/u.test(file));
+    const rendered = new Set(
+      pages.flatMap((page) =>
+        [
+          ...read(page).matchAll(
+            /from\s+"@\/(modules\/[^"]+\/components\/[^"]+)"/gu,
+          ),
+        ].map((match) => join(src, `${match[1]}.tsx`)),
+      ),
+    );
+    const clientOnly =
+      /\buse(State|Effect|Reducer|Ref|Router|SearchParams|Pathname|Query|PrivatePageQuery|EntityStore|SyncedState)\(|from\s+"@\/lib\/(entity-selectors|private-query|private-page-query)"/u;
+    const offending = [...rendered].filter(
+      (file) =>
+        files.includes(file) &&
+        clientOnly.test(read(file)) &&
+        !/^\s*["']use client["']/u.test(read(file)),
+    );
+    expect(rendered.size).toBeGreaterThan(20);
+    expect(offending.map((file) => name(file))).toEqual([]);
+  });
   it("never connects to infrastructure through a hard-coded address", () => {
     const connection =
       /["'`](?:postgres(?:ql)?|s3|redis|mysql):\/\/[^"'`\s$]*@/u;
