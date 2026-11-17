@@ -12,9 +12,10 @@ import type { InvestmentsState } from "../domain/state";
 import {
   assetView,
   eventsView,
-  investmentsHome,
+  investmentsHomePage,
   monthEnds,
-  netWorthPage,
+  netWorthDates,
+  netWorthScreen,
   netWorthSeriesView,
   netWorthView,
   operationsView,
@@ -248,16 +249,27 @@ export class Investments {
   // ---- views ----
   /** The portfolio screen receives only the records and totals it renders. */
   async home(session: string | undefined) {
-    const view = await this.portfolio(session);
-    const series = await this.series(session);
-    return investmentsHome(view, series);
+    return investmentsHomePage(await this.state(session), this.runtime.today());
   }
 
   /** The net worth screen omits archived items and valuation histories from its response. */
   async netWorthPage(session: string | undefined) {
-    const view = await this.netWorth(session);
-    const series = await this.netWorthSeries(session);
-    return netWorthPage(view, series);
+    const today = this.runtime.today();
+    const accountContext = await this.access.authorize(
+      session,
+      "accounts:read",
+    );
+    return netWorthScreen({
+      state: await this.state(session),
+      accounts: await this.accounts.list(accountContext),
+      summaries: await this.balances.summaries(session),
+      cards: (await this.cards.allInvoices(session)).cards,
+      balancesByDate: await this.balances.balancesOn(
+        session,
+        netWorthDates(today),
+      ),
+      today,
+    });
   }
 
   async portfolio(session: string | undefined, input: unknown = {}) {

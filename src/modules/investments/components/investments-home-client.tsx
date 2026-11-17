@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useInvestmentsHomeQuery } from "@/lib/private-query";
+import { useInvestmentsHome } from "@/lib/entity-selectors";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { AssetForm } from "@/modules/investments/components/investment-forms";
 import {
@@ -37,7 +37,14 @@ import { Panel, Section } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { TableFrame } from "@/components/ui/table-frame";
 
-export function InvestmentsHomeClient({ skeleton }: { skeleton: ReactNode }) {
+export function InvestmentsHomeClient({
+  skeleton,
+  marketConfigured,
+}: {
+  skeleton: ReactNode;
+  /** Whether a market data source is configured on the server. */
+  marketConfigured: boolean;
+}) {
   const t = useTranslations("Investments");
   const extras = useTranslations("InvestmentsExtras");
   const format = useFormatter();
@@ -46,8 +53,8 @@ export function InvestmentsHomeClient({ skeleton }: { skeleton: ReactNode }) {
       dateStyle: "medium",
       timeZone: "UTC",
     });
-  const query = useInvestmentsHomeQuery();
-  if (query.isError)
+  const query = useInvestmentsHome();
+  if (query.error)
     return (
       <>
         <PageHeader title={t("title")} description={t("intro")} />
@@ -56,7 +63,7 @@ export function InvestmentsHomeClient({ skeleton }: { skeleton: ReactNode }) {
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {extras("retry")}
           </button>
@@ -64,7 +71,7 @@ export function InvestmentsHomeClient({ skeleton }: { skeleton: ReactNode }) {
       </>
     );
   if (!query.data) return skeleton;
-  const { view, series, marketConfigured } = query.data;
+  const { view, series } = query.data;
   const asset = (id: string) => view.assets.find((a) => a.id === id)!;
   const archived = view.assets.filter((a) => a.archived);
   const activeAssets = view.assets.filter((a) => !a.archived);

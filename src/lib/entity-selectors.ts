@@ -42,7 +42,10 @@ import {
   type InvestmentsState,
 } from "@/modules/investments/domain/state";
 import {
+  investmentsHomePage,
   monthEnds,
+  netWorthDates,
+  netWorthScreen,
   netWorthSeriesView,
 } from "@/modules/investments/read-models/investments";
 import { overviewQuerySchema } from "@/modules/overview/contracts/validation";
@@ -467,4 +470,63 @@ export function usePlanningPage<K extends PlanningPage>(
       ) as PlanningPageResult<K>,
     `${page}|${query}`,
   );
+}
+
+const investmentCollections = [
+  "investments.assets",
+  "investments.declarations",
+  "investments.quotes",
+  "investments.incomes",
+  "investments.netWorthItems",
+  "investments.operations",
+  "investments.events",
+] as const satisfies readonly SyncCollection[];
+
+/** The investments home, as `/api/investments/home` answers it (without the market status). */
+export function useInvestmentsHome() {
+  return useSelected(investmentCollections, (state) =>
+    investmentsHomePage(investmentsStateOf(state), todayInBrazil()),
+  );
+}
+
+/** The net worth screen, as `/api/investments/net-worth/page` answers it. */
+export function netWorthOf(state: EntityState, today = todayInBrazil()) {
+  const ledger = ledgerStateOf(state);
+  const accounts = accountsOf(state);
+  return netWorthScreen({
+    state: investmentsStateOf(state),
+    accounts,
+    summaries: balancesOf(state, today),
+    cards: allCardInvoices(
+      cardsStateOf(state),
+      cardPayments(ledger.entries),
+      today,
+    ).cards,
+    balancesByDate: balancesOn(
+      {
+        accounts,
+        references: list<StoredBalanceReference>(
+          state,
+          "balances.references",
+        ).map(toBalanceReference),
+        entries: ledger.entries,
+        rates: ledger.rates,
+      },
+      netWorthDates(today),
+    ),
+    today,
+  });
+}
+
+const netWorthCollections = [
+  ...new Set([
+    ...balanceCollections,
+    ...ledgerCollections,
+    ...cardCollections,
+    ...investmentCollections,
+  ]),
+];
+
+export function useNetWorth() {
+  return useSelected(netWorthCollections, (state) => netWorthOf(state));
 }

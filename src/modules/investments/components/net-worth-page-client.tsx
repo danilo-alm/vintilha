@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Building2, HandCoins, LineChart, Scale, Wallet } from "lucide-react";
-import { useInvestmentsNetWorthQuery } from "@/lib/private-query";
+import { useNetWorth } from "@/lib/entity-selectors";
 import { MetricCard } from "@/components/financial/metric-card";
 import { ActionButton } from "@/components/forms/action-button";
 import { Badge } from "@/components/ui/badge";
@@ -29,8 +29,8 @@ export function NetWorthPageClient({ skeleton }: { skeleton: ReactNode }) {
       dateStyle: "medium",
       timeZone: "UTC",
     });
-  const query = useInvestmentsNetWorthQuery();
-  if (query.isError)
+  const query = useNetWorth();
+  if (query.error)
     return (
       <>
         <PageHeader
@@ -43,7 +43,7 @@ export function NetWorthPageClient({ skeleton }: { skeleton: ReactNode }) {
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {extras("retry")}
           </button>

@@ -12,8 +12,11 @@ import {
 import type { InvestmentsState } from "@/modules/investments/domain/state";
 import {
   installmentsSum,
+  investmentsHomePage,
   marketReferencePrice,
   monthEnds,
+  netWorthDates,
+  netWorthScreen,
   portfolioView,
 } from "@/modules/investments/read-models/investments";
 import { sameDecimal } from "@/modules/transactions/read-models/amounts";
@@ -273,5 +276,47 @@ describe("investment read models", () => {
     expect(marketReferencePrice(12, valid)).toBeNull();
     expect(sameDecimal("10", "10.00")).toBe(true);
     expect(sameDecimal("abc", "10.00")).toBe(false);
+  });
+});
+
+describe("investment screens", () => {
+  it("leaves archived accounts out of today's net worth and of its series", () => {
+    const { state } = withAsset();
+    const accounts = [
+      {
+        id: account,
+        nickname: "Conta sintética",
+        type: "checking",
+        archived: false,
+      },
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        nickname: "Conta arquivada sintética",
+        type: "checking",
+        archived: true,
+      },
+    ] as never;
+    const today = "2026-11-10";
+    const balances = [
+      { accountId: account, presentation: "100.01" },
+      {
+        accountId: "22222222-2222-4222-8222-222222222222",
+        presentation: "900.00",
+      },
+    ];
+    const screen = netWorthScreen({
+      state,
+      accounts,
+      summaries: balances,
+      cards: [],
+      balancesByDate: new Map(
+        netWorthDates(today).map((date) => [date, balances]),
+      ),
+      today,
+    });
+    expect(screen.view.result.cash).toBe("100.01");
+    expect(screen.series.at(-1)).toMatchObject({ date: today });
+    expect(netWorthDates(today)).toHaveLength(12);
+    expect(investmentsHomePage(state, today).view.date).toBe(today);
   });
 });

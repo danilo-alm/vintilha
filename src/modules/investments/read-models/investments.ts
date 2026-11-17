@@ -457,3 +457,40 @@ export function marketReferencePrice(
     return null;
   }
 }
+
+/** Month ends of the net worth series shown on its screen. */
+export const netWorthDates = (today: string) => monthEnds(today, 12);
+
+/** The investments home: today's portfolio and its monthly series. */
+export function investmentsHomePage(state: InvestmentsState, today: string) {
+  return investmentsHome(
+    portfolioView(state, today),
+    portfolioSeries(state, today),
+  );
+}
+
+/**
+ * The net worth screen. Archived accounts stay out of both the figure of today and the series;
+ * `balancesByDate` holds the calculated balances on `netWorthDates(today)`.
+ */
+export function netWorthScreen(sources: {
+  state: InvestmentsState;
+  accounts: Parameters<typeof netWorthView>[0]["accounts"];
+  summaries: Parameters<typeof netWorthView>[0]["summaries"];
+  cards: Parameters<typeof netWorthView>[0]["cards"];
+  balancesByDate: Parameters<typeof netWorthSeriesView>[0]["balancesByDate"];
+  today: string;
+}) {
+  const { state, summaries, cards, balancesByDate, today } = sources;
+  const accounts = sources.accounts.filter((account) => !account.archived);
+  return netWorthPage(
+    netWorthView({ state, accounts, summaries, cards, date: today }),
+    netWorthSeriesView({
+      state,
+      accounts,
+      cards,
+      dates: netWorthDates(today),
+      balancesByDate,
+    }),
+  );
+}
