@@ -63,14 +63,6 @@ it("lists imports from synced entities and shows a renamed destination without r
   const batch = batchResult.batch as { id: string };
 
   const reads = watchEntityReads(page);
-  let detailReads = 0;
-  page.on("request", (request) => {
-    if (
-      request.method() === "GET" &&
-      new URL(request.url()).pathname === `/api/imports/${batch.id}/page`
-    )
-      detailReads += 1;
-  });
 
   await page.goto(`${origin}/app/imports`);
   const batchLink = page.getByRole("link", {
@@ -90,7 +82,7 @@ it("lists imports from synced entities and shows a renamed destination without r
   await ui(
     page.getByRole("heading", { name: "fatura-sintetica.csv" }),
   ).toBeVisible();
-  expect(detailReads).toBe(1);
+  expect(reads.projection).toEqual([]);
   await page.locator('a[href="/app/imports"]').first().click();
   await ui(batchLink).toBeVisible();
 

@@ -1,85 +1,108 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { ImportDetailClient } from "@/modules/imports/components/import-detail-client";
-import type { ImportDetailQueryResult } from "@/modules/imports/components/import-detail-query";
-import { jsonResponse, renderUi } from "./render";
+import { EntityStore } from "@/lib/entity-store";
+import pt from "@/messages/pt-BR.json";
+import { syntheticAccount } from "./entities";
+import { Providers, renderUi, serveEntities } from "./render";
 
-const clients: QueryClient[] = [];
-afterEach(() => clients.splice(0).forEach((client) => client.clear()));
-const makeClient = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
-  });
-  clients.push(client);
-  return client;
+afterEach(() => vi.unstubAllGlobals());
+
+const accountId = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
+const batchId = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+const row = (line: number, status: string, description: string) => ({
+  line,
+  raw: ["2026-11-10", description, "-12.50"],
+  date: "2026-11-10",
+  amount: "-12.50",
+  description,
+  payee: "Loja sintética",
+  fingerprint: "private-fingerprint",
+  status,
+  reason: null,
+  recordId: status === "rejected" ? null : "synthetic-entry",
+});
+const collections = {
+  "accounts.accounts": [syntheticAccount(accountId, "Conta sintética")],
+  "ledger.imports": [
+    {
+      id: batchId,
+      version: 1,
+      target: { type: "account", id: accountId },
+      format: "csv",
+      fileName: "lote-sintetico.csv",
+      recordedAt: "2026-11-11T12:00:00.000Z",
+      options: { mapping: { date: 0, description: 1, amount: 2 } },
+      counts: { imported: 1, duplicate: 1, skipped: 0, rejected: 0 },
+      rows: [
+        row(2, "imported", "Movimento importado sintético"),
+        row(3, "duplicate", "Movimento repetido sintético"),
+      ],
+    },
+  ],
 };
 
-const page = {
-  batch: {
-    id: "synthetic-batch",
-    target: { type: "account", id: "synthetic-account" },
-    format: "csv",
-    fileName: "lote-sintetico.csv",
-    recordedAt: "2026-11-11T12:00:00.000Z",
-    counts: { imported: 1, duplicate: 1, skipped: 0, rejected: 0 },
-    lines: [
-      {
-        line: 2,
-        date: "2026-11-10",
-        amount: "-12.50",
-        description: "Movimento sintético",
-        payee: "Loja sintética",
-        recordId: "synthetic-entry",
-        status: "duplicate",
-      },
-    ],
-    lineCount: 1,
-    rejected: [],
-    status: "duplicate",
-    fixed: 0,
-    cycle: null,
-  },
-  target: {
-    id: "synthetic-account",
-    nickname: "Conta sintética",
-    currency: "BRL",
-    institutionId: null,
-  },
-  lineLimit: 500,
-} as unknown as ImportDetailQueryResult;
-
-it("shows the requested import lines and reuses the filter in navigation", async () => {
-  const fetch = vi.fn(async () => jsonResponse(page));
-  vi.stubGlobal("fetch", fetch);
-  renderUi(
-    <ImportDetailClient id="synthetic-batch" requestedStatus="duplicate" />,
-    { queryClient: makeClient(), locale: "pt-BR" },
+it("shows each status's lines from the synced batch, computing filters locally", async () => {
+  const fetch = serveEntities(collections);
+  const entityStore = new EntityStore();
+  const view = renderUi(
+    <ImportDetailClient id={batchId} requestedStatus="duplicate" />,
+    { entityStore, locale: "pt-BR" },
   );
   await waitFor(() =>
     expect(
       screen.getByRole("heading", { name: "lote-sintetico.csv" }),
     ).toBeInTheDocument(),
   );
-  expect(screen.getByText("Movimento sintético")).toBeInTheDocument();
+  expect(screen.getByText("Movimento repetido sintético")).toBeInTheDocument();
+  expect(screen.queryByText("Movimento importado sintético")).toBeNull();
   expect(screen.getByRole("link", { name: /Duplicadas/u })).toHaveAttribute(
     "href",
-    "/app/imports/synthetic-batch?status=duplicate",
+    `/app/imports/${batchId}?status=duplicate`,
   );
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/imports/synthetic-batch/page?status=duplicate",
-    { credentials: "same-origin", cache: "no-store" },
+  const reads = fetch.mock.calls.length;
+  view.rerender(
+    <Providers entityStore={entityStore} locale="pt-BR">
+      <ImportDetailClient id={batchId} />
+    </Providers>,
+  );
+  expect(screen.getByText("Movimento importado sintético")).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(reads);
+});
+
+it("says the batch does not exist when it is not among the synced entities", async () => {
+  serveEntities(collections);
+  renderUi(<ImportDetailClient id="0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c" />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent(
+      pt.Imports.batchNotFoundNote,
+    ),
   );
 });
 
-it("retries a transient private detail failure in English", async () => {
-  let fail = true;
-  const fetch = vi.fn(async () =>
-    fail ? jsonResponse({ error: "unavailable" }, 503) : jsonResponse(page),
+it("hides line amounts in privacy mode", async () => {
+  serveEntities(collections);
+  renderUi(<ImportDetailClient id={batchId} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+    hidden: true,
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("heading", { name: "lote-sintetico.csv" }),
+    ).toBeInTheDocument(),
   );
-  vi.stubGlobal("fetch", fetch);
-  renderUi(<ImportDetailClient id="synthetic-batch" />, {
-    queryClient: makeClient(),
+  expect(document.body.textContent).not.toMatch(/12,50/u);
+});
+
+it("retries a transient failure in English", async () => {
+  let fail = true;
+  serveEntities(collections, () => fail);
+  renderUi(<ImportDetailClient id={batchId} />, {
+    entityStore: new EntityStore(),
     locale: "en",
   });
   await waitFor(() =>
@@ -94,5 +117,4 @@ it("retries a transient private detail failure in English", async () => {
       screen.getByRole("heading", { name: "lote-sintetico.csv" }),
     ).toBeInTheDocument(),
   );
-  expect(fetch).toHaveBeenCalledTimes(2);
 });

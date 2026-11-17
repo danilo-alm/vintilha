@@ -12,6 +12,7 @@ export const projectionRoutes = [
   /^\/api\/investments\/home$/u,
   /^\/api\/investments\/net-worth\/page$/u,
   /^\/api\/imports$/u,
+  /^\/api\/imports\/[^/]+\/page$/u,
   /^\/api\/accounts\/[^/]+\/page$/u,
   /^\/api\/cards\/[^/]+\/page$/u,
 ];

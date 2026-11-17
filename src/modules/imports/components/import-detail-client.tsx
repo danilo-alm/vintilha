@@ -28,10 +28,7 @@ import { Panel } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { BatchLines } from "./batch-lines";
-import {
-  ImportDetailQueryError,
-  useImportDetailQuery,
-} from "./import-detail-query";
+import { useImportDetail } from "./import-detail-query";
 import { RejectedRows, RejectedRowsReadOnly } from "./rejected-rows";
 
 const statuses = ["imported", "duplicate", "skipped"] as const;
@@ -63,25 +60,22 @@ export function ImportDetailClient({
   requestedStatus?: string;
   fixed?: string;
 }) {
-  const query = useImportDetailQuery(id, requestedStatus, fixed);
+  const query = useImportDetail(id, requestedStatus, fixed);
   const t = useTranslations("Imports");
   const format = useFormatter();
-  if (query.isError) {
-    const missing =
-      query.error instanceof ImportDetailQueryError &&
-      query.error.status === 404;
-    if (missing)
-      return (
-        <>
-          <PageHeader
-            back={{ href: "/app/imports", label: t("pageTitle") }}
-            title={t("batchNotFoundTitle")}
-          />
-          <Notice tone="warning" role="status">
-            {t("batchNotFoundNote")}
-          </Notice>
-        </>
-      );
+  if (query.data?.missing)
+    return (
+      <>
+        <PageHeader
+          back={{ href: "/app/imports", label: t("pageTitle") }}
+          title={t("batchNotFoundTitle")}
+        />
+        <Notice tone="warning" role="status">
+          {t("batchNotFoundNote")}
+        </Notice>
+      </>
+    );
+  if (query.error)
     return (
       <div className="space-y-3">
         <PageHeader
@@ -93,20 +87,19 @@ export function ImportDetailClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {t("retry")}
           </button>
         </Notice>
       </div>
     );
-  }
   if (!query.data) return <ImportDetailSkeleton />;
 
-  const { batch } = query.data;
+  const { batch } = query.data.page;
   const isCard = batch.target.type === "card";
   const isOperations = batch.target.type === "operations";
-  const target = query.data.target;
+  const target = query.data.page.target;
   const institution = findInstitution(target?.institutionId ?? null);
   const cycle = batch.cycle;
   const again = `/app/imports/new?target=${isCard ? "card" : isOperations ? "operations" : "account"}&id=${batch.target.id}`;
@@ -149,10 +142,10 @@ export function ImportDetailClient({
                     : `/app/transactions/${row.recordId}`,
             }))}
           />
-          {batch.lineCount > query.data.lineLimit && (
+          {batch.lineCount > query.data.page.lineLimit && (
             <p className="border-t border-divider px-3.5 py-2 text-xs leading-4 text-muted-foreground">
               {t("linesCapped", {
-                shown: query.data.lineLimit,
+                shown: query.data.page.lineLimit,
                 total: batch.lineCount,
               })}
             </p>

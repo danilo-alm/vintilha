@@ -324,3 +324,21 @@ export function installmentOf(description: string) {
   if (number < 1 || of < 2 || number > of || of > 48) return null;
   return { number, of };
 }
+
+/** What the file said for this line, to start the correction from its own text. */
+export function amountFromRaw(
+  raw: readonly string[],
+  format: "csv" | "ofx",
+  options: Record<string, unknown>,
+) {
+  if (format === "ofx") return raw[1]?.trim() ?? "";
+  const mapping = options.mapping as CsvOptions["mapping"] | undefined;
+  if (!mapping) return "";
+  const cell = (column?: number | null) =>
+    column === null || column === undefined ? "" : (raw[column] ?? "").trim();
+  const single = cell(mapping.amount);
+  if (single) return single;
+  const debit = cell(mapping.debit);
+  if (debit) return debit.startsWith("-") ? debit : `-${debit}`;
+  return cell(mapping.credit);
+}

@@ -4,7 +4,7 @@ import {
   type LedgerState,
 } from "@/modules/transactions/domain/ledger";
 import { presentBatch, type Classified } from "../commands/imports";
-import type { OfxStatement } from "../domain/parsers";
+import { amountFromRaw, type OfxStatement } from "../domain/parsers";
 
 /** What a file would do, without writing anything; the first 500 lines are shown. */
 export function importPreview(
@@ -54,6 +54,7 @@ type Destination = {
   id: string;
   nickname: string;
   institutionId: string | null;
+  currency?: string;
 };
 
 /**
@@ -102,4 +103,91 @@ export function incompleteImports(imports: readonly ImportBatch[]) {
       rejected: batch.counts.rejected,
       recordedAt: batch.recordedAt,
     }));
+}
+
+const detailStatuses = ["imported", "duplicate", "skipped"] as const;
+/** Lines of one status shown at once on the batch detail. */
+export const importLineLimit = 500;
+
+/**
+ * One batch's detail: the lines of the chosen status (the first with lines by default), the
+ * rejected lines with what the file said, and the destination's identity when it still exists.
+ */
+export function importDetailPage(
+  batch: ImportBatch,
+  destinations: {
+    accounts: readonly Destination[];
+    cards: readonly Destination[];
+  },
+  query: { status?: string | null; fixed?: string | null },
+) {
+  const fixedText = query.fixed ?? "";
+  const fixed = /^\d+$/u.test(fixedText) ? Number(fixedText) : 0;
+  const firstWithLines =
+    detailStatuses.find((status) => batch.counts[status] > 0) ?? "imported";
+  const status =
+    detailStatuses.find((item) => item === query.status) ?? firstWithLines;
+  const lines = batch.rows
+    .filter((row) => row.status === status)
+    .slice(0, importLineLimit)
+    .map(
+      ({
+        line,
+        date,
+        amount,
+        description,
+        payee,
+        recordId,
+        status: rowStatus,
+      }) => ({
+        line,
+        date,
+        amount,
+        description,
+        payee,
+        recordId,
+        status: rowStatus,
+      }),
+    );
+  const rejected = batch.rows
+    .filter((row) => row.status === "rejected")
+    .map((row) => ({
+      line: row.line,
+      raw: row.raw,
+      reason: row.reason,
+      date: row.date ?? "",
+      amount: row.amount ?? amountFromRaw(row.raw, batch.format, batch.options),
+      description: row.description,
+    }));
+  const list =
+    batch.target.type === "card" ? destinations.cards : destinations.accounts;
+  const target = batch.target.id
+    ? list.find((item) => item.id === batch.target.id)
+    : undefined;
+  return {
+    batch: {
+      id: batch.id,
+      target: batch.target,
+      format: batch.format,
+      fileName: batch.fileName,
+      recordedAt: batch.recordedAt,
+      counts: batch.counts,
+      lines,
+      lineCount: batch.counts[status],
+      rejected,
+      status,
+      fixed,
+      cycle:
+        typeof batch.options.cycle === "string" ? batch.options.cycle : null,
+    },
+    target: target
+      ? {
+          id: target.id,
+          nickname: target.nickname,
+          currency: target.currency,
+          institutionId: target.institutionId,
+        }
+      : null,
+    lineLimit: importLineLimit,
+  };
 }

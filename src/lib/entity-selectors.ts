@@ -27,7 +27,11 @@ import {
 } from "@/modules/transactions/domain/ledger";
 import { isApplicationFailure } from "@/modules/access/contracts/failures";
 import { filtersSchema } from "@/modules/transactions/contracts/validation";
-import type { Label, SavedView } from "@/modules/transactions/domain/ledger";
+import type {
+  ImportBatch,
+  Label,
+  SavedView,
+} from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
@@ -46,6 +50,7 @@ import {
 } from "@/modules/cards/read-models/cards";
 import {
   importBatches,
+  importDetailPage,
   importsPage,
   incompleteImports,
 } from "@/modules/imports/read-models/imports";
@@ -654,5 +659,33 @@ export function useEntryDetail(id: string, back: string) {
     ["accounts.accounts", ...ledgerCollections],
     (state) => entryDetailOf(state, id, back),
     `${id}|${back}`,
+  );
+}
+
+/** One import batch's detail, as `/api/imports/:id/page` answers it. */
+export function importDetailOf(
+  state: EntityState,
+  id: string,
+  query: { status?: string; fixed?: string },
+): Detail<ReturnType<typeof importDetailPage>> {
+  const batch = list<ImportBatch>(state, "ledger.imports").find(
+    (item) => item.id === id,
+  );
+  if (!batch) return { missing: true };
+  return {
+    missing: false,
+    page: importDetailPage(
+      batch,
+      { accounts: accountsOf(state), cards: list(state, "cards.cards") },
+      query,
+    ),
+  };
+}
+
+export function useImportDetail(id: string, status?: string, fixed?: string) {
+  return useSelected(
+    ["accounts.accounts", "cards.cards", "ledger.imports"],
+    (state) => importDetailOf(state, id, { status, fixed }),
+    `${id}|${status ?? ""}|${fixed ?? ""}`,
   );
 }
