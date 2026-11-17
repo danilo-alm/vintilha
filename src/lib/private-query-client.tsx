@@ -9,6 +9,10 @@ import {
 } from "react";
 import { EntityStore } from "./entity-store";
 import {
+  syncCollections,
+  type SyncCollection,
+} from "@/modules/sync/contracts/collections";
+import {
   QueryCache,
   QueryClient,
   QueryClientProvider,
@@ -78,6 +82,8 @@ export function useEntityStore() {
 }
 /** Interval of the feed read while the tab is visible (no live events before phase 5). */
 export const entitySyncIntervalMs = 30_000;
+/** Delay before loading the other areas' collections, after the first screen. */
+export const entityPreloadDelayMs = 1_500;
 const handledSessionFailures = new WeakSet<QueryClient>();
 
 export function getPrivateQueryClient(scope: string) {
@@ -148,11 +154,19 @@ export function PrivateQueryProvider({
       if (document.visibilityState === "visible") void store.catchUp();
     };
     const timer = window.setInterval(catchUp, entitySyncIntervalMs);
+    // After the first screen, every synced collection loads in the background, so moving between
+    // areas shows values at once instead of a skeleton.
+    const preload = window.setTimeout(() => {
+      void store
+        .ensure(Object.keys(syncCollections) as SyncCollection[])
+        .catch(() => undefined);
+    }, entityPreloadDelayMs);
     window.addEventListener("focus", catchUp);
     window.addEventListener("online", catchUp);
     document.addEventListener("visibilitychange", catchUp);
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(preload);
       window.removeEventListener("focus", catchUp);
       window.removeEventListener("online", catchUp);
       document.removeEventListener("visibilitychange", catchUp);
