@@ -320,3 +320,64 @@ export function obligationPreview(input: {
       financed === null ? false : new Money(financed).gt(outstanding),
   };
 }
+
+/**
+ * The card detail screen, shared by the card and charge pages: its invoices with their payments,
+ * the charges without import bookkeeping, and the active accounts and categories its forms offer.
+ */
+export function cardDetailPage(
+  view: ReturnType<typeof cardInvoices>,
+  accounts: readonly { id: string; nickname: string; archived: boolean }[],
+  labels: readonly { id: string; name: string; type: string }[],
+) {
+  const card = { ...view.card };
+  delete card.connectionReference;
+  delete card.connectionImports;
+  return {
+    card,
+    invoices: view.invoices.map(
+      ({
+        cycle,
+        status,
+        opening,
+        closing,
+        due,
+        total,
+        paid,
+        outstanding,
+        items,
+        payments,
+      }) => ({
+        cycle,
+        status,
+        opening,
+        closing,
+        due,
+        total,
+        paid,
+        outstanding,
+        items,
+        payments: payments.map(({ entryId, date, amount }) => ({
+          entryId,
+          date,
+          amount,
+        })),
+      }),
+    ),
+    limit: view.limit,
+    charges: view.charges.map(({ requestId, externalId, ...charge }) => {
+      void requestId;
+      void externalId;
+      return charge;
+    }),
+    obligations: view.obligations,
+    installmentCandidates: view.installmentCandidates,
+    today: view.today,
+    accounts: accounts
+      .filter((account) => !account.archived)
+      .map(({ id, nickname }) => ({ id, nickname })),
+    categories: labels
+      .filter((label) => label.type === "category")
+      .map(({ id, name }) => ({ id, name })),
+  };
+}

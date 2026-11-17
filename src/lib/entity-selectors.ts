@@ -33,6 +33,8 @@ import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import type { CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
 import {
+  cardDetailPage,
+  cardInvoices,
   cardPayments,
   cardsCollection,
 } from "@/modules/cards/read-models/cards";
@@ -598,5 +600,32 @@ export function useAccountDetail(id: string, view: HistoryView) {
     ["accounts.accounts", "balances.references", ...ledgerCollections],
     (state) => accountDetailOf(state, id, view),
     `${id}|${view}`,
+  );
+}
+
+/** The card detail shared by the card and charge pages, as `/api/cards/:id/page` answers it. */
+export function cardDetailOf(
+  state: EntityState,
+  id: string,
+  today = todayInBrazil(),
+): Detail<ReturnType<typeof cardDetailPage>> {
+  const cards = cardsStateOf(state);
+  if (!cards.cards.some((card) => card.id === id)) return { missing: true };
+  const ledger = ledgerStateOf(state);
+  return {
+    missing: false,
+    page: cardDetailPage(
+      cardInvoices(cards, cardPayments(ledger.entries, id), id, today),
+      accountsOf(state),
+      ledger.labels,
+    ),
+  };
+}
+
+export function useCardDetail(id: string) {
+  return useSelected(
+    [...cardCollections, "ledger.labels"],
+    (state) => cardDetailOf(state, id),
+    id,
   );
 }

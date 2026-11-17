@@ -27,7 +27,7 @@ import { refundablePurchases } from "../read-models/cards";
 import { CardArchiveButton } from "./card-archive-button";
 import { CardForm } from "./card-form";
 import { CardIdentity } from "./card-identity";
-import { CardDetailQueryError, useCardDetailQuery } from "./card-detail-query";
+import { useCardDetail } from "@/lib/entity-selectors";
 import { ChargeForm } from "./charge-form";
 import { InstallmentGroups } from "./installment-groups";
 import { InvoiceCard } from "./invoice-card";
@@ -64,14 +64,13 @@ function CardDetailSkeleton() {
 }
 
 export function CardDetailClient({ id }: { id: string }) {
-  const query = useCardDetailQuery(id);
+  const query = useCardDetail(id);
   const expanded = useSearchParams().get("invoice") ?? undefined;
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
   const format = useFormatter();
-  if (query.isError) {
-    const missing =
-      query.error instanceof CardDetailQueryError && query.error.status === 404;
+  const missing = query.data?.missing === true;
+  if (query.error || missing) {
     return (
       <div className="space-y-3">
         <PageHeader title={t("title")} />
@@ -80,7 +79,7 @@ export function CardDetailClient({ id }: { id: string }) {
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {t("retry")}
           </button>
@@ -88,7 +87,7 @@ export function CardDetailClient({ id }: { id: string }) {
       </div>
     );
   }
-  if (!query.data) return <CardDetailSkeleton />;
+  if (!query.data || query.data.missing) return <CardDetailSkeleton />;
 
   const {
     card,
@@ -100,7 +99,7 @@ export function CardDetailClient({ id }: { id: string }) {
     installmentCandidates: candidates,
     accounts: activeAccounts,
     categories,
-  } = query.data;
+  } = query.data.page;
   const day = (value: string) =>
     format.dateTime(new Date(`${value}T12:00:00Z`), {
       dateStyle: "medium",

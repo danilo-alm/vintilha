@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/page-skeleton-client";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { ChargeForm } from "./charge-form";
-import { CardDetailQueryError, useCardDetailQuery } from "./card-detail-query";
+import { useCardDetail } from "@/lib/entity-selectors";
 import { DeleteAction } from "./delete-action";
 import { chargeRefunds, refundablePurchases } from "../read-models/cards";
 import { schedule } from "../domain/card";
@@ -68,14 +68,13 @@ export function ChargeDetailClient({
   id: string;
   chargeId: string;
 }) {
-  const query = useCardDetailQuery(id);
+  const query = useCardDetail(id);
   const fromInvoice = useSearchParams().get("invoice") ?? undefined;
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
   const format = useFormatter();
-  if (query.isError) {
-    const missing =
-      query.error instanceof CardDetailQueryError && query.error.status === 404;
+  const missing = query.data?.missing === true;
+  if (query.error || missing) {
     return (
       <div className="space-y-3">
         <PageHeader title={t("title")} />
@@ -84,7 +83,7 @@ export function ChargeDetailClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {t("retry")}
           </button>
@@ -92,8 +91,8 @@ export function ChargeDetailClient({
       </div>
     );
   }
-  if (!query.data) return <ChargeDetailSkeleton />;
-  const { card, charges, invoices, today, categories } = query.data;
+  if (!query.data || query.data.missing) return <ChargeDetailSkeleton />;
+  const { card, charges, invoices, today, categories } = query.data.page;
   const charge = charges.find((item) => item.id === chargeId);
   if (!charge)
     return (

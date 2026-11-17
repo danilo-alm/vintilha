@@ -7,6 +7,7 @@ import {
   ui,
   setupBrowser,
 } from "./support/harness";
+import { watchEntityReads } from "./support/entity-reads";
 
 setupBrowser();
 
@@ -14,23 +15,7 @@ it("creates a card and splits a purchase into exact installments", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
   const month = todayInBrazil().slice(0, 7);
-  let cardId = "";
-  let collectionReads = 0;
-  let detailReads = 0;
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (
-      request.method() === "GET" &&
-      url.pathname === "/api/cards/collection" &&
-      url.searchParams.get("month") === month
-    )
-      collectionReads += 1;
-    if (
-      request.method() === "GET" &&
-      url.pathname === `/api/cards/${cardId}/page`
-    )
-      detailReads += 1;
-  });
+  const reads = watchEntityReads(page);
   await applyDisplay(context, page, {
     locale: "en",
     theme: "light",
@@ -56,21 +41,17 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await page.goto(`${origin}/app/cards?month=${month}`);
   const cardLink = page.getByRole("link", { name: /Cartão sintético/u });
   await ui(cardLink).toBeVisible();
-  expect(collectionReads).toBe(1);
-  cardId = (await cardLink.getAttribute("href"))!.split("/").at(-1)!;
   await cardLink.click();
   await ui(
     page.getByRole("button", { name: "New entry", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Back to cards", exact: true }).click();
   await ui(page.getByRole("link", { name: /Cartão sintético/u })).toBeVisible();
-  expect(collectionReads).toBe(1);
 
   await page.getByRole("link", { name: /Cartão sintético/u }).click();
   await ui(
     page.getByRole("button", { name: "New entry", exact: true }),
   ).toBeVisible();
-  expect(detailReads).toBe(1);
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   await page
     .getByLabel("Description", { exact: true })
@@ -84,12 +65,10 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await ui(page.getByText(/33\.34/u).first()).toBeVisible();
   await page.getByRole("link", { name: "Back to cards", exact: true }).click();
   await ui(page.getByRole("link", { name: /Cartão sintético/u })).toBeVisible();
-  expect(collectionReads).toBe(2);
   await page.getByRole("link", { name: /Cartão sintético/u }).click();
   await ui(
     page.getByRole("button", { name: "New entry", exact: true }),
   ).toBeVisible();
-  const readsBeforeChargeDetail = detailReads;
   await page.getByRole("button", { name: /3 items/u }).click();
   await page
     .getByRole("link", { name: /Compra sintética/u })
@@ -104,5 +83,8 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await ui(
     page.getByRole("heading", { name: "Cartão sintético", exact: true }),
   ).toBeVisible();
-  expect(detailReads).toBe(readsBeforeChargeDetail);
+  // Collection, card and charge screens compute from synced entities, each loaded once.
+  expect(reads.projection).toEqual([]);
+  const asked = reads.asked.flatMap((list) => list.split(","));
+  expect(asked.length).toBe(new Set(asked).size);
 });

@@ -40,7 +40,7 @@ export function InvoiceCard({
   archived,
 }: {
   cardId: string;
-  invoice: Omit<Invoice, "payments"> & {
+  invoice: Omit<Invoice, "payments" | "cardId"> & {
     payments: Array<
       Pick<Invoice["payments"][number], "entryId" | "date" | "amount">
     >;
