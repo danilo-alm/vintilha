@@ -13,7 +13,9 @@ import {
   ui,
   setupBrowser,
 } from "./support/harness";
+import { watchEntityReads } from "./support/entity-reads";
 import { seedAccount, seedBalance, seedEntry } from "./support/seed";
+import { syncCollections } from "@/modules/sync/contracts/collections";
 
 setupBrowser();
 
@@ -158,8 +160,13 @@ it("reads entities once, never a projection route, and shows a saved movement an
     if (route.request().method() === "GET") reads.projection += 1;
     await route.continue();
   });
+  const preloaded = new Set<string>();
   await page.route("**/api/sync/snapshot**", async (route) => {
     reads.snapshots += 1;
+    for (const name of (
+      new URL(route.request().url()).searchParams.get("collections") ?? ""
+    ).split(","))
+      preloaded.add(name);
     await route.continue();
   });
 
@@ -182,6 +189,10 @@ it("reads entities once, never a projection route, and shows a saved movement an
   await ui(
     page.locator(`#account-${account.id}-primary`).getByText(/124,975\.00/u),
   ).toBeVisible();
+  // Every collection loads in the background after the first screen; count from there.
+  await expect
+    .poll(() => preloaded.size, { timeout: 15_000 })
+    .toBe(Object.keys(syncCollections).length);
   const loaded = reads.snapshots;
 
   await page.goBack();
@@ -374,17 +385,10 @@ describe("account history", () => {
     );
     await ui(movement).toBeVisible();
   });
-  it("reuses the private detail query when revisiting from account history", async () => {
+  it("computes the movement detail from synced entities when revisiting from account history", async () => {
     const page = await context.newPage();
     await applyDisplay(context, page, english);
-    let reads = 0;
-    await page.route(
-      `**/api/ledger/entries/${entryId}/page**`,
-      async (route) => {
-        reads += 1;
-        await route.continue();
-      },
-    );
+    const reads = watchEntityReads(page);
     await page.goto(`${e2e().origin}/app/accounts/${accountId}?view=expense`);
     const movement = page.getByRole("link", { name: description, exact: true });
     await ui(movement).toBeVisible();
@@ -393,7 +397,6 @@ describe("account history", () => {
       new RegExp(`/app/transactions/${entryId}\\?`, "u"),
     );
     await ui(page.getByRole("heading", { name: description })).toBeVisible();
-    await expect.poll(() => reads).toBe(1);
 
     await page
       .getByRole("link", { name: "Back to account", exact: true })
@@ -404,7 +407,9 @@ describe("account history", () => {
     await ui(movement).toBeVisible();
     await movement.click();
     await ui(page.getByRole("heading", { name: description })).toBeVisible();
-    expect(reads).toBe(1);
+    expect(reads.projection).toEqual([]);
+    const asked = reads.asked.flatMap((list) => list.split(","));
+    expect(asked.length).toBe(new Set(asked).size);
     await page.close();
   });
   it("ignores an invalid view instead of failing", async () => {

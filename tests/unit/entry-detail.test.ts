@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
+import {
+  emptyLedgerState,
+  type Entry,
+  type LedgerState,
+} from "@/modules/transactions/domain/ledger";
+
+const accountId = "00000000-0000-4000-8000-000000000001";
+const entry = {
+  id: "synthetic-entry",
+  tenantId: "synthetic-tenant-a",
+  version: 4,
+  kind: "expense",
+  amount: "12.50",
+  currency: "BRL",
+  accountId,
+  destinationAccountId: null,
+  date: "2026-11-10",
+  destinationDate: null,
+  destinationAmount: null,
+  destinationCurrency: null,
+  description: "Compra de teste sintética",
+  payee: "Mercado sintético",
+  notes: "Observação sintética",
+  categoryId: "synthetic-category",
+  tagIds: [],
+  status: "posted",
+  splits: null,
+  cardPayment: null,
+  reconciliationId: null,
+  ruleId: null,
+  mergedFrom: null,
+  mergedEnd: null,
+  origin: {
+    original: {
+      description: "Descrição original sintética",
+      payee: "Nome original sintético",
+      privateReference: "must-not-leave-server",
+    },
+  },
+  history: [{ version: 3, amount: "999.99" }],
+  connectionReference: "external-secret-reference",
+} as unknown as Entry;
+const ledger = (): LedgerState => ({
+  ...emptyLedgerState(),
+  entries: [entry],
+  labels: [
+    {
+      id: "synthetic-category",
+      name: "Categoria sintética",
+      type: "category",
+      icon: "food",
+      parentId: null,
+      version: 2,
+    } as never,
+  ],
+  attachments: [
+    {
+      id: "older-file",
+      entryId: "synthetic-entry",
+      fileName: "antigo-sintetico.pdf",
+      contentType: "application/pdf",
+      size: 10,
+      recordedAt: "2026-11-01T10:00:00.000Z",
+      storageKey: "private-storage-object",
+    },
+    {
+      id: "synthetic-file",
+      entryId: "synthetic-entry",
+      fileName: "recibo-sintetico.pdf",
+      contentType: "application/pdf",
+      size: 2048,
+      recordedAt: "2026-11-10T10:00:00.000Z",
+      storageKey: "private-storage-object",
+    },
+    {
+      id: "other-file",
+      entryId: "other-entry",
+      fileName: "outro.pdf",
+      contentType: "application/pdf",
+      size: 1,
+      recordedAt: "2026-11-10T10:00:00.000Z",
+      storageKey: "x",
+    },
+  ] as never,
+});
+const accounts = [
+  {
+    id: accountId,
+    nickname: "Conta sintética",
+    institutionId: "bb",
+    currency: "BRL",
+    archived: false,
+    version: 1,
+    connectionReference: "account-private-ref",
+  },
+] as never;
+
+describe("movement detail", () => {
+  it("keeps a safe return, converts its legs and lists only its files, newest first", () => {
+    const body = entryDetailPage(
+      ledger(),
+      accounts,
+      "synthetic-entry",
+      `accountId=${accountId}&fromAccountId=${accountId}&accountView=expense`,
+    );
+    expect(body.backHref).toBe(`/app/accounts/${accountId}?view=expense`);
+    expect(body.entry).toMatchObject({
+      id: "synthetic-entry",
+      version: 4,
+      description: "Compra de teste sintética",
+      reconciliationId: false,
+      origin: {
+        original: {
+          description: "Descrição original sintética",
+          payee: "Nome original sintético",
+        },
+      },
+    });
+    expect(body.legs).toEqual([
+      {
+        accountId,
+        date: "2026-11-10",
+        amount: "-12.50",
+        currency: "BRL",
+        converted: {
+          value: "-12.50",
+          rate: "1",
+          rateDate: "2026-11-10",
+          source: null,
+        },
+      },
+    ]);
+    expect(body.files.map((file) => file.id)).toEqual([
+      "synthetic-file",
+      "older-file",
+    ]);
+    expect(body.files[0]).toEqual({
+      id: "synthetic-file",
+      fileName: "recibo-sintetico.pdf",
+      contentType: "application/pdf",
+      size: 2048,
+    });
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain("must-not-leave-server");
+    expect(serialized).not.toContain("999.99");
+    expect(serialized).not.toContain("external-secret-reference");
+    expect(serialized).not.toContain("private-storage-object");
+    expect(serialized).not.toContain("account-private-ref");
+  });
+
+  it("never builds a return to an account outside the list", () => {
+    const stranger = "00000000-0000-4000-8000-000000000009";
+    expect(
+      entryDetailPage(
+        ledger(),
+        accounts,
+        "synthetic-entry",
+        `fromAccountId=${stranger}&accountView=expense`,
+      ).backHref,
+    ).toBe("/app/transactions");
+  });
+
+  it("is notFound for a movement outside the ledger", () => {
+    expect(() =>
+      entryDetailPage(ledger(), accounts, "missing-entry", ""),
+    ).toThrow(expect.objectContaining({ code: "notFound" }));
+  });
+});

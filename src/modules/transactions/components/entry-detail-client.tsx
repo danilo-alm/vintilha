@@ -36,10 +36,7 @@ import {
   SkeletonHeader,
   SkeletonLine,
 } from "@/components/ui/page-skeleton-client";
-import {
-  EntryDetailQueryError,
-  useEntryDetailQuery,
-} from "./entry-detail-query";
+import { useEntryDetail } from "./entry-detail-query";
 
 const tone = {
   income: "success",
@@ -81,15 +78,13 @@ export function EntryDetailClient({
   id: string;
   backQuery: string;
 }) {
-  const query = useEntryDetailQuery(id, backQuery);
+  const query = useEntryDetail(id, backQuery);
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
   const accountT = useTranslations("AccountFlow");
   const locale = useLocale();
-  if (query.isError) {
-    const missing =
-      query.error instanceof EntryDetailQueryError &&
-      query.error.status === 404;
+  const missing = query.data?.missing === true;
+  if (query.error || missing) {
     return (
       <div className="space-y-3">
         <PageHeader
@@ -104,7 +99,7 @@ export function EntryDetailClient({
               <button
                 type="button"
                 className="font-medium underline underline-offset-2"
-                onClick={() => void query.refetch()}
+                onClick={query.retry}
               >
                 {t("retry")}
               </button>
@@ -114,7 +109,7 @@ export function EntryDetailClient({
       </div>
     );
   }
-  if (!query.data) return <EntryDetailSkeleton />;
+  if (!query.data || query.data.missing) return <EntryDetailSkeleton />;
   const {
     entry,
     accounts: list,
@@ -124,7 +119,7 @@ export function EntryDetailClient({
     match,
     other,
     backHref,
-  } = query.data;
+  } = query.data.page;
   const back = backQuery;
 
   const accountName = (id: string) =>

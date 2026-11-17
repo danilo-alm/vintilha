@@ -30,6 +30,7 @@ import { filtersSchema } from "@/modules/transactions/contracts/validation";
 import type { Label, SavedView } from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
+import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
 import type { CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
 import {
@@ -627,5 +628,31 @@ export function useCardDetail(id: string) {
     [...cardCollections, "ledger.labels"],
     (state) => cardDetailOf(state, id),
     id,
+  );
+}
+
+/** The movement detail; `back` is the query the person came from. */
+export function entryDetailOf(
+  state: EntityState,
+  id: string,
+  back: string,
+): Detail<ReturnType<typeof entryDetailPage>> {
+  try {
+    return {
+      missing: false,
+      page: entryDetailPage(ledgerStateOf(state), accountsOf(state), id, back),
+    };
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound")
+      return { missing: true };
+    throw error;
+  }
+}
+
+export function useEntryDetail(id: string, back: string) {
+  return useSelected(
+    ["accounts.accounts", ...ledgerCollections],
+    (state) => entryDetailOf(state, id, back),
+    `${id}|${back}`,
   );
 }
