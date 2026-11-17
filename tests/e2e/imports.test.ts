@@ -8,12 +8,13 @@ import {
   ui,
   setupBrowser,
 } from "./support/harness";
+import { watchEntityReads } from "./support/entity-reads";
 import { seedAccount } from "./support/seed";
 import { todayInBrazil } from "@/lib/brazil-date";
 
 setupBrowser();
 
-it("reuses the import collection on return and refreshes it after a destination change", async () => {
+it("lists imports from synced entities and shows a renamed destination without reading the list again", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
   await applyDisplay(context, page, {
@@ -61,7 +62,7 @@ it("reuses the import collection on return and refreshes it after a destination 
   );
   const batch = batchResult.batch as { id: string };
 
-  const collectionReads: string[] = [];
+  const reads = watchEntityReads(page);
   let detailReads = 0;
   page.on("request", (request) => {
     if (
@@ -69,11 +70,6 @@ it("reuses the import collection on return and refreshes it after a destination 
       new URL(request.url()).pathname === `/api/imports/${batch.id}/page`
     )
       detailReads += 1;
-    if (
-      request.method() === "GET" &&
-      new URL(request.url()).pathname === "/api/imports"
-    )
-      collectionReads.push(request.url());
   });
 
   await page.goto(`${origin}/app/imports`);
@@ -82,7 +78,7 @@ it("reuses the import collection on return and refreshes it after a destination 
   });
   await ui(batchLink).toBeVisible();
   await ui(page.getByText("Cartão original sintético")).toBeVisible();
-  expect(collectionReads).toHaveLength(1);
+  expect(reads.projection).toEqual([]);
 
   await batchLink.click();
   await ui(
@@ -90,7 +86,6 @@ it("reuses the import collection on return and refreshes it after a destination 
   ).toBeVisible();
   await page.locator('a[href="/app/imports"]').first().click();
   await ui(batchLink).toBeVisible();
-  expect(collectionReads).toHaveLength(1);
   await batchLink.click();
   await ui(
     page.getByRole("heading", { name: "fatura-sintetica.csv" }),
@@ -119,8 +114,9 @@ it("reuses the import collection on return and refreshes it after a destination 
   ).toBeVisible();
 
   await page.locator('a[href="/app/imports"]').first().click();
-  await ui(page.getByText("Cartão revisado sintético")).toBeVisible();
-  expect(collectionReads).toHaveLength(2);
+  // The card's new name reaches the list through the write's answer, not a new read.
+  await ui(page.getByText(/^Cartão revisado sintético ·/u)).toBeVisible();
+  expect(reads.projection).toEqual([]);
   await ui(
     page.getByRole("link", { name: /fatura-sintetica\.csv/u }),
   ).toHaveAttribute("href", `/app/imports/${batch.id}`);

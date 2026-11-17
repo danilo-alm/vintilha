@@ -36,7 +36,11 @@ import {
   allCardInvoices,
   cardOverview,
 } from "@/modules/cards/read-models/cards";
-import { incompleteImports } from "@/modules/imports/read-models/imports";
+import {
+  importBatches,
+  importsPage,
+  incompleteImports,
+} from "@/modules/imports/read-models/imports";
 import {
   investmentsFromStored,
   type InvestmentsState,
@@ -529,4 +533,17 @@ const netWorthCollections = [
 
 export function useNetWorth() {
   return useSelected(netWorthCollections, (state) => netWorthOf(state));
+}
+
+/** The imports screen, as `/api/imports` answers it. */
+export function useImportsPage() {
+  return useSelected(
+    ["accounts.accounts", "cards.cards", "ledger.imports"],
+    (state) =>
+      importsPage(
+        importBatches(list(state, "ledger.imports")),
+        accountsOf(state),
+        list(state, "cards.cards"),
+      ),
+  );
 }

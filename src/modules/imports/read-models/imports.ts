@@ -50,6 +50,48 @@ export function importBatches(imports: readonly ImportBatch[]) {
     .map((batch) => presentBatch(batch));
 }
 
+type Destination = {
+  id: string;
+  nickname: string;
+  institutionId: string | null;
+};
+
+/**
+ * The imports screen: each batch's summary, newest first, with only the accounts and cards the
+ * batches name, so the list shows each destination's identity.
+ */
+export function importsPage(
+  batches: ReturnType<typeof importBatches>,
+  accounts: readonly Destination[],
+  cards: readonly Destination[],
+) {
+  const named = (card: boolean) =>
+    new Set(
+      batches
+        .filter((batch) => (batch.target.type === "card") === card)
+        .map((batch) => batch.target.id)
+        .filter((id): id is string => id !== null),
+    );
+  const pick =
+    (ids: Set<string>) =>
+    ({ id, nickname, institutionId }: Destination) =>
+      ids.has(id) ? [{ id, nickname, institutionId }] : [];
+  return {
+    batches: batches.map(
+      ({ id, target, format, fileName, recordedAt, counts }) => ({
+        id,
+        target,
+        format,
+        fileName,
+        recordedAt,
+        counts,
+      }),
+    ),
+    accounts: accounts.flatMap(pick(named(false))),
+    cards: cards.flatMap(pick(named(true))),
+  };
+}
+
 /** Rows the review queue reports while they remain uncorrected. */
 export function incompleteImports(imports: readonly ImportBatch[]) {
   return imports

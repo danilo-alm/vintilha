@@ -6,6 +6,7 @@ import {
 import type { ParsedLine } from "@/modules/imports/domain/parsers";
 import {
   importBatches,
+  importsPage,
   incompleteImports,
 } from "@/modules/imports/read-models/imports";
 import { insertEntry } from "@/modules/transactions/commands/ledger";
@@ -166,5 +167,48 @@ describe("import read models", () => {
     expect(incompleteImports(state.imports)).toEqual([
       expect.objectContaining({ id: state.imports[1]!.id, rejected: 1 }),
     ]);
+  });
+});
+
+describe("imports screen", () => {
+  it("keeps only the accounts and cards the batches name, newest batch first", () => {
+    const batch = (
+      id: string,
+      type: "account" | "card",
+      target: string,
+      at: string,
+    ) => ({
+      id,
+      version: 1,
+      target: { type, id: target },
+      format: "csv" as const,
+      fileName: `${id}.csv`,
+      recordedAt: at,
+      options: {},
+      counts: { imported: 1, duplicate: 0, rejected: 0, skipped: 0 },
+      rows: [],
+    });
+    const destination = (id: string) => ({
+      id,
+      nickname: `Destino ${id}`,
+      institutionId: null,
+      archived: false,
+    });
+    const page = importsPage(
+      importBatches([
+        batch("old", "account", "a1", "2026-11-01T10:00:00.000Z"),
+        batch("new", "card", "c1", "2026-11-09T10:00:00.000Z"),
+      ] as never),
+      [destination("a1"), destination("a2")],
+      [destination("c1"), destination("c2")],
+    );
+    expect(page.batches.map((item) => item.id)).toEqual(["new", "old"]);
+    expect(page.accounts).toEqual([
+      { id: "a1", nickname: "Destino a1", institutionId: null },
+    ]);
+    expect(page.cards).toEqual([
+      { id: "c1", nickname: "Destino c1", institutionId: null },
+    ]);
+    expect(Object.keys(page.batches[0]!)).not.toContain("rejected");
   });
 });
