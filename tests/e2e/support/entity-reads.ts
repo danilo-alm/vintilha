@@ -12,6 +12,7 @@ export const projectionRoutes = [
   /^\/api\/investments\/home$/u,
   /^\/api\/investments\/net-worth\/page$/u,
   /^\/api\/imports$/u,
+  /^\/api\/accounts\/[^/]+\/page$/u,
 ];
 
 /** Counts the snapshot reads (and the collections each asks) and any projection read. */

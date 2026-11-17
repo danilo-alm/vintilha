@@ -14,6 +14,7 @@ import {
   setupBrowser,
   type Display,
 } from "./support/harness";
+import { watchEntityReads } from "./support/entity-reads";
 import { seedAccount, seedEntry } from "./support/seed";
 
 setupBrowser();
@@ -91,20 +92,13 @@ describe("account lifecycle", () => {
     await page.reload();
     await ui(heading).toBeVisible();
   });
-  it("reuses the private account detail after returning to the collection", async () => {
+  it("computes the account detail from synced entities, also after returning to the collection", async () => {
     const { origin } = e2e();
     const { context, page } = await signedIn();
     const account = await seedAccount(context, {
       nickname: "Conta revisita sintética",
     });
-    let detailReads = 0;
-    page.on("request", (request) => {
-      if (
-        request.method() === "GET" &&
-        new URL(request.url()).pathname === `/api/accounts/${account.id}/page`
-      )
-        detailReads += 1;
-    });
+    const reads = watchEntityReads(page);
     await applyDisplay(context, page, portuguese);
     await page.goto(`${origin}/app/accounts/${account.id}`);
     await ui(
@@ -113,7 +107,6 @@ describe("account lifecycle", () => {
         exact: true,
       }),
     ).toBeVisible();
-    expect(detailReads).toBe(1);
 
     await page
       .getByRole("link", { name: "Voltar às contas", exact: true })
@@ -130,7 +123,9 @@ describe("account lifecycle", () => {
         exact: true,
       }),
     ).toBeVisible();
-    expect(detailReads).toBe(1);
+    expect(reads.projection).toEqual([]);
+    const asked = reads.asked.flatMap((list) => list.split(","));
+    expect(asked.length).toBe(new Set(asked).size);
   });
   it("archives and restores, hiding it from the active list meanwhile", async () => {
     const { origin } = e2e();

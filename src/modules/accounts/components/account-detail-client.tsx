@@ -25,10 +25,7 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { ArchiveButton } from "./archive-button";
 import { AccountForm } from "./account-form";
-import {
-  AccountDetailQueryError,
-  useAccountDetailQuery,
-} from "./account-detail-query";
+import { useAccountDetail } from "./account-detail-query";
 import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
 import { StatementComparison } from "@/modules/balances/components/statement-comparison";
 import { presentationCurrency } from "@/modules/currencies/domain/fx";
@@ -97,16 +94,14 @@ export function AccountDetailClient({
   id: string;
   view: HistoryView;
 }) {
-  const query = useAccountDetailQuery(id, view);
+  const query = useAccountDetail(id, view);
   const t = useTranslations("PersistentAccounts");
   const b = useTranslations("Balances");
   const extras = useTranslations("AccountsExtras");
   const ledgerT = useTranslations("LedgerFlow");
   const format = useFormatter();
-  if (query.isError) {
-    const missing =
-      query.error instanceof AccountDetailQueryError &&
-      query.error.status === 404;
+  const missing = query.data?.missing === true;
+  if (query.error || missing) {
     return (
       <div className="space-y-3">
         <PageHeader
@@ -121,7 +116,7 @@ export function AccountDetailClient({
               <button
                 type="button"
                 className="font-medium underline underline-offset-2"
-                onClick={() => void query.refetch()}
+                onClick={query.retry}
               >
                 {t("retry")}
               </button>
@@ -131,7 +126,7 @@ export function AccountDetailClient({
       </div>
     );
   }
-  if (!query.data) return <AccountDetailSkeleton />;
+  if (!query.data || query.data.missing) return <AccountDetailSkeleton />;
 
   const {
     account,
@@ -142,7 +137,7 @@ export function AccountDetailClient({
     labels,
     openReconciliationId,
     today,
-  } = query.data;
+  } = query.data.page;
   const day = (value: string) =>
     format.dateTime(new Date(`${value}T12:00:00Z`), {
       dateStyle: "medium",

@@ -1,114 +1,57 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AccountDetailClient } from "@/modules/accounts/components/account-detail-client";
-import type { AccountDetailQueryResult } from "@/modules/accounts/components/account-detail-query";
-import { jsonResponse, renderUi } from "./render";
+import { EntityStore } from "@/lib/entity-store";
+import en from "@/messages/en.json";
+import pt from "@/messages/pt-BR.json";
+import {
+  syntheticAccount,
+  syntheticEntries,
+  syntheticReference,
+} from "./entities";
+import { jsonResponse, Providers, renderUi, serveEntities } from "./render";
 
-const clients: QueryClient[] = [];
-afterEach(() => clients.splice(0).forEach((client) => client.clear()));
-const makeClient = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
-  });
-  clients.push(client);
-  return client;
-};
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-11T15:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-const page = {
-  account: {
-    id: "synthetic-account",
-    nickname: "Conta sintética",
-    institutionId: null,
-    type: "checking",
-    currency: "BRL",
-    favorite: false,
-    maskedIdentifier: null,
-    archived: false,
-    version: 2,
-    sortOrder: 1,
-  },
-  summary: {
-    accountId: "synthetic-account",
-    status: "calculated",
-    reference: null,
-    balance: "87.50",
-    currency: "BRL",
-    presentation: "87.50",
-    movementsCounted: 1,
-    movementsBeforeReference: 0,
-    pendingCount: 0,
-    pendingAmount: "0.00",
-    latestMovement: "2026-11-10",
-  },
-  today: "2026-11-11",
-  view: "all",
-  entryCount: 1,
-  result: {
-    entries: [
-      {
-        id: "synthetic-entry",
-        kind: "expense",
-        amount: "12.50",
-        currency: "BRL",
-        accountId: "synthetic-account",
-        destinationAccountId: null,
-        date: "2026-11-10",
-        destinationDate: null,
-        destinationAmount: null,
-        destinationCurrency: null,
-        description: "Compra sintética",
-        payee: "Loja sintética",
-        categoryId: "synthetic-category",
-        tagIds: [],
-        status: "posted",
-        direction: "out",
-        splits: null,
-        cardPayment: false,
-        reconciliationId: false,
-      },
-    ],
-    evidence: [
-      {
-        entryId: "synthetic-entry",
-        accountId: "synthetic-account",
-        date: "2026-11-10",
-        amount: "12.50",
-        kind: "expense",
-        currency: "BRL",
-        originalAmount: "12.50",
-      },
-    ],
-    pending: [],
-    unconverted: [],
-    filters: { accountId: "synthetic-account" },
-  },
-  accounts: [
+const id = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
+const category = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+const entryId = "0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e";
+const collections = () => ({
+  "accounts.accounts": [syntheticAccount(id, "Conta sintética")],
+  "balances.references": [syntheticReference(id, "100.00")],
+  "ledger.labels": [
     {
-      id: "synthetic-account",
-      nickname: "Conta sintética",
-      institutionId: null,
-      currency: "BRL",
-      archived: false,
-    },
-  ],
-  labels: [
-    {
-      id: "synthetic-category",
+      id: category,
+      version: 1,
       name: "Alimentação sintética",
       type: "category",
       icon: "food",
       parentId: null,
+      archived: false,
     },
   ],
-  openReconciliationId: null,
-} as unknown as AccountDetailQueryResult;
+  "ledger.entries": syntheticEntries({
+    id: entryId,
+    accountId: id,
+    amount: "12.50",
+    description: "Compra sintética",
+    payee: "Loja sintética",
+    categoryId: category,
+  }),
+});
 
-it("shows the account balance, recent movements and a filter-specific private request", async () => {
-  const fetch = vi.fn(async () => jsonResponse(page));
-  vi.stubGlobal("fetch", fetch);
-  renderUi(<AccountDetailClient id="synthetic-account" view="all" />, {
-    queryClient: makeClient(),
+it("computes the balance and movements of the account from the synced entities", async () => {
+  const fetch = serveEntities(collections());
+  const entityStore = new EntityStore();
+  const view = renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore,
     locale: "pt-BR",
   });
   await waitFor(() =>
@@ -116,35 +59,80 @@ it("shows the account balance, recent movements and a filter-specific private re
       screen.getByRole("heading", { name: "Conta sintética" }),
     ).toBeInTheDocument(),
   );
-  expect(screen.getByText(/87,50/u)).toBeInTheDocument();
+  expect(screen.getAllByText(/87,50/u).length).toBeGreaterThan(0);
   expect(screen.getByRole("link", { name: "Pendentes" })).toHaveAttribute(
     "href",
-    "/app/accounts/synthetic-account?view=pending",
+    `/app/accounts/${id}?view=pending`,
   );
   expect(
     screen.getByRole("link", { name: "Compra sintética" }),
   ).toHaveAttribute(
     "href",
-    "/app/transactions/synthetic-entry?accountId=synthetic-account&fromAccountId=synthetic-account&accountView=all",
+    `/app/transactions/${entryId}?accountId=${id}&fromAccountId=${id}&accountView=all`,
   );
-  expect(fetch).toHaveBeenCalledWith(
-    "/api/accounts/synthetic-account/page?view=all",
-    { credentials: "same-origin", cache: "no-store" },
+  const reads = fetch.mock.calls.length;
+  // Another history view is computed locally.
+  view.rerender(
+    <Providers entityStore={entityStore} locale="pt-BR">
+      <AccountDetailClient id={id} view="pending" />
+    </Providers>,
   );
+  expect(
+    screen.getByRole("heading", { name: "Conta sintética" }),
+  ).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(reads);
+  expect(
+    fetch.mock.calls.every(([input]) =>
+      String(input).startsWith("/api/sync/snapshot"),
+    ),
+  ).toBe(true);
 });
 
-it("retries a transient account detail failure in English", async () => {
-  let fail = true;
-  const fetch = vi.fn(async () =>
-    fail ? jsonResponse({ error: "unavailable" }, 503) : jsonResponse(page),
+it("hides the balance in privacy mode", async () => {
+  serveEntities(collections());
+  renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+    hidden: true,
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("heading", { name: "Conta sintética" }),
+    ).toBeInTheDocument(),
   );
-  vi.stubGlobal("fetch", fetch);
-  renderUi(<AccountDetailClient id="synthetic-account" view="all" />, {
-    queryClient: makeClient(),
+  expect(document.body.textContent).not.toMatch(/87,50|12,50/u);
+});
+
+it("says the account was not found when it is not among the synced entities", async () => {
+  serveEntities(collections());
+  renderUi(
+    <AccountDetailClient
+      id="0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b"
+      view="all"
+    />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      pt.PersistentAccounts.notFoundNote,
+    ),
+  );
+  expect(
+    screen.queryByRole("button", { name: pt.PersistentAccounts.retry }),
+  ).toBeNull();
+});
+
+it("retries a transient failure in English", async () => {
+  let fail = true;
+  serveEntities(collections(), () => fail);
+  renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore: new EntityStore(),
     locale: "en",
   });
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("Try again or sign in"),
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en.PersistentAccounts.retryNote,
+    ),
   );
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -153,33 +141,39 @@ it("retries a transient account detail failure in English", async () => {
       screen.getByRole("heading", { name: "Conta sintética" }),
     ).toBeInTheDocument(),
   );
-  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it("archives in place, refreshing the cached detail and discarding sibling account results without reloading the page", async () => {
-  let archived = false;
+it("archives in place from the write's answer, without reloading the page or the detail", async () => {
   const reload = vi.fn();
   vi.stubGlobal("location", { ...window.location, reload });
-  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === "PATCH") {
-      archived = true;
-      return jsonResponse({
-        account: { ...page.account, archived, version: 3 },
+  const fetch = serveEntities(collections());
+  const serve = fetch.getMockImplementation()!;
+  fetch.mockImplementation(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return serve(input, init);
+      const archived = syntheticAccount(id, "Conta sintética", {
+        archived: true,
+        version: 2,
       });
-    }
-    return jsonResponse({
-      ...page,
-      account: { ...page.account, archived, version: archived ? 3 : 2 },
-    });
-  });
-  vi.stubGlobal("fetch", fetch);
-  const client = makeClient();
-  client.setQueryData(["private", "accounts"], [{ synthetic: "accounts" }]);
-  client.setQueryData(["private", "planning", "summary"], {
-    synthetic: "planning",
-  });
-  renderUi(<AccountDetailClient id="synthetic-account" view="all" />, {
-    queryClient: client,
+      return jsonResponse({
+        account: archived,
+        sync: {
+          cursor: 2,
+          changes: [
+            {
+              collection: "accounts.accounts",
+              id,
+              version: 2,
+              op: "upsert",
+              entity: archived,
+            },
+          ],
+        },
+      });
+    },
+  );
+  renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore: new EntityStore(),
     locale: "pt-BR",
   });
   fireEvent.click(
@@ -188,14 +182,15 @@ it("archives in place, refreshing the cached detail and discarding sibling accou
   expect(
     await screen.findByRole("button", { name: "Restaurar conta" }),
   ).toBeInTheDocument();
-  expect(fetch).toHaveBeenCalledWith("/api/accounts/synthetic-account", {
+  expect(fetch).toHaveBeenCalledWith(`/api/accounts/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "archive", version: 2, archived: true }),
+    body: JSON.stringify({ action: "archive", version: 1, archived: true }),
   });
-  expect(client.getQueryData(["private", "accounts"])).toBeUndefined();
   expect(
-    client.getQueryData(["private", "planning", "summary"]),
-  ).toBeUndefined();
+    fetch.mock.calls.filter(([input]) =>
+      String(input).startsWith("/api/accounts/"),
+    ),
+  ).toHaveLength(1);
   expect(reload).not.toHaveBeenCalled();
 });

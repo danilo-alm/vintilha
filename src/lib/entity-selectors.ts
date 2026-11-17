@@ -2,6 +2,11 @@
 
 import { useMemo } from "react";
 import { accountList } from "@/modules/accounts/read-models/accounts-page";
+import { accountDetailPage } from "@/modules/accounts/read-models/account-detail";
+import {
+  accountViewFilter,
+  type AccountView as HistoryView,
+} from "@/modules/transactions/presentation/account-history";
 import type { AccountRecord } from "@/modules/accounts/domain/account";
 import {
   toBalanceReference,
@@ -545,5 +550,53 @@ export function useImportsPage() {
         accountsOf(state),
         list(state, "cards.cards"),
       ),
+  );
+}
+
+/** A detail screen's answer: the page, or `missing` when the entity is not in the tenant. */
+export type Detail<T> = { missing: true } | { missing: false; page: T };
+
+/** The account detail for a history view, as `/api/accounts/:id/page` answers it. */
+export function accountDetailOf(
+  state: EntityState,
+  id: string,
+  view: HistoryView,
+  today = todayInBrazil(),
+): Detail<ReturnType<typeof accountDetailPage>> {
+  const accounts = accountsOf(state);
+  const account = accounts.find((item) => item.id === id);
+  const summary = balancesOf(state, today).find(
+    (item) => item.accountId === id,
+  );
+  if (!account || !summary) return { missing: true };
+  const ledger = ledgerStateOf(state);
+  const filter = accountViewFilter(view);
+  return {
+    missing: false,
+    page: accountDetailPage(
+      {
+        account,
+        summary,
+        result: ledgerQuery(
+          ledger,
+          accounts,
+          filtersSchema.parse({ accountId: id, ...filter }),
+        ),
+        allAccounts: accounts,
+        labels: ledger.labels,
+        reconciliations: ledger.reconciliations.filter(
+          (item) => item.accountId === id,
+        ),
+      },
+      { id, today, view, filter },
+    ),
+  };
+}
+
+export function useAccountDetail(id: string, view: HistoryView) {
+  return useSelected(
+    ["accounts.accounts", "balances.references", ...ledgerCollections],
+    (state) => accountDetailOf(state, id, view),
+    `${id}|${view}`,
   );
 }
