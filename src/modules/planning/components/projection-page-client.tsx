@@ -3,7 +3,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { usePlanningPageQuery } from "@/lib/private-query";
+import { usePlanningPage } from "@/lib/entity-selectors";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { ScenarioBuilder } from "@/modules/planning/components/scenario-builder";
 import { SavedScenario } from "@/modules/planning/components/saved-scenario";
@@ -47,8 +47,8 @@ export function ProjectionPageClient({
   const filters = new URLSearchParams();
   if (typeof input.until === "string") filters.set("until", input.until);
   if (input.reserve === "no") filters.set("reserve", "no");
-  const query = usePlanningPageQuery("projection", filters.toString());
-  if (query.isError)
+  const query = usePlanningPage("projection", filters.toString());
+  if (query.error)
     return (
       <>
         <PageHeader title={t("tab_projection")} />
@@ -57,7 +57,7 @@ export function ProjectionPageClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {x("retry")}
           </button>

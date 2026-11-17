@@ -1,6 +1,5 @@
 import {
   ApplicationFailure,
-  isApplicationFailure,
   type AccessContext,
   type IdentityAccess,
 } from "@/modules/access/application/access";
@@ -12,26 +11,30 @@ import type {
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
 import { Money } from "@/modules/transactions/domain/ledger";
-import { addDays, daysBetween, daysInMonthOf } from "../domain/calendar";
 import { type Adjustment } from "../domain/projection";
 import { seriesDates } from "../domain/recurrence";
 import {
-  agendaView,
-  budgetsPageView,
-  envelopesPageView,
-  goalsPageView,
-  planningSummary,
-  budgetsView,
-  envelopesView,
-  goalsView,
   liveState,
-  projectionView,
   recurrenceInsightsView,
   recurrencesView,
   scenarioRun,
   scenariosView,
   suggestionsView,
 } from "../read-models/planning";
+import {
+  agendaOf,
+  agendaPage,
+  budgetsOf,
+  budgetsPage,
+  envelopesOf,
+  envelopesPage,
+  goalsOf,
+  goalsPage,
+  planningSummaryPage,
+  projectionOf,
+  projectionPage,
+  type PlanningSources,
+} from "../read-models/pages";
 export type { AgendaItem } from "../read-models/planning";
 import {
   changeBudget,
@@ -56,9 +59,6 @@ import {
   dismissSchema,
   goalActionSchema,
   goalDetailsSchema,
-  monthQuerySchema,
-  projectionQuerySchema,
-  rangeSchema,
   recurrenceActionSchema,
   recurrenceDetailsSchema,
   scenarioChangeSchema,
@@ -100,87 +100,49 @@ export class Planning {
   /** Only the values and rows shown on the planning home; detail remains in each area. */
   async summary(session: string | undefined) {
     await this.access.authorize(session, "planning:read");
-    const [budgets, agenda, goals] = await Promise.all([
-      this.budgets(session),
-      this.agenda(session, {}),
-      this.goals(session),
-    ]);
-    let projection: Awaited<ReturnType<Planning["projection"]>> | undefined;
-    try {
-      projection = await this.projection(session, {});
-    } catch (error) {
-      if (
-        !isApplicationFailure(error) ||
-        !["invalid", "notFound"].includes(error.code)
-      )
-        throw error;
-    }
-    return planningSummary({ projection, goals, budgets, agenda });
+    return planningSummaryPage(await this.sources(session));
   }
 
   /** The limits screen needs category names and editable budgets, not full label records. */
   async budgetsPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
-    let view;
-    try {
-      view = await this.budgets(session, input);
-    } catch (error) {
-      if (
-        !isApplicationFailure(error) ||
-        !["invalid", "notFound"].includes(error.code)
-      )
-        throw error;
-      view = await this.budgets(session);
-    }
-    return budgetsPageView(view);
+    return budgetsPage(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        invoices: await this.cards.allInvoices(session),
+        today: this.runtime.today(),
+      },
+      input,
+    );
   }
 
   async envelopesPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
-    let view;
-    try {
-      view = await this.envelopes(session, input);
-    } catch (error) {
-      if (
-        !isApplicationFailure(error) ||
-        !["invalid", "notFound"].includes(error.code)
-      )
-        throw error;
-      view = await this.envelopes(session);
-    }
-    return envelopesPageView(view);
+    return envelopesPage(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        today: this.runtime.today(),
+      },
+      input,
+    );
   }
 
   async goalsPage(session: string | undefined) {
     await this.access.authorize(session, "planning:read");
-    const view = await this.goals(session);
-    const context = await this.access.authorize(session, "accounts:read");
-    const accounts = (await this.accounts.list(context)).map(
-      ({ id, nickname, archived }) => ({ id, nickname, archived }),
-    );
-    const ledger = await this.ledgerState(session);
-    return goalsPageView(view, accounts, ledger);
+    return goalsPage({
+      state: await this.state(session),
+      ledger: await this.ledgerState(session),
+      summaries: await this.balances.summaries(session),
+      accounts: await this.accountList(session),
+      today: this.runtime.today(),
+    });
   }
 
   async projectionPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
-    let view;
-    try {
-      view = await this.projection(session, input);
-    } catch (error) {
-      if (
-        !isApplicationFailure(error) ||
-        !["invalid", "notFound"].includes(error.code)
-      )
-        throw error;
-      view = await this.projection(session);
-    }
-    const scenarios = await this.scenarios(session);
-    const ledger = await this.ledgerState(session);
-    const categories = ledger.labels
-      .filter((label) => label.type === "category")
-      .map(({ id, name }) => ({ id, name }));
-    return { view, scenarios: { active: scenarios.active }, categories };
+    return projectionPage(await this.sources(session), input);
   }
 
   async agendaPage(
@@ -188,77 +150,16 @@ export class Planning {
     input: { view?: string; month?: string; from?: string; to?: string } = {},
   ) {
     await this.access.authorize(session, "planning:read");
-    const today = this.runtime.today();
-    const month =
-      typeof input.month === "string" &&
-      /^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)
-        ? input.month
-        : today.slice(0, 7);
-    const calendar = input.view === "calendar";
-    const first = `${month}-01`;
-    const last = `${month}-${String(daysInMonthOf(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).padStart(2, "0")}`;
-    const query = calendar
-      ? { from: addDays(first, -7), to: last }
-      : Object.fromEntries(
-          Object.entries({ from: input.from, to: input.to }).filter(
-            ([, value]) => typeof value === "string" && value,
-          ),
-        );
-    let agenda;
-    try {
-      agenda = await this.agenda(session, query);
-    } catch (error) {
-      if (
-        !isApplicationFailure(error) ||
-        !["invalid", "notFound"].includes(error.code)
-      )
-        throw error;
-      agenda = await this.agenda(session);
-    }
-    const recurrences = (await this.recurrences(session)).map(
-      ({ recurrence, next }) => {
-        const shown = {
-          id: recurrence.id,
-          version: recurrence.version,
-          name: recurrence.name,
-          kind: recurrence.kind,
-          amount: recurrence.amount,
-          amountType: recurrence.amountType,
-          unit: recurrence.unit,
-          interval: recurrence.interval,
-          startDate: recurrence.startDate,
-          endDate: recurrence.endDate,
-          accountId: recurrence.accountId,
-          categoryId: recurrence.categoryId,
-          active: recurrence.active,
-        };
-        return { recurrence: shown, next };
+    return agendaPage(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        invoices: await this.cards.allInvoices(session),
+        accounts: await this.accountList(session),
+        today: this.runtime.today(),
       },
+      input,
     );
-    const suggestions = await this.suggestions(session);
-    const insights = await this.recurrenceInsights(session);
-    const context = await this.access.authorize(session, "accounts:read");
-    const accounts = (await this.accounts.list(context)).map(
-      ({ id, nickname, currency, archived }) => ({
-        id,
-        nickname,
-        currency,
-        archived,
-      }),
-    );
-    const ledger = await this.ledgerState(session);
-    const categories = ledger.labels
-      .filter((label) => label.type === "category")
-      .map(({ id, name }) => ({ id, name }));
-    return {
-      today,
-      agenda,
-      recurrences,
-      suggestions,
-      insights,
-      accounts,
-      categories,
-    };
   }
 
   // ---- shared reads ----
@@ -269,6 +170,21 @@ export class Planning {
   private async ledgerState(session: string | undefined) {
     const context = await this.access.authorize(session, "ledger:read");
     return this.ledgerRepository.readLedger(context);
+  }
+  private async accountList(session: string | undefined) {
+    const context = await this.access.authorize(session, "accounts:read");
+    return this.accounts.list(context);
+  }
+  /** Every source of the planning screens, read once. */
+  private async sources(session: string | undefined): Promise<PlanningSources> {
+    return {
+      state: await this.state(session),
+      ledger: await this.ledgerState(session),
+      accounts: await this.accountList(session),
+      summaries: await this.balances.summaries(session),
+      invoices: await this.cards.allInvoices(session),
+      today: this.runtime.today(),
+    };
   }
   /** A removed movement no longer realizes its occurrence: it returns to expected. */
   private async liveState(session: string | undefined) {
@@ -298,14 +214,14 @@ export class Planning {
 
   // ---- budgets ----
   async budgets(session: string | undefined, input: unknown = {}) {
-    const parsed = monthQuerySchema.safeParse(input);
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    const state = await this.state(session);
-    const ledger = await this.ledgerState(session);
-    const { charges } = await this.cards.allInvoices(session);
-    return budgetsView(
-      { state, ledger, charges, today: this.runtime.today() },
-      parsed.data,
+    return budgetsOf(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        invoices: await this.cards.allInvoices(session),
+        today: this.runtime.today(),
+      },
+      input,
     );
   }
   async createBudget(session: string | undefined, input: unknown) {
@@ -395,24 +311,25 @@ export class Planning {
   }
   /** Calendar of expected income and bills, card closings/dues and goal deadlines. */
   async agenda(session: string | undefined, input: unknown = {}) {
-    const parsed = rangeSchema.safeParse(input);
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    const today = this.runtime.today();
-    const from = parsed.data.from ?? today;
-    const to = parsed.data.to ?? addDays(from, 60);
-    if (daysBetween(from, to) > 366) throw new ApplicationFailure("invalid");
-    const live = await this.liveState(session);
-    const ledger = await this.ledgerState(session);
-    const { cards } = await this.cards.allInvoices(session);
-    return agendaView({ live, ledger, cards, today }, parsed.data);
+    return agendaOf(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        invoices: await this.cards.allInvoices(session),
+        today: this.runtime.today(),
+      },
+      input,
+    );
   }
 
   // ---- goals ----
   async goals(session: string | undefined) {
-    const state = await this.state(session);
-    const ledger = await this.ledgerState(session);
-    const summaries = await this.balances.summaries(session);
-    return goalsView({ state, ledger, summaries, today: this.runtime.today() });
+    return goalsOf({
+      state: await this.state(session),
+      ledger: await this.ledgerState(session),
+      summaries: await this.balances.summaries(session),
+      today: this.runtime.today(),
+    });
   }
   async createGoal(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "planning:write");
@@ -462,9 +379,7 @@ export class Planning {
     return { live, today, accounts, summaries, ledger, cards };
   }
   async projection(session: string | undefined, input: unknown = {}) {
-    const parsed = projectionQuerySchema.safeParse(input);
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    return projectionView(await this.projectionBase(session), parsed.data);
+    return projectionOf(await this.sources(session), input);
   }
   async scenarios(session: string | undefined) {
     return scenariosView(await this.state(session));
@@ -575,13 +490,13 @@ export class Planning {
 
   // ---- envelopes ----
   async envelopes(session: string | undefined, input: unknown = {}) {
-    const parsed = monthQuerySchema.safeParse(input);
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    const state = await this.state(session);
-    const ledger = await this.ledgerState(session);
-    return envelopesView(
-      { state, ledger, today: this.runtime.today() },
-      parsed.data,
+    return envelopesOf(
+      {
+        state: await this.state(session),
+        ledger: await this.ledgerState(session),
+        today: this.runtime.today(),
+      },
+      input,
     );
   }
   async createEnvelope(session: string | undefined, input: unknown) {

@@ -62,6 +62,15 @@ import {
   liveState,
   suggestionsView,
 } from "@/modules/planning/read-models/planning";
+import {
+  agendaPage,
+  budgetsPage,
+  envelopesPage,
+  goalsPage,
+  planningSummaryPage,
+  projectionPage,
+  type PlanningSources,
+} from "@/modules/planning/read-models/pages";
 import { reviewCounts, reviewItems } from "@/modules/review/read-models/review";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
@@ -387,5 +396,75 @@ export function useOverviewPage(query: string) {
     everything,
     (state) => overviewPageOf(state, query),
     query,
+  );
+}
+
+const planningCollections = [
+  "accounts.accounts",
+  "balances.references",
+  ...ledgerCollections,
+  "cards.cards",
+  "cards.charges",
+  "cards.obligations",
+  "planning.budgets",
+  "planning.goals",
+  "planning.recurrences",
+  "planning.scenarios",
+  "planning.dismissals",
+  "planning.envelopes",
+] as const satisfies readonly SyncCollection[];
+
+/** The sources of the planning screens, as the planning use case reads them on the server. */
+export function planningSourcesOf(
+  state: EntityState,
+  today = todayInBrazil(),
+): PlanningSources {
+  const ledger = ledgerStateOf(state);
+  return {
+    state: planningStateOf(state),
+    ledger,
+    accounts: accountsOf(state),
+    summaries: balancesOf(state, today),
+    invoices: allCardInvoices(
+      cardsStateOf(state),
+      cardPayments(ledger.entries),
+      today,
+    ),
+    today,
+  };
+}
+
+/** The planning home, as `/api/planning/summary` answers it. */
+export function usePlanningSummary() {
+  return useSelected(planningCollections, (state) =>
+    planningSummaryPage(planningSourcesOf(state)),
+  );
+}
+
+const planningPages = {
+  agenda: agendaPage,
+  budgets: budgetsPage,
+  envelopes: envelopesPage,
+  goals: goalsPage,
+  projection: projectionPage,
+} as const;
+export type PlanningPage = keyof typeof planningPages;
+export type PlanningPageResult<K extends PlanningPage> = ReturnType<
+  (typeof planningPages)[K]
+>;
+
+/** A planning screen for a query string, as `/api/planning/pages/<page>` answers it. */
+export function usePlanningPage<K extends PlanningPage>(
+  page: K,
+  query: string,
+) {
+  return useSelected(
+    planningCollections,
+    (state) =>
+      planningPages[page](
+        planningSourcesOf(state),
+        Object.fromEntries(new URLSearchParams(query)),
+      ) as PlanningPageResult<K>,
+    `${page}|${query}`,
   );
 }

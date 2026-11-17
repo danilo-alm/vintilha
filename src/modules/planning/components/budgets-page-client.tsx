@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { usePlanningPageQuery } from "@/lib/private-query";
+import { usePlanningPage } from "@/lib/entity-selectors";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { BudgetEditor } from "@/modules/planning/components/budget-editor";
 import { BudgetMethodNav } from "@/modules/planning/components/budget-method-nav";
@@ -33,8 +33,8 @@ export function BudgetsPageClient({
   const x = useTranslations("PlanningExtras");
   const query = new URLSearchParams();
   if (typeof input.month === "string") query.set("month", input.month);
-  const result = usePlanningPageQuery("budgets", query.toString());
-  if (result.isError)
+  const result = usePlanningPage("budgets", query.toString());
+  if (result.error)
     return (
       <>
         <PageHeader title={t("tab_budgets")} />
@@ -43,7 +43,7 @@ export function BudgetsPageClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void result.refetch()}
+            onClick={() => result.retry()}
           >
             {x("retry")}
           </button>

@@ -14,7 +14,7 @@ import { MetricCard } from "@/components/financial/metric-card";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { usePlanningSummaryQuery } from "@/lib/private-query";
+import { usePlanningSummary } from "@/lib/entity-selectors";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { PlanningHomeSkeleton } from "./planning-home-skeleton";
 import { PlanningTabs } from "./planning-tabs";
@@ -22,8 +22,8 @@ import { PlanningTabs } from "./planning-tabs";
 export function PlanningHomeClient() {
   const t = useTranslations("Planning");
   const format = useFormatter();
-  const query = usePlanningSummaryQuery();
-  if (query.isError)
+  const query = usePlanningSummary();
+  if (query.error)
     return (
       <>
         <PageHeader title={t("title")} description={t("intro")} />
@@ -33,7 +33,7 @@ export function PlanningHomeClient() {
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {t("retry")}
           </button>

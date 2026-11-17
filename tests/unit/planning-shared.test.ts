@@ -14,6 +14,14 @@ import {
   envelopesTotals,
   liveState,
 } from "@/modules/planning/read-models/planning";
+import {
+  agendaPage,
+  budgetsOf,
+  budgetsPage,
+  envelopesPage,
+  planningSummaryPage,
+  type PlanningSources,
+} from "@/modules/planning/read-models/pages";
 
 let counter = 0;
 const context = {
@@ -256,5 +264,81 @@ describe("planning read models", () => {
         available: "0.00",
       } as never),
     ).toEqual({ over: false, percent: 0 });
+  });
+});
+
+describe("planning screens", () => {
+  const sources = (): PlanningSources => {
+    const state = empty();
+    // The command records the series in the draft it receives.
+    createRecurrence(
+      state,
+      {
+        ...recurrenceDetails,
+        accountId: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+        startDate: "2026-11-30",
+      } as never,
+      context,
+    );
+    return {
+      state,
+      ledger: { entries: [], labels: [], rates: [] },
+      accounts: [
+        {
+          id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+          nickname: "Conta sintética",
+          currency: "BRL",
+          archived: false,
+        },
+      ],
+      summaries: [],
+      invoices: { cards: [], charges: [] },
+      today: "2026-11-10",
+    };
+  };
+
+  it("falls back to the current month when a screen's month does not parse", () => {
+    expect(budgetsPage(sources(), { month: "2026-13" }).month).toBe("2026-11");
+    expect(budgetsPage(sources(), { month: "2026-10" }).month).toBe("2026-10");
+    expect(envelopesPage(sources(), { month: "x" }).month).toBe("2026-11");
+    expect(() => budgetsOf(sources(), { month: "2026-13" })).toThrow();
+  });
+
+  it("shows the month grid with the week before it, and the default range otherwise", () => {
+    const calendar = agendaPage(sources(), {
+      view: "calendar",
+      month: "2026-12",
+    });
+    expect([calendar.agenda.from, calendar.agenda.to]).toEqual([
+      "2026-11-24",
+      "2026-12-31",
+    ]);
+    expect(calendar.agenda.items.map((item) => item.date)).toEqual([
+      "2026-11-30",
+      "2026-12-30",
+    ]);
+    const list = agendaPage(sources(), {
+      from: "2026-12-20",
+      to: "2026-11-01",
+    });
+    expect([list.agenda.from, list.agenda.to]).toEqual([
+      "2026-11-10",
+      "2027-01-09",
+    ]);
+    expect(Object.keys(list.recurrences[0]!.recurrence)).not.toContain("links");
+    expect(list.recurrences[0]!.recurrence.amount).toBe("1500.00");
+  });
+
+  it("keeps the summary when the projection cannot run and counts the agenda exactly", () => {
+    const summary = planningSummaryPage(sources());
+    expect(summary.projection).toEqual({
+      projected: null,
+      until: expect.any(String),
+    });
+    expect(summary.agenda.map((item) => [item.date, item.amount])).toEqual([
+      ["2026-11-30", "1500.00"],
+      ["2026-12-30", "1500.00"],
+    ]);
+    expect(summary.goals).toEqual({ totalReserved: "0.00", count: 0 });
   });
 });

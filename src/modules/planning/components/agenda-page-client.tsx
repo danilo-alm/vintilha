@@ -3,7 +3,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { usePlanningPageQuery } from "@/lib/private-query";
+import { usePlanningPage } from "@/lib/entity-selectors";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { RecurrenceEditor } from "@/modules/planning/components/recurrence-editor";
 import { ActionButton } from "@/components/forms/action-button";
@@ -88,8 +88,8 @@ export function AgendaPageClient({
   const filters = new URLSearchParams();
   for (const key of ["view", "month", "from", "to"] as const)
     if (typeof input[key] === "string") filters.set(key, input[key]);
-  const query = usePlanningPageQuery("agenda", filters.toString());
-  if (query.isError)
+  const query = usePlanningPage("agenda", filters.toString());
+  if (query.error)
     return (
       <>
         <PageHeader title={t("tab_agenda")} />
@@ -98,7 +98,7 @@ export function AgendaPageClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {x("retry")}
           </button>

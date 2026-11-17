@@ -290,8 +290,9 @@ describe("planning use cases", () => {
   });
 
   it("propagates authorization loss during the projection instead of caching a partial summary", async () => {
-    const { planning, session } = await setup();
-    vi.spyOn(planning, "projection").mockRejectedValueOnce(
+    const { planning, session, balances } = await setup();
+    // The balances feed the projection; losing access there must not become an empty summary.
+    vi.spyOn(balances, "summaries").mockRejectedValueOnce(
       new ApplicationFailure("forbidden"),
     );
     await expect(planning.summary(session)).rejects.toMatchObject({

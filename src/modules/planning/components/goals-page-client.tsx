@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { usePlanningPageQuery } from "@/lib/private-query";
+import { usePlanningPage } from "@/lib/entity-selectors";
 import {
   Archive,
   CalendarClock,
@@ -35,8 +35,8 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
       dateStyle: "medium",
       timeZone: "UTC",
     });
-  const query = usePlanningPageQuery("goals", "");
-  if (query.isError)
+  const query = usePlanningPage("goals", "");
+  if (query.error)
     return (
       <>
         <PageHeader title={t("tab_goals")} />
@@ -45,7 +45,7 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={() => query.retry()}
           >
             {x("retry")}
           </button>

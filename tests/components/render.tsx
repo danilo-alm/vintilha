@@ -94,3 +94,28 @@ export const jsonResponse = (body: unknown, status = 200) =>
   });
 export const sentBody = (spy: ReturnType<typeof stubFetch>, call = 0) =>
   JSON.parse(String(spy.mock.calls[call]![1]!.body));
+/**
+ * Serves `/api/sync/snapshot` from synthetic collections: each request gets the collections it
+ * names (empty when absent). `failing` answers 503 while it returns true.
+ */
+export function serveEntities(
+  collections: Record<string, unknown[]>,
+  failing: () => boolean = () => false,
+) {
+  const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    void init;
+    if (failing()) return jsonResponse({ error: "unavailable" }, 503);
+    const url = new URL(String(input), "http://vintilha.test");
+    if (url.pathname !== "/api/sync/snapshot")
+      return jsonResponse({ cursor: 1, hasMore: false, changes: [] });
+    const names = url.searchParams.get("collections")!.split(",");
+    return jsonResponse({
+      cursor: 1,
+      collections: Object.fromEntries(
+        names.map((name) => [name, collections[name] ?? []]),
+      ),
+    });
+  });
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
