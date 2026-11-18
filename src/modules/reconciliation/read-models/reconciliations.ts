@@ -231,3 +231,26 @@ export function reconciliationDetailPage(
     },
   };
 }
+
+/**
+ * Reconciliations, latest period first, each with its situation against the account's balance
+ * reference; `accountId` keeps one account's.
+ */
+export function reconciliationList(
+  ledger: Pick<LedgerState, "entries" | "reconciliations">,
+  references: readonly { accountId: string; date: string; amount: string }[],
+  accountId?: string,
+) {
+  return ledger.reconciliations
+    .filter((item) => !accountId || item.accountId === accountId)
+    .sort((a, b) => b.to.localeCompare(a.to))
+    .map((item) => {
+      const { calculated, difference, pendingCount, limitation } =
+        reconciliationSituation(
+          ledger.entries,
+          item,
+          references.find((ref) => ref.accountId === item.accountId) ?? null,
+        );
+      return { ...item, calculated, difference, pendingCount, limitation };
+    });
+}

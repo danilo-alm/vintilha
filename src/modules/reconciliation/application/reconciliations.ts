@@ -2,6 +2,7 @@ import { adjustSchema, startSchema, versioned } from "../contracts/validation";
 import {
   adjustmentPreview,
   latestStatements,
+  reconciliationList,
   reconciliationSituation,
 } from "../read-models/reconciliations";
 import {
@@ -65,15 +66,14 @@ export class Reconciliations implements StatementReader {
   async list(session: string | undefined, accountId?: string) {
     const context = await this.access.authorize(session, "ledger:read");
     const state = await this.ledger.readLedger(context);
-    const items = state.reconciliations
-      .filter((item) => !accountId || item.accountId === accountId)
-      .sort((a, b) => b.to.localeCompare(a.to));
-    return Promise.all(
-      items.map(async (item) => {
-        const { calculated, difference, pendingCount, limitation } =
-          await this.situation(session, state, item);
-        return { ...item, calculated, difference, pendingCount, limitation };
-      }),
+    const balancesContext = await this.access.authorize(
+      session,
+      "balances:read",
+    );
+    return reconciliationList(
+      state,
+      await this.balances.list(balancesContext),
+      accountId,
     );
   }
   async get(session: string | undefined, id: string) {

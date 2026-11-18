@@ -16,6 +16,7 @@ import { balanceSummaries } from "@/modules/balances/read-models/balances";
 import {
   latestStatements,
   reconciliationDetailPage,
+  reconciliationList,
 } from "@/modules/reconciliation/read-models/reconciliations";
 import type { SyncCollection } from "@/modules/sync/contracts/collections";
 import {
@@ -814,5 +815,28 @@ export function useSharingDetail(id: string) {
     ["accounts.accounts", "sharing.expenses", "sharing.obligations"],
     (state) => sharingDetailOf(state, id),
     id,
+  );
+}
+
+/** The reconciliations screen: every reconciliation with its situation, accounts and balances. */
+export function reconciliationsOf(state: EntityState, today = todayInBrazil()) {
+  const ledger = ledgerStateOf(state);
+  return {
+    accounts: accountsOf(state),
+    reconciliations: reconciliationList(
+      ledger,
+      list<StoredBalanceReference>(state, "balances.references").map(
+        toBalanceReference,
+      ),
+    ),
+    summaries: balancesOf(state, today),
+    today,
+  };
+}
+
+export function useReconciliations() {
+  return useSelected(
+    ["accounts.accounts", "balances.references", ...ledgerCollections],
+    (state) => reconciliationsOf(state),
   );
 }

@@ -1,4 +1,6 @@
-import { getLocale, getTranslations } from "next-intl/server";
+"use client";
+
+import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { CollectionCard } from "@/components/ui/collection-card";
 import type { AccountView } from "@/modules/accounts/domain/account";
@@ -6,21 +8,21 @@ import { findInstitution } from "@/modules/institutions/catalog";
 import { formatDay } from "@/modules/transactions/components/entry-list";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { differenceResult } from "@/modules/balances/domain/balance";
-import type { Reconciliations } from "../application/reconciliations";
+import type { reconciliationList } from "../read-models/reconciliations";
 
-export type ReconciliationListItem = Awaited<
-  ReturnType<Reconciliations["list"]>
+export type ReconciliationListItem = ReturnType<
+  typeof reconciliationList
 >[number];
 
-export async function ReconciliationCard({
+export function ReconciliationCard({
   item,
   account,
 }: {
   item: ReconciliationListItem;
-  account?: AccountView;
+  account?: Pick<AccountView, "nickname" | "institutionId" | "currency">;
 }) {
-  const t = await getTranslations("Reconciliation");
-  const locale = await getLocale();
+  const t = useTranslations("Reconciliation");
+  const locale = useLocale();
   const institution = findInstitution(account?.institutionId ?? null);
   const currency = account?.currency ?? "BRL";
   const open = item.status === "open";
