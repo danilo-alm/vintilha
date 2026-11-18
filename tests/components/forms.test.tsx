@@ -557,6 +557,41 @@ describe("BalanceReferenceForm cache propagation", () => {
     );
     expect(spy.mock.calls[1]?.[1]?.method).toBe("PUT");
   });
+  it("leaves the confirmation to the dialog, so it is announced once", async () => {
+    stubFetch(
+      jsonResponse({
+        summary: { accountId: "synthetic-account", balance: "100.00" },
+      }),
+    );
+    const complete = vi.fn();
+    renderUi(
+      <FormDialogContext
+        value={{
+          container: null,
+          pending: false,
+          preserveRoute: true,
+          close: vi.fn(),
+          setPending: vi.fn(),
+          complete,
+        }}
+      >
+        <BalanceReferenceForm
+          accountId="synthetic-account"
+          reference={null}
+          today="2026-11-10"
+        />
+      </FormDialogContext>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "10000");
+    await user.click(screen.getByRole("button", { name: "Salvar referência" }));
+    await waitFor(() =>
+      expect(complete).toHaveBeenCalledWith(
+        "Referência salva. O saldo foi recalculado.",
+      ),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });
 
 describe("EntryForm", () => {

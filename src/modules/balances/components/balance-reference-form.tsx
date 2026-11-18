@@ -129,7 +129,8 @@ export function BalanceReferenceForm({
         </div>
       </fieldset>
       <MutationError error={error} reviewHref={`/app/accounts/${accountId}`} />
-      {saved && (
+      {/* In a dialog, the page announces the confirmation once. */}
+      {saved && !dialog && (
         <p role="status" className="text-[13px] font-medium text-success">
           {t("saved")}
         </p>
