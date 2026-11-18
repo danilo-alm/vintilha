@@ -12,11 +12,14 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   return privateHttp(request, true, async (app, cookie) =>
-    json({
-      reconciliation: await app.reconciliations.start(
-        cookie,
-        await readJson(request),
-      ),
-    }),
+    json(
+      {
+        reconciliation: await app.reconciliations.start(
+          cookie,
+          await readJson(request),
+        ),
+      },
+      201,
+    ),
   );
 }
