@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { closingDrift } from "@/modules/reports/read-models/closings";
+import {
+  closingDrift,
+  closingView,
+  reportDetailPage,
+} from "@/modules/reports/read-models/closings";
 import {
   createObligation,
   createSplit,
@@ -216,5 +220,54 @@ describe("sharing screen", () => {
     expect(() =>
       sharingDetailPage({ state, accounts, today: "2026-11-12" }, "missing"),
     ).toThrow(expect.objectContaining({ code: "notFound" }));
+  });
+});
+
+describe("report screen", () => {
+  it("keeps 200 rows of each section on screen with the full count", () => {
+    const rows = Array.from({ length: 250 }, (_, index) => [
+      { kind: "text", value: `Linha sintética ${index}` },
+    ]);
+    const page = reportDetailPage(
+      {
+        id: "report-synthetic",
+        version: 1,
+        type: "summary",
+        from: "2026-11-01",
+        to: "2026-11-10",
+        number: 1,
+        generatedAt: "2026-11-10T12:00:00.000Z",
+        origin: "manual",
+        document: {
+          type: "summary",
+          from: "2026-11-01",
+          to: "2026-11-10",
+          currency: "BRL",
+          basis: "cash",
+          accountNames: [],
+          generatedAt: "2026-11-10T12:00:00.000Z",
+          sections: [{ key: "synthetic", columns: ["name"], rows }],
+          limitations: [],
+        },
+      } as never,
+      undefined,
+    );
+    expect(page.version.document.sections[0]!.rows).toHaveLength(200);
+    expect(page.totalRows.synthetic).toBe(250);
+    expect(page.closing).toBeUndefined();
+  });
+
+  it("flags a closed period whose result changed afterwards, never replacing it", () => {
+    const closing = { month: "2026-10", totals: { result: "100.00" } };
+    expect(closingView(closing, { result: "100.00" })).toMatchObject({
+      changedSince: false,
+      currentResult: "100.00",
+    });
+    expect(closingView(closing, { result: "80.01" })).toMatchObject({
+      changedSince: true,
+      currentResult: "80.01",
+      totals: { result: "100.00" },
+    });
+    expect(closingView(closing, null).currentResult).toBe("0.00");
   });
 });

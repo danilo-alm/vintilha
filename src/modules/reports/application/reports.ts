@@ -64,6 +64,7 @@ const buildSchema = z
   .strict()
   .refine((v) => v.from <= v.to);
 import { closeSchema, scheduleSchema } from "../contracts/validation";
+import { closingView, monthRange } from "../read-models/closings";
 import {
   appendReportVersion,
   closePeriod,
@@ -395,12 +396,7 @@ export class Reports {
     )) {
       const { from, to } = monthRange(closing.month);
       const now = await this.services.ledger.query(session, { from, to });
-      out.push({
-        ...closing,
-        // Records changed after the closing show as a difference, never overwrite it.
-        changedSince: (now.totals?.result ?? "0.00") !== closing.totals.result,
-        currentResult: now.totals?.result ?? "0.00",
-      });
+      out.push(closingView(closing, now.totals));
     }
     return out;
   }
@@ -436,12 +432,7 @@ export class Reports {
     );
   }
 }
-export function monthRange(cycle: string) {
-  return {
-    from: `${cycle}-01`,
-    to: `${cycle}-${String(daysInMonth(cycle)).padStart(2, "0")}`,
-  };
-}
+export { monthRange } from "../read-models/closings";
 function nextMonthly(date: string) {
   const cycle = addMonths(date.slice(0, 7), 1);
   const dayOfMonth = Math.min(Number(date.slice(8, 10)), daysInMonth(cycle));
