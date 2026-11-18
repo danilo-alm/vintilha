@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { todayInBrazil } from "@/lib/brazil-date";
 import {
   applyDisplay,
   e2e,
@@ -14,7 +13,6 @@ setupBrowser();
 it("creates a card and splits a purchase into exact installments", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
-  const month = todayInBrazil().slice(0, 7);
   const reads = watchEntityReads(page);
   await applyDisplay(context, page, {
     locale: "en",
@@ -38,7 +36,8 @@ it("creates a card and splits a purchase into exact installments", async () => {
     page.getByRole("heading", { name: "Cartão sintético", exact: true }),
   ).toBeVisible();
 
-  await page.goto(`${origin}/app/cards?month=${month}`);
+  // Navigate inside the tab: a reload would start a new entity store.
+  await page.getByRole("link", { name: "Back to cards", exact: true }).click();
   const cardLink = page.getByRole("link", { name: /Cartão sintético/u });
   await ui(cardLink).toBeVisible();
   await cardLink.click();
@@ -69,7 +68,9 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await ui(
     page.getByRole("button", { name: "New entry", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /3 items/u }).click();
+  // Each invoice holds one installment; later ones stay in the collapsed
+  // future invoices, so the visible current invoice lists a single item.
+  await page.getByText("1 item", { exact: true }).first().click();
   await page
     .getByRole("link", { name: /Compra sintética/u })
     .first()
