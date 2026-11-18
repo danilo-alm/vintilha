@@ -4,11 +4,9 @@ const { application } = vi.hoisted(() => ({ application: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application }));
 
-import { GET as reconciliationPage } from "@/app/api/reconciliations/[id]/page/route";
 import { GET as reportPage } from "@/app/api/reports/versions/[id]/page/route";
 import { GET as sharingPage } from "@/app/api/sharing/[id]/page/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
-import { todayInBrazil } from "@/lib/brazil-date";
 
 const req = (path: string, cookie?: string) =>
   new Request(`http://vintilha.test${path}`, {
@@ -77,83 +75,11 @@ describe("private detail page APIs", () => {
         type: "checking" as const,
       },
     ]);
-    const reconciliation = vi.fn(async (cookie?: string) => ({
-      id: "synthetic-id",
-      accountId: "account-synthetic",
-      from: "2026-11-01",
-      to: "2026-11-10",
-      statementBalance: "100.00",
-      calculated: "100.00",
-      difference: "0.00",
-      status: "open" as const,
-      version: 1,
-      note: "",
-      limitation: null,
-      referenceDate: null,
-      pendingCount: 0,
-      canClose: true,
-      adjustmentEntryId: null,
-      entryIds: [`entry-${cookie}`],
-      movements: [{ id: "movement-synthetic" }],
-    }));
-    const query = vi.fn(async () => ({
-      filters: {},
-      entries: [
-        {
-          id: "entry-visible",
-          accountId: "account-synthetic",
-          kind: "expense",
-          amount: "10.00",
-          currency: "BRL",
-          date: "2026-11-02",
-          description: "Despesa sintética",
-          payee: "Loja sintética",
-          destinationAccountId: null,
-          categoryId: null,
-          tagIds: [],
-          status: "posted",
-          direction: null,
-          destinationDate: null,
-          destinationAmount: null,
-          destinationCurrency: null,
-          splits: [],
-          cardPayment: null,
-          reconciliationId: "reconciliation-synthetic",
-          history: [{ version: 0, details: { amount: "999.00" } }],
-          origin: {
-            type: "import",
-            connectionId: "synthetic-connection-reference",
-            resourceId: "synthetic-resource-reference",
-            externalId: "synthetic-external-reference",
-            original: { description: "Original sintético" },
-          },
-          mergedEnd: { id: "synthetic-merged-reference" },
-          mergedFrom: { amount: "888.00" },
-        },
-      ],
-      evidence: [],
-      pending: [],
-      unconverted: [],
-      totals: null,
-      accountNames: [],
-    }));
-    const labels = vi.fn(async () => [
-      {
-        id: "unused-category-synthetic",
-        name: "Categoria disponível para novo lançamento",
-        type: "category" as const,
-        icon: "home" as const,
-        parentId: null,
-        version: 1,
-      },
-    ]);
     application.mockResolvedValue({
       access: { authorize },
       reports: { version, closings },
       sharing: { overview },
       accounts: { list },
-      reconciliations: { get: reconciliation },
-      ledger: { query, labels },
     });
 
     const handlers = [
@@ -166,11 +92,6 @@ describe("private detail page APIs", () => {
         sharingPage(
           req("/api/sharing/synthetic-id/page", cookie),
           context(`sharing-${cookie ?? "synthetic-id"}`),
-        ),
-      (cookie?: string) =>
-        reconciliationPage(
-          req("/api/reconciliations/synthetic-id/page", cookie),
-          context(),
         ),
     ];
     for (const [index, handler] of handlers.entries()) {
@@ -189,31 +110,8 @@ describe("private detail page APIs", () => {
     const split = await (
       await handlers[1]!
     )("synthetic-tenant-b").then((r) => r.json());
-    const reconciliationResult = await (
-      await handlers[2]!
-    )("synthetic-tenant-b").then((r) => r.json());
     expect(report.version.id).toBe("version-synthetic-tenant-b");
     expect(split.expense.id).toBe("sharing-synthetic-tenant-b");
-    expect(reconciliationResult.result.entries[0]).not.toHaveProperty(
-      "history",
-    );
-    expect(reconciliationResult.result.entries[0]).not.toHaveProperty("origin");
-    expect(reconciliationResult.result.entries[0]).not.toHaveProperty(
-      "mergedEnd",
-    );
-    expect(reconciliationResult.result.entries[0]).not.toHaveProperty(
-      "mergedFrom",
-    );
-    expect(reconciliationResult.today).toBe(todayInBrazil());
-    expect(reconciliationResult.labels).toEqual([
-      {
-        id: "unused-category-synthetic",
-        name: "Categoria disponível para novo lançamento",
-        type: "category",
-        icon: "home",
-        parentId: null,
-      },
-    ]);
     expect(overview).toHaveBeenCalledWith("synthetic-tenant-b");
   });
 
@@ -255,60 +153,5 @@ describe("private detail page APIs", () => {
     const body = await response.json();
     expect(body.version.document.sections[0].rows).toHaveLength(200);
     expect(body.totalRows.synthetic).toBe(250);
-  });
-
-  it("keeps reconciliation collections capped and includes their full count", async () => {
-    const authorize = vi.fn(async () => ({ tenantId: "synthetic-tenant" }));
-    const entries = Array.from({ length: 57 }, (_, index) => ({
-      id: `entry-${index}`,
-      accountId: "account-synthetic",
-      destinationAccountId: null,
-      categoryId: null,
-      tagIds: [],
-    }));
-    application.mockResolvedValue({
-      access: { authorize },
-      reconciliations: {
-        get: async () => ({
-          id: "reconciliation-synthetic",
-          accountId: "account-synthetic",
-          from: "2026-11-01",
-          to: "2026-11-10",
-          entryIds: ["saved-1", "saved-2"],
-          movements: ["movement-1"],
-        }),
-      },
-      accounts: {
-        list: async () => [
-          {
-            id: "account-synthetic",
-            nickname: "Conta sintética",
-            currency: "BRL",
-            institutionId: "bb",
-          },
-        ],
-      },
-      ledger: {
-        labels: async () => [],
-        query: async () => ({
-          entries,
-          evidence: [],
-          pending: [],
-          unconverted: [],
-          filters: {},
-          totals: null,
-          accountNames: [],
-        }),
-      },
-    });
-    const response = await reconciliationPage(
-      req("/api/reconciliations/synthetic-id/page", "synthetic-session"),
-      context(),
-    );
-    const body = await response.json();
-    expect(body.item.entryCount).toBe(2);
-    expect(body.item.movementCount).toBe(1);
-    expect(body.result.entries).toHaveLength(50);
-    expect(body.result.entryCount).toBe(57);
   });
 });

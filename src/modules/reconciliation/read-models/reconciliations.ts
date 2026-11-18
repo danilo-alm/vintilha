@@ -1,10 +1,15 @@
+import { ApplicationFailure } from "@/modules/access/contracts/failures";
+import type { AccountView } from "@/modules/accounts/domain/account";
 import { balanceAt } from "@/modules/balances/domain/balance";
+import { filtersSchema } from "@/modules/transactions/contracts/validation";
+import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { movementLegs } from "@/modules/balances/read-models/balances";
 import {
   Money,
   legs,
   presentEntry,
   type Entry,
+  type LedgerState,
   type Reconciliation,
 } from "@/modules/transactions/domain/ledger";
 
@@ -94,5 +99,135 @@ export function adjustmentPreview(
     balanceAfter: detail.statementBalance,
     date: detail.to,
     pendingCount: detail.pendingCount,
+  };
+}
+
+/** Movements of the period listed on the reconciliation screen. */
+export const shownReconciliationMovements = 50;
+
+/**
+ * One reconciliation's screen: its situation (calculated balance, difference, pending), the
+ * account, the first movements of its period with their legs, and the accounts and labels the
+ * inline movement form needs even when the period is empty. Unknown reconciliation or account is
+ * `notFound`.
+ */
+export function reconciliationDetailPage(
+  sources: {
+    ledger: LedgerState;
+    accounts: readonly AccountView[];
+    references: readonly { accountId: string; date: string; amount: string }[];
+    today: string;
+  },
+  id: string,
+) {
+  const { ledger, accounts, references, today } = sources;
+  const found = ledger.reconciliations.find((item) => item.id === id);
+  if (!found) throw new ApplicationFailure("notFound");
+  const reconciliation = {
+    ...found,
+    ...reconciliationSituation(
+      ledger.entries,
+      found,
+      references.find((ref) => ref.accountId === found.accountId) ?? null,
+    ),
+  };
+  const account = accounts.find(
+    (candidate) => candidate.id === reconciliation.accountId,
+  );
+  if (!account) throw new ApplicationFailure("notFound");
+  const result = ledgerQuery(
+    ledger,
+    accounts,
+    filtersSchema.parse({
+      accountId: reconciliation.accountId,
+      from: reconciliation.from,
+      to: reconciliation.to,
+    }),
+  );
+  const entries = result.entries.slice(0, shownReconciliationMovements);
+  const entryIds = new Set(entries.map((entry) => entry.id));
+  const relevantLegs = (values: typeof result.evidence) =>
+    values.filter((value) => entryIds.has(value.entryId));
+  return {
+    item: {
+      id: reconciliation.id,
+      version: reconciliation.version,
+      accountId: reconciliation.accountId,
+      from: reconciliation.from,
+      to: reconciliation.to,
+      statementBalance: reconciliation.statementBalance,
+      calculated: reconciliation.calculated,
+      difference: reconciliation.difference,
+      status: reconciliation.status,
+      note: reconciliation.note,
+      limitation: reconciliation.limitation,
+      referenceDate: reconciliation.referenceDate,
+      pendingCount: reconciliation.pendingCount,
+      canClose: reconciliation.canClose,
+      adjustmentEntryId: reconciliation.adjustmentEntryId,
+      entryCount: reconciliation.entryIds.length,
+      movementCount: reconciliation.movements.length,
+    },
+    account: {
+      id: account.id,
+      nickname: account.nickname,
+      currency: account.currency,
+      institutionId: account.institutionId,
+    },
+    accounts: accounts.map(
+      ({
+        id: accountId,
+        nickname,
+        institutionId,
+        currency,
+        archived,
+        type,
+      }) => ({
+        id: accountId,
+        nickname,
+        institutionId,
+        currency,
+        archived,
+        type,
+      }),
+    ),
+    labels: ledger.labels.map(
+      ({ id: labelId, name, type, icon, parentId }) => ({
+        id: labelId,
+        name,
+        type,
+        icon,
+        parentId,
+      }),
+    ),
+    today,
+    result: {
+      filters: result.filters,
+      entries: entries.map((entry) => ({
+        id: entry.id,
+        kind: entry.kind,
+        amount: entry.amount,
+        currency: entry.currency,
+        accountId: entry.accountId,
+        destinationAccountId: entry.destinationAccountId,
+        date: entry.date,
+        destinationDate: entry.destinationDate,
+        destinationAmount: entry.destinationAmount,
+        destinationCurrency: entry.destinationCurrency,
+        description: entry.description,
+        payee: entry.payee,
+        categoryId: entry.categoryId,
+        tagIds: entry.tagIds,
+        status: entry.status,
+        direction: entry.direction,
+        splits: entry.splits?.map(({ categoryId }) => ({ categoryId })) ?? null,
+        cardPayment: Boolean(entry.cardPayment),
+        reconciliationId: Boolean(entry.reconciliationId),
+      })),
+      evidence: relevantLegs(result.evidence),
+      pending: relevantLegs(result.pending),
+      unconverted: relevantLegs(result.unconverted),
+      entryCount: result.entries.length,
+    },
   };
 }

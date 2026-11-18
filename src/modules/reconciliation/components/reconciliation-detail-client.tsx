@@ -14,9 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import { usePrivatePageQuery } from "@/lib/private-page-query";
-import type { AccountView } from "@/modules/accounts/domain/account";
-import type { Reconciliations } from "@/modules/reconciliation/application/reconciliations";
+import { useReconciliationDetail } from "@/lib/entity-selectors";
 import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { AdjustDialog } from "@/modules/reconciliation/components/adjust-dialog";
@@ -31,9 +29,7 @@ import {
 } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import type { Label } from "@/modules/transactions/domain/ledger";
 import { differenceResult } from "@/modules/balances/domain/balance";
-import type { Ledger } from "@/modules/transactions/application/ledger";
 
 /** One condition for closing: what it is, whether it holds, and how to resolve it when it does not. */
 function Requirement({
@@ -71,43 +67,6 @@ function Requirement({
   );
 }
 
-type ReconciliationView = Awaited<ReturnType<Reconciliations["get"]>>;
-type LedgerQuery = Awaited<ReturnType<Ledger["query"]>>;
-type DetailResponse = {
-  item: Pick<
-    ReconciliationView,
-    | "id"
-    | "version"
-    | "accountId"
-    | "from"
-    | "to"
-    | "statementBalance"
-    | "calculated"
-    | "difference"
-    | "status"
-    | "note"
-    | "limitation"
-    | "referenceDate"
-    | "pendingCount"
-    | "canClose"
-    | "adjustmentEntryId"
-  > & {
-    entryCount: number;
-    movementCount: number;
-  };
-  account: Pick<AccountView, "id" | "nickname" | "currency" | "institutionId">;
-  accounts: Pick<
-    AccountView,
-    "id" | "nickname" | "currency" | "institutionId" | "archived"
-  >[];
-  labels: Array<Pick<Label, "id" | "name" | "type" | "icon" | "parentId">>;
-  result: Pick<
-    LedgerQuery,
-    "filters" | "entries" | "evidence" | "pending" | "unconverted"
-  > & { entryCount: number };
-  today: string;
-};
-
 export function ReconciliationDetailClient({
   id,
   skeleton,
@@ -118,11 +77,8 @@ export function ReconciliationDetailClient({
   const t = useTranslations("Reconciliation");
   const b = useTranslations("Balances");
   const locale = useLocale();
-  const query = usePrivatePageQuery<DetailResponse>(
-    ["private", "balances", "reconciliation", id],
-    `/api/reconciliations/${encodeURIComponent(id)}/page`,
-  );
-  if (query.isError)
+  const query = useReconciliationDetail(id);
+  if (query.error || query.data?.missing)
     return (
       <>
         <PageHeader title={t("title")} />
@@ -131,14 +87,14 @@ export function ReconciliationDetailClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {t("retry")}
           </button>
         </Notice>
       </>
     );
-  if (!query.data) return skeleton;
+  if (!query.data || query.data.missing) return skeleton;
   const {
     item,
     account,
@@ -146,7 +102,7 @@ export function ReconciliationDetailClient({
     labels,
     result,
     today,
-  } = query.data;
+  } = query.data.page;
   const institution = findInstitution(account.institutionId);
   const currency = account.currency;
   const open = item.status === "open";

@@ -13,7 +13,10 @@ import {
   type StoredBalanceReference,
 } from "@/modules/balances/domain/balance";
 import { balanceSummaries } from "@/modules/balances/read-models/balances";
-import { latestStatements } from "@/modules/reconciliation/read-models/reconciliations";
+import {
+  latestStatements,
+  reconciliationDetailPage,
+} from "@/modules/reconciliation/read-models/reconciliations";
 import type { SyncCollection } from "@/modules/sync/contracts/collections";
 import {
   entitiesOf,
@@ -724,6 +727,43 @@ export function useAssetDetail(id: string) {
   return useSelected(
     ["accounts.accounts", ...ledgerCollections, ...investmentCollections],
     (state) => assetDetailOf(state, id),
+    id,
+  );
+}
+
+/** One reconciliation's screen, as `/api/reconciliations/:id/page` answered it. */
+export function reconciliationDetailOf(
+  state: EntityState,
+  id: string,
+  today = todayInBrazil(),
+): Detail<ReturnType<typeof reconciliationDetailPage>> {
+  try {
+    return {
+      missing: false,
+      page: reconciliationDetailPage(
+        {
+          ledger: ledgerStateOf(state),
+          accounts: accountsOf(state),
+          references: list<StoredBalanceReference>(
+            state,
+            "balances.references",
+          ).map(toBalanceReference),
+          today,
+        },
+        id,
+      ),
+    };
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound")
+      return { missing: true };
+    throw error;
+  }
+}
+
+export function useReconciliationDetail(id: string) {
+  return useSelected(
+    ["accounts.accounts", "balances.references", ...ledgerCollections],
+    (state) => reconciliationDetailOf(state, id),
     id,
   );
 }

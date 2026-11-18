@@ -10,6 +10,7 @@ import {
 import {
   adjustmentPreview,
   latestStatements,
+  reconciliationDetailPage,
   reconciliationSituation,
 } from "@/modules/reconciliation/read-models/reconciliations";
 import { insertEntry } from "@/modules/transactions/commands/ledger";
@@ -193,5 +194,53 @@ describe("reconciliation commands", () => {
     expect(() => start(state, "100.00")).toThrowError(
       expect.objectContaining({ code: "conflict" }),
     );
+  });
+});
+
+describe("reconciliation screen", () => {
+  it("shows the first 50 movements of the period with the full count, without private fields", () => {
+    const state = structuredClone(emptyLedgerState());
+    for (let day = 0; day < 57; day += 1)
+      spend(
+        state,
+        "1.00",
+        `2026-11-${String((day % 28) + 1).padStart(2, "0")}`,
+      );
+    state.entries[0]!.origin.original.description = "Original sintético";
+    const item = start(state, "43.00");
+    const page = reconciliationDetailPage(
+      {
+        ledger: state,
+        accounts: [
+          {
+            id: account,
+            nickname: "Conta sintética",
+            currency: "BRL",
+            institutionId: "bb",
+            archived: false,
+            type: "checking",
+          } as never,
+        ],
+        references: [{ accountId: account, ...reference }],
+        today: "2026-11-30",
+      },
+      item.id,
+    );
+    expect(page.result.entries).toHaveLength(50);
+    expect(page.result.entryCount).toBe(57);
+    expect(page.item).toMatchObject({
+      calculated: "43.00",
+      difference: "0.00",
+      entryCount: 0,
+    });
+    expect(page.today).toBe("2026-11-30");
+    for (const field of ["history", "origin", "mergedEnd", "mergedFrom"])
+      expect(page.result.entries[0]).not.toHaveProperty(field);
+    expect(() =>
+      reconciliationDetailPage(
+        { ledger: state, accounts: [], references: [], today: "2026-11-30" },
+        item.id,
+      ),
+    ).toThrow(expect.objectContaining({ code: "notFound" }));
   });
 });

@@ -90,6 +90,7 @@ it("detail revisits read nothing again in the same tab", async () => {
       `/app/reconciliation/${space.reconciliation.id}`,
       pageQueries,
       "reconciliation",
+      0,
     );
     await visitAndRevisitDetail(
       page,
@@ -106,7 +107,6 @@ it("detail revisits read nothing again in the same tab", async () => {
       "report",
     );
     expect([...pageQueries.entries()]).toEqual([
-      ["reconciliation", 1],
       ["sharing", 1],
       ["report", 1],
     ]);

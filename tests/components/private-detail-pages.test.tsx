@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { ReconciliationDetailClient } from "@/modules/reconciliation/components/reconciliation-detail-client";
 import { ReportDetailClient } from "@/modules/reports/components/report-detail-client";
 import { SharingDetailClient } from "@/modules/sharing/components/sharing-detail-client";
 import { jsonResponse, renderUi } from "./render";
@@ -66,52 +65,6 @@ const sharing = {
   accounts: [{ id: "account-synthetic", nickname: "Conta sintética" }],
   today: "2026-11-10",
 };
-const reconciliation = {
-  item: {
-    id: "reconciliation-synthetic",
-    version: 1,
-    accountId: "account-synthetic",
-    from: "2026-11-01",
-    to: "2026-11-10",
-    statementBalance: "100.00",
-    calculated: "100.00",
-    difference: "0.00",
-    status: "closed" as const,
-    note: "",
-    limitation: null,
-    referenceDate: null,
-    pendingCount: 0,
-    canClose: false,
-    adjustmentEntryId: null,
-    entryCount: 2,
-    movementCount: 1,
-  },
-  account: {
-    id: "account-synthetic",
-    nickname: "Conta sintética",
-    currency: "BRL" as const,
-    institutionId: "bb",
-  },
-  accounts: [
-    {
-      id: "account-synthetic",
-      nickname: "Conta sintética",
-      currency: "BRL" as const,
-      institutionId: "bb",
-      archived: false,
-    },
-  ],
-  labels: [],
-  result: {
-    filters: {},
-    entries: [],
-    evidence: [],
-    pending: [],
-    unconverted: [],
-    entryCount: 4,
-  },
-  today: "2026-11-10",
-};
 
 it("caches a report detail in memory and retries a failed read", async () => {
   let fail = true;
@@ -152,90 +105,6 @@ it("caches a report detail in memory and retries a failed read", async () => {
   expect(detailReads).toBe(2);
 });
 
-it("uses the server date for a new balance reference on a reconciliation", async () => {
-  const noReference = {
-    ...reconciliation,
-    item: {
-      ...reconciliation.item,
-      status: "open" as const,
-      calculated: null,
-      difference: null,
-      limitation: "noReference",
-    },
-    today: "2026-11-10",
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => jsonResponse(noReference)),
-  );
-  renderUi(
-    <ReconciliationDetailClient
-      id="reconciliation-synthetic"
-      skeleton={skeleton}
-    />,
-    { queryClient: client(), locale: "pt-BR" },
-  );
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Informar saldo" }),
-    ).toBeVisible(),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Informar saldo" }));
-  expect(await screen.findByLabelText("Data da referência")).toHaveValue(
-    "10/11/2026",
-  );
-});
-
-it("keeps available categories in the reconciliation movement form", async () => {
-  const withDifference = {
-    ...reconciliation,
-    item: {
-      ...reconciliation.item,
-      status: "open" as const,
-      calculated: "0.00",
-      difference: "100.00",
-      limitation: null,
-    },
-    labels: [
-      {
-        id: "available-category-synthetic",
-        name: "Categoria disponível sintética",
-        type: "category" as const,
-        icon: "home" as const,
-        parentId: null,
-        version: 1,
-      },
-    ],
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => jsonResponse(withDifference)),
-  );
-  renderUi(
-    <ReconciliationDetailClient
-      id="reconciliation-synthetic"
-      skeleton={skeleton}
-    />,
-    { queryClient: client(), locale: "pt-BR" },
-  );
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", {
-        name: "Adicionar movimentação",
-      }),
-    ).toBeVisible(),
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Adicionar movimentação" }),
-  );
-  fireEvent.click(await screen.findByRole("combobox", { name: "Categoria" }));
-  expect(
-    await screen.findByRole("option", {
-      name: "Categoria disponível sintética",
-    }),
-  ).toBeVisible();
-});
-
 it.each([
   [
     "sharing",
@@ -243,13 +112,6 @@ it.each([
     sharing,
     "/api/sharing/sharing-synthetic/page",
     "Divisão sintética",
-  ],
-  [
-    "reconciliation",
-    ReconciliationDetailClient,
-    reconciliation,
-    "/api/reconciliations/reconciliation-synthetic/page",
-    "Conta sintética",
   ],
 ] as const)(
   "loads and revisits %s detail from its memory query",
@@ -266,9 +128,7 @@ it.each([
     );
     vi.stubGlobal("fetch", fetcher);
     const queryClient = client();
-    const id = url.includes("sharing")
-      ? "sharing-synthetic"
-      : "reconciliation-synthetic";
+    const id = "sharing-synthetic";
     const first = renderUi(<Page id={id} skeleton={skeleton} />, {
       queryClient,
       locale: "pt-BR",
