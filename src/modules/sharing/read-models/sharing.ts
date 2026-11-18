@@ -93,3 +93,85 @@ export function sharingDetailPage(
     today: sources.today,
   };
 }
+
+/** How far back the sharing screen offers expenses to link to a new split. */
+export const linkableExpenseDays = 120;
+/** At most this many recent expenses are offered to link. */
+export const linkableExpenseLimit = 60;
+
+/**
+ * The sharing screen: balances by side, the people involved, the splits and direct debts (only
+ * those with `person` when that person is known), the BRL accounts a settlement can use and the
+ * recent BRL expenses not yet linked to a split. `recent` is the ledger's expense query from
+ * {@link linkableExpenseDays} days ago.
+ */
+export function sharingPage(
+  sources: {
+    state: SharingState;
+    accounts: readonly {
+      id: string;
+      nickname: string;
+      currency: string;
+      archived: boolean;
+    }[];
+    recent: readonly {
+      id: string;
+      date: string;
+      description: string;
+      amount: string;
+      currency: string;
+    }[];
+    today: string;
+  },
+  requestedPerson: string | null = null,
+) {
+  const overview = sharingOverview(sources.state);
+  // Reimbursements are recorded in BRL, the currency of every split.
+  const payable = sources.accounts
+    .filter((account) => !account.archived && account.currency === "BRL")
+    .map(({ id, nickname, currency, archived }) => ({
+      id,
+      nickname,
+      currency,
+      archived,
+    }));
+  const linked = new Set(overview.expenses.map((expense) => expense.entryId));
+  const entries = sources.recent
+    .filter((entry) => entry.currency === "BRL" && !linked.has(entry.id))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, linkableExpenseLimit)
+    .map(({ id, date, description, amount }) => ({
+      id,
+      date,
+      description,
+      amount,
+    }));
+  const people = [
+    ...new Set(
+      [
+        ...overview.expenses.flatMap((expense) => expense.people),
+        ...overview.obligations.flatMap((item) => [item.debtor, item.creditor]),
+      ].filter((person) => person !== me),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  const person =
+    requestedPerson !== null && people.includes(requestedPerson)
+      ? requestedPerson
+      : null;
+  return {
+    ...balanceSides(overview.balances),
+    people,
+    person,
+    payable,
+    entries,
+    expenses: person
+      ? overview.expenses.filter((expense) => expense.people.includes(person))
+      : overview.expenses,
+    obligations: person
+      ? overview.obligations.filter(
+          (item) => item.debtor === person || item.creditor === person,
+        )
+      : overview.obligations,
+    today: sources.today,
+  };
+}

@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { getLocale, getTranslations } from "next-intl/server";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowLeftRight,
   ChevronRight,
@@ -23,15 +25,15 @@ type Accounts = Map<string, AccountView>;
 type ReviewEntry = ReviewItem["entries"][number];
 
 /** Item resolved elsewhere: the card is the link, so the only decision is opening it. */
-export async function UncategorizedCard({
+export function UncategorizedCard({
   item,
   accounts,
 }: {
   item: ReviewItem;
   accounts: Accounts;
 }) {
-  const t = await getTranslations("Review");
-  const locale = await getLocale();
+  const t = useTranslations("Review");
+  const locale = useLocale();
   const entry = item.entries[0];
   if (!entry) return null;
   const account = accounts.get(entry.accountId);
@@ -100,15 +102,15 @@ function TransferEnd({
   );
 }
 
-export async function TransferCard({
+export function TransferCard({
   item,
   accounts,
 }: {
   item: ReviewItem;
   accounts: Accounts;
 }) {
-  const t = await getTranslations("Review");
-  const locale = await getLocale();
+  const t = useTranslations("Review");
+  const locale = useLocale();
   const [outflow, inflow] = item.entries;
   if (!outflow || !inflow) return null;
   return (
@@ -156,7 +158,7 @@ export async function TransferCard({
   );
 }
 
-export async function DuplicateCard({
+export function DuplicateCard({
   item,
   accounts,
   origins,
@@ -165,8 +167,8 @@ export async function DuplicateCard({
   accounts: Accounts;
   origins: Map<string, "manual" | "import" | "reconciliation">;
 }) {
-  const t = await getTranslations("Review");
-  const locale = await getLocale();
+  const t = useTranslations("Review");
+  const locale = useLocale();
   const merchant = item.detail.hypothesis === "merchant";
   return (
     <li className="min-w-0">
@@ -242,7 +244,7 @@ export async function DuplicateCard({
   );
 }
 
-export async function BalanceDifferenceCard({
+export function BalanceDifferenceCard({
   item,
   accounts,
   openReconciliations,
@@ -252,8 +254,8 @@ export async function BalanceDifferenceCard({
   /** Open conference of each account: the card goes straight to it when there is one. */
   openReconciliations: Map<string, string>;
 }) {
-  const t = await getTranslations("Review");
-  const locale = await getLocale();
+  const t = useTranslations("Review");
+  const locale = useLocale();
   const accountId = String(item.detail.accountId);
   const account = accounts.get(accountId);
   const institution = findInstitution(account?.institutionId ?? null);
@@ -306,8 +308,8 @@ export async function BalanceDifferenceCard({
   );
 }
 
-export async function ImportCard({ item }: { item: ReviewItem }) {
-  const t = await getTranslations("Review");
+export function ImportCard({ item }: { item: ReviewItem }) {
+  const t = useTranslations("Review");
   const batchId = String(item.detail.batchId);
   return (
     <li className="min-w-0">
@@ -329,8 +331,8 @@ export async function ImportCard({ item }: { item: ReviewItem }) {
   );
 }
 
-export async function RecurrenceCard({ item }: { item: ReviewItem }) {
-  const t = await getTranslations("Review");
+export function RecurrenceCard({ item }: { item: ReviewItem }) {
+  const t = useTranslations("Review");
   return (
     <li className="min-w-0">
       <CollectionCard

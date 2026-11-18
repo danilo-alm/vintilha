@@ -2283,7 +2283,7 @@
     "deleteNote": "As conversões passam a usar a taxa anterior. Sem nenhuma taxa até a data, o valor fica fora dos totais.",
     "emptyTitle": "Suas taxas de câmbio aparecem aqui",
     "emptyNote": "Você só precisa disto se tiver conta em outra moeda ou quiser acompanhar uma cotação.",
-    "loadError": "Não foi possível carregar as cotações. Tente novamente ou entre de novo se a sessão expirou.",
+    "loadError": "Não foi possível carregar as cotações. Tente novamente ou entre novamente se a sessão expirou.",
     "retry": "Tentar novamente"
   },
   "Connections": {
@@ -2410,6 +2410,8 @@
   "Review": {
     "title": "Para revisar",
     "description": "Tudo o que precisa de uma decisão sua, em um só lugar. Nada aqui muda seus dados sem você confirmar.",
+    "loadError": "Não foi possível carregar a fila de revisão. Tente novamente ou entre novamente se a sessão expirou.",
+    "retry": "Tentar novamente",
     "filterLabel": "Filtrar por tipo",
     "filterAll": "Tudo · {count}",
     "filter_uncategorized": "Sem categoria · {count}",
@@ -3253,7 +3255,7 @@
     "save": "Salvar preferências",
     "saving": "Salvando…",
     "saved": "Salvo.",
-    "loadError": "Não foi possível carregar as notificações. Tente novamente ou entre de novo se a sessão expirou.",
+    "loadError": "Não foi possível carregar as notificações. Tente novamente ou entre novamente se a sessão expirou.",
     "retry": "Tentar novamente"
   },
   "Email": {

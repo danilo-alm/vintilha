@@ -16,7 +16,9 @@ import { me } from "@/modules/sharing/domain/sharing";
 import {
   balanceSides,
   sharingDetailPage,
+  linkableExpenseLimit,
   sharingOverview,
+  sharingPage,
   splitRemaining,
 } from "@/modules/sharing/read-models/sharing";
 import { emptyLedgerState } from "@/modules/transactions/domain/ledger";
@@ -220,6 +222,97 @@ describe("sharing screen", () => {
     expect(() =>
       sharingDetailPage({ state, accounts, today: "2026-11-12" }, "missing"),
     ).toThrow(expect.objectContaining({ code: "notFound" }));
+  });
+});
+
+describe("sharing list screen", () => {
+  const accounts = [
+    {
+      id: account,
+      nickname: "Conta sintética",
+      currency: "BRL",
+      archived: false,
+    },
+    { id: "a2", nickname: "Conta em dólar", currency: "USD", archived: false },
+  ];
+  const recentEntry = (id: string, date: string, currency = "BRL") => ({
+    id,
+    date,
+    description: `Despesa ${id}`,
+    amount: "-12.34",
+    currency,
+  });
+
+  it("sums each side, lists the people and offers unlinked recent BRL expenses, newest first", () => {
+    const state = empty();
+    split(state, "90.00");
+    createObligation(state, {
+      requestId: context.newId(),
+      description: "Empréstimo sintético",
+      date: "2026-11-05",
+      amount: "15.50",
+      debtor: me,
+      creditor: "Pessoa C",
+    });
+    state.expenses[0]!.entryId = "linked";
+    const page = sharingPage({
+      state,
+      accounts,
+      recent: [
+        recentEntry("older", "2026-11-01"),
+        recentEntry("linked", "2026-11-02"),
+        recentEntry("dollar", "2026-11-03", "USD"),
+        recentEntry("newer", "2026-11-04"),
+      ],
+      today: "2026-11-12",
+    });
+    expect(page.owedTotal).toBe("60.00");
+    expect(page.owingTotal).toBe("15.50");
+    expect(page.people).toEqual(["Pessoa A", "Pessoa B", "Pessoa C"]);
+    expect(page.person).toBeNull();
+    expect(page.payable.map((item) => item.id)).toEqual([account]);
+    expect(page.entries.map((item) => item.id)).toEqual(["newer", "older"]);
+    expect(page.expenses).toHaveLength(1);
+    expect(page.obligations).toHaveLength(1);
+  });
+
+  it("narrows the lists to a known person and ignores an unknown one", () => {
+    const state = empty();
+    split(state);
+    createObligation(state, {
+      requestId: context.newId(),
+      description: "Empréstimo sintético",
+      date: "2026-11-05",
+      amount: "15.50",
+      debtor: me,
+      creditor: "Pessoa C",
+    });
+    const sources = { state, accounts, recent: [], today: "2026-11-12" };
+    const forC = sharingPage(sources, "Pessoa C");
+    expect(forC.person).toBe("Pessoa C");
+    expect(forC.expenses).toEqual([]);
+    expect(forC.obligations).toHaveLength(1);
+    const unknown = sharingPage(sources, "Pessoa desconhecida");
+    expect(unknown.person).toBeNull();
+    expect(unknown.expenses).toHaveLength(1);
+    // Balances always cover everyone, whatever the filter.
+    expect(forC.owedTotal).toBe(unknown.owedTotal);
+  });
+
+  it("offers at most the configured number of expenses and shows zero for an empty space", () => {
+    const recent = Array.from({ length: linkableExpenseLimit + 5 }, (_, i) =>
+      recentEntry(`e${i}`, `2026-10-${String((i % 28) + 1).padStart(2, "0")}`),
+    );
+    const page = sharingPage({
+      state: empty(),
+      accounts,
+      recent,
+      today: "2026-11-12",
+    });
+    expect(page.entries).toHaveLength(linkableExpenseLimit);
+    expect(page.owedTotal).toBe("0.00");
+    expect(page.owingTotal).toBe("0.00");
+    expect(page.people).toEqual([]);
   });
 });
 

@@ -105,14 +105,23 @@ import {
   projectionPage,
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
-import { reviewCounts, reviewItems } from "@/modules/review/read-models/review";
+import {
+  reviewCounts,
+  reviewItems,
+  reviewPage,
+} from "@/modules/review/read-models/review";
 import {
   openSharing,
   type PersonalObligation,
   type SharedExpense,
   type StoredSharing,
 } from "@/modules/sharing/domain/sharing";
-import { sharingDetailPage } from "@/modules/sharing/read-models/sharing";
+import {
+  linkableExpenseDays,
+  sharingDetailPage,
+  sharingPage,
+} from "@/modules/sharing/read-models/sharing";
+import { addDays } from "@/modules/planning/domain/calendar";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
 
@@ -402,14 +411,7 @@ export function overviewPageOf(
           dates,
         ),
       }),
-      queue: reviewCounts(
-        reviewItems({
-          state: ledger,
-          summaries,
-          incomplete: incompleteImports(ledger.imports),
-          suggestions: suggestionsView(planning, ledger),
-        }),
-      ),
+      queue: reviewCounts(reviewQueue(ledger, summaries, planning)),
     });
     return overviewPage({
       accounts: support.accounts,
@@ -430,6 +432,50 @@ export function overviewPageOf(
       return empty;
     throw error;
   }
+}
+
+/** What needs a human decision, as the review use case computes it on the server. */
+function reviewQueue(
+  ledger: LedgerState,
+  summaries: ReturnType<typeof balancesOf>,
+  planning: ReturnType<typeof planningStateOf>,
+) {
+  return reviewItems({
+    state: ledger,
+    summaries,
+    incomplete: incompleteImports(ledger.imports),
+    suggestions: suggestionsView(planning, ledger),
+  });
+}
+
+/** The review screen, showing only `type` when it is a known review type. */
+export function reviewPageOf(
+  state: EntityState,
+  type: string | null,
+  today = todayInBrazil(),
+) {
+  const ledger = ledgerStateOf(state);
+  return reviewPage(
+    {
+      items: reviewQueue(
+        ledger,
+        balancesOf(state, today),
+        planningStateOf(state),
+      ),
+      accounts: accountsOf(state),
+      reconciliations: ledger.reconciliations,
+      entries: ledger.entries,
+    },
+    type,
+  );
+}
+
+export function useReviewPage(type: string | null) {
+  return useSelected(
+    [...planningCollections, "ledger.imports"],
+    (state) => reviewPageOf(state, type),
+    type ?? undefined,
+  );
 }
 
 export function useOverviewPage(query: string) {
@@ -795,16 +841,7 @@ export function sharingDetailOf(
       missing: false,
       page: sharingDetailPage(
         {
-          state: {
-            expenses: list<StoredSharing<SharedExpense>>(
-              state,
-              "sharing.expenses",
-            ).map(openSharing),
-            obligations: list<StoredSharing<PersonalObligation>>(
-              state,
-              "sharing.obligations",
-            ).map(openSharing),
-          },
+          state: sharingStateOf(state),
           accounts: accountsOf(state),
           today,
         },
@@ -816,6 +853,56 @@ export function sharingDetailOf(
       return { missing: true };
     throw error;
   }
+}
+
+function sharingStateOf(state: EntityState) {
+  return {
+    expenses: list<StoredSharing<SharedExpense>>(state, "sharing.expenses").map(
+      openSharing,
+    ),
+    obligations: list<StoredSharing<PersonalObligation>>(
+      state,
+      "sharing.obligations",
+    ).map(openSharing),
+  };
+}
+
+/** The sharing screen, narrowed to one person when `person` is among those involved. */
+export function sharingPageOf(
+  state: EntityState,
+  person: string | null,
+  today = todayInBrazil(),
+) {
+  const accounts = accountsOf(state);
+  return sharingPage(
+    {
+      state: sharingStateOf(state),
+      accounts,
+      recent: ledgerQuery(
+        ledgerStateOf(state),
+        accounts,
+        filtersSchema.parse({
+          kind: "expense",
+          from: addDays(today, -linkableExpenseDays),
+        }),
+      ).entries,
+      today,
+    },
+    person,
+  );
+}
+
+export function useSharingPage(person: string | null) {
+  return useSelected(
+    [
+      "accounts.accounts",
+      "sharing.expenses",
+      "sharing.obligations",
+      ...ledgerCollections,
+    ],
+    (state) => sharingPageOf(state, person),
+    person ?? undefined,
+  );
 }
 
 export function useSharingDetail(id: string) {

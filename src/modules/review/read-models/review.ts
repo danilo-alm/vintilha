@@ -126,3 +126,69 @@ export function reviewCounts(items: readonly ReviewItem[]) {
   ) as Record<ReviewType, number>;
   return { total: items.length, byType };
 }
+
+/** What can change a total or hide a real mistake comes before what only tidies up. */
+export const reviewOrder: readonly ReviewType[] = [
+  "balance-difference",
+  "possible-duplicate",
+  "transfer-match",
+  "import-incomplete",
+  "uncategorized",
+  "recurrence-suggestion",
+];
+/** Items shown per group in the overview of every type, and when one type is chosen. */
+export const reviewPreviewSize = 6;
+export const reviewFullSize = 60;
+
+/**
+ * The review screen: the filters with their counts, the groups in {@link reviewOrder} (only the
+ * requested type when it is a known one) with the items each shows, and what the cards need to
+ * name accounts, open reconciliations and duplicate origins.
+ */
+export function reviewPage<A extends { id: string }>(
+  sources: {
+    items: readonly ReviewItem[];
+    accounts: readonly A[];
+    reconciliations: readonly {
+      id: string;
+      accountId: string;
+      status: string;
+    }[];
+    entries: readonly {
+      id: string;
+      origin: { type: "manual" | "import" | "reconciliation" };
+    }[];
+  },
+  requested: string | null = null,
+) {
+  const { items } = sources;
+  const type = reviewTypes.find((item) => item === requested) ?? null;
+  const of = (kind: ReviewType) => items.filter((item) => item.type === kind);
+  const size = type ? reviewFullSize : reviewPreviewSize;
+  return {
+    total: items.length,
+    type,
+    size,
+    filters: reviewOrder
+      .filter((kind) => of(kind).length > 0 || kind === type)
+      .map((kind) => ({ kind, count: of(kind).length })),
+    groups: reviewOrder
+      .filter((kind) => (!type || kind === type) && of(kind).length > 0)
+      .map((kind) => {
+        const list = of(kind);
+        return { kind, total: list.length, items: list.slice(0, size) };
+      }),
+    accounts: new Map(sources.accounts.map((item) => [item.id, item])),
+    openReconciliations: new Map(
+      sources.reconciliations
+        .filter((item) => item.status === "open")
+        .map((item) => [item.accountId, item.id]),
+    ),
+    // The queue carries a brief of each entry; its origin only matters for duplicates.
+    origins: new Map(
+      items.some((item) => item.type === "possible-duplicate")
+        ? sources.entries.map((entry) => [entry.id, entry.origin.type] as const)
+        : [],
+    ),
+  };
+}

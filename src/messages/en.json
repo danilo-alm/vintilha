@@ -2410,6 +2410,8 @@
   "Review": {
     "title": "To review",
     "description": "Everything that needs a decision from you, in one place. Nothing here changes your data until you confirm.",
+    "loadError": "The review queue could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again",
     "filterLabel": "Filter by type",
     "filterAll": "All · {count}",
     "filter_uncategorized": "Uncategorized · {count}",

@@ -1,0 +1,311 @@
+"use client";
+
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import { ArrowLeftRight, HandCoins, Users, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { CollectionCard } from "@/components/ui/collection-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile } from "@/components/ui/icon-tile";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel, Section } from "@/components/ui/panel";
+import { Stat, StatGrid } from "@/components/ui/stat";
+import { useSharingPage } from "@/lib/entity-selectors";
+import { cn } from "@/lib/utils";
+import { SettleAction } from "@/modules/sharing/components/settle-form";
+import { NewRecordAction } from "@/modules/sharing/components/new-record";
+import { me } from "@/modules/sharing/domain/sharing";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import {
+  absoluteAmount,
+  isPositive,
+} from "@/modules/transactions/read-models/amounts";
+
+/** Balances, direct debts and splits computed from the synced entities. */
+export function SharingPageClient({
+  requestedPerson,
+  skeleton,
+}: {
+  requestedPerson: string | null;
+  skeleton: ReactNode;
+}) {
+  const t = useTranslations("Sharing");
+  const { dateTime } = useFormatter();
+  const query = useSharingPage(requestedPerson);
+  if (query.error)
+    return (
+      <>
+        <PageHeader title={t("title")} />
+        <Notice tone="danger" role="alert">
+          {t("loadError")}{" "}
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2"
+            onClick={query.retry}
+          >
+            {t("retry")}
+          </button>
+        </Notice>
+      </>
+    );
+  if (!query.data) return skeleton;
+  const {
+    owed,
+    owing,
+    owedTotal,
+    owingTotal,
+    people,
+    person,
+    payable,
+    expenses,
+    obligations,
+    today,
+  } = query.data;
+  const day = (value: string) =>
+    dateTime(new Date(`${value}T12:00:00Z`), {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
+  const entries = query.data.entries.map((entry) => ({
+    ...entry,
+    dateLabel: day(entry.date),
+  }));
+  const name = (value: string) => (value === me ? t("you") : value);
+  const balanceColumn = (
+    title: string,
+    icon: typeof Users,
+    tone: "success" | "rose",
+    list: typeof owed,
+    empty: string,
+  ) => (
+    <Panel icon={icon} tone={tone} title={title}>
+      <p className="text-xl leading-7 font-semibold tracking-tight [overflow-wrap:anywhere]">
+        <MoneyValue
+          value={list === owed ? owedTotal : owingTotal}
+          tone="auto"
+        />
+      </p>
+      {list.length === 0 ? (
+        <p className="mt-1 text-xs leading-4 text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="mt-2 flex flex-col gap-0.5">
+          {list.map((b) => (
+            <li key={b.person}>
+              <Link
+                href={
+                  person === b.person
+                    ? "/app/sharing"
+                    : `/app/sharing?person=${encodeURIComponent(b.person)}`
+                }
+                scroll={false}
+                aria-current={person === b.person ? "true" : undefined}
+                className={cn(
+                  "-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-[13px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring pointer-fine:min-h-8",
+                  person === b.person && "bg-primary-soft/60",
+                )}
+              >
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {b.person}
+                </span>
+                <span className="shrink-0 font-medium">
+                  <MoneyValue value={absoluteAmount(b.balance)} />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+  return (
+    <>
+      <PageHeader
+        title={t("title")}
+        description={t("intro")}
+        actions={
+          <NewRecordAction today={today} people={people} entries={entries} />
+        }
+      />
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        {balanceColumn(
+          t("owedToMe"),
+          HandCoins,
+          "success",
+          owed,
+          t("owedEmpty"),
+        )}
+        {balanceColumn(t("iOwe"), Users, "rose", owing, t("owingEmpty"))}
+      </div>
+      {person && (
+        <div className="mt-3">
+          <Link
+            href="/app/sharing"
+            scroll={false}
+            aria-label={t("clearFilter", { name: person })}
+            className="inline-flex min-h-11 items-center gap-1 pointer-fine:min-h-6"
+          >
+            <Badge tone="primary">
+              {person}
+              <X aria-hidden="true" />
+            </Badge>
+          </Link>
+        </div>
+      )}
+      <Section title={t("obligations")} description={t("obligationNote")}>
+        {obligations.length === 0 ? (
+          <EmptyState
+            icon={ArrowLeftRight}
+            heading="p"
+            title={t("obligationsEmpty")}
+            description={t("obligationsEmptyNote")}
+          />
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {obligations.map((item) => {
+              const iReceive = item.creditor === me;
+              const other = iReceive ? item.debtor : item.creditor;
+              const hasOpen = isPositive(item.open);
+              return (
+                <li key={item.id} className="min-w-0">
+                  <CollectionCard
+                    id={`obligation-${item.id}`}
+                    href={`/app/sharing/${item.id}`}
+                    title={item.description}
+                    mark={<IconTile icon={ArrowLeftRight} tone="primary" />}
+                    subtitle={
+                      <>
+                        <span className="sr-only">
+                          {t("obligationBadge")}.{" "}
+                        </span>
+                        {`${day(item.date)} · ${t(iReceive ? "receiveFrom" : "payTo", { name: other })}`}
+                      </>
+                    }
+                    badges={
+                      <Badge tone={hasOpen ? "warning" : "success"}>
+                        {t(hasOpen ? "stateOpen" : "obligationSettled")}
+                      </Badge>
+                    }
+                    primary={
+                      <StatGrid className="grid-cols-1 sm:grid-cols-2 [&_.money]:whitespace-normal [&_.money]:[overflow-wrap:anywhere] [&_wbr]:inline">
+                        <Stat label={t("originalAmount")}>
+                          <MoneyValue value={item.amount} />
+                        </Stat>
+                        <Stat
+                          label={t(
+                            iReceive ? "remainingReceive" : "remainingPay",
+                          )}
+                          emphasis
+                        >
+                          <MoneyValue value={item.open} tone="auto" />
+                        </Stat>
+                      </StatGrid>
+                    }
+                    action={
+                      hasOpen && (
+                        <SettleAction
+                          expenseId={item.id}
+                          description={item.description}
+                          open={[{ person: other, amount: item.open }]}
+                          accounts={payable}
+                          today={today}
+                          iPaid={iReceive}
+                        />
+                      )
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
+      <Section title={t("expenses")} description={t("expensesNote")}>
+        {expenses.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            heading="p"
+            title={t("empty")}
+            description={t("emptyNote")}
+          />
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {expenses.map((expense) => {
+              const iPaid = expense.paidBy === me;
+              const open = expense.open.filter((o) => isPositive(o.amount));
+              return (
+                <li key={expense.id} className="min-w-0">
+                  <CollectionCard
+                    id={`split-${expense.id}`}
+                    href={`/app/sharing/${expense.id}`}
+                    title={expense.description}
+                    mark={<IconTile icon={Users} tone="sky" />}
+                    subtitle={
+                      <>
+                        <span className="sr-only">{t("splitBadge")}. </span>
+                        {`${day(expense.date)} · ${t("paidByName", { name: name(expense.paidBy) })} · ${t(`method_${expense.method}`)}`}
+                      </>
+                    }
+                    badges={
+                      <Badge tone={open.length ? "warning" : "success"}>
+                        {t(open.length ? "stateOpen" : "stateSettled")}
+                      </Badge>
+                    }
+                    primary={
+                      <StatGrid className="grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
+                        <Stat label={t("total")}>
+                          <MoneyValue value={expense.total} />
+                        </Stat>
+                        <Stat label={t("disbursed")}>
+                          <MoneyValue value={expense.disbursed} tone="auto" />
+                        </Stat>
+                        <Stat label={t("myShare")}>
+                          <span className="font-semibold">
+                            <MoneyValue value={expense.myShare} tone="auto" />
+                          </span>
+                        </Stat>
+                      </StatGrid>
+                    }
+                    action={
+                      open.length > 0 && (
+                        <SettleAction
+                          expenseId={expense.id}
+                          description={expense.description}
+                          open={open}
+                          initialPerson={person ?? undefined}
+                          accounts={payable}
+                          today={today}
+                          iPaid={iPaid}
+                        />
+                      )
+                    }
+                    footer={
+                      open.length > 0 && (
+                        <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+                          {open.slice(0, 3).map((o) => (
+                            <li key={o.person}>
+                              {t.rich(iPaid ? "personOwes" : "iOwePerson", {
+                                name: o.person,
+                                value: () => <MoneyValue value={o.amount} />,
+                              })}
+                            </li>
+                          ))}
+                          {open.length > 3 && (
+                            <li>
+                              {t("morePeople", { count: open.length - 3 })}
+                            </li>
+                          )}
+                        </ul>
+                      )
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
+    </>
+  );
+}
