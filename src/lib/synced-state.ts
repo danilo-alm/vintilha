@@ -2,13 +2,20 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { SyncCollection } from "@/modules/sync/contracts/collections";
-import type { EntityState } from "@/modules/sync/read-models/entity-state";
+import {
+  emptyEntityState,
+  type EntityState,
+} from "@/modules/sync/read-models/entity-state";
 import { useEntityStore } from "./private-query-client";
 
 /**
  * The synced state once every collection a screen needs is loaded, or null while loading. The
  * screen computes its view with the shared read models; nothing is fetched per screen.
  */
+/** The server never has the tab's entities; hydration starts from the same empty state. */
+const serverState = emptyEntityState();
+const serverSnapshot = () => serverState;
+
 export function useSyncedState(collections: readonly SyncCollection[]): {
   state: EntityState | null;
   error: boolean;
@@ -18,7 +25,7 @@ export function useSyncedState(collections: readonly SyncCollection[]): {
   const state = useSyncExternalStore(
     store.subscribe,
     store.getState,
-    store.getState,
+    serverSnapshot,
   );
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
