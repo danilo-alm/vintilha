@@ -38,6 +38,7 @@ import type {
 } from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
+import { ratesInOrder } from "@/modules/currencies/read-models/rates";
 import {
   labelUsage,
   rulesInOrder,
@@ -863,4 +864,12 @@ export function useOrganization() {
   return useSelected(["accounts.accounts", ...ledgerCollections], (state) =>
     organizationOf(state),
   );
+}
+
+/** Exchange rates newest first and the accounts the rates screen relates them to. */
+export function useRates() {
+  return useSelected(["accounts.accounts", "ledger.rates"], (state) => ({
+    rates: ratesInOrder(list(state, "ledger.rates")),
+    accounts: accountsOf(state),
+  }));
 }

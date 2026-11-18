@@ -2282,7 +2282,9 @@
     "deleteLabel": "Delete {currency} rate of {date}",
     "deleteNote": "Conversions will use the previous rate. With no rate up to the date, the amount stays out of totals.",
     "emptyTitle": "Your exchange rates show up here",
-    "emptyNote": "You only need this if you hold an account in another currency or want to follow a quotation."
+    "emptyNote": "You only need this if you hold an account in another currency or want to follow a quotation.",
+    "loadError": "Exchange rates could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again"
   },
   "Connections": {
     "title": "Connections",

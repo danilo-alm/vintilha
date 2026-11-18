@@ -2282,7 +2282,9 @@
     "deleteLabel": "Apagar taxa de {currency} de {date}",
     "deleteNote": "As conversões passam a usar a taxa anterior. Sem nenhuma taxa até a data, o valor fica fora dos totais.",
     "emptyTitle": "Suas taxas de câmbio aparecem aqui",
-    "emptyNote": "Você só precisa disto se tiver conta em outra moeda ou quiser acompanhar uma cotação."
+    "emptyNote": "Você só precisa disto se tiver conta em outra moeda ou quiser acompanhar uma cotação.",
+    "loadError": "Não foi possível carregar as cotações. Tente novamente ou entre de novo se a sessão expirou.",
+    "retry": "Tentar novamente"
   },
   "Connections": {
     "title": "Conexões",

@@ -47,6 +47,7 @@ import {
 import { movementCsv } from "../domain/export";
 import { ledgerQuery } from "../read-models/query";
 import { rulesInOrder } from "../read-models/organization";
+import { ratesInOrder } from "@/modules/currencies/read-models/rates";
 import { batchPreview, ruleImpact } from "../read-models/previews";
 
 export { entryCapacity } from "../commands/ledger";
@@ -450,10 +451,7 @@ export class Ledger {
   // ---- exchange rates ----
   async rates(session: string | undefined) {
     const context = await this.access.authorize(session, "ledger:read");
-    return (await this.repository.readLedger(context)).rates.sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) || a.currency.localeCompare(b.currency),
-    );
+    return ratesInOrder((await this.repository.readLedger(context)).rates);
   }
   async saveRate(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");
