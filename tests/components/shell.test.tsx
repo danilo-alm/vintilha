@@ -19,7 +19,14 @@ import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { DateField } from "@/components/ui/date-field";
-import { jsonResponse, navigation, renderUi, stubFetch } from "./render";
+import { renderToString } from "react-dom/server";
+import {
+  jsonResponse,
+  navigation,
+  Providers,
+  renderUi,
+  stubFetch,
+} from "./render";
 
 const items = [
   { href: "/app", label: "Visão geral", icon: LayoutDashboard },
@@ -140,6 +147,24 @@ describe("AppShell", () => {
       screen
         .getByRole("heading", { name: "Áreas", hidden: true })
         .closest("dialog")!;
+    it("waits for hydration before it can be pressed, so an early tap is not lost", () => {
+      const html = renderToString(
+        <Providers>
+          <AppShell navigation={items} account={false} homeHref="/app">
+            <p>conteúdo</p>
+          </AppShell>
+        </Providers>,
+      );
+      const container = document.createElement("div");
+      container.innerHTML = html;
+      expect(
+        within(container).getByRole("button", { name: "Abrir navegação" }),
+      ).toBeDisabled();
+      shell();
+      expect(
+        screen.getByRole("button", { name: "Abrir navegação" }),
+      ).toBeEnabled();
+    });
     it("is closed by default", () => {
       shell();
       expect(

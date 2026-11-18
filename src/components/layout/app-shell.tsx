@@ -348,6 +348,8 @@ function MobileNavigation({
   brand: ReactNode;
 }) {
   const t = useTranslations("Areas");
+  // A tap before hydration would be lost; the button stays disabled until then.
+  const ready = useHydrated();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
@@ -403,6 +405,7 @@ function MobileNavigation({
         aria-controls={id}
         aria-haspopup="dialog"
         aria-expanded={open}
+        disabled={!ready}
         onPointerDown={() => {
           restoreFocusWithRing.current = false;
         }}
