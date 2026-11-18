@@ -3,13 +3,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { InvestmentsHomeClient } from "@/modules/investments/components/investments-home-client";
 import { NetWorthPageClient } from "@/modules/investments/components/net-worth-page-client";
-import {
-  addOperation,
-  createAsset,
-} from "@/modules/investments/commands/investments";
-import type { InvestmentsState } from "@/modules/investments/domain/state";
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
+import { syntheticPortfolio } from "./entities";
 import { renderUi, serveEntities } from "./render";
 
 const clients: QueryClient[] = [];
@@ -34,85 +30,7 @@ const skeleton = (
   </div>
 );
 
-const accountId = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
-let counter = 0;
-const context = {
-  now: "2026-11-01T10:00:00.000Z",
-  newId: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`,
-};
-/** One synthetic stock bought for 1,234.56 with its quote recorded, plus a checking account. */
-function entities(): Record<string, unknown[]> {
-  const state: InvestmentsState = {
-    assets: [],
-    declarations: [],
-    quotes: [],
-    incomes: [],
-    items: [],
-    operations: [],
-    events: [],
-  };
-  const asset = createAsset(
-    state,
-    {
-      details: {
-        name: "Ativo sintético",
-        ticker: "SINT3",
-        assetClass: "stock",
-        listed: true,
-        currency: "BRL",
-      } as never,
-    },
-    context,
-  );
-  addOperation(
-    state,
-    {
-      assetId: asset.id,
-      accountId,
-      type: "buy",
-      date: "2026-11-03",
-      quantity: "10",
-      unitPrice: "123.456",
-      grossTotal: null,
-      costs: "0.00",
-      note: "",
-      recordQuote: true,
-    } as never,
-    context,
-  );
-  const plain = JSON.parse(JSON.stringify(state)) as InvestmentsState;
-  return {
-    "accounts.accounts": [
-      {
-        id: accountId,
-        version: 1,
-        nickname: "Conta sintética",
-        institutionId: null,
-        type: "checking",
-        currency: "BRL",
-        favorite: false,
-        maskedIdentifier: null,
-        archived: false,
-        sortOrder: 0,
-      },
-    ],
-    "balances.references": [
-      {
-        id: accountId,
-        version: 1,
-        date: "2026-01-01",
-        amount: "5000.00",
-        note: "",
-        recordedAt: "2026-01-01T12:00:00.000Z",
-        history: [],
-      },
-    ],
-    "investments.assets": plain.assets,
-    "investments.declarations": plain.declarations,
-    "investments.quotes": plain.quotes,
-    "investments.operations": plain.operations,
-  };
-}
+const entities = () => syntheticPortfolio().collections;
 
 it("computes both investment screens from the synced entities, reading each collection once", async () => {
   const fetch = serveEntities(entities());

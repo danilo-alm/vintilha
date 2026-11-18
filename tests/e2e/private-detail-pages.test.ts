@@ -20,6 +20,8 @@ async function visitAndRevisitDetail(
   detailUrl: string,
   requests: Map<string, number>,
   name: string,
+  /** Reads of the detail's projection route: 0 once it computes from synced entities. */
+  expected = 1,
 ) {
   const origin = e2e().origin;
   await page.goto(`${origin}${parentUrl}`);
@@ -39,7 +41,7 @@ async function visitAndRevisitDetail(
       await ui(page).toHaveURL(`${origin}${detailUrl}`);
       await ui(page.locator("h1")).toBeVisible();
       await ui(page.locator("[data-page-skeleton]")).toHaveCount(0);
-      expect(requests.get(name)).toBe(1);
+      expect(requests.get(name) ?? 0).toBe(expected);
 
       if (visit === 0) {
         const parentLink = page.locator(`a[href="${parentUrl}"]`).first();
@@ -53,10 +55,10 @@ async function visitAndRevisitDetail(
   } finally {
     page.off("request", onRequest);
   }
-  expect(requests.get(name)).toBe(1);
+  expect(requests.get(name) ?? 0).toBe(expected);
 }
 
-it("detail revisits reuse each private page query in the same tab", async () => {
+it("detail revisits read nothing again in the same tab", async () => {
   const { context, page } = await signedIn();
   try {
     const space = await seedFinancialSpace(context);
@@ -80,6 +82,7 @@ it("detail revisits reuse each private page query in the same tab", async () => 
       `/app/investments/assets/${space.asset.id}`,
       pageQueries,
       "asset",
+      0,
     );
     await visitAndRevisitDetail(
       page,
@@ -103,7 +106,6 @@ it("detail revisits reuse each private page query in the same tab", async () => 
       "report",
     );
     expect([...pageQueries.entries()]).toEqual([
-      ["asset", 1],
       ["reconciliation", 1],
       ["sharing", 1],
       ["report", 1],

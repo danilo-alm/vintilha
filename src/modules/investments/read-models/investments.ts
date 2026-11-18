@@ -19,6 +19,8 @@ import {
   type NetWorthItem,
 } from "../domain/portfolio";
 import type { InvestmentsState } from "../domain/state";
+import { marketIneligibility } from "../domain/market";
+import { daysBetween } from "@/modules/planning/domain/calendar";
 
 /** The last day of each of the past months, ending today. */
 export function monthEnds(today: string, months: number) {
@@ -493,4 +495,138 @@ export function netWorthScreen(sources: {
       balancesByDate,
     }),
   );
+}
+
+/** Posted incomes in the ledger, the credits an asset's incomes may be linked to. */
+export const assetCreditFilters = { kind: "income", status: "posted" } as const;
+
+/**
+ * One asset's screen: the asset with its declarations, quotes and incomes, its operations and
+ * events, the holding and realized result today, brokers and account names for its forms, and up
+ * to three ledger credits within a week of each unlinked income. Unknown asset is `notFound`.
+ */
+export function assetDetailPage(
+  sources: {
+    state: InvestmentsState;
+    accounts: readonly {
+      id: string;
+      nickname: string;
+      type: AccountType;
+      archived: boolean;
+    }[];
+    /** Ledger entries matching `assetCreditFilters`. */
+    credits: readonly {
+      id: string;
+      date: string;
+      amount: string;
+      accountId: string;
+    }[];
+    today: string;
+  },
+  id: string,
+) {
+  const { state, credits, today } = sources;
+  const view = assetView(state, id);
+  const operations = operationsView(state, id);
+  const events = eventsView(state, id);
+  const portfolio = portfolioView(state, today);
+  const accounts = sources.accounts.map(
+    ({ id: accountId, nickname, type, archived }) => ({
+      id: accountId,
+      nickname,
+      type,
+      archived,
+    }),
+  );
+  const holding = portfolio.holdings.find((item) => item.assetId === id);
+  const { realized } = positionsAt(
+    view.declarations,
+    operations,
+    events,
+    portfolio.date,
+  );
+  const linkedIds = new Set(
+    view.incomes.map((item) => item.ledgerEntryId).filter(Boolean),
+  );
+  return {
+    view: {
+      asset: {
+        id: view.asset.id,
+        name: view.asset.name,
+        ticker: view.asset.ticker,
+        assetClass: view.asset.assetClass,
+        listed: view.asset.listed,
+        currency: view.asset.currency,
+        version: view.asset.version,
+        archived: view.asset.archived,
+      },
+      declarations: view.declarations.map((declaration) => ({
+        id: declaration.id,
+        version: declaration.version,
+        assetId: declaration.assetId,
+        accountId: declaration.accountId,
+        effectiveDate: declaration.effectiveDate,
+        quantity: declaration.quantity,
+        costTotal: declaration.costTotal,
+        cause: declaration.cause,
+        note: declaration.note,
+        registeredAt: declaration.registeredAt,
+        difference: declaration.difference,
+      })),
+      quotes: view.quotes,
+      incomes: view.incomes,
+    },
+    operations: operations.map((operation) => ({
+      id: operation.id,
+      version: operation.version,
+      assetId: operation.assetId,
+      accountId: operation.accountId,
+      type: operation.type,
+      date: operation.date,
+      quantity: operation.quantity,
+      unitPrice: operation.unitPrice,
+      grossTotal: operation.grossTotal,
+      costs: operation.costs,
+      note: operation.note,
+      source: operation.source,
+      total: operation.total,
+    })),
+    events,
+    brokers: accounts
+      .filter((account) => !account.archived && account.type === "investment")
+      .map(({ id: accountId, nickname }) => ({ id: accountId, nickname })),
+    accountNames: Object.fromEntries(
+      accounts.map(({ id: accountId, nickname }) => [accountId, nickname]),
+    ),
+    holding: holding
+      ? {
+          ...holding,
+          accounts: holding.accounts.map(({ accountId, quantity }) => ({
+            accountId,
+            quantity,
+          })),
+        }
+      : undefined,
+    realized,
+    ineligible: marketIneligibility(view.asset),
+    creditSuggestions: Object.fromEntries(
+      view.incomes.map(({ income }) => [
+        income.id,
+        credits
+          .filter(
+            (credit) =>
+              !linkedIds.has(credit.id) &&
+              (!income.accountId || credit.accountId === income.accountId) &&
+              Math.abs(daysBetween(credit.date, income.date)) <= 7,
+          )
+          .slice(0, 3)
+          .map(({ id: creditId, date, amount }) => ({
+            id: creditId,
+            date,
+            amount,
+          })),
+      ]),
+    ),
+    today,
+  };
 }

@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { AssetDetailClient } from "@/modules/investments/components/asset-detail-client";
 import { ReconciliationDetailClient } from "@/modules/reconciliation/components/reconciliation-detail-client";
 import { ReportDetailClient } from "@/modules/reports/components/report-detail-client";
 import { SharingDetailClient } from "@/modules/sharing/components/sharing-detail-client";
@@ -111,33 +110,6 @@ const reconciliation = {
     unconverted: [],
     entryCount: 4,
   },
-  today: "2026-11-10",
-};
-const asset = {
-  view: {
-    asset: {
-      id: "asset-synthetic",
-      name: "Ativo sintético",
-      ticker: "SINT3",
-      assetClass: "stock" as const,
-      listed: true,
-      currency: "BRL" as const,
-      version: 1,
-      archived: false,
-    },
-    declarations: [],
-    quotes: [],
-    incomes: [],
-  },
-  operations: [],
-  events: [],
-  brokers: [],
-  accountNames: {},
-  holding: undefined,
-  realized: null,
-  market: { configured: false, source: "synthetic" },
-  ineligible: "not-configured",
-  creditSuggestions: {},
   today: "2026-11-10",
 };
 
@@ -279,13 +251,6 @@ it.each([
     "/api/reconciliations/reconciliation-synthetic/page",
     "Conta sintética",
   ],
-  [
-    "asset",
-    AssetDetailClient,
-    asset,
-    "/api/investments/assets/asset-synthetic/page",
-    "Ativo sintético",
-  ],
 ] as const)(
   "loads and revisits %s detail from its memory query",
   async (_, Page, data, url, heading) => {
@@ -303,9 +268,7 @@ it.each([
     const queryClient = client();
     const id = url.includes("sharing")
       ? "sharing-synthetic"
-      : url.includes("reconciliations")
-        ? "reconciliation-synthetic"
-        : "asset-synthetic";
+      : "reconciliation-synthetic";
     const first = renderUi(<Page id={id} skeleton={skeleton} />, {
       queryClient,
       locale: "pt-BR",

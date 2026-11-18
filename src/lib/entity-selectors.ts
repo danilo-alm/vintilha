@@ -59,6 +59,8 @@ import {
   type InvestmentsState,
 } from "@/modules/investments/domain/state";
 import {
+  assetCreditFilters,
+  assetDetailPage,
   investmentsHomePage,
   monthEnds,
   netWorthDates,
@@ -687,5 +689,41 @@ export function useImportDetail(id: string, status?: string, fixed?: string) {
     ["accounts.accounts", "cards.cards", "ledger.imports"],
     (state) => importDetailOf(state, id, { status, fixed }),
     `${id}|${status ?? ""}|${fixed ?? ""}`,
+  );
+}
+
+/** One asset's screen, as `/api/investments/assets/:id/page` answered it (without the market status). */
+export function assetDetailOf(
+  state: EntityState,
+  id: string,
+  today = todayInBrazil(),
+): Detail<ReturnType<typeof assetDetailPage>> {
+  const investments = investmentsStateOf(state);
+  if (!investments.assets.some((asset) => asset.id === id))
+    return { missing: true };
+  const accounts = accountsOf(state);
+  return {
+    missing: false,
+    page: assetDetailPage(
+      {
+        state: investments,
+        accounts,
+        credits: ledgerQuery(
+          ledgerStateOf(state),
+          accounts,
+          filtersSchema.parse(assetCreditFilters),
+        ).entries,
+        today,
+      },
+      id,
+    ),
+  };
+}
+
+export function useAssetDetail(id: string) {
+  return useSelected(
+    ["accounts.accounts", ...ledgerCollections, ...investmentCollections],
+    (state) => assetDetailOf(state, id),
+    id,
   );
 }

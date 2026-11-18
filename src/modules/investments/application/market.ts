@@ -48,14 +48,11 @@ const kindOfCategory: Record<MarketTicker["category"], AssetKind> = {
   other: "other-listed",
 };
 const searchSchema = z.string().trim().min(2).max(40);
-export type MarketIneligibility = "no-ticker" | "not-listed" | "crypto";
-/** Only listed instruments with a ticker have a public quote to look up. */
-export function marketIneligibility(asset: Asset): MarketIneligibility | null {
-  if (!asset.ticker) return "no-ticker";
-  if (asset.assetClass === "crypto") return "crypto";
-  if (!asset.listed) return "not-listed";
-  return null;
-}
+import { marketIneligibility } from "../domain/market";
+export {
+  marketIneligibility,
+  type MarketIneligibility,
+} from "../domain/market";
 /**
  * The person's quote a market price would become: its day on the B3 calendar, and "close" only once
  * that day is over. Null when the price cannot be one of this asset's quotes.

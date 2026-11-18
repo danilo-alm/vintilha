@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addIncome,
   addOperation,
   addQuote,
   changeNetWorthItem,
@@ -11,6 +12,7 @@ import {
 } from "@/modules/investments/commands/investments";
 import type { InvestmentsState } from "@/modules/investments/domain/state";
 import {
+  assetDetailPage,
   installmentsSum,
   investmentsHomePage,
   marketReferencePrice,
@@ -318,5 +320,84 @@ describe("investment screens", () => {
     expect(screen.series.at(-1)).toMatchObject({ date: today });
     expect(netWorthDates(today)).toHaveLength(12);
     expect(investmentsHomePage(state, today).view.date).toBe(today);
+  });
+});
+
+describe("asset screen", () => {
+  it("suggests up to three unlinked credits of the income's account within a week", () => {
+    const { state, asset } = withAsset();
+    state.assets[0]!.connectionReference = "synthetic-external-reference";
+    const income = addIncome(
+      state,
+      {
+        assetId: asset.id,
+        kind: "dividend",
+        status: "received",
+        date: "2026-11-10",
+        rightsDate: null,
+        entryMode: "total",
+        unitValue: null,
+        total: "12.34",
+        gross: false,
+        eligibleQuantity: null,
+        quantityBasis: null,
+        accountId: account,
+        note: "",
+      } as never,
+      context,
+    );
+    const credit = (id: string, date: string, accountId = account) => ({
+      id,
+      date,
+      amount: "12.34",
+      accountId,
+    });
+    const page = assetDetailPage(
+      {
+        state,
+        accounts: [
+          {
+            id: account,
+            nickname: "Corretora",
+            type: "investment",
+            archived: false,
+          },
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            nickname: "Corretora antiga",
+            type: "investment",
+            archived: true,
+          },
+        ],
+        credits: [
+          credit("a", "2026-11-03"),
+          credit("b", "2026-11-17"),
+          credit("too-early", "2026-11-02"),
+          credit(
+            "other-account",
+            "2026-11-10",
+            "22222222-2222-4222-8222-222222222222",
+          ),
+          credit("c", "2026-11-10"),
+          credit("d", "2026-11-11"),
+        ],
+        today: "2026-11-17",
+      },
+      asset.id,
+    );
+    expect(page.creditSuggestions[income.id]!.map((item) => item.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(page.brokers).toEqual([{ id: account, nickname: "Corretora" }]);
+    expect(page.ineligible).toBeNull();
+    expect(JSON.stringify(page)).not.toContain("synthetic-external-reference");
+    expect(() =>
+      assetDetailPage(
+        { state, accounts: [], credits: [], today: "2026-11-17" },
+        "33333333-3333-4333-8333-333333333333",
+      ),
+    ).toThrow(expect.objectContaining({ code: "notFound" }));
   });
 });

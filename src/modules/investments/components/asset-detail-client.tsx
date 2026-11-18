@@ -37,61 +37,23 @@ import {
   MarketIneligibleNote,
   MarketPanel,
 } from "@/modules/investments/components/market-panel";
-import { marketIneligibility } from "@/modules/investments/application/market";
 import { quoteSourceLabel } from "@/modules/investments/components/market-windows";
 import {
   eventEffectKey,
   formatDecimal,
 } from "@/modules/investments/components/format-decimal";
 import { DecimalValue } from "@/modules/investments/components/values";
-import type { Investments } from "@/modules/investments/application/investments";
-import { usePrivatePageQuery } from "@/lib/private-page-query";
-
-type AssetPageView = Awaited<ReturnType<Investments["asset"]>>;
-type PortfolioView = Awaited<ReturnType<Investments["portfolio"]>>;
-type HoldingView = PortfolioView["holdings"][number];
-type AssetDetailResponse = {
-  view: Omit<AssetPageView, "asset" | "declarations"> & {
-    asset: Pick<
-      AssetPageView["asset"],
-      | "id"
-      | "name"
-      | "ticker"
-      | "assetClass"
-      | "listed"
-      | "currency"
-      | "version"
-      | "archived"
-    >;
-    declarations: Array<
-      Omit<AssetPageView["declarations"][number], "history" | "externalId">
-    >;
-  };
-  operations: Array<
-    Omit<Awaited<ReturnType<Investments["operations"]>>[number], "externalId">
-  >;
-  events: Awaited<ReturnType<Investments["events"]>>;
-  brokers: { id: string; nickname: string }[];
-  accountNames: Record<string, string>;
-  holding?: Omit<HoldingView, "accounts"> & {
-    accounts: Pick<HoldingView["accounts"][number], "accountId" | "quantity">[];
-  };
-  realized: string | null;
-  market: { configured: boolean; source: string };
-  ineligible: ReturnType<typeof marketIneligibility>;
-  creditSuggestions: Record<
-    string,
-    { id: string; date: string; amount: string }[]
-  >;
-  today: string;
-};
+import { useAssetDetail } from "@/lib/entity-selectors";
 
 export function AssetDetailClient({
   id,
   skeleton,
+  market,
 }: {
   id: string;
   skeleton: ReactNode;
+  /** The market data source, a server setting. */
+  market: { configured: boolean; source: string };
 }) {
   const t = useTranslations("Investments");
   const extras = useTranslations("InvestmentsExtras");
@@ -103,11 +65,8 @@ export function AssetDetailClient({
       dateStyle: "medium",
       timeZone: "UTC",
     });
-  const query = usePrivatePageQuery<AssetDetailResponse>(
-    ["private", "investments", "asset", id],
-    `/api/investments/assets/${encodeURIComponent(id)}/page`,
-  );
-  if (query.isError)
+  const query = useAssetDetail(id);
+  if (query.error || query.data?.missing)
     return (
       <>
         <PageHeader title={t("title")} />
@@ -116,14 +75,14 @@ export function AssetDetailClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {extras("retry")}
           </button>
         </Notice>
       </>
     );
-  if (!query.data) return skeleton;
+  if (!query.data || query.data.missing) return skeleton;
   const {
     view,
     operations,
@@ -132,11 +91,10 @@ export function AssetDetailClient({
     accountNames,
     holding,
     realized,
-    market,
     ineligible,
     creditSuggestions,
     today,
-  } = query.data;
+  } = query.data.page;
   const nameOf = (accountId: string) => accountNames[accountId] ?? "";
   const { asset } = view;
   const crypto = asset.assetClass === "crypto";

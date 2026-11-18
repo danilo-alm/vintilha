@@ -4,7 +4,6 @@ const { application } = vi.hoisted(() => ({ application: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application }));
 
-import { GET as assetPage } from "@/app/api/investments/assets/[id]/page/route";
 import { GET as reconciliationPage } from "@/app/api/reconciliations/[id]/page/route";
 import { GET as reportPage } from "@/app/api/reports/versions/[id]/page/route";
 import { GET as sharingPage } from "@/app/api/sharing/[id]/page/route";
@@ -148,48 +147,6 @@ describe("private detail page APIs", () => {
         version: 1,
       },
     ]);
-    const asset = vi.fn(async (cookie?: string) => ({
-      asset: {
-        id: `asset-${cookie}`,
-        name: "Ativo sintético",
-        ticker: "SINT3",
-        assetClass: "stock" as const,
-        listed: true,
-        currency: "BRL" as const,
-        version: 1,
-        archived: false,
-        connectionReference: "synthetic-external-reference",
-        connectionOperations: [
-          { externalId: "synthetic-operation-reference", operationId: "op" },
-        ],
-      },
-      declarations: [
-        {
-          id: "declaration-synthetic",
-          assetId: `asset-${cookie}`,
-          accountId: "account-synthetic",
-          effectiveDate: "2026-11-01",
-          quantity: "1",
-          costTotal: "10.00",
-          cause: "initial" as const,
-          note: "",
-          version: 1,
-          registeredAt: "2026-11-01T12:00:00.000Z",
-          difference: null,
-          externalId: "synthetic-declaration-reference",
-          history: [{ version: 0, quantity: "0" }],
-        },
-      ],
-      quotes: [],
-      incomes: [],
-    }));
-    const operations = vi.fn(async () => []);
-    const events = vi.fn(async () => []);
-    const portfolio = vi.fn(async () => ({ date: "2026-11-10", holdings: [] }));
-    const status = vi.fn(async () => ({
-      configured: false,
-      source: "synthetic",
-    }));
     application.mockResolvedValue({
       access: { authorize },
       reports: { version, closings },
@@ -197,8 +154,6 @@ describe("private detail page APIs", () => {
       accounts: { list },
       reconciliations: { get: reconciliation },
       ledger: { query, labels },
-      investments: { asset, operations, events, portfolio },
-      investmentMarket: { status },
     });
 
     const handlers = [
@@ -215,11 +170,6 @@ describe("private detail page APIs", () => {
       (cookie?: string) =>
         reconciliationPage(
           req("/api/reconciliations/synthetic-id/page", cookie),
-          context(),
-        ),
-      (cookie?: string) =>
-        assetPage(
-          req("/api/investments/assets/synthetic-id/page", cookie),
           context(),
         ),
     ];
@@ -242,16 +192,8 @@ describe("private detail page APIs", () => {
     const reconciliationResult = await (
       await handlers[2]!
     )("synthetic-tenant-b").then((r) => r.json());
-    const assetResult = await (
-      await handlers[3]!
-    )("synthetic-tenant-b").then((r) => r.json());
     expect(report.version.id).toBe("version-synthetic-tenant-b");
     expect(split.expense.id).toBe("sharing-synthetic-tenant-b");
-    expect(assetResult.view.asset.id).toBe("asset-synthetic-tenant-b");
-    expect(assetResult.operations).toEqual([]);
-    expect(assetResult.view.asset).not.toHaveProperty("connectionReference");
-    expect(assetResult.view.declarations[0]).not.toHaveProperty("history");
-    expect(assetResult.view.declarations[0]).not.toHaveProperty("externalId");
     expect(reconciliationResult.result.entries[0]).not.toHaveProperty(
       "history",
     );
