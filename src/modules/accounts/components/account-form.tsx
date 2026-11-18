@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { invalidatePrivateMutation } from "@/lib/private-query";
+import { confirmWrite } from "@/lib/confirmed-write";
 import { Select } from "@/components/ui/select";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Button } from "@/components/ui/button";
@@ -135,10 +135,11 @@ export function AccountForm({
               );
               return;
             }
-            const { account: saved } = (await response.json()) as {
+            const { account: saved, sync } = (await response.json()) as {
               account: AccountView;
+              sync?: Parameters<typeof confirmWrite>[1];
             };
-            await invalidatePrivateMutation(queryClient, url, method, body);
+            await confirmWrite(queryClient, sync);
             dialog?.complete(t("saved"));
             if (!dialog?.preserveRoute)
               router.push(`${basePath}/accounts/${saved.id}`);

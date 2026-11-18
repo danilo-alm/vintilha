@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { privateQueryKeys, useLedgerQuery } from "@/lib/private-query";
 import {
   clearPrivateQueryCache,
   getPrivateQueryClient,
   PrivateQueryProvider,
   privateQuerySessionChannel,
 } from "@/lib/private-query-client";
+import { usePrivatePageQuery } from "@/lib/private-page-query";
 import { useMutation } from "@/modules/transactions/components/mutation";
-import { jsonResponse, stubFetch } from "./render";
+import { cachedRead, jsonResponse, stubFetch } from "./render";
 
 const posted: Array<{ name: string; data: unknown }> = [];
 
@@ -62,18 +62,27 @@ describe("private session cache", () => {
       const assign = browser();
       const scope = `synthetic-revoked-${status}`;
       const client = getPrivateQueryClient(scope);
-      client.setQueryData(privateQueryKeys.balances, [
+      client.setQueryData(cachedRead("balances"), [
         { syntheticBalance: "123.45" },
       ]);
       stubFetch(jsonResponse(body, status));
-      renderHook(() => useLedgerQuery("status=posted"), {
-        wrapper: ({ children }) => (
-          <PrivateQueryProvider scope={scope}>{children}</PrivateQueryProvider>
-        ),
-      });
+      renderHook(
+        () =>
+          usePrivatePageQuery(
+            cachedRead("detail"),
+            "/api/reports/versions/synthetic-detail/page",
+          ),
+        {
+          wrapper: ({ children }) => (
+            <PrivateQueryProvider scope={scope}>
+              {children}
+            </PrivateQueryProvider>
+          ),
+        },
+      );
 
       await waitFor(() => {
-        expect(client.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+        expect(client.getQueryData(cachedRead("balances"))).toBeUndefined();
         expect(posted).toContainEqual({
           name: privateQuerySessionChannel,
           data: expect.objectContaining({
@@ -91,18 +100,25 @@ describe("private session cache", () => {
     const assign = browser();
     const scope = "synthetic-forbidden-query";
     const client = getPrivateQueryClient(scope);
-    client.setQueryData(privateQueryKeys.balances, [
+    client.setQueryData(cachedRead("balances"), [
       { syntheticBalance: "123.45" },
     ]);
     stubFetch(jsonResponse({ error: "forbidden" }, 403));
-    const { result } = renderHook(() => useLedgerQuery("status=posted"), {
-      wrapper: ({ children }) => (
-        <PrivateQueryProvider scope={scope}>{children}</PrivateQueryProvider>
-      ),
-    });
+    const { result } = renderHook(
+      () =>
+        usePrivatePageQuery(
+          cachedRead("detail"),
+          "/api/reports/versions/synthetic-detail/page",
+        ),
+      {
+        wrapper: ({ children }) => (
+          <PrivateQueryProvider scope={scope}>{children}</PrivateQueryProvider>
+        ),
+      },
+    );
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(client.getQueryData(privateQueryKeys.balances)).toEqual([
+    expect(client.getQueryData(cachedRead("balances"))).toEqual([
       { syntheticBalance: "123.45" },
     ]);
     expect(posted).toEqual([]);
@@ -118,7 +134,7 @@ describe("private session cache", () => {
     async (status, body, clears, destination) => {
       const assign = browser();
       const client = new QueryClient();
-      client.setQueryData(privateQueryKeys.balances, [
+      client.setQueryData(cachedRead("balances"), [
         { syntheticBalance: "123.45" },
       ]);
       stubFetch(jsonResponse(body, status));
@@ -131,7 +147,7 @@ describe("private session cache", () => {
       await act(async () => {
         await result.current.send("/api/ledger/entries", "POST", {});
       });
-      expect(client.getQueryData(privateQueryKeys.balances)).toEqual(
+      expect(client.getQueryData(cachedRead("balances"))).toEqual(
         clears ? undefined : [{ syntheticBalance: "123.45" }],
       );
       expect(posted).toHaveLength(clears ? 1 : 0);
@@ -153,12 +169,12 @@ describe("private session cache", () => {
         <PrivateQueryProvider scope={scope}>{children}</PrivateQueryProvider>
       ),
     });
-    client.setQueryData(privateQueryKeys.balances, [
+    client.setQueryData(cachedRead("balances"), [
       { syntheticBalance: "123.45" },
     ]);
 
     act(() => clearPrivateQueryCache());
-    expect(client.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+    expect(client.getQueryData(cachedRead("balances"))).toBeUndefined();
     expect(assign).not.toHaveBeenCalled();
     expect(posted).toContainEqual({
       name: privateQuerySessionChannel,
@@ -185,7 +201,7 @@ describe("private session cache", () => {
         <PrivateQueryProvider scope={scope}>{children}</PrivateQueryProvider>
       ),
     });
-    client.setQueryData(privateQueryKeys.balances, [
+    client.setQueryData(cachedRead("balances"), [
       { syntheticBalance: "123.45" },
     ]);
     const otherTab = new RecordingBroadcastChannel(privateQuerySessionChannel);
@@ -197,7 +213,7 @@ describe("private session cache", () => {
       }),
     );
 
-    expect(client.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+    expect(client.getQueryData(cachedRead("balances"))).toBeUndefined();
     expect(assign).toHaveBeenCalledOnce();
     expect(assign).toHaveBeenCalledWith("http://vintilha.test/change-password");
     otherTab.close();

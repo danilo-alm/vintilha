@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { privateQueryKeys } from "@/lib/private-query-keys";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { jsonResponse, renderUi, stubFetch } from "./render";
+import { cachedRead, jsonResponse, renderUi, stubFetch } from "./render";
 
 describe("useMutation", () => {
   const hook = () => {
@@ -29,23 +28,21 @@ describe("useMutation", () => {
       jsonResponse({ entry: { id: "synthetic-entry" } }),
     );
     const { result, client } = hook();
-    client.setQueryData(privateQueryKeys.ledger("status=posted"), {
+    client.setQueryData(cachedRead("ledger"), {
       entries: [],
     });
-    client.setQueryData(privateQueryKeys.balances, []);
+    client.setQueryData(cachedRead("balances"), []);
     await act(async () => {
       await result.current.send("/api/ledger/entries", "POST", {});
     });
-    expect(client.getQueryState(privateQueryKeys.balances)?.isInvalidated).toBe(
+    expect(client.getQueryState(cachedRead("balances"))?.isInvalidated).toBe(
       false,
     );
     await act(async () => {
       await result.current.send("/api/ledger/entries", "POST", {});
     });
-    expect(client.getQueryState(privateQueryKeys.balances)).toBeUndefined();
-    expect(
-      client.getQueryState(privateQueryKeys.ledger("status=posted")),
-    ).toBeUndefined();
+    expect(client.getQueryState(cachedRead("balances"))).toBeUndefined();
+    expect(client.getQueryState(cachedRead("ledger"))).toBeUndefined();
     expect(spy).toHaveBeenCalledTimes(2);
   });
   it("sends JSON and returns the answer", async () => {

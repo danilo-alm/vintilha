@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
-import { invalidatePrivateMutation } from "@/lib/private-query";
+import { confirmWrite } from "@/lib/confirmed-write";
 import {
   handlePrivateSessionFailure,
   useEntityStore,
@@ -62,9 +62,7 @@ export function useMutation() {
         return null;
       }
       const result = await response.json();
-      // The write's own entities first; screens not on entities yet still refresh their reads.
-      entities.applyWrite(result?.sync);
-      await invalidatePrivateMutation(queryClient, url, method, body);
+      await confirmWrite(queryClient, result?.sync, entities);
       return result;
     } catch {
       setError("unavailable");

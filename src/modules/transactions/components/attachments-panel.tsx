@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
-import { invalidatePrivateMutation } from "@/lib/private-query";
+import { confirmWrite } from "@/lib/confirmed-write";
 import { useHydrated } from "@/lib/use-hydrated";
 import { FileInput } from "@/components/ui/file-input";
 
@@ -76,11 +76,12 @@ export function AttachmentsPanel({
       const url = `/api/ledger/entries/${entryId}/attachments`;
       const response = await fetch(url, { method: "POST", body });
       if (!response.ok) return setFailure(failureOf(response.status));
-      // A cached detail would otherwise reopen without the new file.
-      await invalidatePrivateMutation(queryClient, url, "POST");
-      const { attachment } = (await response.json()) as {
+      const { attachment, sync } = (await response.json()) as {
         attachment: AttachmentItem;
+        sync?: Parameters<typeof confirmWrite>[1];
       };
+      // The movement detail would otherwise reopen without the new file.
+      await confirmWrite(queryClient, sync);
       setItems((current) => [
         {
           id: attachment.id,
@@ -202,7 +203,10 @@ export function AttachmentsPanel({
               () => null,
             );
             if (response?.ok) {
-              await invalidatePrivateMutation(queryClient, url, "DELETE");
+              const { sync } = (await response.json().catch(() => ({}))) as {
+                sync?: Parameters<typeof confirmWrite>[1];
+              };
+              await confirmWrite(queryClient, sync);
               return removing.id;
             }
             return {

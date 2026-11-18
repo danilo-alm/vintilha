@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useLedgerResult, useLedgerSupport } from "@/lib/entity-selectors";
-import { canonicalQuery } from "@/lib/private-query-keys";
+import { canonicalQuery } from "@/lib/canonical-query";
 import { EntryList } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";

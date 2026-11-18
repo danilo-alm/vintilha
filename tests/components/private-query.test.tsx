@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { confirmWrite } from "@/lib/confirmed-write";
+import { EntityStore } from "@/lib/entity-store";
 import {
-  invalidatePrivateMutation,
-  privateQueryKeys,
-  PrivateQueryError,
-  useLedgerQuery,
-} from "@/lib/private-query";
+  PrivatePageQueryError,
+  usePrivatePageQuery,
+} from "@/lib/private-page-query";
+import { cachedRead } from "./render";
 import {
   clearPrivateQueryCache,
   getPrivateQueryClient,
@@ -47,23 +48,19 @@ class MemoryBroadcastChannel {
   }
 }
 
-describe("private ledger query", () => {
+describe("private reads", () => {
   it("clears the prior tenant's browser data when the authorized scope changes", () => {
     const first = getPrivateQueryClient("synthetic-tenant-a");
     first.setQueryData(["private", "balances"], [{ balance: "12.34" }]);
-    first.setQueryData(privateQueryKeys.planningSummary, {
+    first.setQueryData(cachedRead("summary"), {
       goals: { totalReserved: "12.34", count: 1 },
     });
     const second = getPrivateQueryClient("synthetic-tenant-b");
     expect(second).not.toBe(first);
     expect(second.getQueryData(["private", "balances"])).toBeUndefined();
-    expect(
-      second.getQueryData(privateQueryKeys.planningSummary),
-    ).toBeUndefined();
+    expect(second.getQueryData(cachedRead("summary"))).toBeUndefined();
     expect(first.getQueryData(["private", "balances"])).toBeUndefined();
-    expect(
-      first.getQueryData(privateQueryKeys.planningSummary),
-    ).toBeUndefined();
+    expect(first.getQueryData(cachedRead("summary"))).toBeUndefined();
     second.setQueryData(["private", "balances"], [{ balance: "56.78" }]);
     clearPrivateQueryCache();
     expect(second.getQueryData(["private", "balances"])).toBeUndefined();
@@ -120,84 +117,68 @@ describe("private ledger query", () => {
           new Response(JSON.stringify({ error: "invalid" }), { status: 400 }),
       ),
     );
-    const { result } = renderHook(() => useLedgerQuery("from=invalid"), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
-    await waitFor(() =>
-      expect(result.current.error).toBeInstanceOf(PrivateQueryError),
-    );
-    expect((result.current.error as PrivateQueryError).status).toBe(400);
-    expect((result.current.error as PrivateQueryError).code).toBe("invalid");
-  });
-  it("reuses a visited filtered result in browser memory and separates other filters", async () => {
-    const client = new QueryClient({
-      defaultOptions: { queries: { staleTime: 60_000, retry: false } },
-    });
-    const fetcher = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ entries: [{ id: "synthetic-entry" }] }), {
-          headers: { "content-type": "application/json" },
-        }),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
-
-    const first = renderHook(
-      () => useLedgerQuery("status=posted&accountIds=synthetic-a"),
-      { wrapper },
+    const { result } = renderHook(
+      () =>
+        usePrivatePageQuery(
+          cachedRead("invalid"),
+          "/api/reports/versions/synthetic-invalid/page",
+        ),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
     );
     await waitFor(() =>
-      expect(first.result.current.data?.entries).toHaveLength(1),
+      expect(result.current.error).toBeInstanceOf(PrivatePageQueryError),
     );
-    first.unmount();
-
-    const revisit = renderHook(
-      () => useLedgerQuery("accountIds=synthetic-a&status=posted"),
-      { wrapper },
+    expect((result.current.error as PrivatePageQueryError).status).toBe(400);
+    expect((result.current.error as PrivatePageQueryError).code).toBe(
+      "invalid",
     );
-    expect(revisit.result.current.data?.entries).toHaveLength(1);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    revisit.unmount();
-
-    const filtered = renderHook(
-      () => useLedgerQuery("status=pending&accountIds=synthetic-a"),
-      { wrapper },
-    );
-    await waitFor(() =>
-      expect(filtered.result.current.data?.entries).toHaveLength(1),
-    );
-    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("refetches an active ledger query after the server confirms a movement", async () => {
+  it("applies a confirmed write to the entities and refetches an online read on screen", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     });
     const fetcher = vi
       .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ entries: [] })))
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ entries: [{ id: "synthetic-new-entry" }] }),
-        ),
-      );
+      .mockResolvedValueOnce(new Response(JSON.stringify({ version: 1 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ version: 2 })));
     vi.stubGlobal("fetch", fetcher);
-    const { result } = renderHook(() => useLedgerQuery("status=posted"), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
-    await waitFor(() => expect(result.current.data?.entries).toHaveLength(0));
-    await act(async () => {
-      await invalidatePrivateMutation(client, "/api/ledger/entries", "POST");
-    });
-    await waitFor(() =>
-      expect(result.current.data?.entries[0]?.id).toBe("synthetic-new-entry"),
+    const entities = new EntityStore();
+    const applyWrite = vi.spyOn(entities, "applyWrite");
+    const catchUp = vi.spyOn(entities, "catchUp");
+    const { result } = renderHook(
+      () =>
+        usePrivatePageQuery<{ version: number }>(
+          cachedRead("report"),
+          "/api/reports/versions/synthetic-report/page",
+        ),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
     );
+    await waitFor(() => expect(result.current.data?.version).toBe(1));
+    client.setQueryData(cachedRead("inactive"), { version: 1 });
+    const sync = { cursor: 7, changes: [] };
+    await act(async () => {
+      await confirmWrite(client, sync, entities);
+    });
+    expect(applyWrite).toHaveBeenCalledWith(sync);
+    expect(catchUp).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.data?.version).toBe(2));
+    expect(client.getQueryState(cachedRead("inactive"))).toBeUndefined();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("catches up from the feed when a confirmed write carries no entities", async () => {
+    const entities = new EntityStore();
+    const catchUp = vi.spyOn(entities, "catchUp").mockResolvedValue(undefined);
+    await confirmWrite(new QueryClient(), undefined, entities);
+    expect(catchUp).toHaveBeenCalledOnce();
   });
 });

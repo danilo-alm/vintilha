@@ -20,7 +20,7 @@ import { Notice } from "@/components/ui/notice";
 import { Panel, Section } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { invalidatePrivateMutation } from "@/lib/private-query";
+import { confirmWrite } from "@/lib/confirmed-write";
 
 const products = ["accounts", "cards", "investments"] as const;
 type Product = (typeof products)[number];
@@ -124,7 +124,11 @@ async function request<T>(
   if (!response.ok)
     throw new Error(response.status === 409 ? "conflict" : "request");
   const result = (await response.json()) as T;
-  await invalidatePrivateMutation(queryClient, url, method);
+  if (method !== "GET")
+    await confirmWrite(
+      queryClient,
+      (result as { sync?: Parameters<typeof confirmWrite>[1] }).sync,
+    );
   return result;
 }
 

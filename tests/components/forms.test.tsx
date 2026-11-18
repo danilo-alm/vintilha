@@ -11,10 +11,10 @@ import {
 } from "@/components/forms/resource-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
-import { privateQueryKeys } from "@/lib/private-query-keys";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import {
+  cachedRead,
   jsonResponse,
   navigation,
   renderUi,
@@ -416,10 +416,10 @@ describe("AccountForm", () => {
   });
   it("discards cached accounts and balances after a confirmed creation", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(privateQueryKeys.accounts, [
+    queryClient.setQueryData(cachedRead("accounts"), [
       { id: "synthetic-old-account" },
     ]);
-    queryClient.setQueryData(privateQueryKeys.balances, [
+    queryClient.setQueryData(cachedRead("balances"), [
       { accountId: "synthetic-old-account", balance: "10.00" },
     ]);
     stubFetch(jsonResponse({ account: { id: "synthetic-new-account" } }, 201));
@@ -432,12 +432,12 @@ describe("AccountForm", () => {
         "/app/accounts/synthetic-new-account",
       ),
     );
-    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toBeUndefined();
-    expect(queryClient.getQueryData(privateQueryKeys.balances)).toBeUndefined();
+    expect(queryClient.getQueryData(cachedRead("accounts"))).toBeUndefined();
+    expect(queryClient.getQueryData(cachedRead("balances"))).toBeUndefined();
   });
   it("keeps cached accounts when the server rejects an edit", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(privateQueryKeys.accounts, [
+    queryClient.setQueryData(cachedRead("accounts"), [
       { id: "acc-1", nickname: "Corrente" },
     ]);
     stubFetch(jsonResponse({ error: "conflict" }, 409));
@@ -446,19 +446,19 @@ describe("AccountForm", () => {
     });
     await submit(userEvent.setup());
     await screen.findByRole("alert");
-    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toEqual([
+    expect(queryClient.getQueryData(cachedRead("accounts"))).toEqual([
       { id: "acc-1", nickname: "Corrente" },
     ]);
   });
   it("discards cached accounts and balances after a confirmed edit", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(privateQueryKeys.accounts, [
+    queryClient.setQueryData(cachedRead("accounts"), [
       { id: "acc-1", nickname: "Corrente" },
     ]);
-    queryClient.setQueryData(privateQueryKeys.balances, [
+    queryClient.setQueryData(cachedRead("balances"), [
       { accountId: "acc-1", balance: "10.00" },
     ]);
-    queryClient.setQueryData(privateQueryKeys.imports, {
+    queryClient.setQueryData(cachedRead("imports"), {
       batches: [{ id: "batch-1" }],
       accounts: [{ id: "acc-1", nickname: "Corrente" }],
       cards: [],
@@ -472,9 +472,9 @@ describe("AccountForm", () => {
     await user.type(screen.getByLabelText("Apelido da conta"), "Renomeada");
     await submit(user);
     await waitFor(() => expect(navigation.router.refresh).toHaveBeenCalled());
-    expect(queryClient.getQueryData(privateQueryKeys.accounts)).toBeUndefined();
-    expect(queryClient.getQueryData(privateQueryKeys.balances)).toBeUndefined();
-    expect(queryClient.getQueryData(privateQueryKeys.imports)).toBeUndefined();
+    expect(queryClient.getQueryData(cachedRead("accounts"))).toBeUndefined();
+    expect(queryClient.getQueryData(cachedRead("balances"))).toBeUndefined();
+    expect(queryClient.getQueryData(cachedRead("imports"))).toBeUndefined();
   });
   it("retries a failed creation with the same idempotency key", async () => {
     const spy = stubFetch(
@@ -524,7 +524,7 @@ describe("AccountForm", () => {
 describe("BalanceReferenceForm cache propagation", () => {
   it("discards cached balances only after the server confirms the reference", async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(privateQueryKeys.balances, [
+    queryClient.setQueryData(cachedRead("balances"), [
       { accountId: "synthetic-account", balance: "10.00" },
     ]);
     const spy = stubFetch(
@@ -545,14 +545,12 @@ describe("BalanceReferenceForm cache propagation", () => {
     await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "10000");
     await user.click(screen.getByRole("button", { name: "Salvar referência" }));
     await screen.findByRole("alert");
-    expect(queryClient.getQueryData(privateQueryKeys.balances)).toEqual([
+    expect(queryClient.getQueryData(cachedRead("balances"))).toEqual([
       { accountId: "synthetic-account", balance: "10.00" },
     ]);
     await user.click(screen.getByRole("button", { name: "Salvar referência" }));
     await waitFor(() =>
-      expect(
-        queryClient.getQueryData(privateQueryKeys.balances),
-      ).toBeUndefined(),
+      expect(queryClient.getQueryData(cachedRead("balances"))).toBeUndefined(),
     );
     expect(spy.mock.calls[1]?.[0]).toBe(
       "/api/accounts/synthetic-account/balance",

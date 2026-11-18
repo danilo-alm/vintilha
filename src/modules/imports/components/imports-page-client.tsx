@@ -16,12 +16,15 @@ import {
   SkeletonLine,
 } from "@/components/ui/page-skeleton-client";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ImportBatchSummary } from "@/lib/private-query";
+import type { ImportBatch } from "@/modules/transactions/domain/ledger";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { BatchCard } from "./batch-card";
 import { FullExport } from "./full-export";
 
-type ImportList = ImportBatchSummary[];
+type ImportList = Pick<
+  ImportBatch,
+  "id" | "target" | "format" | "fileName" | "recordedAt" | "counts"
+>[];
 type Destination = {
   id: string;
   nickname: string;

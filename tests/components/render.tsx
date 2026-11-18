@@ -119,3 +119,7 @@ export function serveEntities(
   vi.stubGlobal("fetch", spy);
   return spy;
 }
+
+/** A cached private read: report details are the reads still fetched online. */
+export const cachedRead = (name: string) =>
+  ["private", "reports", `synthetic-${name}`] as const;

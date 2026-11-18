@@ -8,8 +8,13 @@ import {
   type ImportPreview,
   type ImportResult,
 } from "@/modules/open-finance/components/connection-panel";
-import { jsonResponse, renderUi, sentBody, stubFetch } from "./render";
-import { privateQueryKeys } from "@/lib/private-query-keys";
+import {
+  cachedRead,
+  jsonResponse,
+  renderUi,
+  sentBody,
+  stubFetch,
+} from "./render";
 
 const result: ImportResult = {
   created: 1,
@@ -537,9 +542,9 @@ describe("Open Finance consent and initial preview", () => {
       jsonResponse(confirmed),
     );
     const queryClient = new QueryClient();
-    queryClient.setQueryData(privateQueryKeys.accounts, [{ id: "stale" }]);
-    queryClient.setQueryData(privateQueryKeys.balances, [{ balance: "1.00" }]);
-    queryClient.setQueryData(privateQueryKeys.ledger("status=posted"), {
+    queryClient.setQueryData(cachedRead("accounts"), [{ id: "stale" }]);
+    queryClient.setQueryData(cachedRead("balances"), [{ balance: "1.00" }]);
+    queryClient.setQueryData(cachedRead("ledger"), {
       entries: [],
     });
     renderUi(<ConnectionPanel selectedId={connection.id} />, {
@@ -556,15 +561,9 @@ describe("Open Finance consent and initial preview", () => {
     expect(
       screen.queryByRole("button", { name: "Request preview" }),
     ).not.toBeInTheDocument();
-    expect(
-      queryClient.getQueryState(privateQueryKeys.accounts),
-    ).toBeUndefined();
-    expect(
-      queryClient.getQueryState(privateQueryKeys.balances),
-    ).toBeUndefined();
-    expect(
-      queryClient.getQueryState(privateQueryKeys.ledger("status=posted")),
-    ).toBeUndefined();
+    expect(queryClient.getQueryState(cachedRead("accounts"))).toBeUndefined();
+    expect(queryClient.getQueryState(cachedRead("balances"))).toBeUndefined();
+    expect(queryClient.getQueryState(cachedRead("ledger"))).toBeUndefined();
   });
   it("asks before revocation and confirms it only after a successful response", async () => {
     const spy = stubFetch(
