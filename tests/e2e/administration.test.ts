@@ -1053,7 +1053,8 @@ describe("administration console", () => {
     await ui(card("Armazenamento de arquivos").last()).toContainText(
       "Operacional",
     );
-    await ui(card("Open Finance").last()).toContainText("Não implementado");
+    // The harness configures the Polp sandbox against a loopback double.
+    await ui(card("Open Finance").last()).toContainText("Operacional");
     await ui(card("Inteligência artificial").last()).toContainText(
       "Não implementado",
     );
