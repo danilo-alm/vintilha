@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
 import {
+  labelUsage,
+  rulesInOrder,
+} from "@/modules/transactions/read-models/organization";
+import {
   emptyLedgerState,
   type Entry,
   type LedgerState,
@@ -166,5 +170,34 @@ describe("movement detail", () => {
     expect(() =>
       entryDetailPage(ledger(), accounts, "missing-entry", ""),
     ).toThrow(expect.objectContaining({ code: "notFound" }));
+  });
+});
+
+describe("organization", () => {
+  it("counts each label once per record, across splits and tags", () => {
+    expect(
+      labelUsage([
+        { amount: "10.00", categoryId: "c1", splits: null, tagIds: ["t1"] },
+        {
+          amount: "30.00",
+          categoryId: null,
+          splits: [
+            { id: "s1", categoryId: "c1", amount: "10.00", note: "" },
+            { id: "s2", categoryId: "c2", amount: "20.00", note: "" },
+          ],
+          tagIds: ["t1", "t1"],
+        },
+      ] as never),
+    ).toEqual({ c1: 2, c2: 1, t1: 2 });
+  });
+
+  it("orders rules by priority, then name", () => {
+    expect(
+      rulesInOrder([
+        { name: "b", priority: 2 },
+        { name: "b", priority: 1 },
+        { name: "a", priority: 2 },
+      ] as never).map((rule) => `${rule.priority}${rule.name}`),
+    ).toEqual(["1b", "2a", "2b"]);
   });
 });

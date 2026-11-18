@@ -38,6 +38,10 @@ import type {
 } from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
+import {
+  labelUsage,
+  rulesInOrder,
+} from "@/modules/transactions/read-models/organization";
 import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
 import type { CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
@@ -838,5 +842,25 @@ export function useReconciliations() {
   return useSelected(
     ["accounts.accounts", "balances.references", ...ledgerCollections],
     (state) => reconciliationsOf(state),
+  );
+}
+
+/** Labels, rules and accounts of the organization screen, with how many records use each label. */
+export function organizationOf(state: EntityState) {
+  const ledger = ledgerStateOf(state);
+  const accounts = accountsOf(state);
+  return {
+    labels: ledger.labels,
+    rules: rulesInOrder(ledger.rules),
+    accounts: accounts.map(({ id, nickname }) => ({ id, nickname })),
+    usage: labelUsage(
+      ledgerQuery(ledger, accounts, filtersSchema.parse({})).entries,
+    ),
+  };
+}
+
+export function useOrganization() {
+  return useSelected(["accounts.accounts", ...ledgerCollections], (state) =>
+    organizationOf(state),
   );
 }

@@ -46,6 +46,7 @@ import {
 
 import { movementCsv } from "../domain/export";
 import { ledgerQuery } from "../read-models/query";
+import { rulesInOrder } from "../read-models/organization";
 import { batchPreview, ruleImpact } from "../read-models/previews";
 
 export { entryCapacity } from "../commands/ledger";
@@ -366,9 +367,7 @@ export class Ledger {
   // ---- rules ----
   async rules(session: string | undefined) {
     const context = await this.access.authorize(session, "ledger:read");
-    return (await this.repository.readLedger(context)).rules.sort(
-      (a, b) => a.priority - b.priority || a.name.localeCompare(b.name),
-    );
+    return rulesInOrder((await this.repository.readLedger(context)).rules);
   }
   async saveRule(
     session: string | undefined,
