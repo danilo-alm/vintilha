@@ -39,6 +39,9 @@ import type {
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { ratesInOrder } from "@/modules/currencies/read-models/rates";
+import { preferencesOf } from "@/modules/notifications/commands/notifications";
+import type { NotificationsState } from "@/modules/notifications/domain/notifications";
+import { notificationCenter } from "@/modules/notifications/read-models/notifications";
 import {
   labelUsage,
   rulesInOrder,
@@ -872,4 +875,27 @@ export function useRates() {
     rates: ratesInOrder(list(state, "ledger.rates")),
     accounts: accountsOf(state),
   }));
+}
+
+/** The notification center, as the server computes it; unsaved preferences are the defaults. */
+export function notificationCenterOf(
+  state: EntityState,
+  now = new Date().toISOString(),
+) {
+  const notifications = {
+    notifications: list(state, "notifications.notifications"),
+    preferences: list(state, "notifications.preferences"),
+  } as NotificationsState;
+  return notificationCenter(
+    notifications,
+    preferencesOf(notifications, () => "default-preferences"),
+    now,
+  );
+}
+
+export function useNotificationCenter() {
+  return useSelected(
+    ["notifications.notifications", "notifications.preferences"],
+    (state) => notificationCenterOf(state),
+  );
 }

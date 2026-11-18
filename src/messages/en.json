@@ -3252,7 +3252,9 @@
     "dueSoonDaysHint": "From 1 to 30 days.",
     "save": "Save preferences",
     "saving": "Saving…",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "loadError": "Notifications could not be loaded. Try again or sign in if your session expired.",
+    "retry": "Try again"
   },
   "Email": {
     "templates": {

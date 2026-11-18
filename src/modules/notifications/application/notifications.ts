@@ -23,6 +23,7 @@ import {
   savePreferences,
 } from "../commands/notifications";
 import type { NotificationsState } from "../domain/notifications";
+import { notificationCenter } from "../read-models/notifications";
 export type { NotificationsState } from "../domain/notifications";
 export interface NotificationsRepository {
   read(context: AccessContext): Promise<NotificationsState>;
@@ -183,17 +184,11 @@ export class Notifications {
   async center(session: string | undefined) {
     const context = await this.access.authorize(session, "notifications:read");
     const state = await this.repository.read(context);
-    const preferences = this.preferencesOf(state);
-    const items = visibleNotifications(
-      state.notifications,
-      preferences,
+    return notificationCenter(
+      state,
+      this.preferencesOf(state),
       this.runtime.now(),
     );
-    return {
-      items,
-      unread: items.filter((item) => !item.readAt).length,
-      preferences,
-    };
   }
   /** Cheap count for the top bar: reads what is stored, without recomputing. */
   async unread(session: string | undefined) {

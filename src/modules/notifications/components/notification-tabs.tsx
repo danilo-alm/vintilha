@@ -1,13 +1,15 @@
-import { getTranslations } from "next-intl/server";
+"use client";
+
+import { useTranslations } from "next-intl";
 import { Inbox, SlidersHorizontal } from "lucide-react";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 
-export async function NotificationTabs({
+export function NotificationTabs({
   current,
 }: {
   current: "center" | "preferences";
 }) {
-  const t = await getTranslations("Notifications");
+  const t = useTranslations("Notifications");
   return (
     <SegmentedNav
       className="mb-4"

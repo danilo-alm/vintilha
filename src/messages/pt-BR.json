@@ -3252,7 +3252,9 @@
     "dueSoonDaysHint": "De 1 a 30 dias.",
     "save": "Salvar preferências",
     "saving": "Salvando…",
-    "saved": "Salvo."
+    "saved": "Salvo.",
+    "loadError": "Não foi possível carregar as notificações. Tente novamente ou entre de novo se a sessão expirou.",
+    "retry": "Tentar novamente"
   },
   "Email": {
     "templates": {
