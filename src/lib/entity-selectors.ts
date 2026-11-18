@@ -189,7 +189,7 @@ const balanceCollections = [
   "ledger.reconciliations",
 ] as const satisfies readonly SyncCollection[];
 
-/** Balance of every account, as `/api/accounts/balances` answers it. */
+/** Balance of every account, as the balances use case computes it on the server. */
 export function balancesOf(state: EntityState, today = todayInBrazil()) {
   const ledger = ledgerStateOf(state);
   return balanceSummaries(
@@ -277,25 +277,30 @@ const cardCollections = [
   "ledger.entries",
 ] as const satisfies readonly SyncCollection[];
 
-/** The Cards collection for a month, as `/api/cards/collection` answers it. */
+/** The Cards collection for a month, with the active accounts a payment can use. */
+export function cardsCollectionOf(
+  state: EntityState,
+  month: string,
+  today = todayInBrazil(),
+) {
+  const valid = viewQuerySchema.safeParse({ month });
+  return {
+    ...cardsCollection(
+      cardsStateOf(state),
+      cardPayments(ledgerStateOf(state).entries),
+      (valid.success ? valid.data.month : undefined) ?? today.slice(0, 7),
+      today,
+    ),
+    accounts: accountsOf(state)
+      .filter((account) => !account.archived)
+      .map(({ id, nickname }) => ({ id, nickname })),
+  };
+}
+
 export function useCardsCollection(month: string) {
   return useSelected(
     cardCollections,
-    (state) => {
-      const today = todayInBrazil();
-      const valid = viewQuerySchema.safeParse({ month });
-      return {
-        ...cardsCollection(
-          cardsStateOf(state),
-          cardPayments(ledgerStateOf(state).entries),
-          (valid.success ? valid.data.month : undefined) ?? today.slice(0, 7),
-          today,
-        ),
-        accounts: accountsOf(state)
-          .filter((account) => !account.archived)
-          .map(({ id, nickname }) => ({ id, nickname })),
-      };
-    },
+    (state) => cardsCollectionOf(state, month),
     month,
   );
 }
@@ -347,7 +352,7 @@ export function investmentsStateOf(state: EntityState): InvestmentsState {
   );
 }
 
-/** The private home for a query string, as `/api/overview/page` answers it. */
+/** The private home for a query string, as the overview use case computes it on the server. */
 export function overviewPageOf(
   state: EntityState,
   query: string,
@@ -521,7 +526,7 @@ export function planningSourcesOf(
   };
 }
 
-/** The planning home, as `/api/planning/summary` answers it. */
+/** The planning home, as the planning use case computes it on the server. */
 export function usePlanningSummary() {
   return useSelected(planningCollections, (state) =>
     planningSummaryPage(planningSourcesOf(state)),
@@ -540,7 +545,7 @@ export type PlanningPageResult<K extends PlanningPage> = ReturnType<
   (typeof planningPages)[K]
 >;
 
-/** A planning screen for a query string, as `/api/planning/pages/<page>` answers it. */
+/** A planning screen for a query string, as the planning use case computes it on the server. */
 export function usePlanningPage<K extends PlanningPage>(
   page: K,
   query: string,
@@ -566,14 +571,14 @@ const investmentCollections = [
   "investments.events",
 ] as const satisfies readonly SyncCollection[];
 
-/** The investments home, as `/api/investments/home` answers it (without the market status). */
+/** The investments home, as the investments use case computes it (without the market status). */
 export function useInvestmentsHome() {
   return useSelected(investmentCollections, (state) =>
     investmentsHomePage(investmentsStateOf(state), todayInBrazil()),
   );
 }
 
-/** The net worth screen, as `/api/investments/net-worth/page` answers it. */
+/** The net worth screen, as the investments use case computes it on the server. */
 export function netWorthOf(state: EntityState, today = todayInBrazil()) {
   const ledger = ledgerStateOf(state);
   const accounts = accountsOf(state);
@@ -631,7 +636,7 @@ export function useImportsPage() {
 /** A detail screen's answer: the page, or `missing` when the entity is not in the tenant. */
 export type Detail<T> = { missing: true } | { missing: false; page: T };
 
-/** The account detail for a history view, as `/api/accounts/:id/page` answers it. */
+/** The account detail for a history view. */
 export function accountDetailOf(
   state: EntityState,
   id: string,
@@ -676,7 +681,7 @@ export function useAccountDetail(id: string, view: HistoryView) {
   );
 }
 
-/** The card detail shared by the card and charge pages, as `/api/cards/:id/page` answers it. */
+/** The card detail shared by the card and charge pages. */
 export function cardDetailOf(
   state: EntityState,
   id: string,
@@ -729,7 +734,7 @@ export function useEntryDetail(id: string, back: string) {
   );
 }
 
-/** One import batch's detail, as `/api/imports/:id/page` answers it. */
+/** One import batch's detail, with its destination. */
 export function importDetailOf(
   state: EntityState,
   id: string,
@@ -757,7 +762,7 @@ export function useImportDetail(id: string, status?: string, fixed?: string) {
   );
 }
 
-/** One asset's screen, as `/api/investments/assets/:id/page` answered it (without the market status). */
+/** One asset's screen (without the market status). */
 export function assetDetailOf(
   state: EntityState,
   id: string,
@@ -793,7 +798,7 @@ export function useAssetDetail(id: string) {
   );
 }
 
-/** One reconciliation's screen, as `/api/reconciliations/:id/page` answered it. */
+/** One reconciliation's screen. */
 export function reconciliationDetailOf(
   state: EntityState,
   id: string,
@@ -830,7 +835,7 @@ export function useReconciliationDetail(id: string) {
   );
 }
 
-/** One split or direct debt, as `/api/sharing/:id/page` answered it. */
+/** One split or direct debt. */
 export function sharingDetailOf(
   state: EntityState,
   id: string,

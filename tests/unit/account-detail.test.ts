@@ -1,28 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { accountDetailPage } from "@/modules/accounts/read-models/account-detail";
 
-const { application } = vi.hoisted(() => ({ application: vi.fn() }));
-vi.mock("server-only", () => ({}));
-vi.mock("@/bootstrap/application", () => ({ application }));
-
-import { GET } from "@/app/api/accounts/[id]/page/route";
-import { ApplicationFailure } from "@/modules/access/application/access";
-
-const request = (cookie?: string) =>
-  new Request(
-    "http://vintilha.test/api/accounts/synthetic-account/page?view=pending",
-    {
-      headers: cookie ? { cookie } : {},
-    },
-  );
-const context = { params: Promise.resolve({ id: "synthetic-account" }) };
-
-beforeEach(() => application.mockReset());
-
-describe("GET /api/accounts/[id]/page", () => {
-  it("requires a session, preserves the account filter and projects only the visible history", async () => {
-    const authorize = vi.fn(async (cookie: string | undefined) => {
-      if (!cookie) throw new ApplicationFailure("unauthenticated");
-    });
+describe("account detail screen", () => {
+  it("keeps the account filter and projects only the visible history", () => {
     const entries = Array.from({ length: 21 }, (_, index) => ({
       id: `synthetic-entry-${index}`,
       kind: "expense",
@@ -87,38 +67,32 @@ describe("GET /api/accounts/[id]/page", () => {
       pendingAmount: "12.50",
       latestMovement: "2026-11-10",
     };
-    const query = vi.fn(async (_cookie: string, input: unknown) => {
-      expect(input).toEqual({
-        accountId: "synthetic-account",
-        status: "pending",
-      });
-      return {
-        entries,
-        evidence: [
-          {
-            entryId: "synthetic-entry-0",
-            accountId: "synthetic-account",
-            date: "2026-11-10",
-            amount: "12.50",
-            kind: "expense",
-            currency: "BRL",
-          },
-        ],
-        pending: [
-          {
-            entryId: "synthetic-entry-0",
-            accountId: "synthetic-account",
-            date: "2026-11-10",
-            amount: "12.50",
-            kind: "expense",
-            currency: "BRL",
-          },
-        ],
-        unconverted: [],
-        filters: { accountId: "synthetic-account", status: "pending" },
-      };
-    });
-    const labels = vi.fn(async () => [
+    const result = {
+      entries,
+      evidence: [
+        {
+          entryId: "synthetic-entry-0",
+          accountId: "synthetic-account",
+          date: "2026-11-10",
+          amount: "12.50",
+          kind: "expense",
+          currency: "BRL",
+        },
+      ],
+      pending: [
+        {
+          entryId: "synthetic-entry-0",
+          accountId: "synthetic-account",
+          date: "2026-11-10",
+          amount: "12.50",
+          kind: "expense",
+          currency: "BRL",
+        },
+      ],
+      unconverted: [],
+      filters: { accountId: "synthetic-account", status: "pending" },
+    };
+    const labels = [
       {
         id: "synthetic-category",
         name: "Categoria sintética",
@@ -127,29 +101,29 @@ describe("GET /api/accounts/[id]/page", () => {
         parentId: null,
         version: 7,
       },
-    ]);
-    application.mockResolvedValue({
-      access: { authorize },
-      accounts: {
-        get: vi.fn(async () => accounts[0]),
-        list: vi.fn(async () => accounts),
-      },
-      balances: { summary: vi.fn(async () => summary) },
-      ledger: { query, labels },
-      reconciliations: {
-        list: vi.fn(async () => [
-          { id: "synthetic-reconciliation", status: "open" },
-        ]),
-      },
-    });
-
-    expect((await GET(request(), context)).status).toBe(401);
-    expect(query).not.toHaveBeenCalled();
-
-    const response = await GET(request("synthetic-session=abc"), context);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    const body = await response.json();
+    ];
+    const body = JSON.parse(
+      JSON.stringify(
+        accountDetailPage(
+          {
+            account: accounts[0]!,
+            summary,
+            result,
+            allAccounts: accounts,
+            labels,
+            reconciliations: [
+              { id: "synthetic-reconciliation", status: "open" },
+            ],
+          } as never,
+          {
+            id: "synthetic-account",
+            today: "2026-11-11",
+            view: "pending",
+            filter: { status: "pending" },
+          },
+        ),
+      ),
+    );
     expect(body.view).toBe("pending");
     expect(body.summary).toEqual({
       balance: "87.50",

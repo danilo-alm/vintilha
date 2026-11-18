@@ -1,29 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { importDetailPage } from "@/modules/imports/read-models/imports";
 
-const { application } = vi.hoisted(() => ({ application: vi.fn() }));
-vi.mock("server-only", () => ({}));
-vi.mock("@/bootstrap/application", () => ({ application }));
-
-import { GET } from "@/app/api/imports/[id]/page/route";
-import { ApplicationFailure } from "@/modules/access/application/access";
-
-const request = (cookie?: string, query = "status=duplicate&fixed=3") =>
-  new Request(
-    `http://vintilha.test/api/imports/synthetic-batch/page?${query}`,
-    {
-      headers: cookie ? { cookie } : {},
-    },
-  );
-const context = { params: Promise.resolve({ id: "synthetic-batch" }) };
-
-beforeEach(() => application.mockReset());
-
-describe("GET /api/imports/[id]/page", () => {
-  it("authorizes the batch and returns selected rows with a minimal destination", async () => {
-    const authorize = vi.fn(async (cookie: string | undefined) => {
-      if (!cookie) throw new ApplicationFailure("unauthenticated");
-    });
-    const get = vi.fn(async () => ({
+describe("import detail screen", () => {
+  it("returns the selected rows with a minimal destination", () => {
+    const batch = {
       id: "synthetic-batch",
       version: 4,
       target: { type: "account", id: "synthetic-account" },
@@ -58,8 +38,8 @@ describe("GET /api/imports/[id]/page", () => {
           recordId: null,
         },
       ],
-    }));
-    const accounts = vi.fn(async () => [
+    };
+    const accounts = [
       {
         id: "synthetic-account",
         nickname: "Conta sintética",
@@ -76,22 +56,17 @@ describe("GET /api/imports/[id]/page", () => {
         archived: false,
         version: 9,
       },
-    ]);
-    const cards = vi.fn(async () => []);
-    application.mockResolvedValue({
-      access: { authorize },
-      imports: { get },
-      accounts: { list: accounts },
-      cards: { list: cards },
-    });
-
-    expect((await GET(request(), context)).status).toBe(401);
-    expect(get).not.toHaveBeenCalled();
-
-    const response = await GET(request("synthetic-session=abc"), context);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({
+    ];
+    const page = JSON.parse(
+      JSON.stringify(
+        importDetailPage(
+          batch as never,
+          { accounts: accounts as never, cards: [] },
+          { status: "duplicate", fixed: "3" },
+        ),
+      ),
+    );
+    expect(page).toEqual({
       batch: {
         id: "synthetic-batch",
         target: { type: "account", id: "synthetic-account" },
@@ -133,11 +108,5 @@ describe("GET /api/imports/[id]/page", () => {
       },
       lineLimit: 500,
     });
-    expect(get).toHaveBeenCalledWith(
-      "synthetic-session=abc",
-      "synthetic-batch",
-    );
-    expect(accounts).toHaveBeenCalledWith("synthetic-session=abc");
-    expect(cards).not.toHaveBeenCalled();
   });
 });

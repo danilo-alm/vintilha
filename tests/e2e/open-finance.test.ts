@@ -12,6 +12,7 @@ import {
   setupBrowser,
   ui,
 } from "./support/harness";
+import { watchEntityReads } from "./support/entity-reads";
 import { seedAccount, seedEntry } from "./support/seed";
 
 setupBrowser();
@@ -166,7 +167,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await expectAccessible(page, "open-finance consent mobile");
   });
 
-  it("associates an existing account and invalidates cached modules after confirmation and sync", async () => {
+  it("associates an existing account and shows confirmed and synced data in other modules", async () => {
     const { origin } = e2e();
     const { context, page } = await signedIn();
     await applyDisplay(context, page, {
@@ -182,27 +183,13 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         ),
     });
     const created = await consent(context);
-    const reads = { accounts: 0, balances: 0, ledger: 0 };
-    await page.route("**/api/accounts**", async (route) => {
-      const request = route.request();
-      const pathname = new URL(request.url()).pathname;
-      if (request.method() === "GET" && pathname === "/api/accounts")
-        reads.accounts += 1;
-      if (request.method() === "GET" && pathname === "/api/accounts/balances")
-        reads.balances += 1;
-      await route.continue();
-    });
-    await page.route("**/api/ledger/entries**", async (route) => {
-      if (route.request().method() === "GET") reads.ledger += 1;
-      await route.continue();
-    });
+    const reads = watchEntityReads(page);
     await page.goto(`${origin}/app/accounts`);
     await ui(
       page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
     await openModule(page, "/app/transactions");
     await ui(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
-    await expect.poll(() => reads.ledger).toBe(1);
     await openModule(page, "/app/connections");
     await ui(
       page.locator(
@@ -240,8 +227,6 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await ui(
       page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
-    await expect.poll(() => reads.accounts).toBe(2);
-    await expect.poll(() => reads.balances).toBe(2);
     await openModule(page, "/app/transactions");
     await ui(
       page.getByRole("link", {
@@ -249,7 +234,6 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         exact: false,
       }),
     ).toBeVisible();
-    await expect.poll(() => reads.ledger).toBe(2);
 
     await openModule(page, "/app/connections");
     await ui(
@@ -271,16 +255,15 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await ui(
       page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
-    await expect.poll(() => reads.accounts).toBe(3);
-    await expect.poll(() => reads.balances).toBe(3);
     await openModule(page, "/app/transactions");
-    await expect.poll(() => reads.ledger).toBe(3);
     await ui(
       page.getByRole("link", {
         name: "Compra sintética Open Finance",
         exact: false,
       }),
     ).toBeVisible();
+    // Confirmation and sync reach the screens through the synced entities, not projection reads.
+    expect(reads.projection).toEqual([]);
   });
 
   it("creates the selected account and shows a persistent synchronization result", async () => {

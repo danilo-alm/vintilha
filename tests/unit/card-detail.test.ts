@@ -1,26 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { cardDetailPage } from "@/modules/cards/read-models/cards";
 
-const { application } = vi.hoisted(() => ({ application: vi.fn() }));
-vi.mock("server-only", () => ({}));
-vi.mock("@/bootstrap/application", () => ({ application }));
-
-import { GET } from "@/app/api/cards/[id]/page/route";
-import { ApplicationFailure } from "@/modules/access/application/access";
-
-const request = (cookie?: string) =>
-  new Request("http://vintilha.test/api/cards/synthetic-card/page", {
-    headers: cookie ? { cookie } : {},
-  });
-const context = { params: Promise.resolve({ id: "synthetic-card" }) };
-
-beforeEach(() => application.mockReset());
-
-describe("GET /api/cards/[id]/page", () => {
-  it("requires a session and returns only active payment accounts and category labels", async () => {
-    const authorize = vi.fn(async (cookie: string | undefined) => {
-      if (!cookie) throw new ApplicationFailure("unauthenticated");
-    });
-    const invoices = vi.fn(async () => ({
+describe("card detail screen", () => {
+  it("returns only active payment accounts and category labels, without provider fields", () => {
+    const view = {
       card: {
         id: "synthetic-card",
         nickname: "Cartão sintético",
@@ -63,8 +46,8 @@ describe("GET /api/cards/[id]/page", () => {
       obligations: [],
       installmentCandidates: [],
       today: "2026-11-11",
-    }));
-    const list = vi.fn(async () => [
+    };
+    const accounts = [
       {
         id: "synthetic-account",
         nickname: "Conta sintética",
@@ -77,31 +60,20 @@ describe("GET /api/cards/[id]/page", () => {
         archived: true,
         version: 3,
       },
-    ]);
-    const labels = vi.fn(async () => [
+    ];
+    const labels = [
       {
         id: "synthetic-category",
         name: "Categoria sintética",
         type: "category",
       },
       { id: "synthetic-tag", name: "Marcador sintético", type: "tag" },
-    ]);
-    application.mockResolvedValue({
-      access: { authorize },
-      cards: { invoices },
-      accounts: { list },
-      ledger: { labels },
-    });
-
-    expect((await GET(request(), context)).status).toBe(401);
-    expect(invoices).not.toHaveBeenCalled();
-    expect(list).not.toHaveBeenCalled();
-    expect(labels).not.toHaveBeenCalled();
-
-    const response = await GET(request("synthetic-session=abc"), context);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    const body = await response.json();
+    ];
+    const body = JSON.parse(
+      JSON.stringify(
+        cardDetailPage(view as never, accounts as never, labels as never),
+      ),
+    );
     expect(body).toEqual({
       card: {
         id: "synthetic-card",
@@ -143,11 +115,5 @@ describe("GET /api/cards/[id]/page", () => {
       categories: [{ id: "synthetic-category", name: "Categoria sintética" }],
     });
     expect(body.charges[0]).not.toHaveProperty("externalId");
-    expect(invoices).toHaveBeenCalledWith(
-      "synthetic-session=abc",
-      "synthetic-card",
-    );
-    expect(list).toHaveBeenCalledWith("synthetic-session=abc");
-    expect(labels).toHaveBeenCalledWith("synthetic-session=abc");
   });
 });
