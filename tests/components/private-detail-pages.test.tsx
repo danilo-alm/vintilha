@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { ReportDetailClient } from "@/modules/reports/components/report-detail-client";
-import { SharingDetailClient } from "@/modules/sharing/components/sharing-detail-client";
 import { jsonResponse, renderUi } from "./render";
 
 const clients: QueryClient[] = [];
@@ -46,25 +45,6 @@ const report = {
     },
   },
 };
-const sharing = {
-  expense: {
-    id: "sharing-synthetic",
-    description: "Divisão sintética",
-    date: "2026-11-10",
-    paidBy: "owner",
-    method: "equal" as const,
-    total: "40.00",
-    disbursed: "40.00",
-    myShare: "20.00",
-    people: ["owner", "Pessoa sintética"],
-    shares: { owner: "20.00", "Pessoa sintética": "20.00" },
-    open: [{ person: "Pessoa sintética", amount: "20.00" }],
-    settlements: [],
-    entryId: null,
-  },
-  accounts: [{ id: "account-synthetic", nickname: "Conta sintética" }],
-  today: "2026-11-10",
-};
 
 it("caches a report detail in memory and retries a failed read", async () => {
   let fail = true;
@@ -104,44 +84,3 @@ it("caches a report detail in memory and retries a failed read", async () => {
   ).toBeVisible();
   expect(detailReads).toBe(2);
 });
-
-it.each([
-  [
-    "sharing",
-    SharingDetailClient,
-    sharing,
-    "/api/sharing/sharing-synthetic/page",
-    "Divisão sintética",
-  ],
-] as const)(
-  "loads and revisits %s detail from its memory query",
-  async (_, Page, data, url, heading) => {
-    const fetcher = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(input)).toBe(url);
-        expect(init).toMatchObject({
-          cache: "no-store",
-          credentials: "same-origin",
-        });
-        return jsonResponse(data);
-      },
-    );
-    vi.stubGlobal("fetch", fetcher);
-    const queryClient = client();
-    const id = "sharing-synthetic";
-    const first = renderUi(<Page id={id} skeleton={skeleton} />, {
-      queryClient,
-      locale: "pt-BR",
-    });
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: heading })).toBeVisible(),
-    );
-    first.unmount();
-    renderUi(<Page id={id} skeleton={skeleton} />, {
-      queryClient,
-      locale: "pt-BR",
-    });
-    expect(screen.getByRole("heading", { name: heading })).toBeVisible();
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  },
-);

@@ -1,3 +1,4 @@
+import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
   me,
@@ -55,4 +56,40 @@ export function splitRemaining(
   return values
     .reduce((rest, value) => rest.minus(value), new Money(total))
     .toFixed(2);
+}
+
+/**
+ * One split or direct debt with what remains open, and the active BRL accounts a settlement can
+ * use. Unknown item is `notFound`.
+ */
+export function sharingDetailPage(
+  sources: {
+    state: SharingState;
+    accounts: readonly {
+      id: string;
+      nickname: string;
+      currency: string;
+      archived: boolean;
+    }[];
+    today: string;
+  },
+  id: string,
+) {
+  const overview = sharingOverview(sources.state);
+  const expense = overview.expenses.find((item) => item.id === id);
+  const obligation = overview.obligations.find((item) => item.id === id);
+  if (!expense && !obligation) throw new ApplicationFailure("notFound");
+  return {
+    expense,
+    obligation,
+    accounts: sources.accounts
+      .filter((account) => !account.archived && account.currency === "BRL")
+      .map(({ id: accountId, nickname, currency, archived }) => ({
+        id: accountId,
+        nickname,
+        currency,
+        archived,
+      })),
+    today: sources.today,
+  };
 }

@@ -5,7 +5,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application }));
 
 import { GET as reportPage } from "@/app/api/reports/versions/[id]/page/route";
-import { GET as sharingPage } from "@/app/api/sharing/[id]/page/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
 const req = (path: string, cookie?: string) =>
@@ -44,27 +43,6 @@ describe("private detail page APIs", () => {
       },
     }));
     const closings = vi.fn(async () => []);
-    const overview = vi.fn(async (cookie?: string) => ({
-      balances: [],
-      obligations: [],
-      expenses: [
-        {
-          id: `sharing-${cookie}`,
-          description: "Divisão sintética",
-          date: "2026-11-10",
-          paidBy: "owner",
-          method: "equal",
-          total: "40.00",
-          disbursed: "40.00",
-          myShare: "20.00",
-          people: ["owner", "Pessoa sintética"],
-          shares: { owner: "20.00", "Pessoa sintética": "20.00" },
-          open: [{ person: "Pessoa sintética", amount: "20.00" }],
-          settlements: [],
-          entryId: null,
-        },
-      ],
-    }));
     const list = vi.fn(async () => [
       {
         id: "account-synthetic",
@@ -78,7 +56,6 @@ describe("private detail page APIs", () => {
     application.mockResolvedValue({
       access: { authorize },
       reports: { version, closings },
-      sharing: { overview },
       accounts: { list },
     });
 
@@ -87,11 +64,6 @@ describe("private detail page APIs", () => {
         reportPage(
           req("/api/reports/versions/synthetic-id/page", cookie),
           context(),
-        ),
-      (cookie?: string) =>
-        sharingPage(
-          req("/api/sharing/synthetic-id/page", cookie),
-          context(`sharing-${cookie ?? "synthetic-id"}`),
         ),
     ];
     for (const [index, handler] of handlers.entries()) {
@@ -107,12 +79,7 @@ describe("private detail page APIs", () => {
     const report = await (
       await handlers[0]!
     )("synthetic-tenant-b").then((r) => r.json());
-    const split = await (
-      await handlers[1]!
-    )("synthetic-tenant-b").then((r) => r.json());
     expect(report.version.id).toBe("version-synthetic-tenant-b");
-    expect(split.expense.id).toBe("sharing-synthetic-tenant-b");
-    expect(overview).toHaveBeenCalledWith("synthetic-tenant-b");
   });
 
   it("limits the displayed report copy while retaining the total row count", async () => {

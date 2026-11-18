@@ -97,6 +97,13 @@ import {
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
 import { reviewCounts, reviewItems } from "@/modules/review/read-models/review";
+import {
+  openSharing,
+  type PersonalObligation,
+  type SharedExpense,
+  type StoredSharing,
+} from "@/modules/sharing/domain/sharing";
+import { sharingDetailPage } from "@/modules/sharing/read-models/sharing";
 import { todayInBrazil } from "./brazil-date";
 import { useSyncedState } from "./synced-state";
 
@@ -764,6 +771,48 @@ export function useReconciliationDetail(id: string) {
   return useSelected(
     ["accounts.accounts", "balances.references", ...ledgerCollections],
     (state) => reconciliationDetailOf(state, id),
+    id,
+  );
+}
+
+/** One split or direct debt, as `/api/sharing/:id/page` answered it. */
+export function sharingDetailOf(
+  state: EntityState,
+  id: string,
+  today = todayInBrazil(),
+): Detail<ReturnType<typeof sharingDetailPage>> {
+  try {
+    return {
+      missing: false,
+      page: sharingDetailPage(
+        {
+          state: {
+            expenses: list<StoredSharing<SharedExpense>>(
+              state,
+              "sharing.expenses",
+            ).map(openSharing),
+            obligations: list<StoredSharing<PersonalObligation>>(
+              state,
+              "sharing.obligations",
+            ).map(openSharing),
+          },
+          accounts: accountsOf(state),
+          today,
+        },
+        id,
+      ),
+    };
+  } catch (error) {
+    if (isApplicationFailure(error) && error.code === "notFound")
+      return { missing: true };
+    throw error;
+  }
+}
+
+export function useSharingDetail(id: string) {
+  return useSelected(
+    ["accounts.accounts", "sharing.expenses", "sharing.obligations"],
+    (state) => sharingDetailOf(state, id),
     id,
   );
 }

@@ -98,6 +98,7 @@ it("detail revisits read nothing again in the same tab", async () => {
       `/app/sharing/${space.shared.id}`,
       pageQueries,
       "sharing",
+      0,
     );
     await visitAndRevisitDetail(
       page,
@@ -106,10 +107,7 @@ it("detail revisits read nothing again in the same tab", async () => {
       pageQueries,
       "report",
     );
-    expect([...pageQueries.entries()]).toEqual([
-      ["sharing", 1],
-      ["report", 1],
-    ]);
+    expect([...pageQueries.entries()]).toEqual([["report", 1]]);
   } finally {
     await context.close();
   }

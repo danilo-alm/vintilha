@@ -13,6 +13,7 @@ export const projectionRoutes = [
   /^\/api\/investments\/net-worth\/page$/u,
   /^\/api\/investments\/assets\/[^/]+\/page$/u,
   /^\/api\/imports$/u,
+  /^\/api\/sharing\/[^/]+\/page$/u,
   /^\/api\/reconciliations\/[^/]+\/page$/u,
   /^\/api\/imports\/[^/]+\/page$/u,
   /^\/api\/accounts\/[^/]+\/page$/u,

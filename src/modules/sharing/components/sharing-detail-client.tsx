@@ -10,24 +10,13 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import { usePrivatePageQuery } from "@/lib/private-page-query";
+import { useSharingDetail } from "@/lib/entity-selectors";
 import { DeleteSplit } from "@/modules/sharing/components/delete-split";
 import { ObligationDetail } from "@/modules/sharing/components/obligation-detail";
 import { SettleAction } from "@/modules/sharing/components/settle-form";
-import type { Sharing } from "@/modules/sharing/application/sharing";
 import { me } from "@/modules/sharing/domain/sharing";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { isPositive } from "@/modules/transactions/read-models/amounts";
-
-type Overview = Awaited<ReturnType<Sharing["overview"]>>;
-type Expense = Overview["expenses"][number];
-type Obligation = Overview["obligations"][number];
-type DetailResponse = {
-  expense?: Expense;
-  obligation?: Obligation;
-  accounts: { id: string; nickname: string }[];
-  today: string;
-};
 
 const linkClass =
   "inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline pointer-fine:min-h-6";
@@ -41,11 +30,8 @@ export function SharingDetailClient({
 }) {
   const t = useTranslations("Sharing");
   const { dateTime } = useFormatter();
-  const query = usePrivatePageQuery<DetailResponse>(
-    ["private", "sharing", id],
-    `/api/sharing/${encodeURIComponent(id)}/page`,
-  );
-  if (query.isError)
+  const query = useSharingDetail(id);
+  if (query.error || query.data?.missing)
     return (
       <>
         <PageHeader title={t("title")} />
@@ -54,15 +40,15 @@ export function SharingDetailClient({
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void query.refetch()}
+            onClick={query.retry}
           >
             {t("retry")}
           </button>
         </Notice>
       </>
     );
-  if (!query.data) return skeleton;
-  const { expense, obligation, accounts, today } = query.data;
+  if (!query.data || query.data.missing) return skeleton;
+  const { expense, obligation, accounts, today } = query.data.page;
   const day = (value: string) =>
     dateTime(new Date(`${value}T12:00:00Z`), {
       dateStyle: "medium",

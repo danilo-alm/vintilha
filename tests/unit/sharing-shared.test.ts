@@ -11,6 +11,7 @@ import {
 import { me } from "@/modules/sharing/domain/sharing";
 import {
   balanceSides,
+  sharingDetailPage,
   sharingOverview,
   splitRemaining,
 } from "@/modules/sharing/read-models/sharing";
@@ -175,5 +176,45 @@ describe("sharing and closing read models", () => {
     expect(
       closingDrift({ currentResult: "100.00", totals: { result: "99.99" } }),
     ).toBe("0.01");
+  });
+});
+
+describe("sharing screen", () => {
+  it("shows one split with what remains open and only active BRL accounts", () => {
+    const state = empty();
+    const expense = split(state, "90.00");
+    const accounts = [
+      {
+        id: account,
+        nickname: "Conta sintética",
+        currency: "BRL",
+        archived: false,
+      },
+      {
+        id: "a2",
+        nickname: "Conta em dólar",
+        currency: "USD",
+        archived: false,
+      },
+      {
+        id: "a3",
+        nickname: "Conta arquivada",
+        currency: "BRL",
+        archived: true,
+      },
+    ];
+    const page = sharingDetailPage(
+      { state, accounts, today: "2026-11-12" },
+      expense.id,
+    );
+    expect(page.obligation).toBeUndefined();
+    expect(page.expense?.open).toEqual([
+      { person: "Pessoa A", amount: "30.00" },
+      { person: "Pessoa B", amount: "30.00" },
+    ]);
+    expect(page.accounts.map((item) => item.id)).toEqual([account]);
+    expect(() =>
+      sharingDetailPage({ state, accounts, today: "2026-11-12" }, "missing"),
+    ).toThrow(expect.objectContaining({ code: "notFound" }));
   });
 });
