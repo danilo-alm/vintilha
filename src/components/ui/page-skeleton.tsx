@@ -1,12 +1,13 @@
-import { getTranslations } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Card } from "./card";
 import { Skeleton } from "./skeleton";
 
 /**
- * Building blocks for `loading.tsx` screens. Each one copies the box model of the component it
- * stands in for, so the real content replaces it without moving the page.
+ * Building blocks for loading screens: `loading.tsx` on the server and the first read of a screen in
+ * the browser, so this module stays usable from both. Each block copies the box model of the
+ * component it stands in for, so the real content replaces it without moving the page.
  */
 
 const times = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -17,8 +18,8 @@ const metaWidths = ["w-1/3", "w-1/4", "w-2/5", "w-1/4", "w-1/3", "w-2/5"];
 const pick = (list: string[], index: number) => list[index % list.length];
 
 /** Root of every loading screen; `data-page-skeleton` makes it appear without the page entrance. */
-export async function PageSkeleton({ children }: { children: ReactNode }) {
-  const t = await getTranslations("IdentityFlow");
+export function PageSkeleton({ children }: { children: ReactNode }) {
+  const t = useTranslations("IdentityFlow");
   return (
     <div data-page-skeleton role="status" aria-live="polite">
       <span className="sr-only">{t("pending")}</span>

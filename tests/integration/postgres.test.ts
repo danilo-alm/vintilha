@@ -7117,18 +7117,22 @@ describe("Open Finance PostgreSQL integration", () => {
         },
         { financeTransport: fakePolpTransport(fake.origin) },
       );
-      let result: { created?: number } | undefined;
-      for (let attempt = 0; attempt < 120; attempt += 1) {
-        result = (
-          await admin.query(
+      // The queue is shared with the whole file: this job waits behind the ones earlier tests left
+      // for their own tenants, so the deadline bounds a stuck worker, not how fast it gets here.
+      await vi.waitFor(
+        async () => {
+          const { rows } = await admin.query(
             "SELECT data->'lastResult' AS result FROM vintilha.open_finance_connections WHERE tenant_id=$1 AND id=$2",
             [person.owner.tenantId, id],
-          )
-        ).rows[0].result;
-        if (result?.created === 1) break;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      expect(result).toMatchObject({ created: 1, duplicates: 1, failed: 0 });
+          );
+          expect(rows[0].result).toMatchObject({
+            created: 1,
+            duplicates: 1,
+            failed: 0,
+          });
+        },
+        { timeout: 60_000, interval: 100 },
+      );
       const entries = (await services.ledger.query(person.cookie, {})).entries;
       expect(entries).toHaveLength(2);
       expect(entries.find((e) => e.id === entry.id)).toMatchObject({
@@ -7142,5 +7146,5 @@ describe("Open Finance PostgreSQL integration", () => {
       await flowPool.end();
       await fake.close();
     }
-  }, 30000);
+  }, 90_000);
 });

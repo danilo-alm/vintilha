@@ -9,11 +9,11 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonHeader,
   SkeletonLine,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { ChargeForm } from "./charge-form";
 import { useCardDetail } from "@/lib/entity-selectors";
@@ -35,7 +35,7 @@ const statusTone = {
 
 function ChargeDetailSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonLine size="xs" className="mb-1 w-20" />
       <SkeletonHeader
         actions={
@@ -56,7 +56,7 @@ function ChargeDetailSkeleton() {
           <SkeletonLine className="mt-2 w-full" />
         </Card>
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 

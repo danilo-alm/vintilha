@@ -12,13 +12,13 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonEntryList,
   SkeletonHeader,
   SkeletonLine,
   SkeletonSegmented,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Section } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -41,7 +41,7 @@ import {
 
 function AccountDetailSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonLine size="xs" className="mb-1 w-20" />
       <SkeletonHeader
         title="w-48"
@@ -83,7 +83,7 @@ function AccountDetailSkeleton() {
           <SkeletonEntryList count={5} />
         </Card>
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 

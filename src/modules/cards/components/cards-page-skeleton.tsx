@@ -1,19 +1,19 @@
 "use client";
 
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonHeader,
   SkeletonLine,
   SkeletonMetric,
   SkeletonSegmented,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function CardsPageSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader
         title="w-32"
         actions={<SkeletonButton className="w-28" />}
@@ -73,6 +73,6 @@ export function CardsPageSkeleton() {
           <SkeletonMetric />
         </div>
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }

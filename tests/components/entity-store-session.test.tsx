@@ -4,6 +4,7 @@ import {
   clearPrivateQueryCache,
   currentEntityStore,
   getPrivateEntityStore,
+  getPrivateQueryClient,
   handlePrivateSessionFailure,
 } from "@/lib/private-query-client";
 import { entitiesOf } from "@/modules/sync/read-models/entity-state";
@@ -53,4 +54,26 @@ it("starts empty for another tenant", async () => {
   expect(next).not.toBe(store);
   expect(store.getState().collections).toEqual({});
   expect(next.getState().collections).toEqual({});
+});
+
+it("keeps the synced entities while the tenant stays the same", async () => {
+  const { client, store } = await loadedStore("tenant-same");
+  expect(getPrivateEntityStore("tenant-same", client)).toBe(store);
+  expect(entitiesOf(store.getState(), "ledger.entries")).toHaveLength(1);
+});
+
+it("ends the session on a private read that is refused, and only then", async () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  const client = getPrivateQueryClient("tenant-reads");
+  const refused = () =>
+    Promise.reject(Object.assign(new Error("refused"), { status: 401 }));
+  await expect(
+    client.fetchQuery({ queryKey: ["public"], queryFn: refused }),
+  ).rejects.toThrow("refused");
+  expect(assign).not.toHaveBeenCalled();
+  await expect(
+    client.fetchQuery({ queryKey: ["private"], queryFn: refused }),
+  ).rejects.toThrow("refused");
+  expect(assign).toHaveBeenCalledTimes(1);
 });

@@ -123,7 +123,18 @@ describe("routes under /app (D-46)", () => {
     (_, page) => {
       const loading = join(dirname(page!), "loading.tsx");
       expect(statSync(loading, { throwIfNoEntry: false })?.isFile()).toBe(true);
-      expect(read(loading)).toContain("@/components/ui/page-skeleton");
+      // A screen that reads in the browser keeps its skeleton in the module, so that the route
+      // fallback and the first read share one frame: follow that import.
+      const shared = [
+        ...read(loading).matchAll(
+          /import\s*\{\s*\w+Skeleton\s*\}\s*from\s*"@\/(modules\/[^"]+)"/gu,
+        ),
+      ].map((match) => join(src, `${match[1]}.tsx`));
+      expect(
+        [loading, ...shared].some((file) =>
+          /from\s+"@\/components\/ui\/page-skeleton"/u.test(read(file)),
+        ),
+      ).toBe(true);
     },
   );
 });

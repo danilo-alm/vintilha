@@ -307,3 +307,15 @@ describe("time zones", () => {
     });
   });
 });
+
+describe("limits and typed input", () => {
+  it("leaves a date inside the limits as it is", () => {
+    const date = { year: 2026, month: 11, day: 3 };
+    expect(clampIsoDate(date, "2026-11-01", "2026-11-30")).toEqual(date);
+  });
+
+  it("refuses a day or month typed with more than two digits", () => {
+    expect(parseTemporalInput("003/11/2026", ptDate)).toBeNull();
+    expect(parseTemporalInput("011/2026", ptMonth)).toBeNull();
+  });
+});

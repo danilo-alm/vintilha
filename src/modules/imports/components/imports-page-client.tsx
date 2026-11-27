@@ -9,12 +9,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonCollectionGrid,
   SkeletonHeader,
   SkeletonLine,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ImportBatch } from "@/modules/transactions/domain/ledger";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -43,7 +43,7 @@ export type ImportsPageClientProps = {
 /** The same frame is used for the route fallback and the first browser query. */
 export function ImportsPageSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton className="w-32" />}
@@ -66,7 +66,7 @@ export function ImportsPageSkeleton() {
           </div>
         </Card>
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 

@@ -1,19 +1,19 @@
 "use client";
 
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonEntryList,
   SkeletonHeader,
   SkeletonLine,
   SkeletonMetric,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function TransactionsPageSkeleton() {
   const disclosure = "flex min-h-11 items-center pointer-fine:min-h-8";
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader
         title="w-44"
         actions={
@@ -53,6 +53,6 @@ export function TransactionsPageSkeleton() {
         <SkeletonButton size="sm" className="w-24" />
       </div>
       <SkeletonEntryList count={10} />
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }

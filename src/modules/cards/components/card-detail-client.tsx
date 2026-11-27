@@ -15,11 +15,11 @@ import { Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonHeader,
   SkeletonLine,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
@@ -35,7 +35,7 @@ import { ObligationList } from "./obligation-list";
 
 function CardDetailSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonLine size="xs" className="mb-1 w-20" />
       <SkeletonHeader
         actions={
@@ -59,7 +59,7 @@ function CardDetailSkeleton() {
           </div>
         ))}
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 

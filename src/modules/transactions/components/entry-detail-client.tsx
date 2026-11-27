@@ -30,12 +30,12 @@ import { Panel } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonEntryList,
   SkeletonHeader,
   SkeletonLine,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { useEntryDetail } from "./entry-detail-query";
 
 const tone = {
@@ -48,7 +48,7 @@ const tone = {
 
 function EntryDetailSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonLine size="xs" className="mb-1 w-28" />
       <SkeletonHeader
         title="w-64"
@@ -67,7 +67,7 @@ function EntryDetailSkeleton() {
         </div>
         <SkeletonEntryList count={4} />
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 

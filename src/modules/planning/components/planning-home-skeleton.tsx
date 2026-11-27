@@ -2,16 +2,16 @@
 
 import { Card } from "@/components/ui/card";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonHeader,
   SkeletonLine,
   SkeletonMetric,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function PlanningHomeSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader title="w-40" />
       <div className="mb-4 flex gap-2 overflow-hidden border-b border-divider pb-2">
         {["w-14", "w-24", "w-28", "w-20", "w-28"].map((width, index) => (
@@ -53,6 +53,6 @@ export function PlanningHomeSkeleton() {
           </Card>
         ))}
       </div>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }

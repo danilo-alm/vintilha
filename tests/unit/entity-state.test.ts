@@ -161,6 +161,43 @@ describe("entity store", () => {
     expect(store.getState()).toEqual(emptyEntityState());
   });
 
+  it("reads every page of the feed before stopping", async () => {
+    const fetch = respond(
+      { cursor: 4, collections: { "ledger.entries": [entity("a", 1)] } },
+      { cursor: 5, hasMore: true, changes: [upsert("a", 2, "2.00")] },
+      { cursor: 6, hasMore: false, changes: [upsert("a", 3, "3.00")] },
+    );
+    const store = new EntityStore();
+    await store.ensure(["ledger.entries"]);
+    store.applyWrite(undefined);
+    expect(store.getState().cursor).toBe(4);
+    await store.catchUp();
+    expect(fetch.mock.calls[2]![0]).toBe("/api/sync/changes?since=5");
+    expect(entitiesOf(store.getState(), "ledger.entries")).toEqual([
+      entity("a", 3, "3.00"),
+    ]);
+  });
+
+  it("reports a failure without a readable body, but not a lost connection", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("not json", { status: 500 }))
+      .mockRejectedValueOnce(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetch);
+    const failure = vi.fn();
+    const store = new EntityStore(failure);
+    await expect(store.ensure(["ledger.entries"])).rejects.toBeInstanceOf(
+      EntitySyncError,
+    );
+    expect(failure).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 500, code: null }),
+    );
+    await expect(store.ensure(["ledger.entries"])).rejects.toBeInstanceOf(
+      TypeError,
+    );
+    expect(failure).toHaveBeenCalledTimes(1);
+  });
+
   it("stays usable after being cleared and drops answers requested before it", async () => {
     let answer: (value: Response) => void = () => {};
     const fetch = vi

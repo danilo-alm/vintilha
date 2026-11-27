@@ -1,18 +1,18 @@
 "use client";
 
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonButton,
   SkeletonCollectionGrid,
   SkeletonHeader,
   SkeletonLink,
   SkeletonMetric,
   SkeletonSegmented,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 
 export function AccountsPageSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader
         title="w-32"
         actions={
@@ -36,6 +36,6 @@ export function AccountsPageSkeleton() {
         <SkeletonMetric />
       </div>
       <SkeletonCollectionGrid footer />
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }

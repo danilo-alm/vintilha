@@ -18,12 +18,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import {
-  PageSkeletonClient,
+  PageSkeleton,
   SkeletonHeader,
   SkeletonLine,
   SkeletonMetric,
   SkeletonEntryList,
-} from "@/components/ui/page-skeleton-client";
+} from "@/components/ui/page-skeleton";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -35,7 +35,7 @@ const statuses = ["imported", "duplicate", "skipped"] as const;
 
 function ImportDetailSkeleton() {
   return (
-    <PageSkeletonClient>
+    <PageSkeleton>
       <SkeletonHeader />
       <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
         <SkeletonMetric />
@@ -47,7 +47,7 @@ function ImportDetailSkeleton() {
       <Card className="rounded-xl border border-divider">
         <SkeletonEntryList count={8} />
       </Card>
-    </PageSkeletonClient>
+    </PageSkeleton>
   );
 }
 
