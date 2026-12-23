@@ -36,6 +36,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel, Section } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { Stat, StatGrid } from "@/components/ui/stat";
+import { payeeHref } from "../presentation/payee-href";
+import { hasPayee } from "../read-models/payees";
 import { EntryDetailSkeleton } from "./entry-detail-skeleton";
 import { useEntryDetail } from "./entry-detail-query";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
@@ -382,7 +384,16 @@ export function EntryDetailClient({
                     : undefined
                 }
               >
-                {entry.payee}
+                {hasPayee(entry) ? (
+                  <Link
+                    href={payeeHref(entry.payee)}
+                    className="inline-flex min-h-11 items-center text-primary hover:underline pointer-fine:min-h-0"
+                  >
+                    {entry.payee}
+                  </Link>
+                ) : (
+                  entry.payee
+                )}
               </Stat>
             )}
             {entry.notes && (
@@ -522,7 +533,13 @@ export function EntryDetailClient({
             }
             actions={
               <Button asChild variant="ghost" size="sm">
-                <Link href={`/app/transactions?${relatedQuery}`}>
+                <Link
+                  href={
+                    related.by === "payee" && entry.payee && hasPayee(entry)
+                      ? payeeHref(entry.payee)
+                      : `/app/transactions?${relatedQuery}`
+                  }
+                >
                   {x("relatedAll")}
                 </Link>
               </Button>

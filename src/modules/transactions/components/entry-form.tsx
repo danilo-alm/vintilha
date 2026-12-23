@@ -30,12 +30,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { MutationError, useMutation } from "./mutation";
 import { StarterCategories } from "./starter-categories";
 import { LabelIcon } from "./label-icon";
+import { PayeeInput } from "./payee-input";
 import { SplitEditor, type SplitPart } from "./split-editor";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLegend } from "@/components/ui/field";
+import { fieldHint } from "@/components/ui/field-styles";
+import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 type FormField = Exclude<keyof EntryDetails, "cardPayment">;
 type EntryFormRecordBase = Pick<
@@ -83,6 +86,7 @@ export function EntryForm({
 }) {
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
+  const payees = useTranslations("Payees");
   const format = useFormatter();
   const router = useRouter();
   const dialog = useFormDialog();
@@ -101,6 +105,8 @@ export function EntryForm({
       : null,
   );
   const [splitError, setSplitError] = useState(false);
+  /** Category that came with the chosen payee, while the person has not changed it. */
+  const [payeeCategory, setPayeeCategory] = useState<string | null>(null);
   // A conciliated record only changes after the user confirms the validated values.
   const [confirming, setConfirming] = useState<unknown>(null);
   const {
@@ -109,6 +115,7 @@ export function EntryForm({
     control: formControl,
     setError,
     setFocus,
+    setValue,
     getValues,
     formState: { errors },
   } = useForm<EntryDetails>({
@@ -154,6 +161,7 @@ export function EntryForm({
   });
   const kind = useWatch({ control: formControl, name: "kind" });
   const total = useWatch({ control: formControl, name: "amount" });
+  const categoryId = useWatch({ control: formControl, name: "categoryId" });
   const accountId = useWatch({ control: formControl, name: "accountId" });
   const destinationId = useWatch({
     control: formControl,
@@ -469,6 +477,41 @@ export function EntryForm({
               {...register("description")}
             />,
           )}
+          {field(
+            "payee",
+            <Controller
+              control={formControl}
+              name="payee"
+              render={({ field }) => (
+                <PayeeInput
+                  ref={field.ref}
+                  name={field.name}
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  onChoose={({ categories }) => {
+                    if (kind !== "income" && kind !== "expense") return;
+                    const current = getValues("categoryId");
+                    const usual = categories[kind];
+                    // Fills only what the person left empty, or what an earlier name had filled.
+                    if (parts || (current && current !== payeeCategory)) return;
+                    if (
+                      !usual ||
+                      !labels.some(
+                        ({ id, type }) => id === usual && type === "category",
+                      )
+                    ) {
+                      if (current) setValue("categoryId", null);
+                      setPayeeCategory(null);
+                      return;
+                    }
+                    setValue("categoryId", usual, { shouldDirty: true });
+                    setPayeeCategory(usual);
+                  }}
+                />
+              )}
+            />,
+          )}
           {categorized &&
             (parts ? (
               <SplitEditor
@@ -486,6 +529,11 @@ export function EntryForm({
             ) : (
               <div className="min-w-0">
                 {field("categoryId", select("categoryId", categoryOptions))}
+                <p role="status" className={cn(fieldHint, "empty:hidden")}>
+                  {payeeCategory && categoryId === payeeCategory
+                    ? payees("categoryFilled")
+                    : ""}
+                </p>
                 {categoryOptions.length === 1 && (
                   <div className="mt-2">
                     <StarterCategories />
@@ -521,24 +569,14 @@ export function EntryForm({
             summary={t("moreDetails")}
             open={
               !!(
-                entry?.payee ||
                 entry?.notes ||
                 entry?.tagIds.length ||
-                errors.payee ||
                 errors.notes ||
                 errors.tagIds
               )
             }
           >
             <div className="space-y-3.5">
-              {field(
-                "payee",
-                <Input
-                  maxLength={120}
-                  autoComplete="off"
-                  {...register("payee")}
-                />,
-              )}
               {labels.some((label) => label.type === "tag") && (
                 <fieldset>
                   <FieldLegend className="mb-0.5">{t("tags")}</FieldLegend>

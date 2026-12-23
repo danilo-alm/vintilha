@@ -47,6 +47,11 @@ import {
   rulesInOrder,
 } from "@/modules/transactions/read-models/organization";
 import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
+import {
+  payeeDetailPage,
+  payeesPage,
+  payeeSuggestions,
+} from "@/modules/transactions/read-models/payees";
 import { monthPurchases, type CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
 import {
@@ -729,6 +734,57 @@ export function useCardDetail(id: string) {
     [...cardCollections, "ledger.labels"],
     (state) => cardDetailOf(state, id),
     id,
+  );
+}
+
+const payeeCollections = [
+  "accounts.accounts",
+  "cards.cards",
+  "cards.charges",
+  "ledger.entries",
+  "ledger.labels",
+  "ledger.rates",
+] as const satisfies readonly SyncCollection[];
+
+export function payeeSourcesOf(state: EntityState) {
+  const { entries, rates } = ledgerStateOf(state);
+  return { entries, rates, charges: cardsStateOf(state).charges };
+}
+
+/**
+ * Payees already used, from what this tab holds; reads nothing. The forms work without them, and
+ * the background load brings every collection shortly after the first screen.
+ */
+export function usePayeeSuggestions() {
+  const state = useLoadedState();
+  const key = (["ledger.entries", "cards.charges"] as const)
+    .map((name) => state.revisions[name] ?? 0)
+    .join();
+  return useMemo(
+    () => payeeSuggestions(payeeSourcesOf(state)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+}
+
+/** Every payee with its totals. */
+export function usePayees() {
+  return useSelected(payeeCollections, (state) =>
+    payeesPage(payeeSourcesOf(state)),
+  );
+}
+
+/** One payee by name, with what its records need to be shown; `payee` is null when none has it. */
+export function usePayeeDetail(name: string) {
+  return useSelected(
+    payeeCollections,
+    (state) => ({
+      payee: payeeDetailPage(payeeSourcesOf(state), name),
+      labels: list<Label>(state, "ledger.labels"),
+      accounts: accountsOf(state),
+      cards: cardsStateOf(state).cards,
+    }),
+    name,
   );
 }
 

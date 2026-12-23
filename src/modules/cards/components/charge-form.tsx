@@ -14,6 +14,7 @@ import {
   useMutation,
 } from "@/modules/transactions/components/mutation";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { PayeeInput } from "@/modules/transactions/components/payee-input";
 import { chargeAmountProblem } from "../domain/card";
 import { isPositive } from "@/modules/transactions/read-models/amounts";
 import {
@@ -24,6 +25,8 @@ import {
   type CardTerms,
 } from "../domain/card";
 import { Field, FieldError } from "@/components/ui/field";
+import { fieldHint } from "@/components/ui/field-styles";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { DateField, MonthField } from "@/components/ui/date-field";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
@@ -53,6 +56,7 @@ export function ChargeForm({
 }) {
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
+  const payees = useTranslations("Payees");
   const router = useRouter();
   const dialog = useFormDialog();
   const { pending, error, send } = useMutation();
@@ -75,6 +79,8 @@ export function ChargeForm({
   );
   const [cycleTouched, setCycleTouched] = useState(Boolean(charge));
   const [categoryId, setCategoryId] = useState(charge?.categoryId ?? "");
+  /** Category that came with the chosen merchant. */
+  const [payeeCategory, setPayeeCategory] = useState("");
   const [refundOf, setRefundOf] = useState(
     charge ? (charge.refundOf ?? "") : (purchases[0]?.id ?? ""),
   );
@@ -204,10 +210,18 @@ export function ChargeForm({
           </Field>
           {!refund && (
             <Field id="charge-merchant" label={t("merchant")}>
-              <Input
-                maxLength={120}
+              <PayeeInput
                 value={merchant}
-                onChange={(e) => setMerchant(e.target.value)}
+                onValueChange={setMerchant}
+                onChoose={({ categories: { expense } }) => {
+                  // Fills only what the person left empty, or what an earlier name had filled.
+                  if (categoryId && categoryId !== payeeCategory) return;
+                  const usual = categories.some(({ id }) => id === expense)
+                    ? (expense ?? "")
+                    : "";
+                  setCategoryId(usual);
+                  setPayeeCategory(usual);
+                }}
               />
             </Field>
           )}
@@ -326,6 +340,11 @@ export function ChargeForm({
                   ...categories.map((c) => ({ value: c.id, label: c.name })),
                 ]}
               />
+              <p role="status" className={cn(fieldHint, "empty:hidden")}>
+                {payeeCategory && categoryId === payeeCategory
+                  ? payees("categoryFilled")
+                  : ""}
+              </p>
             </Field>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4 @md:col-span-2">

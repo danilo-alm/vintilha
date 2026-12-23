@@ -48,7 +48,12 @@ import { DateField } from "@/components/ui/date-field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { TransactionsPageSkeleton } from "./transactions-page-skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AccountsIcon, TransactionsIcon } from "@/components/icons";
+import {
+  AccountsIcon,
+  MerchantsIcon,
+  TransactionsIcon,
+} from "@/components/icons";
+import { payeesHref } from "@/modules/transactions/presentation/payee-href";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 const canonical = (query: URLSearchParams) => {
@@ -61,6 +66,7 @@ export function TransactionsPageClient() {
   const searchParams = useSearchParams();
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
+  const payeesT = useTranslations("Payees");
   const accountT = useTranslations("PersistentAccounts");
   const query = new URLSearchParams(canonicalQuery(searchParams.toString()));
   const [filtersOpen, setFiltersOpen] = useState<boolean>();
@@ -630,6 +636,12 @@ export function TransactionsPageClient() {
                     >
                       <Tag aria-hidden="true" />
                       {t("uncategorizedView")}
+                    </Link>
+                  </Button>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={payeesHref}>
+                      <MerchantsIcon aria-hidden="true" />
+                      {payeesT("link")}
                     </Link>
                   </Button>
                   <SavedViews

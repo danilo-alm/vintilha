@@ -20,6 +20,7 @@ import {
 } from "../read-models/cards";
 import { schedule } from "../domain/card";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { payeeHref } from "@/modules/transactions/presentation/payee-href";
 
 const rowLink =
   "-mx-1.5 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-md px-1.5 py-1 hover:bg-subtle pointer-fine:min-h-8";
@@ -121,7 +122,6 @@ export function ChargeDetailClient({
           label: extras("backToCard", { card: card.nickname }),
         }}
         title={charge.description}
-        description={charge.merchant || undefined}
         meta={
           <>
             <Badge tone={refund ? "success" : "neutral"}>
@@ -202,6 +202,21 @@ export function ChargeDetailClient({
             </Stat>
             {category && (
               <Stat label={extras("categoryLabel")}>{category.name}</Stat>
+            )}
+            {charge.merchant && (
+              <Stat label={t("merchant")}>
+                {/* A payee is made of purchases: a fee or a refund has no page there. */}
+                {charge.kind === "purchase" ? (
+                  <Link
+                    href={payeeHref(charge.merchant)}
+                    className="inline-flex min-h-11 items-center text-primary hover:underline pointer-fine:min-h-0"
+                  >
+                    {charge.merchant}
+                  </Link>
+                ) : (
+                  charge.merchant
+                )}
+              </Stat>
             )}
             {/* A refund changes what is owed in ways the installments alone do not show. */}
             {!refund && items.length > 1 && refunds.length === 0 && (

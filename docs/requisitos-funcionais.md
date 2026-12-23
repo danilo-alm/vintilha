@@ -32,6 +32,7 @@ A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por as
 - Anexar comprovantes e documentos, com acesso restrito ao mesmo escopo do lançamento.
 - Persistir anexos e arquivos privados em object storage S3 via interface interna; PostgreSQL guarda referências e metadados protegidos. Aplicar isolamento de tenant e criptografia conforme [segurança](seguranca-multitenant.md).
 - Renomear estabelecimentos e categorizar por regras editáveis; permitir exceções específicas.
+- Sugerir os favorecidos já usados ao registrar lançamento ou compra no cartão, sem impedir um nome novo, e reunir os registros de cada um em uma visão própria (D-64).
 - Correções manuais têm precedência sobre sugestões automáticas. Uma sincronização não deve sobrescrever apelido, categoria ou notas corrigidos sem tratamento explícito do conflito.
 - Manter rastreabilidade entre registro original e apresentação normalizada.
 

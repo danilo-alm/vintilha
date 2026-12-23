@@ -8,6 +8,7 @@ O que está implementado além de [saldos, lançamentos, cartões, planejamento 
 | --- | --- | --- | --- |
 | Contas e análise de taxas | RF-01 | `/app/accounts`, `/app/accounts/rates` | Ordenação, identificador mascarado, comparação entre saldo informado/calculado e análise de várias contas |
 | Organização e lançamentos | RF-02/03 | `/app/transactions`, `/app/organization` | Edição em lote com prévia, desfazer, anexos, regras, categorias/tags, ajustes, reembolsos e associação de transferências |
+| Favorecidos | RF-02 | `/app/transactions/payees`, `/app/transactions/payees/view` | [Sugestão de nomes](#favorecidos) nos formulários e visão por favorecido, juntando contas e cartões |
 | Conciliação | RF-04 | `/app/reconciliation`, `/app/review` | Conferência por conta/período, ajustes com prévia e justificativa, registros protegidos e fila de revisão |
 | Cartões | RF-05 | `/app/cards` | Compras, estornos, faturas, parcelamento, rotativo e revisão de fechamento sem reescrever faturas confirmadas |
 | Visão geral | RF-06 | `/app` | Resumo de períodos, faturas, agenda, orçamento, metas, patrimônio e itens para revisar |
@@ -35,6 +36,16 @@ Acertos usam tabelas próprias para divisões e obrigações. A exportação int
 - **Registrar uma obrigação:** devedor, recebedor, valor em BRL, data e descrição. A pessoa escolhe Vou receber ou Vou pagar e informa a outra parte; o cadastro não cria despesa nem lançamento artificial.
 - **Liquidar:** pagamentos parciais usam uma conta BRL e um lançamento de reembolso. Não contam como receita/despesa. Saldo exato e limite são verificados sob lock transacional; excesso, duplicação e referências de outro tenant são recusados.
 - O detalhe mostra pagamentos ligados e saldo restante; registros pagos não podem ser removidos. Não há edição ou estorno de pagamento neste fluxo.
+
+## Favorecidos
+
+Não há tabela (D-64): tudo sai do texto dos lançamentos e do estabelecimento das compras, em `src/modules/transactions/read-models/payees.ts`.
+
+- **Quem é o mesmo:** nomes iguais sem contar acento, maiúscula e espaço. Vale a grafia mais recente que a pessoa escreveu. Registro sem favorecido entra quando a descrição é igual ao nome de um favorecido existente.
+- **Sugestão:** usa o que a aba já carregou e não faz leitura própria. Nomes escritos ou corrigidos pela pessoa, ou por regra dela, vêm antes dos que só o banco enviou; depois contam o uso e a data.
+- **Categoria:** escolher um nome preenche a última categoria usada com ele, do mesmo tipo, só se o campo estiver vazio ou tiver sido preenchido por outro nome. A tela avisa.
+- **Totais:** gasto, recebido e reembolso ficam separados. Compra no cartão conta uma vez, na data da compra, sem o que foi estornado. Pagamento de fatura, transferência própria e ajuste ficam fora. Pendente, parcela avulsa e moeda sem taxa aparecem na lista, fora dos totais, com aviso.
+- **Limite:** renomear um favorecido exige editar os lançamentos, em lote ou por regra. Nomes diferentes do mesmo lugar não se juntam sozinhos.
 
 ## Escolhas provisórias ainda abertas
 

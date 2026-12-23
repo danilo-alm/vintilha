@@ -265,4 +265,9 @@ export const pageUrls = (space: FinancialSpace): Record<string, string[]> => ({
     "/app/transactions/evidence?metric=expense",
   ],
   "/app/transactions/new": ["/app/transactions/new"],
+  "/app/transactions/payees": ["/app/transactions/payees"],
+  "/app/transactions/payees/view": [
+    "/app/transactions/payees/view?name=Loja",
+    "/app/transactions/payees/view?name=Inexistente",
+  ],
 });

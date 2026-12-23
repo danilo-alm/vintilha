@@ -1,19 +1,10 @@
 "use client";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { fieldPanel } from "@/components/ui/field-styles";
-import { useFloatingPlacement } from "@/components/ui/floating-panel";
-import { Input } from "@/components/ui/input";
+import { SuggestionInput } from "@/components/ui/suggestion-input";
 import { cn } from "@/lib/utils";
 import { assetDetailsOfKind, type AssetKind } from "../domain/portfolio";
 
@@ -29,38 +20,6 @@ type Search =
   | { status: "found"; tickers: TickerSuggestion[] }
   | { status: "unavailable" };
 
-/** The options, over the edge of the dialog and as wide as the field. */
-function Suggestions({
-  anchor,
-  list,
-  id,
-  label,
-  children,
-}: {
-  anchor: HTMLElement;
-  list: RefObject<HTMLUListElement | null>;
-  id: string;
-  label: string;
-  children: ReactNode;
-}) {
-  useFloatingPlacement(list, anchor, true);
-  return createPortal(
-    <ul
-      ref={list}
-      id={id}
-      role="listbox"
-      aria-label={label}
-      className={cn(
-        "more-below fixed z-50 overflow-y-auto overscroll-contain p-1",
-        fieldPanel,
-      )}
-    >
-      {children}
-    </ul>,
-    anchor.closest("dialog") ?? document.body,
-  );
-}
-
 /** Wait for a pause in typing before querying the exchange. */
 const debounce = 350;
 const searchable = (text: string) => text.trim().length >= 2;
@@ -68,9 +27,7 @@ const searchable = (text: string) => text.trim().length >= 2;
 /**
  * The ticker field, which also searches the exchange listing by ticker or company name. It stays
  * a plain text field: what the person types is the ticker unless they choose a suggestion.
- * Follows the ARIA combobox pattern. List and search status float over the fields below, so the
- * dialog around them keeps its size while suggestions come and go; the list may leave the dialog,
- * whose edge would cut it.
+ * The search status floats over the fields below, like the list.
  */
 export function TickerCombobox({
   id,
@@ -87,11 +44,8 @@ export function TickerCombobox({
   onAvailability?: (available: boolean) => void;
 }) {
   const t = useTranslations("Investments");
-  const listId = useId();
   const [search, setSearch] = useState<Search>({ status: "idle" });
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [query, setQuery] = useState<string | null>(null);
   const cache = useRef(new Map<string, TickerSuggestion[]>());
   const availability = useRef(onAvailability);
@@ -143,124 +97,50 @@ export function TickerCombobox({
   const tickers = search.status === "found" ? search.tickers : [];
   const expanded = open && query !== null && searchable(query);
   const showList = expanded && tickers.length > 0;
-  const optionId = (index: number) => `${listId}-option-${index}`;
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    if (showList && active >= 0)
-      list.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
-  }, [active, showList]);
-  function choose(index: number) {
-    const suggestion = tickers[index];
-    if (!suggestion) return;
-    onChoose(suggestion);
-    setOpen(false);
-    setActive(-1);
-    setQuery(null);
-    setSearch({ status: "idle" });
-  }
 
   return (
-    <div ref={setAnchor} className="relative min-w-0">
-      <Input
-        id={id}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={showList}
-        aria-controls={showList ? listId : undefined}
-        aria-activedescendant={
-          showList && active >= 0 ? optionId(active) : undefined
-        }
-        autoComplete="off"
-        autoCapitalize="characters"
-        spellCheck={false}
-        maxLength={40}
-        placeholder={t("tickerPlaceholder")}
-        leading={<Search aria-hidden="true" />}
-        value={value}
-        onChange={(event) => {
-          const next = event.target.value;
-          onValueChange(next);
-          setQuery(next);
-          setActive(-1);
-          setOpen(true);
-          setSearch({ status: searchable(next) ? "loading" : "idle" });
-        }}
-        onBlur={() => {
-          setOpen(false);
-          setActive(-1);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            if (!tickers.length) return;
-            event.preventDefault();
-            setOpen(true);
-            const step = event.key === "ArrowDown" ? 1 : -1;
-            setActive((current) =>
-              current < 0
-                ? step > 0
-                  ? 0
-                  : tickers.length - 1
-                : (current + step + tickers.length) % tickers.length,
-            );
-          } else if (event.key === "Enter" && showList && active >= 0) {
-            event.preventDefault();
-            choose(active);
-          } else if (event.key === "Escape" && showList) {
-            // Closing the list must not also close the dialog around it.
-            event.preventDefault();
-            event.stopPropagation();
-            setOpen(false);
-            setActive(-1);
-          }
-        }}
-      />
-      {showList && anchor && (
-        <Suggestions
-          // Another answer has another height, so it is placed again.
-          key={tickers.map(({ symbol }) => symbol).join()}
-          anchor={anchor}
-          list={list}
-          id={listId}
-          label={t("tickerSuggestions")}
-        >
-          {tickers.map((ticker, index) => (
-            <li
-              key={ticker.symbol}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === active}
-              // Pressing must not blur the field first, or the list closes before the choice lands.
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => choose(index)}
-              onPointerMove={(event) => {
-                if (event.pointerType === "mouse") setActive(index);
-              }}
-              className={cn(
-                "flex min-h-11 cursor-pointer flex-col justify-center rounded-md px-2.5 py-1.5 pointer-fine:min-h-9",
-                index === active &&
-                  "bg-subtle forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]",
-              )}
-            >
-              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <span className="text-[13px] font-semibold">
-                  {ticker.symbol}
-                </span>
-                <Badge>
-                  {t(`class_${assetDetailsOfKind(ticker.kind).assetClass}`)}
-                </Badge>
-                {ticker.assetId && (
-                  <Badge tone="warning">{t("tickerRegistered")}</Badge>
-                )}
-              </span>
-              {ticker.name && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {ticker.name}
-                </span>
-              )}
-            </li>
-          ))}
-        </Suggestions>
+    <SuggestionInput
+      id={id}
+      autoCapitalize="characters"
+      spellCheck={false}
+      maxLength={40}
+      placeholder={t("tickerPlaceholder")}
+      leading={<Search aria-hidden="true" />}
+      value={value}
+      onValueChange={(next) => {
+        onValueChange(next);
+        setQuery(next);
+        setSearch({ status: searchable(next) ? "loading" : "idle" });
+      }}
+      options={tickers}
+      open={expanded}
+      onOpenChange={setOpen}
+      optionKey={({ symbol }) => symbol}
+      onChoose={(suggestion) => {
+        onChoose(suggestion);
+        setQuery(null);
+        setSearch({ status: "idle" });
+      }}
+      listLabel={t("tickerSuggestions")}
+      renderOption={(ticker) => (
+        <>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="text-[13px] font-semibold">{ticker.symbol}</span>
+            <Badge>
+              {t(`class_${assetDetailsOfKind(ticker.kind).assetClass}`)}
+            </Badge>
+            {ticker.assetId && (
+              <Badge tone="warning">{t("tickerRegistered")}</Badge>
+            )}
+          </span>
+          {ticker.name && (
+            <span className="truncate text-xs text-muted-foreground">
+              {ticker.name}
+            </span>
+          )}
+        </>
       )}
+    >
       <p
         role="status"
         className={
@@ -288,6 +168,6 @@ export function TickerCombobox({
           <span className="sr-only">{t("tickerSearchUnavailable")}</span>
         )}
       </p>
-    </div>
+    </SuggestionInput>
   );
 }
