@@ -1,6 +1,6 @@
 # API pública e MCP
 
-Acesso de leitura aos dados do próprio usuário (RF-30). Entregue em desenvolvimento em 02/11/2026. Os contratos vivem em `src/modules/api-tokens` e o documento OpenAPI é público em `GET /api/v1/openapi`, porque descreve o contrato e não contém dados.
+Acesso de leitura aos dados do próprio usuário (RF-30). Os contratos vivem em `src/modules/api-tokens` e o documento OpenAPI é público em `GET /api/v1/openapi`, porque descreve o contrato e não contém dados.
 
 ## Tokens
 
@@ -10,7 +10,7 @@ Criados e revogados em Configurações (`/api/tokens`). O token aparece uma úni
 
 Escopos: `accounts`, `ledger`, `cards`, `planning`, `investments`, `reports`. O escopo é conferido na rota, antes do caso de uso. Bloqueio do usuário e troca obrigatória de senha também valem para o token, pela mesma verificação de identidade.
 
-Ainda não há limite de requisições por token. Isso precisa existir antes de a API sair do ambiente de desenvolvimento.
+Cada token tem limite próprio de 120 requisições por minuto, somadas API e MCP ([limites de requisição](limites-de-requisicao.md)).
 
 ## API
 

@@ -28,7 +28,7 @@ Valores monetários são sempre strings decimais exatas, nunca números. `null` 
 | `budgets`, `envelopes`, `goals`, `recurrences`, `scenarios` | Planejamento |
 | `assets`, `positions`, `operations`, `corporateEvents`, `quotes`, `incomes`, `netWorthItems` | Investimentos e patrimônio |
 | `sharedExpenses` | Despesas divididas, suas partes e reembolsos vinculados |
-| `personalObligations` | Valores avulsos entre pessoas: devedor, recebedor, valor, data, descrição e pagamentos vinculados (04/11/2026) |
+| `personalObligations` | Valores avulsos entre pessoas: devedor, recebedor, valor, data, descrição e pagamentos vinculados |
 | `reportVersions`, `reportSchedules`, `periodClosings` | Relatórios guardados, agendamentos e fechamentos |
 | `notificationPreferences` | Preferências de alertas |
 

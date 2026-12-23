@@ -1,42 +1,45 @@
 # Segurança multi-tenant
 
+Quem acessa o quê, o que é protegido e onde. Tabelas e roles: [RLS](rls.md). Formato e chaves: [criptografia](criptografia-e-chaves.md). O que bloqueia dados reais: [critérios de aceite](entrega-e-aceite.md).
+
 ## Fronteiras de acesso
 
-Cada pessoa tem um único tenant exclusivo (D-29). Toda operação privada exige autorização do titular e escopo explícito no caso de uso, adaptador, fila, arquivo e cache. Um ID opaco ou tenant fornecido pelo cliente não comprova autorização.
+- Cada pessoa tem um único tenant exclusivo (D-29). Toda operação privada exige autorização do titular e escopo explícito no caso de uso, no adaptador, na fila, no arquivo e no cache. ID ou tenant enviado pelo cliente não comprova autorização.
+- O login acontece antes de existir contexto de tenant. Estar autenticado não basta: o servidor revalida titularidade, papel, bloqueio, troca de senha pendente e capacidade em cada operação.
+- O administrador não tem tenant e não acessa finanças (D-31). Ver [administração](administracao-e-manutencao.md).
+- O worker reconstrói um acesso limitado ao proprietário, tenant e finalidade da tarefa, e revalida a elegibilidade antes de gravar.
+- Um token de API só lê, dentro dos seus escopos ([API pública](api-publica.md)).
 
-O administrador gerencia a plataforma e informações operacionais sanitizadas. Não lê, edita ou assume dados financeiros de outros usuários (D-31). Web e worker não recebem credenciais de migração/manutenção; essas operações usam processos e roles separados. A exclusão autorizada de uma conta remove seu tenant por cascata, sem leitura administrativa dos dados (D-49).
+Rotas de entrada: `/` é pública; `/register` cria o participante; `/login` autentica; `/api/access/destination` devolve o destino permitido (`/app`, `/admin` ou `/change-password`).
 
-O worker reconstitui acesso limitado ao proprietário, tenant e finalidade da tarefa. Bloqueio, elegibilidade e revogação são revalidados antes de operar. Leia o [guia de RLS](rls.md) para roles, contexto transacional e requisitos de tabelas novas.
+## O que é protegido
 
-## Dados protegidos
+| Dado | Tratamento |
+| --- | --- |
+| Valores financeiros (valor, saldo, limite, custo, quantidade, meta) | Cifrados com a chave do tenant (D-36). O [mapa por tabela](modulos-persistentes.md#política-de-cifra-d-36) diz o que é legível |
+| Datas, categorias, nomes, descrições, vínculos | Legíveis, para consulta |
+| Anexos e PDFs | Cifrados por inteiro antes do upload a bucket privado |
+| E-mail de cadastro | Legível no índice de localização, por aprovação expressa. A exceção não vale para outros campos |
+| Senha | Hash, dentro de registro cifrado |
+| Nome, sessões, tokens, TOTP e códigos de recuperação | Registro de identidade cifrado; não aparecem em respostas administrativas nem em logs |
+| Papel e estados de acesso, IDs, tenant | Legíveis, no mínimo necessário |
+| Cotações e catálogo de tickers | Públicos, sem tenant, em cache compartilhado ([dados de mercado](dados-de-mercado.md)) |
+| Contadores de limite | Só um resumo com chave, sem e-mail, endereço ou sessão |
 
-- D-36: somente valores financeiros são cifrados; datas, categorias, nomes, descrições e demais metadados ficam legíveis e consultáveis. Valores, saldos, limites, custos, quantidades e agregados financeiros não podem ser persistidos em claro.
-- Dados financeiros usam AES-256-GCM com envelope e DEKs separadas por tenant, finalidade e versão. A chave mestra de produção usa Google Cloud KMS; o backend autorizado pode decifrar. Não há promessa de E2EE.
-- A KEK local é permitida em desenvolvimento e na homologação sintética isolada. Não colocá-la em imagem, `.env` versionado ou serviço web/worker de produção.
-- Anexos e PDFs são cifrados antes do upload a object storage privado. O worker gera PDFs a partir de uma versão autorizada; o download entrega apenas artefato pronto.
-- Tokens e segredos externos ficam no servidor e apenas no processo que os utiliza. Logs, erros, filas e auditoria carregam referências sanitizadas, não conteúdo financeiro.
-- E-mail de cadastro pode ficar legível conforme aprovação expressa. Essa exceção não autoriza expor outros dados de autenticação ou conteúdo financeiro; ver [classificação de autenticação](classificacao-autenticacao.md).
+Logs, erros, filas e auditoria carregam referências sanitizadas, nunca conteúdo financeiro, segredo ou payload de fornecedor. Segredos externos ficam só no processo que os usa.
 
-O cache de cotações e catálogo de tickers públicos é compartilhado no Redis/PostgreSQL, sem tenant, e não contém posições ou dados pessoais. A consulta continua autorizada pelo caso de uso da pessoa. Ver [dados de mercado](dados-de-mercado.md).
+O backend autorizado pode decifrar. Não alegue ponta a ponta, operação integralmente local nem proteção contra quem controla o backend ou as permissões das chaves.
 
-Os dados financeiros privados ficam no navegador somente na memória da aba autenticada, com escopo por tenant: as entidades sincronizadas, das quais as telas calculam o que mostram, e o detalhe de relatório lido online. Nada persiste no dispositivo.
+## Dados no navegador
 
-A sincronização por entidades ([plano](sincronizacao-por-entidades.md)) expõe `GET /api/sync/snapshot` e `GET /api/sync/changes` somente à sessão por cookie, com `Cache-Control: private, no-store`. Cada coleção exige a capacidade de leitura do seu módulo: o snapshot recusa o pedido inteiro, e o feed omite as coleções não autorizadas. As escritas confirmadas acrescentam `sync: { cursor, changes }` com as entidades alteradas. O registro de mudanças (`vintilha.sync_changes`) guarda só metadados (coleção lógica, ID, versão, operação), sem valores, nomes ou descrições. Open Finance, conteúdo de relatórios, tokens de API e registros de idempotência ficam fora. Tokens de API e MCP não acessam `/api/sync`.
+- As entidades sincronizadas ficam **só na memória da aba autenticada**, com escopo no tenant. Nada vai para localStorage, IndexedDB ou service worker.
+- Logout, sessão expirada, troca obrigatória de senha, troca de tenant e desmontagem da área privada limpam tudo e avisam as outras abas. `403 forbidden` por falta de permissão não encerra a sessão.
+- Toda resposta privada leva `Cache-Control: private, no-store`, e o `fetch` usa `cache: no-store`.
+- `GET /api/sync/snapshot` e `/api/sync/changes` aceitam só a sessão por cookie. Cada coleção exige a capacidade de leitura do módulo: o snapshot recusa o pedido inteiro e o feed omite a coleção. O registro de mudanças guarda só metadados.
+- Ficam fora da sincronização: Open Finance, conteúdo de relatório, tokens de API e registros de idempotência.
 
-A cópia no navegador é apenas uma otimização: cada Route Handler revalida a sessão, e cada caso de uso revalida autorização e tenant no servidor. Respostas privadas mantêm `Cache-Control: private, no-store`, e as consultas cliente usam `fetch` com `cache: no-store`. Uma escrita confirmada aplica as mudanças devolvidas em `sync`. Respostas de sessão expirada ou troca obrigatória de senha apagam as entidades e consultas privadas e notificam outras abas; falta de permissão (`403 forbidden`) não descarta uma sessão válida. Logout, desmontagem da área privada e troca de tenant também limpam os dados. Nenhum dado privado vai para localStorage, IndexedDB ou service worker. Ver [arquitetura técnica](arquitetura-tecnica.md#dados-privados-no-navegador).
+Como funciona: [sincronização por entidades](sincronizacao-por-entidades.md).
 
 ## Fornecedores
 
-Polp/Celcoin está disponível apenas em sandbox sintético selecionado no servidor, sem persistir CPF. OpenAI não faz chamadas de produto atualmente. O uso habilitado de IA poderá enviar à OpenAI somente o contexto necessário e autorizado. A brapi recebe consultas de dados públicos de mercado. O adaptador Brevo opera no worker, mas **nenhum fluxo do produto envia e-mail**. Isso não equivale a uma operação integralmente local quando esses serviços forem habilitados.
-
-## Bloqueio de produção privada
-
-Desenvolvimento e homologação usam dados financeiros pessoais sintéticos. Builds otimizados e flags de homologação não detectam se uma pessoa inseriu dados reais. Antes de habilitar uso privado real, é necessário concluir e aceitar:
-
-- IAM/ADC e chaves KMS reais, incluindo rotação, revogação e recuperação;
-- backup/restauração testados junto às chaves, dados e políticas de acesso;
-- limites de retenção, recuperação de falhas e operação dos serviços externos;
-- validação da topologia e das credenciais de produção sem privilégios em web/worker;
-- testes de isolamento em todas as superfícies privadas e revisão do mapeamento físico.
-
-Não alegar proteção contra quem controla integralmente o backend autorizado ou suas permissões de uso das chaves. Decisões e critérios estão em [criptografia e chaves](criptografia-e-chaves.md), [administração/manutenção](administracao-e-manutencao.md) e [entrega e aceite](entrega-e-aceite.md).
+Cada um recebe o mínimo: brapi, só identificadores públicos de ativos; Polp, só dados fictícios do sandbox, sem CPF persistido; OpenAI, nada hoje e, quando habilitada, apenas o contexto autorizado. Nenhum fluxo envia e-mail. Estado atual em [conectores](conectores-externos.md).

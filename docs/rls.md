@@ -1,32 +1,33 @@
 # Row-Level Security (RLS)
 
-RLS é uma barreira adicional de isolamento aplicada pelo PostgreSQL. As tabelas privadas atuais usam políticas com contexto transacional e roles de runtime separadas. A cobertura concreta está nas migrations e nos mapas de [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [worker](worker.md); qualquer tabela nova precisa acrescentar política, grants e testes.
+Barreira do PostgreSQL que complementa a autorização por tenant dos casos de uso (D-24). Não a substitui, não cifra conteúdo e não protege contra quem controla o backend.
 
-## Fluxo de acesso
+## Criar uma tabela privada
 
-1. Better Auth autentica a pessoa; a aplicação identifica o espaço exclusivo e autoriza a ação.
-2. O caso de uso abre uma transação usando role restrita e estabelece o tenant autorizado somente naquela transação.
-3. Consultas também incluem escopo explícito. RLS filtra ou recusa operações inconsistentes com o contexto.
-4. Commit ou rollback encerra o contexto, sem deixá-lo na conexão reutilizada pelo pool.
+1. `tenant_id ... REFERENCES vintilha.tenants(id) ON DELETE CASCADE` (D-49).
+2. Chaves e relações que impeçam referência a outro tenant.
+3. RLS **forçada** e política para cada comando usado, igual à das tabelas vizinhas em `migrations/`.
+4. Grants mínimos para `vintilha_web` e `vintilha_worker`. Tabela financeira não recebe `DELETE`: a remoção é uma lápide (`deletedAt`).
+5. Valor financeiro só na coluna `secret` ([política de cifra](modulos-persistentes.md#política-de-cifra-d-36)). Atualize o mapa.
+6. Coleção que a tela lê entra no mapa lógico `src/modules/sync/contracts/collections.ts` e no físico `src/adapters/postgres/sync-collections.ts`; tabela fora do mapa é recusada.
+7. Inclusão na [exportação integral](exportacao-integral.md), se for dado da pessoa.
+8. Testes de integração com PostgreSQL real e dois tenants: leitura sem filtro, escrita cruzada, atualização, exclusão por cascata, privilégios efetivos, contexto ausente ou inválido, rollback e reuso do pool.
 
-O worker cria uma autorização limitada ao proprietário, tenant e capacidades da tarefa, e revalida elegibilidade antes da persistência. Jobs não têm acesso global. Dados públicos compartilhados, como o catálogo de tickers, ficam em schema próprio sem `tenant_id` e não usam as políticas das tabelas privadas.
+Migração é um arquivo novo, numerado, em `migrations/`. Não altere o SQL de uma já aplicada; em desenvolvimento, apagar dados para mudar o esquema é permitido.
 
-## Roles e administração
+## Como o acesso acontece
 
-- Web e worker usam credenciais separadas, sem superuser, `BYPASSRLS`, ownership das tabelas, DDL ou capacidade de assumir roles administrativas.
-- Migrations e manutenção usam processos e credenciais próprios. A conta admin do aplicativo não é uma credencial do banco.
-- Exclusão de uma conta de acesso, conforme D-49, pode remover o tenant autorizado; as referências financeiras relacionadas são apagadas por `ON DELETE CASCADE`. A role runtime não recebe `DELETE` nas tabelas financeiras.
-- Catálogos, identidade, fila e schemas operacionais exigem grants próprios. Não instalar política genérica em estruturas de terceiros, incluindo pg-boss.
+1. Better Auth autentica; a aplicação identifica o espaço e autoriza a ação.
+2. `TenantDatabase.run` abre a transação com a role restrita, revalida o acesso e define o tenant com `SET LOCAL`.
+3. A consulta também filtra pelo tenant. A RLS recusa o que não combina com o contexto e falha fechada sem ele.
+4. Commit ou rollback encerra o contexto, sem deixá-lo na conexão do pool.
 
-## Limites de segurança
+O worker segue o mesmo caminho, com autorização limitada ao dono e às capacidades da tarefa.
 
-RLS não substitui a autorização dos casos de uso nem cifra conteúdo. AES-256-GCM/envelope protege valores financeiros persistidos; storage e chaves também têm controles próprios. RLS tampouco impede acesso por quem controla o backend autorizado, nem protege schemas sem tenant como se fossem privados.
+## Fora do padrão, de propósito
 
-## Requisitos para novas tabelas
+- `vintilha_market`: dados públicos de bolsa, sem tenant.
+- `vintilha_identity`: usado antes do tenant existir, com grants próprios.
+- `vintilha_jobs` e `vintilha_queue`: estruturas operacionais. Não instale política genérica no schema do pg-boss.
 
-- Toda tabela privada recebe `tenant_id REFERENCES vintilha.tenants(id) ON DELETE CASCADE`, RLS forçada e políticas adequadas a cada comando.
-- Restrições relacionais impedem referências cruzadas entre tenants; a role recebe somente grants necessários.
-- Contexto ausente, inválido, rollback e reuso de pool falham fechados.
-- Testes de integração com PostgreSQL real cobrem pelo menos dois tenants, leitura sem filtro, escrita cruzada, atualização, exclusão e privilégios efetivos.
-
-Não habilitar dados financeiros pessoais reais em produção antes do aceite de [segurança](seguranca-multitenant.md), [operação](administracao-e-manutencao.md) e [recuperação](entrega-e-aceite.md).
+As roles e o que cada processo recebe estão em [administração](administracao-e-manutencao.md#credenciais-por-processo).

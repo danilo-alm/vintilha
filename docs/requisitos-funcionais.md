@@ -1,17 +1,18 @@
 # Requisitos funcionais
 
-Este documento detalha o catálogo RF-01 a RF-30 do [contrato funcional](../agent.md). Todos os requisitos continuam no escopo, mesmo quando a entrega é parcial. O estado e as limitações atuais estão em [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [conectores](conectores-externos.md). Produção privada segue bloqueada pelos [critérios de aceite](entrega-e-aceite.md).
+Este documento detalha o catálogo RF-01 a RF-30 do [contrato do produto](contrato-produto.md). RF-18 a RF-22 estão em [IA, insights e relatórios](ia-insights-relatorios.md), RF-26 em [identidade das instituições](identidade-instituicoes.md) e RF-27 e RF-29 em [operação](operacao.md). Todos os requisitos continuam no escopo, mesmo quando a entrega é parcial. O estado e as limitações atuais estão em [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [conectores](conectores-externos.md). Produção privada segue bloqueada pelos [critérios de aceite](entrega-e-aceite.md).
 
 ## Apresentação pública — RF-23, RF-24 e RF-25
 
-A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio parcial do Vintilha, sem indicadores financeiros no hero ou dados privados do visitante. Usa capturas reais inteiramente fictícias, temas e idiomas equivalentes. O servidor escolhe Entrar (`/login`) ou Abrir meu espaço (`/app`, a visão geral) conforme o acesso existente; destinos administrativos (D-39) e troca obrigatória de senha são preservados pelo resolvedor central. Cadastro público continua fechado; recursos futuros não são anunciados como disponíveis.
+A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por assinatura, sem preço nem oferta enquanto não forem definidos. Usa somas de exemplo e recortes reais do aplicativo com dados inventados, com temas e idiomas equivalentes, e não lê dados privados do visitante. O servidor escolhe a chamada: Criar conta (`/register`), Entrar (`/login`) quando o cadastro está fechado, ou Abrir meu espaço para quem tem sessão, preservando destinos administrativos (D-39) e a troca obrigatória de senha. Recursos futuros não são anunciados como disponíveis.
 
 ## RF-01 — Contas e consolidação
 
 - Criar, editar, favoritar, ordenar e arquivar contas correntes, poupanças, carteiras digitais, dinheiro, investimentos e passivos.
 - Manter instituição, apelido, tipo, moeda, titular/espaço, saldo inicial com data e inclusão nas visões de orçamento e patrimônio.
+- Na interface, a referência de saldo (D-28) chama-se “saldo inicial”. O formulário de lançamento avisa quando a data é anterior a ele, porque o movimento entra no histórico sem mudar o saldo.
 - Diferenciar contas da mesma instituição por apelido, tipo e identificador mascarado, quando disponível. Não exigir número completo de conta.
-- Mostrar saldo informado pela origem com data e saldo calculado pelo tracker; explicar divergências sem substituí-los silenciosamente.
+- Mostrar saldo informado pela origem com data e saldo calculado pelo Vintilha; explicar divergências sem substituí-los silenciosamente.
 - Permitir incluir/excluir contas de uma análise e apresentar visão individual ou consolidada.
 - Arquivar preserva histórico e referências. Remover vínculo externo, arquivar e apagar dados são operações distintas.
 - Conta manual pode ser associada a conta importada com prévia revisão do histórico; não criar automaticamente uma segunda conta para o mesmo produto.
@@ -41,7 +42,7 @@ A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio
 - Não assumir que qualquer Pix é transferência própria; usar conta de destino, titularidade e demais evidências disponíveis, com revisão em caso de dúvida.
 - Aceitar datas diferentes nas duas instituições; manter tarifa cambial ou bancária como despesa separada quando aplicável.
 - Vincular pagamento da fatura à saída da conta e à liquidação da obrigação do cartão. Pagamento parcial precisa reduzir apenas o valor liquidado.
-- Gastos e pagamento da fatura não podem ser somados como duas despesas de consumo. A visão de caixa deve explicar a saída para pagar a fatura.
+- Gastos e pagamento da fatura não podem ser somados como duas despesas de consumo. A visão de caixa deve explicar a saída para pagar a fatura. O pagamento tem indicador próprio (“Pagamentos de fatura”) nos totais, registros e relatórios: não é despesa nem transferência enviada, e não gera aviso de conta fora do recorte.
 - Se uma conta estiver fora do conjunto analisado, explicitar o tratamento da transferência no relatório.
 
 ## RF-04 — Conciliação e fila de revisão
@@ -49,7 +50,7 @@ A [landing pública](landing-publica.md) em `/` apresenta as áreas e o estágio
 - Comparar movimentos e saldo de referência com o registro local para um período e uma conta específicos.
 - Diferenciar pendente, efetivado e conciliado; manter informação da origem e da revisão do usuário.
 - Atualizar o registro correspondente quando um movimento pendente se tornar efetivado, evitando duplicá-lo.
-- Distinguir possível duplicação de ingestão de possível cobrança duplicada pelo estabelecimento. A segunda hipótese não autoriza apagar registros bancários.
+- Distinguir possível duplicação de ingestão de possível cobrança duplicada pelo estabelecimento. A segunda hipótese não autoriza apagar registros bancários. Na primeira, a fila marca qual registro é a cópia (o digitado antes do vindo do banco, nunca um já conciliado) e oferece apagá-lo, com Desfazer.
 - Mostrar candidatos à duplicação com valor, datas, descrição, origem e conta. Permitir manter ambos, associar ou corrigir.
 - Fila única com filtros para categorias incertas, transferências sem par, diferenças de saldo, importações incompletas, recorrências sugeridas e possíveis duplicações.
 - Na conciliação aberta com diferença de saldo, oferecer “Adicionar movimentação” no próprio contexto, usando o formulário completo com a conta conferida fixa. Manter outras contas como destino de transferências, conservar o período e atualizar movimentos/diferença ao salvar. Não assumir que a diferença é o valor de um movimento faltante. “Registrar ajuste” permanece como alternativa.
@@ -106,6 +107,8 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 - Reservar dinheiro para uma provisão ou meta não constitui nova despesa de consumo. Evitar contar a reserva e a despesa final duas vezes.
 - Indicar a base escolhida para gastos de cartão e parcelas, alinhada às visões do RF-05.
 
+- "Livre para gastar" responde quanto resta até o próximo recebimento: saldo das contas correntes, de pagamento e em dinheiro, menos reservas em metas, contas previstas e faturas a pagar, inclusive vencidas. O próximo recebimento não entra. Sem recebimento previsto em 45 dias, o cálculo cobre os próximos 30 dias. Sem saldo conhecido, o valor é ausente e a tela mostra o próximo passo (D-37).
+
 ## RF-08 — Recorrências, assinaturas e agenda
 
 - Cadastrar receitas e despesas recorrentes com valor fixo ou estimado, periodicidade, conta/cartão e próxima ocorrência.
@@ -123,6 +126,7 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 - Mostrar progresso, aporte necessário e impacto de adiar ou antecipar o prazo.
 - Reserva de emergência por valor ou meses de despesas, com definição editável da base de despesas essenciais.
 - Saldo reservado continua no patrimônio e deve ser descontado do disponível para gastar conforme a preferência do usuário.
+- A reserva de emergência mostra quantos meses cobre, a base mensal e sua origem (média ou informada) e quanto da conta ainda não está reservado. O saldo da conta não vira reserva sem um aporte.
 - Evitar atribuir o mesmo saldo a várias metas sem evidenciar a sobrealocação.
 
 ## RF-10 — Projeções e disponível para gastar
@@ -153,6 +157,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Registrar operações, proventos e eventos com proveniência; reconciliar histórico com posição inicial, ajustes manuais e registros externos antes de atualizar a carteira.
 - Separar aportes/resgates de valorização e rendimentos; transferência para investimento não é automaticamente despesa de consumo.
 - Mostrar evolução do patrimônio, alocação e obrigações futuras, sem duplicar ativos registrados também em contas. Preservar os dados dos gráficos de Investimentos e sua leitura por tecnologia assistiva, sem a ação “Ver valores e registros”.
+- A dívida de cartão no patrimônio tem uma única regra (`cardDebtAt`), usada no total de hoje e em cada ponto do histórico: faturas cujo ciclo já começou, com as compras e os pagamentos conhecidos até a data.
 - Registrar principal, saldo devedor, parcelas e encargos de dívidas, distinguindo estimativa de valor informado.
 - Dados para declaração fiscal podem ser organizados/exportados, sem prometer apuração tributária completa nesta definição.
 - O módulo acompanha posições e planejamento; não executa ordens de investimento.
@@ -167,6 +172,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - O CSV do recorte usa a mesma consulta autorizada da interface, com granularidade declarada de operação ou ponta, sinais exatos, status e contexto de filtros. Escapar delimitadores/aspas e neutralizar fórmulas textuais sem alterar valores numéricos. Confirmar o conteúdo sensível mesmo com privacidade visual; CSV parcial não é backup integral.
 - Exportação completa inclui categorias, regras, relações entre transferências, parcelas, metas e referências a anexos; segredos não integram exportações comuns.
 - Relatórios devem ser exportáveis em PDF e em dados tabulares; um documento exportado preserva período, filtros, moeda, base de cálculo e data de geração.
+- O resumo do período traz totais com o período anterior equivalente, categorias, maiores estabelecimentos, orçamentos e cartões. Com seleção de contas, orçamentos e cartões ficam fora, porque não são separados por conta.
 - PDF de extrato e outros formatos de entrada são extensões a avaliar; CSV/OFX são os compromissos iniciais de importação.
 
 ## RF-13 — Espaço pessoal exclusivo, isolamento e acertos
@@ -211,17 +217,22 @@ D-29 define um tenant pessoal exclusivo por usuário, sem colaboração ou parti
 - Permitir revogar acesso e restringir escopo; não expor segredos dos provedores nas respostas.
 - Contratos, protocolos específicos, autenticação e implementação serão definidos na discussão técnica.
 
-
 ## Infraestrutura de e-mail transacional (D-50)
 
 Disponível como infraestrutura de desenvolvimento, sem fluxo do produto autorizado a enviar e-mail. Critérios de aceite: o pedido persiste antes de qualquer envio; destinatário e conteúdo ficam só cifrados e são apagados ao concluir; falhas transitórias têm limite e backoff; reinício do worker não perde mensagens; o painel não mostra destinatário nem conteúdo; nenhum fluxo existente envia e-mail. Ver [e-mail transacional](email-transacional.md).
 
-## RF-28 — Administração do beta fechado (D-39)
+## Cadastro (D-59)
 
-Entregue parcialmente em desenvolvimento: administrador único com e-mail/conta separados e navegação exclusiva, autenticação por e-mail/senha sem MFA obrigatório, bootstrap operacional explícito; cadastro público fechado. O [painel](painel-administrativo.md) cria, consulta, edita, bloqueia, reativa e exclui participantes; também define senhas temporárias, encerra sessões, verifica integrações e consulta a auditoria. Credenciais são entregues pessoalmente, sem envio de e-mail. Senha inicial/temporária exige troca por flag persistente, verificada no servidor antes de páginas, APIs e operações financeiras. Troca exige senha atual e nova diferente, revoga sessões e só então libera novo login. Auditoria sanitizada registra ações concluídas. Sem impersonação ou acesso financeiro administrativo; a exclusão definitiva segue D-49 e apaga o tenant por cascata, sem leitura administrativa. [Procedimentos e limites](administracao-e-manutencao.md); recuperação do próprio administrador, retenção e aceite operacional permanecem pendentes.
+- `/register` pede nome, e-mail e senha de pelo menos 12 caracteres. Cria somente um participante com espaço próprio e vazio e entra em seguida, sem exigir troca de senha. Papel, política ou qualquer campo extra são recusados.
+- Senha igual ao e-mail, montada sobre ele ou com poucos caracteres distintos é recusada. E-mail já usado leva à entrada; cadastros simultâneos com o mesmo e-mail criam uma conta só.
+- Tem limite próprio por hora ([limites](limites-de-requisicao.md)) e fecha por `REGISTRATION`.
+- Pendente antes de publicar: confirmar o e-mail, recuperar a senha, termos de uso e política de privacidade. Sem a confirmação, alguém pode ocupar o e-mail de outra pessoa, e a resposta de e-mail já usado revela que ele tem conta.
 
+## RF-28 — Administração das contas de acesso (D-39)
 
-### Aceite RF-16/RF-17 — sandbox Polp v2 (07/11/2026)
+Administrador único, com e-mail e conta separados, navegação exclusiva em `/admin` e nenhum acesso a finanças. Cria, consulta, edita, bloqueia, reativa e exclui participantes, define senha temporária, encerra sessões, verifica integrações e consulta a auditoria. Senha inicial ou temporária exige troca, verificada no servidor antes de qualquer página ou API. MFA é opcional. Regras, procedimentos e pendências: [administração](administracao-e-manutencao.md).
+
+### Aceite RF-16/RF-17 — sandbox Polp v2
 
 A implementação sandbox oferece consentimento explícito, consulta de instituições/produtos, acompanhamento, prévia, associação/criação de destinos, confirmação, resultado, sync e revogação. Nenhuma entidade financeira é criada antes da confirmação. Idempotência, isolamento, proteção da persistência e preservação de correções se aplicam à primeira importação e ao worker. A janela e a cobertura efetiva aparecem na prévia; campos e produtos ausentes não equivalem a zero.
 

@@ -1,6 +1,6 @@
 # Estratégia de testes
 
-Toda feature ou correção acompanha testes na mesma alteração (D-47). As instruções de execução e cobertura obrigatória estão em [AGENTS.md](../AGENTS.md#testes); este guia descreve a organização da suíte.
+Toda feature ou correção acompanha testes na mesma alteração (D-47). O que testar em cada tipo de mudança e os comandos obrigatórios estão em [AGENTS.md](../AGENTS.md#testes); este guia descreve a suíte e como rodá-la sem perder tempo.
 
 ## Camadas
 
@@ -30,8 +30,18 @@ Não configure repetição automática para esconder instabilidade. Erros de nav
 
 Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído.
 
-## Open Finance sandbox — 07/11/2026
+## Rodar os testes de navegador
 
-`tests/unit/open-finance.test.ts` cobre configuração fechada, prévia sem gravação financeira, associação, confirmação, repetição, preservação de edições e tombstones, pendente→efetivado, conflitos, revogação, backoff e retomada de cursor. `tests/unit/polp-connector.test.ts` exercita REST v2 em loopback, normalização exata, campos ausentes, erro sanitizado, vínculo de recurso, recuperação por referência opaca, cartão e investimentos. O harness E2E injeta o transporte na cópia descartável e exige exatamente uma substituição; mudanças de formatação/bootstrap que impeçam a injeção encerram a preparação. O teste `e2e-polp-transport.test.ts` protege essa fronteira.
+- **Uma execução de E2E por vez na máquina.** Cada uma sobe servidor Next, worker, PostgreSQL, RustFS, Redis e Chromium próprios. Antes de iniciar, confira se outro agente já está rodando.
+- **Agrupe os arquivos na mesma execução.** `tests/e2e/support/global-setup.ts` compila todas as rotas (cerca de 195) antes do primeiro teste e registra `N routes compiled`. Isso leva alguns minutos e se repete a cada execução.
+- Os arquivos rodam em sequência e sem repetição automática.
 
-A seleção `Open Finance|applies the versioned migration repeatedly` em `tests/integration/postgres.test.ts` valida migração, prévia cifrada, RLS com dois tenants, importação de contas/cartões/investimentos, revogação após cascata e sync autônoma do worker com dados novos, mantendo correções manuais. O teste de navegador `tests/e2e/open-finance.test.ts` usa o provedor falso `support/fake-polp.ts`; nenhum teste usa credenciais ou dados bancários reais. A UI também tem testes de componente com catálogos reais pt-BR/en e capturas em celular, tablet e desktop.
+## Armadilhas
+
+- **Nome acessível:** o jsdom não reproduz o nome que o Chrome calcula quando há `sr-only` posicionado. Se o nome importa, confirme em E2E.
+- **Foco, camada modal e animação** só são reais no navegador.
+- **Formatação:** rode prettier só nos arquivos editados. `docs/*.md` está fora do `format:check`, e formatá-los gera ruído no diff.
+
+## Open Finance
+
+As suítes usam provedor falso em loopback. O E2E injeta o transporte (`support/fake-polp.ts`) na cópia descartável e exige exatamente uma substituição: mudar a formatação ou o bootstrap desse trecho interrompe a preparação, e `tests/unit/e2e-polp-transport.test.ts` protege a fronteira. Na integração, use `-t "Open Finance"`.

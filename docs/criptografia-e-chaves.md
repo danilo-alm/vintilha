@@ -1,8 +1,8 @@
 # Criptografia e gestão de chaves
 
-AES-256-GCM e envelope estão implementados para dados sintéticos; Google Cloud KMS está aprovado para produção, mas ainda não tem configuração/aceite operacional. Desenvolvimento e homologação usam provedor local controlado, que não pode ser usado para habilitar dados financeiros pessoais reais. Este documento descreve o modelo atual e as pendências de produção.
+AES-256-GCM com envelope protege valores financeiros, identidade e arquivos. Está implementado e em uso com provedor de chave local, que só vale em desenvolvimento e homologação sintética. O adaptador Google Cloud KMS existe, mas a configuração de produção (projeto, IAM, recuperação) ainda não foi feita nem aceita.
 
-Complementa [segurança multi-tenant](seguranca-multitenant.md), [fundação persistente](fundacao-persistente.md), [módulos persistentes](modulos-persistentes.md) e [configuração](configuracao.md).
+O que é cifrado em cada tabela está em [módulos persistentes](modulos-persistentes.md#política-de-cifra-d-36); o que é protegido fora delas, em [segurança](seguranca-multitenant.md#o-que-é-protegido). Não implemente algoritmo criptográfico próprio.
 
 ## Objetivo e fronteira de confiança
 
@@ -14,10 +14,8 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 
 ## Valores financeiros
 
-Desenvolvimento e homologação explícita com dados sintéticos; não libera produção privada.
-
 - **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: Google Cloud KMS em produção, arquivo local em desenvolvimento/homologação sintética).
-- **Granularidade:** uma DEK por tenant, finalidade e versão. Hoje existe uma finalidade, `values` (valores financeiros, D-36). A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
+- **Granularidade:** uma DEK por tenant, finalidade e versão. Valores financeiros usam `values`; arquivos e e-mail têm finalidades próprias. A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
 - **Envelope de valores (formato 2):** `format`, `algorithm` (`A256GCM`), `keyId`, `nonce`, `tag`, `ciphertext`; sem DEK embutida. AAD: tenant, entidade, finalidade da coleção, versão do registro e ID/finalidade/versão da chave. AAD do wrap da DEK: tenant, finalidade, versão e ID da chave.
 - **Nonce e limites:** nonce aleatório de 96 bits por cifragem; limite conservador de 2³² cifragens por chave (NIST SP 800-38D), muito acima do uso de um tenant pessoal. Não há contador automático.
 - **Cache:** DEKs em claro só na memória do processo, por tenant e ID de chave, por até 5 minutos e no máximo 1.000 entradas; buffers zerados ao sair do cache (melhor esforço). Acerto no cache não chama KMS nem banco; uma falta faz uma consulta à tabela dentro da transação do tenant (RLS) e um `unwrap`. `TenantKeys.clear()` esvazia o cache.
@@ -25,7 +23,10 @@ Desenvolvimento e homologação explícita com dados sintéticos; não libera pr
 - **Falha:** sem chave, a operação falha (`Protection unavailable`) e a transação é desfeita; não há fallback em claro nem leitura vazia.
 - **Código:** interfaces `TenantKeyService` e `DataKeyRegistry` em `src/modules/protection/application/encryption.ts`; serviço `TenantKeys` em `src/adapters/crypto/tenant-keys.ts`; registro PostgreSQL em `src/adapters/postgres/data-keys.ts`; uso em `PostgresStateStore`.
 
-Pendentes: política e comando de rotação periódica, recifragem de valores após comprometimento de uma DEK, rewrap após rotação da KEK, medição real de latência/custo do KMS, ajuste dos parâmetros de cache, arquivos, IAM/ADC, backup e recuperação.
+## Identidade e arquivos
+
+- Registros de identidade usam o formato 1: uma DEK por revisão, embutida e protegida no próprio envelope, com AAD de tenant, registro, finalidade e revisão.
+- Anexos e PDFs são cifrados por inteiro antes do upload, com AAD ligado ao arquivo. PDFs usam o formato 2 e a finalidade de chave `report-files`, com limite de 10 MiB; valores têm limite de 1 MiB. Conteúdo de e-mail usa `email-content`.
 
 ## Interfaces e adaptadores
 
@@ -33,7 +34,6 @@ Pendentes: política e comando de rotação periódica, recifragem de valores ap
 - KeyProvider encapsula proteção/abertura das chaves de dados. Adaptador de produção: Google Cloud KMS, usando biblioteca oficial no servidor.
 - Adaptador local: chave de proteção de desenvolvimento em arquivo montado e restrito, configurado por caminho. Somente dados sintéticos; nunca uma chave fixa no repositório.
 - Repositórios, ObjectStorage e casos de uso passam por essas fronteiras antes de persistir conteúdo privado. SDK de KMS não é chamado por componentes de UI ou regras financeiras.
-- Biblioteca concreta, formato de envelope de arquivo, parâmetros de cache e integrações finais ainda precisam de validação. Não implementar algoritmo criptográfico próprio.
 
 ## Hierarquia e granularidade
 
@@ -44,9 +44,9 @@ Pendentes: política e comando de rotação periódica, recifragem de valores ap
 | Registro de chave | Identificar tenant, propósito, versão, KEK de referência e DEK protegida. | PostgreSQL, com metadados mínimos e acesso controlado. |
 | Envelope de conteúdo | Identificar formato/algoritmo, versão de chave, nonce, tag e ciphertext. | Registro ou objeto correspondente. |
 
-Granularidade aprovada por D-30: DEKs independentes por tenant, propósito e versão; avaliar DEKs próprias para arquivos e seus limites de tamanho/segmentação. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca. Quantidade de KEKs e isolamento de projetos/key rings são decisões operacionais a dimensionar; não é necessário criar uma KEK KMS paga por usuário apenas para ter DEKs independentes.
+Granularidade aprovada por D-30: DEKs independentes por tenant, propósito e versão. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca. Quantidade de KEKs e isolamento de projetos/key rings são decisões operacionais a dimensionar; não é necessário criar uma KEK KMS paga por usuário apenas para ter DEKs independentes.
 
-O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a KEK permanece no serviço. A granularidade foi aprovada pelo usuário; formato, limites e estratégia de arquivos ainda precisam de desenho e validação. [Google Cloud: envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption)
+O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a KEK permanece no serviço. [Google Cloud: envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption)
 
 ## Escrita e leitura
 
@@ -68,7 +68,7 @@ O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a 
 
 ## Integridade e contexto
 
-- AES-GCM exige controle de unicidade do nonce por chave, limites de uso e verificação da tag. CSPRNG, construção e limites serão tratados pela implementação revisada e testada.
+- AES-GCM exige controle de unicidade do nonce por chave, limites de uso e verificação da tag.
 - Associar tenant, ID da entidade, propósito e versão do envelope como dados autenticados adicionais (AAD), com serialização estável e versionada.
 - Metadados consultáveis que afetem a associação/interpretação devem ter integridade verificada contra o payload/envelope antes de seu uso final; avaliar sua inclusão no AAD. Atualizar campos autenticados exige atualizar a proteção correspondente.
 - Contexto do wrap da DEK também vincula tenant, ID da chave, propósito e versão. AAD não é segredo nem autorização; não colocar CPF, valores ou descrições nele.
@@ -116,8 +116,6 @@ O Google distingue rotação de recriptografia dos dados e preserva a necessidad
 - Definir alertas para falhas, uso de chaves fora do padrão e exportações excessivas, sem logar os dados exportados. Regras e limiares serão ajustados ao uso real.
 - Proteger deploy, host, dependências, sessões administrativas, comunicação TLS e acesso ao storage. Esses controles reduzem risco e alcance; não alteram a fronteira de confiança do backend.
 
-## Pendências antes de produção privada
+## Falta antes de dados reais
 
-Formato criptográfico de arquivos; política de rotação periódica e recifragem (a granularidade tenant/finalidade/versão, o formato 2 de valores e o limite de nonce estão implementados em desenvolvimento); ajuste dos parâmetros de cache; recursos Google/IAM/ADC; custos; retenção; recuperação e migração do esquema.
-
-Nenhum recurso Google foi criado nem credencial obtida neste ciclo. As implementações locais estão restritas a dados sintéticos; veja o gate completo em [entrega e aceite](entrega-e-aceite.md).
+Política, comando e agenda de rotação; recifragem após comprometimento de uma DEK e rewrap após rotação da KEK; projeto Google, IAM e ADC; custo e latência medidos do KMS, com ajuste do cache; retenção, backup e recuperação testados. O gate completo está em [critérios de aceite](entrega-e-aceite.md).

@@ -8,57 +8,32 @@ D-38: os logos ficam na própria aplicação, em `public/institutions/`, e valem
 
 Logos em SVG copiados do repositório comunitário [Tgentil/Bancos-em-SVG](https://github.com/Tgentil/Bancos-em-SVG), somente para as 18 instituições deste catálogo. Os arquivos foram mantidos sem alterações e renomeados para identificadores estáveis da aplicação. A presença no repositório não confirma autoria, autorização de uso, atualidade ou caráter oficial; as condições de redistribuição de cada marca não foram verificadas.
 
-| Instituição | Arquivo local | Arquivo de origem no repositório |
-| --- | --- | --- |
-| Banco do Brasil | `public/institutions/bb.svg` | `Banco do Brasil S.A/banco-do-brasil-sem-fundo.svg` |
-| Banco do Nordeste | `public/institutions/bnb.svg` | `Banco do Nordeste do Brasil S.A/Logo_BNB_nome.svg` |
-| Bradesco | `public/institutions/bradesco.svg` | `Bradesco S.A/bradesco com nome.svg` |
-| BTG Pactual | `public/institutions/btg.svg` | `Banco BTG Pacutal/btg-pactual-nome .svg` |
-| C6 Bank | `public/institutions/c6.svg` | `Banco C6 S.A/c6 bank- nome- preto .svg` |
-| Caixa Econômica Federal | `public/institutions/caixa.svg` | `Caixa Econômica Federal/caixa-economica-federal-1.svg` |
-| Inter | `public/institutions/inter.svg` | `Banco Inter S.A/inter.svg` |
-| Itaú | `public/institutions/itau.svg` | `Itaú Unibanco S.A/itau.svg` |
-| Mercado Pago | `public/institutions/mercado-pago.svg` | `Mercado Pago/mercado-pago-nome.svg` |
-| Neon | `public/institutions/neon.svg` | `Neon/header-logo-neon.svg` |
-| Nubank | `public/institutions/nubank.svg` | `Nu Pagamentos S.A/nubank-logo-2021.svg` |
-| PagBank | `public/institutions/pagbank.svg` | `PagSeguro Internet S.A/logo-pagbank.svg` |
-| PicPay | `public/institutions/picpay.svg` | `PicPay/Logo-PicPay -nome .svg` |
-| Safra | `public/institutions/safra.svg` | `Banco Safra S.A/logo-safra-nome.svg` |
-| Santander | `public/institutions/santander.svg` | `Banco Santander Brasil S.A/banco-santander-logo.svg` |
-| Sicoob | `public/institutions/sicoob.svg` | `Sicoob/sicoob-vector-logo.svg` |
-| Sicredi | `public/institutions/sicredi.svg` | `Sicredi/logo-sicred-preto.svg` |
-| XP | `public/institutions/xp.svg` | `XP Investimentos/xp-investimentos-logo-nome.svg` |
+As cores são referências de reconhecimento, não paleta oficial: algumas foram amostradas de favicon. Revalide ativos e condições de uso antes de ampliar a distribuição. A aplicação não carrega marca de servidor externo.
 
-As cores de acento abaixo preservam as referências anteriormente documentadas; algumas foram amostradas de favicon e não representam paleta oficial validada.
+## Catálogo
 
-As cores são referências de reconhecimento, não um manual de marca, e os ícones podem mudar: revalidar ativos e condições de uso antes de ampliar a distribuição. Os cartões não identificam variante comercial; cor decorativa não é controle nem a única identificação. A aplicação não carrega marcas de servidores externos durante o uso. Ver [interface e I18n](interface-i18n.md).
+A lista não é ranking nem promessa de cobertura pela Polp.
 
-## RF-26 — Catálogo inicial proposto
-
-A lista prioriza instituições relevantes para finanças pessoais no Brasil; não é um ranking oficial nem uma promessa de cobertura pela Polp/Celcoin. Inclui bancos, cooperativas, corretoras e instituições de pagamento.
-
-As cores abaixo são referências qualitativas de reconhecimento para orientar a implementação; os logos SVG estão incorporados conforme a tabela acima. Variantes e valores hexadecimais ainda precisam ser conferidos em ativos oficiais ou nos metadados do provedor; não há paleta oficial completa.
-
-| Instituição | Identificação textual/aliases | Referência de cor | Referência para logo e marca |
-| --- | --- | --- | --- |
-| **Nubank** | Nubank, Nu; variantes PF/PJ identificadas separadamente | Roxo; variante Ultravioleta precisa de tratamento próprio | [Nubank](https://nubank.com.br/), [orientação de marca](https://www.blog.nubank.com.br/brand-refresh-como-renovamos-a-identidade-visual-do-nubank/) |
-| Itaú | Itaú, Itaú Unibanco; segmentos por produto | Laranja, com elementos azuis conforme ativo | [Itaú](https://www.itau.com.br/) |
-| Bradesco | Bradesco; segmentos identificados pelo produto | Vermelho | [Bradesco](https://banco.bradesco/) |
-| Banco do Brasil | Banco do Brasil, BB | Amarelo e azul | [Banco do Brasil](https://www.bb.com.br/) |
-| Caixa Econômica Federal | Caixa, Caixa Econômica Federal | Azul e laranja | [Caixa](https://www.caixa.gov.br/) |
-| Santander | Santander Brasil | Vermelho | [Santander](https://www.santander.com.br/) |
-| Inter | Inter, Banco Inter | Laranja | [Inter](https://inter.co/) |
-| C6 Bank | C6, C6 Bank | Preto e neutros; produto pode variar | [C6 Bank](https://www.c6bank.com.br/) |
-| BTG Pactual | BTG, BTG Pactual; banking/investimentos separados | Azul | [BTG Pactual](https://banking.btgpactual.com/) |
-| XP | XP, XP Investimentos | Preto e branco | [XP](https://www.xpi.com.br/) |
-| Mercado Pago | Mercado Pago | Azul-claro | [Mercado Pago](https://www.mercadopago.com.br/) |
-| PicPay | PicPay | Verde | [PicPay](https://picpay.com/) |
-| PagBank | PagBank; nomes legados exigem conferência | Verde | [PagBank](https://pagbank.com.br/) |
-| Neon | Neon | Azul/turquesa | [Neon](https://neon.com.br/) |
-| Sicredi | Sicredi; cooperativa identificável quando disponível | Verde | [Sicredi](https://www.sicredi.com.br/) |
-| Sicoob | Sicoob; cooperativa identificável quando disponível | Verde/turquesa | [Sicoob](https://www.sicoob.com.br/) |
-| Safra | Safra, Banco Safra | Azul-escuro | [Safra](https://www.safra.com.br/) |
-| Banco do Nordeste | Banco do Nordeste, BNB | Vermelho/bordô | [Banco do Nordeste](https://www.bnb.gov.br/) |
+| Instituição | Nomes e variantes | Cor de referência | Arquivo local | Origem no repositório | Site oficial |
+| --- | --- | --- | --- | --- | --- |
+| Nubank | Nubank, Nu; variantes PF/PJ identificadas separadamente | Roxo; variante Ultravioleta precisa de tratamento próprio | `public/institutions/nubank.svg` | `Nu Pagamentos S.A/nubank-logo-2021.svg` | [Nubank](https://nubank.com.br/), [orientação de marca](https://www.blog.nubank.com.br/brand-refresh-como-renovamos-a-identidade-visual-do-nubank/) |
+| Itaú | Itaú, Itaú Unibanco; segmentos por produto | Laranja, com elementos azuis conforme ativo | `public/institutions/itau.svg` | `Itaú Unibanco S.A/itau.svg` | [Itaú](https://www.itau.com.br/) |
+| Bradesco | Bradesco; segmentos identificados pelo produto | Vermelho | `public/institutions/bradesco.svg` | `Bradesco S.A/bradesco com nome.svg` | [Bradesco](https://banco.bradesco/) |
+| Banco do Brasil | Banco do Brasil, BB | Amarelo e azul | `public/institutions/bb.svg` | `Banco do Brasil S.A/banco-do-brasil-sem-fundo.svg` | [Banco do Brasil](https://www.bb.com.br/) |
+| Caixa Econômica Federal | Caixa, Caixa Econômica Federal | Azul e laranja | `public/institutions/caixa.svg` | `Caixa Econômica Federal/caixa-economica-federal-1.svg` | [Caixa](https://www.caixa.gov.br/) |
+| Santander | Santander Brasil | Vermelho | `public/institutions/santander.svg` | `Banco Santander Brasil S.A/banco-santander-logo.svg` | [Santander](https://www.santander.com.br/) |
+| Inter | Inter, Banco Inter | Laranja | `public/institutions/inter.svg` | `Banco Inter S.A/inter.svg` | [Inter](https://inter.co/) |
+| C6 Bank | C6, C6 Bank | Preto e neutros; produto pode variar | `public/institutions/c6.svg` | `Banco C6 S.A/c6 bank- nome- preto .svg` | [C6 Bank](https://www.c6bank.com.br/) |
+| BTG Pactual | BTG, BTG Pactual; banking/investimentos separados | Azul | `public/institutions/btg.svg` | `Banco BTG Pacutal/btg-pactual-nome .svg` | [BTG Pactual](https://banking.btgpactual.com/) |
+| XP | XP, XP Investimentos | Preto e branco | `public/institutions/xp.svg` | `XP Investimentos/xp-investimentos-logo-nome.svg` | [XP](https://www.xpi.com.br/) |
+| Mercado Pago | Mercado Pago | Azul-claro | `public/institutions/mercado-pago.svg` | `Mercado Pago/mercado-pago-nome.svg` | [Mercado Pago](https://www.mercadopago.com.br/) |
+| PicPay | PicPay | Verde | `public/institutions/picpay.svg` | `PicPay/Logo-PicPay -nome .svg` | [PicPay](https://picpay.com/) |
+| PagBank | PagBank; nomes legados exigem conferência | Verde | `public/institutions/pagbank.svg` | `PagSeguro Internet S.A/logo-pagbank.svg` | [PagBank](https://pagbank.com.br/) |
+| Neon | Neon | Azul/turquesa | `public/institutions/neon.svg` | `Neon/header-logo-neon.svg` | [Neon](https://neon.com.br/) |
+| Sicredi | Sicredi; cooperativa identificável quando disponível | Verde | `public/institutions/sicredi.svg` | `Sicredi/logo-sicred-preto.svg` | [Sicredi](https://www.sicredi.com.br/) |
+| Sicoob | Sicoob; cooperativa identificável quando disponível | Verde/turquesa | `public/institutions/sicoob.svg` | `Sicoob/sicoob-vector-logo.svg` | [Sicoob](https://www.sicoob.com.br/) |
+| Safra | Safra, Banco Safra | Azul-escuro | `public/institutions/safra.svg` | `Banco Safra S.A/logo-safra-nome.svg` | [Safra](https://www.safra.com.br/) |
+| Banco do Nordeste | Banco do Nordeste, BNB | Vermelho/bordô | `public/institutions/bnb.svg` | `Banco do Nordeste do Brasil S.A/Logo_BNB_nome.svg` | [Banco do Nordeste](https://www.bnb.gov.br/) |
 
 Também deve ser possível usar qualquer outra instituição e contas sem instituição. O catálogo será ampliado conforme uso real e cobertura do provedor.
 

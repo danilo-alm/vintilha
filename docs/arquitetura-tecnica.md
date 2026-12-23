@@ -4,26 +4,27 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 
 ## Stack
 
-| Área                    | Tecnologia ou decisão                                           | Fronteira                                                                                                 |
-| ----------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Runtime e interface     | Node.js LTS, TypeScript estrito, React, Next.js App Router      | Páginas e Route Handlers são entrypoints; não contêm regras financeiras.                                  |
-| Componentes             | Tailwind CSS, shadcn/ui e Radix                                 | Componentes do produto aplicam o sistema visual e os requisitos de acessibilidade.                        |
-| Formulários e contratos | React Hook Form, Zod                                            | Validar entradas nas fronteiras; domínio mantém tipos próprios.                                           |
-| Localização e tabelas   | next-intl, TanStack Table/Query                                 | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio.                                          |
-| Persistência            | PostgreSQL, Drizzle e migrations SQL versionadas                | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação.                      |
-| Isolamento              | Autorização por tenant e PostgreSQL RLS                         | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md).                                      |
-| Criptografia            | AES-256-GCM e envelope; Google Cloud KMS aprovado para produção | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
-| Fila e processamento    | pg-boss no PostgreSQL                                           | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md).             |
-| Arquivos                | S3 compatível; RustFS local                                     | Anexos e PDFs são cifrados antes de persistir no storage.                                                 |
-| Precisão financeira     | decimal.js e strings decimais nos contratos                     | Não usar ponto flutuante binário para valores financeiros.                                                |
-| Autenticação            | Better Auth                                                     | Sessões e MFA; cadastro público permanece fechado.                                                        |
-| Testes                  | Vitest, PostgreSQL/RustFS descartáveis e Playwright             | Seguir a [estratégia de testes](estrategia-de-testes.md).                                                 |
+| Área | Tecnologia ou decisão | Fronteira |
+| --- | --- | --- |
+| Runtime e interface | Node.js LTS, TypeScript estrito, React, Next.js App Router | Páginas e Route Handlers são entrypoints; não contêm regras financeiras. |
+| Componentes | Tailwind CSS, shadcn/ui e Radix | Componentes do produto aplicam o sistema visual e os requisitos de acessibilidade. |
+| Formulários e contratos | React Hook Form, Zod | Validar entradas nas fronteiras; domínio mantém tipos próprios. |
+| Localização e tabelas | next-intl, TanStack Table/Query | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio. |
+| Persistência | PostgreSQL, Drizzle e migrations SQL versionadas | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação. |
+| Isolamento | Autorização por tenant e PostgreSQL RLS | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md). |
+| Criptografia | AES-256-GCM e envelope; Google Cloud KMS aprovado para produção | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
+| Fila e processamento | pg-boss no PostgreSQL | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md). |
+| Arquivos | S3 compatível; RustFS local | Anexos e PDFs são cifrados antes de persistir no storage. |
+| Precisão financeira | decimal.js e strings decimais nos contratos | Não usar ponto flutuante binário para valores financeiros. |
+| Autenticação | Better Auth | Sessões e MFA; cadastro público pelo caso de uso próprio (D-59). |
+| Testes | Vitest, PostgreSQL/RustFS descartáveis e Playwright | Seguir a [estratégia de testes](estrategia-de-testes.md). |
 
 As versões concretas estão em `package.json` e `package-lock.json`; os arquivos de Compose e o `.env.example` descrevem os ambientes. Dependências externas não autorizam alterar a arquitetura sem decisão registrada.
 
 ## Organização do código
 
 - `src/modules/<módulo>/domain`: entidades, invariantes e cálculos sem acesso a rede, banco ou SDK.
+- `src/modules/<módulo>/contracts`, `commands` e `read-models`: validação, regras de escrita e de leitura, puras e compartilhadas ([código único](sincronizacao-por-entidades.md#código-único-regra-obrigatória)).
 - `src/modules/<módulo>/application`: casos de uso e portas internas; cada operação privada recebe autorização explícita.
 - `src/adapters/`: PostgreSQL/Drizzle, armazenamento, criptografia, filas e APIs externas.
 - `src/bootstrap/`: composição de adaptadores e serviços para web e worker.
@@ -37,26 +38,18 @@ O domínio depende de interfaces internas, nunca de Drizzle, PostgreSQL, pg-boss
 
 Web e worker usam roles restritas. Migrations, bootstrap e manutenção usam processos e credenciais separados. Nenhuma configuração normal pode elevar `DATABASE_URL` para uma role administrativa. Toda nova tabela com `tenant_id` referencia `vintilha.tenants(id) ON DELETE CASCADE`, declara política/grants apropriados e recebe testes de integração.
 
-D-36 determina que somente valores financeiros sejam cifrados. Datas financeiras, categorias, nomes, descrições e demais metadados ficam em colunas legíveis para consulta. Valores, saldos, limites, custos, quantidades e agregados financeiros não ficam em claro. O backend autorizado pode decifrar; não há promessa de E2EE. Veja [segurança multi-tenant](seguranca-multitenant.md).
+O que é cifrado e o que fica legível: [segurança multi-tenant](seguranca-multitenant.md#o-que-é-protegido).
 
-## Dados privados no navegador
+## Dados no navegador
 
-O layout autenticado de `/app` mantém, **somente na memória da aba** e com escopo no tenant autorizado, uma cópia das entidades sincronizadas (D-54/D-55; ver [sincronização por entidades](sincronizacao-por-entidades.md)). Cada tela declara as coleções que lê: `GET /api/sync/snapshot` busca só as que ainda faltam, e `GET /api/sync/changes` traz as mudanças de outras abas, dispositivos e do worker ao focar a aba, ao voltar a rede e a cada 30 segundos com a aba visível. As telas calculam com os mesmos modelos de leitura puros do servidor, por seletores memorizados pelas revisões das coleções; o skeleton aparece só enquanto as coleções exigidas não chegaram. O detalhe de relatório continua lido online pela sua rota, num `QueryClient` do TanStack Query também só em memória, porque o conteúdo (`document`) não é sincronizado.
-
-As leituras passam por Route Handlers que validam a sessão e pelos casos de uso que revalidam autorização e tenant. As respostas mantêm `Cache-Control: private, no-store`, e os `fetch` do navegador usam `cache: no-store`. Toda rota privada de escrita responde por `privateHttp`, que acrescenta `sync` (mudanças confirmadas e cursor) à resposta; o cliente aplica essas mudanças ou, quando a resposta vem sem elas, lê o feed, e relê as leituras online visíveis (`confirmWrite`). O teste `tests/unit/private-writes.test.ts` impede uma rota de escrita fora de `privateHttp`. A interface não aplica escritas de forma otimista.
-
-A cópia não persiste em localStorage, IndexedDB nem service worker. Sair da conta, desmontar a área privada, trocar de tenant ou detectar sessão expirada limpa as entidades e as consultas; avisos entre abas também descartam os dados e encaminham a tela para login ou troca de senha. Respostas `403 forbidden` por falta de permissão não são tratadas como sessão expirada. Veja [segurança multi-tenant](seguranca-multitenant.md).
+As telas de `/app` calculam no navegador, a partir de entidades mantidas só na memória da aba, com os mesmos modelos de leitura do servidor. Como funciona: [sincronização por entidades](sincronizacao-por-entidades.md). O que pode ficar no navegador e quando é limpo: [segurança](seguranca-multitenant.md#dados-no-navegador).
 
 ## Integrações e jobs
 
-Todos os fornecedores ficam atrás de conectores internos. Atualmente, a brapi fornece dados públicos de mercado com cache compartilhado; Polp (Open Finance via API v2/Celcoin) tem integração exclusivamente sandbox; OpenAI ainda não faz chamadas de produto. O adaptador Brevo está disponível no worker, mas nenhum fluxo está autorizado a enviar e-mail. Open Finance em desenvolvimento/homologação usa sandbox Polp, selecionado no bootstrap por configuração fechada; consentimento e prévia precedem a confirmação inicial, e o worker aplica a mesma importação idempotente. Produção real permanece bloqueada; testes automatizados usam servidor falso em loopback. Consulte [conectores](conectores-externos.md), [mercado](dados-de-mercado.md), [Open Finance](open-finance.md) e [e-mail](email-transacional.md).
+Todo fornecedor fica atrás de um conector interno, com a implementação em `src/adapters/connectors` e a escolha em `src/bootstrap`. O estado de cada um está em [conectores](conectores-externos.md).
 
 Jobs precisam ser idempotentes, carregar somente referências e metadados mínimos e revalidar autorização no tenant. Falhas e diagnósticos não podem incluir segredos, tokens ou conteúdo financeiro. PDF é renderizado pelo worker com Chromium e salvo cifrado; o download entrega somente artefato pronto.
 
 ## Ambientes
 
-- **Desenvolvimento:** Compose com web, worker, PostgreSQL, RustFS e Redis, volumes persistentes e bootstrap operacional separado. Use [ambiente de desenvolvimento](ambiente-desenvolvimento.md).
-- **Homologação:** Compose isolado, builds otimizados, infraestrutura própria e dados pessoais sintéticos. As flags de homologação permitem o runtime privado e KEK local, mas não classificam os dados. Use [ambiente de homologação](ambiente-homologacao.md).
-- **Produção:** serviços externos para PostgreSQL e storage, sem fallback para serviços locais. O uso financeiro privado só poderá ser habilitado após o aceite operacional e de recuperação; a aprovação do desenho de KMS não equivale à configuração/validação de produção.
-
-Configuração, credenciais e comandos operacionais estão em [configuração](configuracao.md) e [operação self hosted](operacao-self-hosted.md). Não versionar `.env` real, senhas, chaves ou dados pessoais.
+[Desenvolvimento](ambiente-desenvolvimento.md) e [homologação](ambiente-homologacao.md) têm Compose próprio, com todos os serviços e só dados sintéticos. [Produção](operacao.md) usa PostgreSQL e storage externos, sem alternativa local, e hoje serve apenas o site público. Variáveis em [configuração](configuracao.md).

@@ -1,12 +1,12 @@
-# Capturas sintéticas da landing — 04/11/2026
+# Capturas sintéticas da landing
 
-Estas imagens substituem as capturas anteriores, em que o usuário apontou baixa definição. A causa era a densidade: os arquivos tinham 1280 × 800, 768 × 1024 e 390 × 844 pixels (densidade 1) e ainda passavam pelo otimizador de imagens, então cada pixel era esticado em telas de alta densidade. As novas imagens são capturadas em densidade nativa 2 ou 3.
+Recortes de componentes reais do aplicativo para a página pública. Substituem as telas inteiras de 04/11/2026, que mostravam a interface anterior e ficavam ilegíveis quando reduzidas.
 
 ## Dataset
 
 `synthetic-data.json` contém apenas dados inventados para a autoria das imagens públicas e declara isso em `classification`. Cobre cerca de seis meses até a data de referência, para que visão geral, faturas, orçamentos, agenda, metas, investimentos e fila de revisão apareçam preenchidos.
 
-- **Identificação:** dois tenants, um por idioma, com e-mails `@synthetic.invalid` e nomes exibidos "Exemplo sintético" e "Synthetic example". Notas e fontes de cotação levam a marca sintética. Os nomes visíveis são plausíveis, sem sufixo: quem identifica a imagem como sintética é a legenda da landing.
+- **Identificação:** dois tenants, um por idioma, com e-mails `@synthetic.invalid` e nomes exibidos "Exemplo sintético" e "Synthetic example". Notas e fontes de cotação levam a marca sintética. Os nomes visíveis são plausíveis, sem sufixo, e a landing não diz que os dados são de exemplo.
 - **Idiomas:** textos digitados têm versões pt-BR e inglês, e cada idioma é capturado no próprio tenant. Nomes próprios inventados, como "Mercado Alvorada", são iguais nos dois. Valores e moeda da conta também: trocar o idioma não transforma uma conta brasileira em estrangeira.
 - **Nada real:** sem pessoas, CPF, telefone ou número de conta. Estabelecimentos, fundos e ativos são inventados, sem ticker. `institutionId` é sempre nulo, para que material público não sugira parceria com bancos (D-38); por isso as telas mostram "Sem instituição / outra" e o ícone neutro.
 - **Variedade:** nomes curtos e longos, centavos, valores pequenos e grandes, conta em dólar com taxa informada, campos opcionais presentes e ausentes, parcelas em andamento, faturas pagas e abertas, estorno, transferências próprias, venda de ativo e proventos.
@@ -19,13 +19,12 @@ Os valores não representam projeção, rentabilidade ou recomendação financei
 Na raiz do checkout, com as dependências do projeto, Docker e Chrome disponíveis:
 
 ```sh
-npm run build
-node --import tsx scripts/capture-product.mts
+npm run capture:landing
 ```
 
-O [utilitário de autoria](../../scripts/capture-product.mts) exige um build anterior com a fonte Inter real, ignora conexões e credenciais existentes e não carrega `.env`. Ele cria PostgreSQL descartável em tmpfs com porta aleatória somente em loopback, aplica as migrations com uma role operacional separada, provisiona as identidades `@synthetic.invalid` em tenants próprios e faz login Better Auth. Toda criação financeira passa pelos endpoints privados autorizados, com a role web restrita e RLS preservado.
+O [utilitário de autoria](../../scripts/capture-product.mts) ignora conexões e credenciais existentes e não carrega `.env`. Ele cria PostgreSQL descartável em tmpfs com porta aleatória somente em loopback, aplica as migrations com uma role operacional separada, provisiona as identidades `@synthetic.invalid` em tenants próprios e faz login Better Auth. Toda criação financeira passa pelos endpoints privados autorizados, com a role web restrita e RLS preservado.
 
-A aplicação financeira continua bloqueada no bundle de produção. Para capturar os módulos privados sem mudar essa proteção, o servidor de autoria usa o runtime de desenvolvimento/teste numa cópia temporária com lista de permissão. O modo `VINTILHA_E2E_LOCAL_INTER=true` extrai do CSS de produção a face Latin Inter variável, copia os mesmos bytes WOFF2 e troca somente o transporte Google → `next/font/local` no layout copiado. O layout do repositório, os dados e os controles de autenticação/RLS não mudam.
+O servidor de autoria usa o runtime de desenvolvimento numa cópia temporária com lista de permissão. A IBM Plex Sans é baixada pelo `next/font`, como no build, então a captura precisa de rede.
 
 Chaves e senhas são aleatórias, temporárias e ausentes de dataset, imagens e manifesto. Navegador, servidor, chaves, diretório e container são encerrados ou removidos ao final. Não há seed, rota de demonstração ou endpoint sintético no runtime do produto. O Compose e os volumes de desenvolvimento não são usados.
 
@@ -33,49 +32,30 @@ Para iterar sem tocar em `public/product`, defina `CAPTURE_OUTPUT=<diretório>` 
 
 ## Arquivos
 
-[captures.json](captures.json) registra cada arquivo com tela, idioma, tema, viewport, densidade, pixels, bytes e SHA-256. O diretório `public/product/` contém exatamente esses arquivos; `tests/unit/product-captures.test.ts` confere essa igualdade e os mínimos de largura abaixo.
+[captures.json](captures.json) registra cada arquivo com tela, idioma, tema, viewport, densidade, pixels, bytes e SHA-256. `public/product/` contém exatamente esses arquivos, e `src/components/landing/captures.json` guarda as medidas que a página reserva. `tests/unit/product-captures.test.ts` confere as três coisas.
 
-| Arquivo                              | Viewport CSS                    | Densidade | Pixels      |
-| ------------------------------------ | ------------------------------- | --------- | ----------- |
-| `{tela}-{idioma}-{tema}.webp`        | 1280 × 800                      | 2         | 2560 × 1600 |
-| `{tela}-{idioma}-{tema}-1280.webp`   | derivado por redução (lanczos3) | 1         | 1280 × 800  |
-| `{tela}-{idioma}-{tema}-tablet.webp` | 768 × 1024                      | 2         | 1536 × 2048 |
-| `{tela}-{idioma}-{tema}-mobile.webp` | 390 × 844                       | 3         | 1170 × 2532 |
+| Arquivo | Largura da tela | Densidade |
+| --- | --- | --- |
+| `{tela}-{idioma}-{tema}-wide.webp` | 820 px | 2 |
+| `{tela}-{idioma}-{tema}-phone.webp` | 390 px | 3 |
 
-| Tela               | Rota                                                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `overview-private` | `/app`, com **Ocultar valores** ligado pelo botão real da barra superior                                          |
-| `overview`         | `/app`                                                                                                            |
-| `accounts`         | `/app/accounts`                                                                                                   |
-| `cards`            | `/app/cards`                                                                                                      |
-| `card-detail`      | `/app/cards/[id]` do primeiro cartão                                                                              |
-| `transactions`     | `/app/transactions`                                                                                               |
-| `budgets`          | `/app/planning/budgets?month=` do mês anterior, porque nos primeiros dias do mês os orçamentos ficam quase vazios |
-| `goals`            | `/app/planning/goals`                                                                                             |
-| `investments`      | `/app/investments`                                                                                                |
-| `review`           | `/app/review`                                                                                                     |
+| Tela | Recorte |
+| --- | --- |
+| `free` | Bloco noite da visão geral: mês, contas e “Livre para gastar” |
+| `month` | “Resultado do mês”, na visão geral |
+| `invoices` | As duas próximas faturas futuras do primeiro cartão |
+| `budgets` | Orçamentos do mês anterior, porque no começo do mês eles ficam quase vazios: o que passou do limite e os primeiros dentro dele, com o título de cada grupo (três cartões na largura maior, dois no celular) |
+| `goals` | A meta da viagem, com o aporte mensal sugerido |
+| `net-worth` | “Evolução do patrimônio” |
 
-## Codificação
-
-As capturas em densidade nativa usam WebP **sem perdas** (`lossless`, `effort` 6). A derivada `-1280` usa WebP com perdas (qualidade 90, `smartSubsample`, `effort` 6).
-
-Foram comparadas 24 imagens em inglês escuro, medindo o tamanho e olhando texto colorido a 100%. Nas imagens em densidade nativa, sem perdas ficou menor que a qualidade 90 em todos os casos (por exemplo, 105 KB contra 177 KB em Orçamentos no desktop) e preserva todo pixel. Isso ocorre porque interface em alta densidade tem grandes áreas de cor uniforme. Na derivada ocorre o contrário: a redução suaviza as bordas e sem perdas fica maior (102 KB contra 76 KB), então ela continua com perdas.
+As imagens usam WebP sem perdas: em interface de alta densidade ele fica menor que a qualidade 90 e preserva todo o texto.
 
 ## Guardas da captura
 
-Antes de cada imagem, o utilitário espera o título, a remoção de `[data-page-skeleton]`, um registro específico da rota, idioma, tema, `document.fonts.ready`, a face Inter carregada e aplicada e os gráficos desenhados. Ele usa movimento reduzido e verifica que não há overflow horizontal global. O screenshot só é aceito quando dois quadros consecutivos são idênticos. Uma destas condições reprova o lote:
+Antes de cada imagem, o utilitário espera o título, a remoção de `[data-page-skeleton]`, idioma, tema, a IBM Plex Sans carregada, os gráficos desenhados e o componente visível. Usa movimento reduzido, verifica que não há rolagem horizontal e só aceita dois quadros consecutivos idênticos. Exceção JavaScript, erro de console ou erro apontado pelo Next reprovam o lote. O aviso de desenvolvimento do Next sai da imagem, e o que envolve o componente fica transparente, para os cantos terem a cor da página. O componente e os pixels não são editados.
 
-- exceção JavaScript ou erro de console;
-- sobreposição de desenvolvimento do Next visível;
-- em `overview-private`, qualquer texto visível, inclusive em SVG, que pareça valor monetário ou percentual, ou qualquer dígito em gráfico.
+## Limitações
 
-Nada é ocultado por CSS nem editado nos pixels.
-
-## Verificação e limitações
-
-Lote final de 04/11/2026: 160 arquivos, 11,6 MB, sem exceção JavaScript, erro de console ou sobreposição do Next. As 12 capturas nativas de `overview-private` passaram pela verificação de texto financeiro; as 4 derivadas vêm delas. Folhas de contato em `test-results/product-contact-{idioma}-{tema}.png`, ignoradas pelo Git, cobrem toda a matriz, exceto as derivadas `-1280`.
-
-- São imagens estáticas de um produto em desenvolvimento, não demonstração interativa nem liberação para dados reais.
-- Sem instituições, os cards mostram "Sem instituição / outra" e o ícone neutro, em vez da identidade de banco que o produto oferece.
-- Telas com data refletem o calendário da captura. Em `overview` e `overview-private`, o mês corrente tinha 4 dias, com poucas despesas no período e comparação contra os mesmos dias do mês anterior.
-- O bloco Insights mostra "Serviço indisponível", que é o estado real sem IA ativa (D-41). O mesmo aviso aparece em Atualizar cotações, na tela de Investimentos.
+- As datas seguem o calendário do dia da captura. Refazer as imagens muda valores e meses. O utilitário termina com erro e a lista dos valores de `Landing.screens` que não estão mais na tela; as imagens já foram salvas, falta atualizar os textos alternativos. Os meses citados precisam de conferência manual.
+- O segundo cartão vence no dia 28 para que quase sempre haja fatura a pagar em `free`. Capturada depois do dia 28, a tela perde a linha “Faturas a pagar”, e a frase de `Landing.screens.free` precisa mudar.
+- Sem instituições, os componentes mostram o ícone neutro em vez da identidade do banco.

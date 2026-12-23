@@ -16,7 +16,7 @@ A brapi informa que, em intervalos diários, `open/high/low/close` "podem vir aj
 
 ## Regras de cadastro e cotação (D-52)
 
-A documentação da brapi foi consultada em **06/11/2026**; as fontes constam ao final desta página. [Histórico v2](https://brapi.dev/docs/acoes/historico), [cotação v2](https://brapi.dev/docs/acoes/cotacao), [lista de tickers v2](https://brapi.dev/docs/tickers), [lista v1](https://brapi.dev/docs/acoes/list), [cotação v1](https://brapi.dev/docs/acoes), [cotação de criptomoedas](https://brapi.dev/docs/criptomoedas), [lista de criptomoedas](https://brapi.dev/docs/criptomoedas/available) e [preços e planos](https://brapi.dev/pricing).
+Fontes da brapi, consultadas em 06/11/2026: [Histórico v2](https://brapi.dev/docs/acoes/historico), [cotação v2](https://brapi.dev/docs/acoes/cotacao), [lista de tickers v2](https://brapi.dev/docs/tickers), [lista v1](https://brapi.dev/docs/acoes/list), [cotação v1](https://brapi.dev/docs/acoes), [cotação de criptomoedas](https://brapi.dev/docs/criptomoedas), [lista de criptomoedas](https://brapi.dev/docs/criptomoedas/available) e [preços e planos](https://brapi.dev/pricing).
 
 ### O que a brapi confirma e o que não confirma
 
@@ -47,7 +47,7 @@ A documentação da brapi foi consultada em **06/11/2026**; as fontes constam ao
 | Camadas | `src/adapters/market-data/redis-cache.ts`, `src/adapters/postgres/market-archive.ts` | `MarketFastCache` e `MarketArchive` |
 | Caso de uso | `src/modules/investments/application/market.ts` | `InvestmentMarket`: autoriza no tenant, resolve o ativo e registra cotações |
 | Composição | `src/bootstrap/market-data.ts`, `src/bootstrap/application.ts` | Escolhe provedor e camadas a partir do ambiente |
-| HTTP | `GET /api/investments/assets/[id]/market`, `GET /api/investments/tickers`, `POST /api/investments/market-quotes` | Sessão, origem e erros pelo contrato comum. A antiga `POST /api/external/quotes`, que repassava tickers sem cache, foi removida |
+| HTTP | `GET /api/investments/assets/[id]/market`, `GET /api/investments/tickers`, `POST /api/investments/market-quotes` | Sessão, origem e erros pelo contrato comum. |
 
 Domínio e casos de uso não conhecem a brapi. Trocar de provedor é escrever outro adaptador da mesma porta. `source` identifica a origem de cada número guardado, e o cache separa as fontes pela chave.
 

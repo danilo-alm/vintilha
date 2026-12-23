@@ -4,11 +4,11 @@ Detalha RF-18 a RF-22. OpenAI é o provedor inicial escolhido, mas o adaptador a
 
 ## RF-22 — Configuração e controle
 
-- O proprietário configura a chave no ambiente seguro da instalação, consulta seu estado, substitui e remove o acesso. A interface não retorna o segredo completo após o cadastro.
-- A configuração inicial de servidor usa `.env`/ambiente; gestão de BYOK por tenant continua pendente. Credenciais persistidas usam o [modelo envelope/KMS](criptografia-e-chaves.md) com implementação ainda a validar. Nenhuma credencial global concede acesso financeiro a qualquer tenant.
+- O dono do serviço configura a chave no ambiente do servidor. A interface mostra só o estado, nunca o segredo.
+- Chave própria por cliente não está definida. Credencial persistida usaria o [modelo envelope/KMS](criptografia-e-chaves.md). Nenhuma credencial global concede acesso financeiro a qualquer tenant.
 - Chamadas à OpenAI partem do servidor; não expor a chave no navegador, aplicativo cliente, URL, logs ou exportações.
 - Casos de uso e ferramentas acessam o contrato interno, sem importar SDK, tipos ou endpoints OpenAI diretamente. Traduzir respostas/erros no adaptador e autorizar tenant antes de consultar dados.
-- Antes de ativar, informar que o contexto financeiro necessário será enviado à OpenAI. Hospedar o tracker localmente não torna esse processamento local.
+- Antes de ativar, informar que o contexto financeiro necessário será enviado à OpenAI.
 - Permitir ativar/desativar separadamente categorização assistida, chat, insights narrativos e relatórios por IA.
 - Oferecer limite de uso do aplicativo, confirmação para tarefas maiores, consumo estimado e histórico de operações. Estimativa local não substitui o faturamento do provedor.
 - Informar falhas de chave, indisponibilidade, limite e permissão em linguagem útil, preservando o contexto da tarefa para nova tentativa.

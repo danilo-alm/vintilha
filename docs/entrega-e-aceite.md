@@ -25,4 +25,13 @@ As camadas e comandos de validação obrigatórios estão na [estratégia de tes
 - Operação, retenção, logs sanitizados, alertas, restauração e resposta a falhas aceitos pelo operador.
 - Condições atuais dos provedores e eventual uso comercial confirmados para cada integração que será habilitada.
 
-A homologação não substitui esse gate. `VINTILHA_HOMOLOGATION` e `VINTILHA_SYNTHETIC_DATABASE` habilitam o runtime privado com chave local naquele Compose; não verificam nem classificam os dados inseridos.
+A homologação não substitui esse gate: as flags dela não verificam os dados inseridos.
+
+## Antes de publicar e vender
+
+Além do gate acima, ainda faltam:
+
+- Confirmação de e-mail e recuperação de senha, que dependem de o dono autorizar o envio (D-50, D-59).
+- Termos de uso e política de privacidade.
+- Preço, planos, forma de pagamento e eventual período de teste, ainda não decididos (D-58). Nenhum texto promete algo sobre isso.
+- Termos da brapi validados para um serviço pago (D-53), e condições da Polp antes de oferecer Open Finance.

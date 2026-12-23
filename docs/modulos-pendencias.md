@@ -1,15 +1,13 @@
 # Módulos complementares
 
-Estado atual dos módulos que complementam [saldos, lançamentos, cartões, planejamento e investimentos](modulos-persistentes.md). O escopo integral continua em [requisitos funcionais](requisitos-funcionais.md). Tudo permanece restrito a dados sintéticos em desenvolvimento/homologação; produção privada depende do [aceite operacional](entrega-e-aceite.md).
-
-Polp/Celcoin tem consentimento, prévia, confirmação e sync no sandbox configurado no servidor. OpenAI ainda não faz chamadas de produto. brapi fornece dados públicos de mercado. O worker processa agendas, notificações, relatórios e PDFs; nenhum fluxo envia e-mail.
+O que está implementado além de [saldos, lançamentos, cartões, planejamento e investimentos](modulos-persistentes.md), as escolhas provisórias e o que falta. O requisito completo está em [requisitos funcionais](requisitos-funcionais.md). Funciona com dados sintéticos; dados reais dependem do [aceite](entrega-e-aceite.md).
 
 ## Estado atual
 
 | Área | Requisito | Rotas | Estado |
 | --- | --- | --- | --- |
 | Contas e análise de taxas | RF-01 | `/app/accounts`, `/app/accounts/rates` | Ordenação, identificador mascarado, comparação entre saldo informado/calculado e análise de várias contas |
-| Organização e movimentações | RF-02/03 | `/app/transactions`, `/app/organization` | Edição em lote com prévia, desfazer, anexos, regras, categorias/tags, ajustes, reembolsos e associação de transferências |
+| Organização e lançamentos | RF-02/03 | `/app/transactions`, `/app/organization` | Edição em lote com prévia, desfazer, anexos, regras, categorias/tags, ajustes, reembolsos e associação de transferências |
 | Conciliação | RF-04 | `/app/reconciliation`, `/app/review` | Conferência por conta/período, ajustes com prévia e justificativa, registros protegidos e fila de revisão |
 | Cartões | RF-05 | `/app/cards` | Compras, estornos, faturas, parcelamento, rotativo e revisão de fechamento sem reescrever faturas confirmadas |
 | Visão geral | RF-06 | `/app` | Resumo de períodos, faturas, agenda, orçamento, metas, patrimônio e itens para revisar |
@@ -19,14 +17,13 @@ Polp/Celcoin tem consentimento, prévia, confirmação e sync no sandbox configu
 | Acertos | RF-13 | `/app/sharing` | Divisões, obrigações entre pessoas, pagamentos parciais, sem inflar receitas/despesas |
 | Multimoeda | RF-14 | Contas e câmbio | Valores originais, conversão com taxa/fonte/data e variação cambial explícita |
 | Notificações | RF-15 | `/app/notifications` | Central, preferências, agrupamento, revisão de hipóteses e contador atualizado pelo servidor |
-| Relatórios | RF-21 | `/app/reports` | Relatórios interativos/exportáveis, fechamento periódico, agendamento e PDF |
+| Relatórios | RF-21 | `/app/reports` | Relatórios interativos/exportáveis com o período anterior equivalente, fechamento periódico, agendamento e PDF |
+| Cadastro e acesso | RF-28 | `/register`, `/login` | Cadastro aberto que cria só participante (D-59), [limites de tentativa](limites-de-requisicao.md) e verificação em duas etapas opcional |
 | Conta | RF-25/28 | `/app/settings` | Dados de acesso, senha, verificação em duas etapas e [tokens de API](api-publica.md) |
 | API e MCP | RF-30 | `/api/v1/*`, `/api/mcp` | Leitura autorizada, tokens com escopo e revogação |
-| Conectores | RF-16 a 20, 22 | `/app/connections`, `/app/assistant` | Polp sandbox com prévia/confirmação e sync; produção real bloqueada. OpenAI indisponível por falta de adaptador |
+| Conectores | RF-16 a 20, 22 | `/app/connections`, `/app/assistant` | Polp sandbox com prévia/confirmação e sync; produção real bloqueada. OpenAI indisponível por falta de adaptador. Serviço desligado some do menu ([interface](interface-i18n.md#acessibilidade-e-estados)) |
 
 ## Persistência e proteção
-
-As tabelas financeiras usam D-36: valores em envelope e metadados consultáveis em colunas legíveis. RLS é forçada; web/worker usam roles restritas, sem remoção física direta. Remoções de coleção gravam lápides (`deletedAt`), preservando relações e envelopes.
 
 Anexos são cifrados por inteiro com a DEK do tenant antes do object storage, com AAD vinculado ao arquivo. O tipo declarado deve corresponder à assinatura real.
 
@@ -60,10 +57,11 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 
 ## O que falta
 
-- Validar cobertura real Polp, jornada regulatória completa, termos, custos e limites. Adaptador e sincronização sandbox implementados; usar apenas dados sintéticos até o aceite de produção.
-- Implementar chamadas de produto para IA e decidir consentimento, configuração e limites de uso.
-- Concluir operação de produção: KMS/IAM, backup/restauração, retenção e recuperação, conforme [critérios de aceite](entrega-e-aceite.md).
-- Definir limites de requisição por token antes de expor a API fora do ambiente restrito.
-- Provisionar QR para configuração de verificação em duas etapas; atualmente a chave é copiada manualmente.
-- Ampliar resolução dos conflitos de sobreposição: a prévia já associa destinos locais e sinaliza duplicidades/alterações para revisão, sem sobrescrever correções.
-- Validar procedência das bandeiras de cartão; até lá, usar texto sem logotipo.
+- Open Finance real: cobertura, jornada regulatória, termos, custos e limites da Polp ([gates](open-finance.md#cobertura-conservadora-e-pendências-de-produção)).
+- Chamadas de IA: adaptador, consentimento, configuração e limites de uso ([IA](ia-insights-relatorios.md)).
+- Cobrança da assinatura: preço, planos e meio de pagamento em aberto (D-58).
+- Confirmação de e-mail, recuperação de senha, termos de uso e política de privacidade, antes de publicar (D-59).
+- Operação de produção: KMS/IAM, backup, restauração e retenção ([aceite](entrega-e-aceite.md)).
+- Avisos em tempo real por SSE ([fase 5](sincronizacao-por-entidades.md#eventos-em-tempo-real)).
+- QR para configurar a verificação em duas etapas; hoje a chave é copiada.
+- Procedência das bandeiras de cartão; até lá, texto sem logotipo.

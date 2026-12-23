@@ -1,39 +1,60 @@
-# Landing pública
+# Landing, cadastro e login
 
-A rota `/` apresenta o produto sem consultar nem revelar dados financeiros de quem visita. O acesso continua fechado: a landing encaminha para o login, não cria contas e não habilita o uso de dados reais em produção.
+As três telas públicas: `/` apresenta o produto, `/register` cria a conta e `/login` abre o espaço. Nenhuma consulta nem revela dados financeiros de quem visita. O serviço será pago, por assinatura, e o preço ainda não foi definido (D-58); a página continua fora de indexação.
 
-## Conteúdo
+## A ideia
 
-A página explica as tarefas centrais do Vintilha: localizar o dinheiro, entender compromissos e disponibilidade, acompanhar mudanças e decidir o que revisar.
+A página é uma conta: abre com a soma, mostra de onde vem cada parcela e fecha com o traço duplo. Ela usa o mesmo desenho do aplicativo ([design da interface](redesign-interface.md)): papel, tinta e violeta só para ação.
 
-- Hero com benefício verificável, estado do beta, CTA e captura da visão geral com valores ocultos.
-- Seções de contas, cartões, planejamento, análise e investimentos, identificadas como parciais quando aplicável.
-- Resumo de regras brasileiras, proteção e limites atuais do produto.
-- FAQ sobre acesso, dados, integrações, dispositivos e preço; sem promessas de cobertura ou resultados.
-- Capturas marcadas como dados sintéticos. Não usar depoimentos, contagens de clientes, métricas inventadas ou imagens de terceiros como se fossem produto.
+O azul-noite da marca (superfície `night`) marca onde a conta é feita: barra e abertura, regras brasileiras, fechamento e rodapé. O papel fica para as telas reais e para a leitura, com um fio de tinta entre seções vizinhas. A faixa traz os próprios tokens; no tema escuro ela é mais clara que a página, para continuar visível.
 
-A marca e os controles de idioma e tema seguem [I18n e identidade visual](interface-i18n.md). O conteúdo tem cobertura equivalente em pt-BR e inglês.
+Cada seção se entende pela conta ou pela imagem: um título e no máximo uma frase curta. O que uma soma consegue mostrar não é explicado em texto.
 
-## Destino do acesso
-
-A página usa o resolvedor central de sessão no servidor. Envia ao cliente público somente o destino calculado; identidade e dados financeiros não integram o HTML público.
-
-| Estado da sessão | Destino |
+| Seção | O que mostra |
 | --- | --- |
-| Visitante ou sessão inválida | `/login` |
-| Participante autorizado | `/app` |
-| Administrador | `/admin` |
-| Troca de senha obrigatória | `/change-password` |
-| Runtime privado indisponível | `/login`; a página pública permanece disponível |
+| Abertura | Título, uma frase, chamada e a soma do patrimônio em HTML, com o componente `Sum` do aplicativo |
+| Livre para gastar (`#como-funciona`) | A tela real: o saldo, o que sai dele e o que sobra |
+| Do total aos registros | Um total ligado pela trilha a um dos seus lançamentos |
+| Perguntas | Cinco perguntas; a resposta é a tela, sem texto |
+| Fatura não é despesa duas vezes | Três somas (`RuleSums`): fatura, transferência e parcelas, cada uma fechando no centavo |
+| Proteção (`#seguranca`) | O que é feito e o que a pessoa precisa saber, lado a lado e no mesmo corpo |
+| Dúvidas (`#duvidas`) | Blocos que abrem; incluem a importação e “É pago?” |
+| Fechamento | A chamada de novo |
 
-O CTA não concede acesso. Páginas e APIs privadas revalidam a autorização no destino. A landing não usa cache compartilhado para decisões de sessão, mantém o beta fora de indexação e não habilita cadastro público.
+## Regras do texto
 
-## Capturas do produto
+- Toda afirmação precisa se sustentar no código ou nos documentos. Quando o produto mudar, mude o texto na mesma alteração.
+- Frase de divulgação passa por alguém que não a escreveu, com atenção à naturalidade em cada idioma, antes de ser publicada. Vale também para a frase que muda só para caber.
+- Escreva como a pessoa fala: “registros que formam o total” e “é livre” são língua de sistema. Em inglês, não use “free” sozinho no sentido de disponível.
+- Nada na página é marcado como inventado ou de exemplo.
+- Não há oferta: nada de “grátis”, preço, período de teste, garantia, desconto, número de usuários, depoimento ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
+- A seção de preço não existe na página enquanto não houver preço, nem como “em breve”. Quando houver, entra entre Proteção e Dúvidas, com a âncora `#preco`.
+- Termos de uso, política de privacidade, contato e recuperação de senha só ganham link quando existirem.
+- Os limites da proteção não vão para rodapé nem para letra menor.
+- Os exemplos são dados fixos que fecham no centavo, conferidos por teste. A página não calcula valores.
 
-As imagens em `public/product/` são capturas locais de tenants inteiramente sintéticos, separadas por tela, idioma e tema. Não contêm nomes, contas ou valores de pessoas reais. Preserve o manifesto de captura e a procedência dos arquivos em `artifacts/landing/` quando substituir imagens.
+## O que é oferecido a cada visitante
 
-`ProductImage` escolhe a resolução adequada ao viewport. A imagem principal carrega com prioridade; imagens de outras seções podem carregar sob demanda. Arquivos e texto alternativo devem continuar legíveis sem JavaScript e em movimento reduzido.
+O servidor resolve a sessão e envia só o destino; `entryActions` decide a chamada.
 
-## Limites
+| Visitante | Chamada | Também |
+| --- | --- | --- |
+| Sem sessão, cadastro aberto | Criar conta (`/register`) | Entrar (`/login`) |
+| Sem sessão, cadastro fechado (`REGISTRATION`) | Entrar | Aviso de que o cadastro está fechado; nenhum “Criar conta” |
+| Com sessão | Abrir meu espaço, no destino do seu papel (`/app`, `/admin` ou `/change-password`) | — |
 
-A landing é uma apresentação estática do estado atual. Não faz chamadas a bancos, provedores de IA ou e-mail, não substitui o login e não prova cobertura, prontidão de produção ou desempenho comercial. Atualize as afirmações quando mudar o estado em [módulos](modulos-persistentes.md), [conectores](conectores-externos.md) e [critérios de aceite](entrega-e-aceite.md).
+Sessão inválida ou ambiente privado indisponível conta como visitante sem sessão, e a página continua no ar. A chamada não concede acesso: páginas e APIs privadas conferem a autorização. `/login` e `/register` redirecionam quem já tem sessão, e `/register` redireciona para `/login` quando o cadastro está fechado.
+
+## Cadastro e login
+
+`AccessScreen` une as duas. O formulário manda e o contexto só aparece a partir de 1024 px: a soma no login, os três próximos passos no cadastro. A logo fica no mesmo lugar nas três telas, e o formulário no mesmo lugar nas duas. A barra e o contexto são em azul-noite; abaixo de 1024 px a barra cresce e recebe o título (`night-narrow`), sem empurrar o formulário. Sob o botão do cadastro, a pessoa lê que o serviço será pago antes de criar a conta.
+
+## Telas do produto
+
+As imagens de `public/product/` são recortes de componentes reais, em dois tamanhos (820 e 390 px de tela), dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve os valores mostrados. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`npm run capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
+
+`ProductCrop` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura, e carrega todas sob demanda: nenhuma está na primeira tela. Os cartões se separam do fundo só pela própria cor (D-61), e os cantos e intervalos da imagem já têm a cor da página. O contorno do recorte usa o token `outline`: só aparece com contraste maior, quando o fundo da página muda e a imagem não.
+
+## Movimento
+
+Uma vez, ao abrir: as parcelas entram e o traço duplo fecha a soma. Os valores não mudam durante a animação. Com movimento reduzido ou sem JavaScript, tudo já está no lugar.

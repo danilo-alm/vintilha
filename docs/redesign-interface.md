@@ -2,6 +2,99 @@
 
 Regras atuais para as telas do Vintilha. A implementação deve reutilizar componentes e tokens existentes; esta página descreve o comportamento visual, não o estado dos módulos.
 
+## Direção: a conta que fecha
+
+O Vintilha se apresenta como um extrato bem impresso, não como um kit de cards. O elemento marcante é a **soma visível** (`Sum`): parcelas com sinal, valores alinhados à direita, um traço e o total. Todo o resto é silencioso para que ela apareça.
+
+- **Cor tem função.** Papel azulado frio, tinta azul-escura e violeta só para ação principal, área atual, links e foco. Verde e vermelho só quando significam algo, sempre com sinal ou texto. Não use blocos grandes de violeta nem cor decorativa em ícones.
+- **Superfícies planas.** Botão em pílula; os outros cantos seguem a [escala](#cantos-d-63). Sem contorno nem sombra em repouso e sem levantar no hover; só o que flutua (menu, ajuda, diálogo) tem borda e sombra. Ver [superfícies](#superfícies-d-61).
+- **Uma família de letra.** IBM Plex Sans 400, 500 e 600, com algarismos tabulares nos valores. Nada abaixo de 12px, nada em caixa-alta espaçada; campos usam 16px no toque para o iOS não ampliar a página.
+
+## Superfícies (D-61)
+
+O cartão se separa da página só pela própria cor, com pouca diferença: `#f7f9fc` e `#ffffff` no claro, `#101624` e `#141b2a` no escuro.
+
+- **Cartão:** `Card`, `Panel`, `CollectionCard`, `Disclosure` com `variant="card"` ou `EmptyState`. A borda usa o token `outline`, transparente no contraste padrão. Não escreva `border-divider` em um cartão.
+- **Grupo dentro de cartão:** `inset` (`src/components/ui/card.tsx`), na cor da página, em vez de outro cartão ou de uma moldura.
+- **Linhas de um cartão:** classe `rows`. O fio para antes da borda, com recuo em `--row-inset` (1rem), porque um fio até a borda desenha a moldura que o cartão não tem.
+- **Mantêm borda visível:** campo, botão, item selecionável, diálogo, menu, ajuda e `Toaster`. Seleção, erro e foco têm cor e forma próprias; nenhum depende da borda do cartão.
+- **O que abre algo** tem seta sempre visível e, com o mouse, fundo suave (`subtle` a 60%) e nome em violeta.
+- **`CollectionCard`:** valor e barra começam sob o nome. Abaixo de 22,4rem (320 px) passam a ocupar a largura do cartão, para o valor não quebrar.
+- **Título de `Panel`** tem 16px e não tem ícone nem fio embaixo. `mark` põe um ícone só quando o bloco pede atenção (`warning` ou `danger`).
+
+## Azul-noite: a âncora da página
+
+O azul-noite (`#0b1222`, classe `night`) marca a moldura (sidebar, drawer e, no celular, as barras de cima e de baixo) e **um único bloco por página**: `Anchor`, com o número que a página existe para responder. Se tudo for escuro, nada se destaca; painéis, cartões, listas e formulários ficam no claro. Página sem uma resposta única (agenda, revisão, relatórios, configurações) não ganha o bloco.
+
+- `.night` redefine os mesmos tokens semânticos, então componentes não têm variante escura própria. No tema escuro o bloco e a navegação são quase pretos (`#060a12`): o bloco se destaca por ser mais escuro que a página, sem contorno (D-61).
+- `data-1` a `data-4` são a família de azuis das partes de um todo; `data-soft` é a superfície secundária. Eles não têm significado próprio; receita, despesa e estado têm as suas cores.
+- Violeta continua só em ação, lugar atual e foco.
+
+## Ver em vez de ler
+
+A resposta principal de cada tela se entende em cerca de três segundos, sem ler uma frase.
+
+- **Forma antes de texto.** `ShareBar` com `Breakdown` mostra um todo e suas partes; `CascadeChart` mostra o caminho de um saldo; `BudgetBar` e `LimitBar` mostram gasto, previsto (hachurado) e o que sobra. O valor fica sempre escrito ao lado: a barra é decorativa para leitores de tela e a cor nunca é o único sinal. Toda parte desenhada tem marca, nome e valor em `Breakdown`: em Contas, a barra separa dinheiro e investimento, e a parte de cada conta no total fica no cartão dela.
+- **Proporções nascem no domínio** (`transactions/domain/shares.ts`) e nos modelos de leitura. São escala de desenho, nunca viram valor. Parte negativa ou ausente não tem tamanho.
+- **Modo privado** esvazia barras e cascata: proporção também revela valor.
+- **Zero não ocupa linha** em lista de partes, e regra comum aparece uma vez. Explicação de conceito vai para `HelpPopover`; erro, confirmação e aviso de cobertura continuam visíveis.
+- **Uma linha por elemento.** Em 320 e 390, dentro de cartões e linhas de lista, título, rótulo, metadado, selo e valor ocupam uma linha cada. Encurte ou tire o texto antes de recorrer às reticências: só nome dado pela pessoa trunca, com o nome completo em `title` e para leitores de tela, e valor nunca trunca nem quebra. Datas usam `useDayMonth` ou `useRecordDay`, que só mostra o ano quando não é o atual.
+- Em inglês, a fatura do cartão é sempre “statement”.
+
+## Tokens
+
+[`src/design/tokens.ts`](../src/design/tokens.ts) é a única fonte de cores, raios, espaços, tipografia e alvos de toque. É TypeScript sem dependência de CSS, para o futuro app React Native ler o mesmo arquivo. `npm run tokens` gera `src/app/tokens.css`, que não se edita à mão. `tests/unit/design-tokens.test.ts` falha se o CSS estiver desatualizado, se um par de texto ficar abaixo de 4,5:1 ou se um contorno de controle ficar abaixo de 3:1. Componentes não trazem cor hexadecimal própria.
+
+### Contraste nas preferências
+
+A pessoa escolhe **Automático**, **Padrão** ou **Maior** no menu “Tema e contraste” do topo, que também existe sem login, ou nas preferências de exibição. Automático segue `prefers-contrast: more`; uma escolha explícita prevalece sobre o sistema.
+
+- `src/lib/contrast.ts` guarda a escolha em `localStorage`, como o tema, e põe `data-contrast="more"` em `<html>`. O mesmo código vai na página como script e roda antes da primeira pintura, para não piscar.
+- `moreContrast` em `tokens.ts` tem as quatro paletas (página e noite, em claro e escuro). O teste exige 7:1 no texto, 3:1 no contorno do cartão, nos fios e em cada parte de uma barra, e 1,6:1 entre partes vizinhas.
+- `track` é o fundo de uma barra. No Maior ele tem a cor do cartão e ganha contorno, para a menor fatia continuar visível. Toda fatia maior que zero tem pelo menos 4px.
+- O foco passa de 2 para 4px. Componente novo não precisa de código para o Maior se usar os tokens.
+- Com cores forçadas pelo sistema (`forced-colors`), cartões e botões recebem a borda do sistema, o item atual ganha contorno, e as barras e a logo mantêm as próprias cores.
+
+Gráficos usam `chart-income` (azul) e `chart-expense` (terracota), par validado para daltonismo nos dois temas; medidas neutras usam `data`. Cor de gráfico não repete a cor de estado. Mês em eixo usa `chartMonth` (“dez/26”), que o gráfico não quebra em duas linhas, e os eixos vêm de `src/components/ui/chart-axis.ts` (`bandAxis` sob barras, `lineAxis` sob linhas, `valueAxis`, `chartMargin`). `lineAxis` guarda dentro do desenho meio rótulo em cada ponta: o primeiro não encosta no valor do outro eixo e o último aparece inteiro em qualquer largura. Quando não cabem todos, os rótulos pulam sempre o mesmo número de pontos, contando a partir do último. Só as marcas surgem, por opacidade; o eixo está completo desde o primeiro quadro. Gráficos lado a lado usam a mesma altura, com notas abaixo de “Ver valores e registros”.
+
+## Ícones
+
+As áreas e os conceitos financeiros usam a família própria de `src/components/icons`: grade de 24, traço 1,75, pontas redondas e uma única parte cheia por desenho. Os desenhos ficam como dados em `shapes.ts`, reaproveitáveis com `react-native-svg`. `lucide-react` fica para sinais de utilidade (setas, fechar, buscar, editar). `IconComponent` aceita os dois. Um ícone que só repete o rótulo não entra; por isso `MetricCard` não tem ícone.
+
+Cada categoria inicial e cada tipo de conta tem desenho próprio. Categoria nova recebe o ícone sugerido pelo nome (`suggestedLabelIcon`), no formulário até a pessoa escolher e na API quando nenhum é enviado; entre os que servem, vem primeiro o que ainda não está em uso, e o formulário avisa quando o ícone se repete. O ícone de categoria sai de `label-icon.tsx`; o de conta, de `accountIcon` em `src/modules/accounts/components/account-type-icon.ts`, usado quando não há logo de instituição. “Sem categoria” tem o seu e não divide desenho com nenhuma categoria.
+
+## Telas públicas
+
+A landing, o cadastro e o login usam os mesmos tokens, a mesma letra e a mesma soma do aplicativo, em corpo maior (`Sum` com `size="display"`, sem cartão em volta). O azul-noite (`night`) ancora a barra, a abertura, as regras e o fechamento da landing, e a barra e o painel lateral do acesso; a logo na faixa é a variação para noite (`BrandLogo night`). A logo não muda de lugar entre as três telas. Regras de conteúdo, estados e capturas em [landing, cadastro e login](landing-publica.md).
+
+## Visão geral
+
+Ordem: bloco noite com o patrimônio e o que está livre para gastar, cada um com sua barra e suas partes; resultado do mês ao lado das faturas; compromissos, revisão, orçamento e metas; detalhes. No computador, tudo depois do bloco noite fica em pares de duas colunas iguais.
+
+- Comparação é seta e valor. Com o mês em andamento a seta não tem cor nem percentual, porque a diferença reflete contas que ainda não venceram; a frase completa fica para leitores de tela.
+- Fatura vencida e “Vence hoje” têm selo; as outras mostram só o vencimento.
+- Abaixo de `lg`, os quatro detalhes (mês a mês, patrimônio, categorias, lugares) aparecem um por vez.
+- Uma conta vazia mostra o primeiro passo, não uma página de zeros.
+
+## Cantos (D-63)
+
+A escala fica em `radii`, nos tokens. O canto de dentro é sempre menor que o de fora, e a pílula é só para o que se aperta ou se escolhe.
+
+| Classe            | px     | Onde                                                                          |
+| ----------------- | ------ | ----------------------------------------------------------------------------- |
+| `rounded-control` | pílula | Botão, link com cara de botão, alternador, filtro, item do menu lateral, seta |
+| `rounded-2xl`     | 20     | Diálogo                                                                       |
+| `rounded-xl`      | 14     | Cartão, bloco principal, aviso flutuante, ajuda                               |
+| `rounded-lg`      | 10     | Campo, `Select`, menu suspenso, aviso, caixinha de ícone, linha clicável      |
+| `rounded-md`      | 6      | Item de menu, dia do calendário                                               |
+| `rounded-sm`      | 4      | Selo, barra de gráfico                                                        |
+
+Botão só com ícone vira círculo. Campo não vira pílula: nele se escreve, e o canto o separa do botão ao lado. Não escreva raio à mão.
+
+## Orçamentos
+
+Os limites por categoria ficam em “Acima do limite” e “Dentro do limite”, com a contagem no título (`budgetGroups`, no modelo de leitura). O título já diz o estado, então o cartão não repete o selo; “Atenção” continua, porque o grupo não o informa. Grupo vazio não aparece.
+
 ## Valores, vazios e avisos (D-37)
 
 Ausência de cálculo permanece `null` no domínio e não entra nos totais. Na interface, um valor não calculado aparece como zero neutro acompanhado do próximo passo; não use esse zero como destaque nem para afirmar que a pessoa tem saldo disponível. A mesma regra vale para percentuais.
@@ -9,7 +102,7 @@ Ausência de cálculo permanece `null` no domínio e não entra nos totais. Na i
 - Lista vazia: `EmptyState` explica o que aparecerá e oferece a ação pertinente.
 - Gráfico vazio: mantém a moldura e eixos sem inventar pontos, meses ou categorias.
 - Campo opcional vazio: omite a linha.
-- Carga: usa o skeleton com a estrutura da página.
+- Carga: usa o skeleton com a grade e a ordem da página carregada, um só por tela (`loading.tsx` e a primeira leitura no navegador usam o mesmo componente).
 - Falta de cobertura, erro de operação e consequência de confirmação permanecem explícitos.
 - “Serviço indisponível” é aviso de ações que dependem de conector; não substitui o estado neutro dos valores.
 
@@ -17,11 +110,15 @@ Modo privado mascara texto sensível, valores derivados, gráficos e conteúdo a
 
 ## Componentes e composição
 
-Use os componentes existentes em `src/components/ui` e `src/components/financial`: `PageHeader`, `Panel`, `Section`, `StatGrid`, `Notice`, `EmptyState`, `IconTile`, `Meter`, `Masked`, `SegmentedNav`, `TableFrame`, `MetricCard` e `InstitutionMark`. Formulários usam os estilos compartilhados de campos e os componentes Select existentes.
+Use os componentes existentes em `src/components/ui` e `src/components/financial`: `PageHeader`, `Panel`, `Section`, `StatGrid`, `Notice`, `EmptyState`, `IconTile`, `Meter`, `Masked`, `AreaNav`, `SegmentedNav`, `FilterNav`, `MonthSwitcher`, `PeriodBar`, `TableFrame`, `MetricCard`, `Sum`, `Anchor`, `Breakdown`, `ShareBar`, `CascadeChart` e `InstitutionMark`. Formulários usam os estilos compartilhados de campos e os componentes Select existentes.
 
-`CollectionCard` é o padrão para coleções; evite criar outra variação de card. O card e as linhas de movimentação são links completos, com hover e foco visíveis no contorno. Edição fica na página de detalhe. Uma ação compacta de próximo passo só aparece quando necessária.
+`CollectionCard` é o padrão para coleções; evite criar outra variação de card. O card e as linhas de movimentação são links completos. No card, valor e barra começam na coluna do nome; a seta fica junto do nome a partir de `md` e no fim da linha no celular. Edição fica na página de detalhe. Na linha de lançamento do celular, conta e categoria aparecem inteiras: o que não cabe ao lado da data ocupa mais uma linha. Uma ação compacta de próximo passo só aparece quando necessária.
 
-Mantenha próximos a identidade, o nome, o estado e o dado principal. No desktop, prefira grade de duas colunas a linhas estreitas de largura total. O detalhe do item também mostra o que está ligado a ele. Não mostre painéis ou contagens de histórico de revisões.
+Mantenha próximos a identidade, o nome, o estado e o dado principal. No desktop, prefira grade de duas colunas a linhas estreitas de largura total. O detalhe do item também mostra o que está ligado a ele: o do lançamento lista os últimos do mesmo favorecido ou, sem nenhum, os da mesma categoria no mês e, por fim, os da mesma conta mais próximos na data (`related` em `read-models/entry-detail.ts`). Não mostre painéis ou contagens de histórico de revisões.
+
+Cartões de alturas diferentes que se leem em sequência, como as tabelas do relatório, usam `Columns`: duas colunas independentes a partir de `lg`, cada cartão sob a mais curta até ali (`sizes`), sem linha comum a esperar. Um cartão nunca começa acima do anterior no código, então leitura, foco e celular têm a mesma ordem. Pares comparados lado a lado, como os do Início, continuam em grade com a mesma altura. Cartão sozinho ocupa a largura toda.
+
+A lista de sugestões (`useFloatingPlacement` com `list`) para antes da borda do diálogo ou passa dela com folga, e, quando rola, termina no meio de uma opção e com sombra (`more-below`).
 
 ## Ajuda e navegação
 
@@ -31,7 +128,45 @@ Explicações de conceitos, campos e componentes abrem por `HelpPopover`, junto 
 
 ### Navegação móvel (D-43)
 
-Em telas estreitas, o menu lateral fica fechado por padrão e abre pelo botão no canto superior esquerdo. O drawer vem da esquerda e reaproveita os módulos e títulos da sidebar. A navegação selecionada acompanha a rota; fechar ou navegar devolve o foco adequadamente. Tablets com espaço suficiente podem usar a sidebar desktop.
+Abaixo de `lg`, uma barra inferior mostra as áreas de uso frequente com rótulo visível: Início, Lançamentos, Cartões, Planejamento e **Mais**. Navegação escondida é menos encontrada e usada, por isso o caminho principal não depende de menu. “Mais” abre o drawer, fechado por padrão, com os mesmos módulos e títulos da sidebar; fechar devolve o foco ao botão.
+
+Uma área entra na barra ao declarar `tab` em `NavigationItem`; o rótulo inteiro deve caber em 360px. A barra respeita a área segura do aparelho e define `--bottom-bar`, que conteúdo fixo ou de altura cheia desconta. Sem nenhuma área com `tab`, o botão do drawer volta ao topo. Tablets com espaço suficiente podem usar a sidebar desktop.
+
+### Deslizar entre áreas (D-62)
+
+Abaixo de `lg` a faixa de áreas divide a largura toda em partes iguais (`areaList`, em `area-strip.ts`) e uma só marca corre sob a página atual. Quando o nome mais longo não cabe, todas ficam com a largura dele e a faixa rola. De `lg` para cima, cada aba tem a largura do nome.
+
+No mesmo layout, deslizar a página para o lado abre a área vizinha. A regra (eixo, vizinha, resistência nas pontas, distância ou velocidade para trocar) é pura e fica em `src/lib/area-swipe.ts`, para o app React Native usar. `AreaSwipe` só ouve o dedo, já vem dentro de `AreaNav` e `AreaTabs` e termina na mesma navegação do toque na faixa: endereço, voltar, título e `loading.tsx` não mudam.
+
+- Enquanto o dedo anda, a vizinha aparece com o esqueleto dela, entregue por `AreaPreviews` no `layout.tsx` da área. Página nova em uma área entra nesse mapa.
+- Não troca sobre gráfico (`data-chart-graphic`), campo, conteúdo que rola para o lado, faixa, borda da tela, texto selecionado, zoom, menu ou diálogo aberto, nem com formulário alterado e não salvo. `data-no-swipe` exclui um caso novo.
+- Com menos movimento pedido no sistema, a troca acontece ao soltar, sem animação.
+- Alternadores dentro da página (`SegmentedNav`) não ganham o gesto.
+
+### Controles da página: área, visão, período e filtro
+
+Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por nível, iguais em todas as telas:
+
+| Nível   | O que é                                                                                  | Componente                                                                | Lugar                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Área    | Páginas de uma área (Planejamento, Relatórios, Configurações, Notificações, Organização) | `AreaNav`; `AreaTabs` quando as partes não têm endereço. No celular, [desliza](#deslizar-entre-áreas-d-62) | Primeiro elemento da página, antes do `PageHeader`. No celular continua a faixa noturna do topo |
+| Período | O mês a que os números respondem                                                         | `MonthSwitcher`                                                           | Cabeçalho do bloco que ele filtra: `period` do `Anchor`, ou `PeriodBar` em um card              |
+| Visão   | Outra forma ou parte da mesma lista                                                      | `SegmentedNav`                                                            | Na linha do título da lista (`actions` de `Section`); `iconsOnly` dentro de `PeriodBar`         |
+| Filtro  | O que estreita o bloco                                                                   | `MultiSelect` com `compact` e `onCommit`; `FilterNav` para o tipo de item (Revisão); formulário longo fica recolhido | À direita do período, abaixo do título ou recolhido no cabeçalho do conteúdo                                     |
+
+- **No máximo um andar de controles** entre o título e o primeiro conteúdo em 390 px.
+- Nenhum nível quebra linha. O que não cabe rola, com o próximo item cortado na borda e o atual trazido à vista (`ScrollFade`). Rótulos de área têm uma palavra quando possível.
+- Visão usada raramente, como arquivados, fica no menu “⋯” do título e abre com título próprio e volta.
+- Trocar mês, visão ou aba preserva os outros filtros. Filtro fora de formulário aplica ao fechar, sem botão “Aplicar”.
+- `data-control` marca o nível; `tests/e2e/page-controls.test.ts` mede linhas e andares em 320 e 390 px. Página nova com controles entra na lista desse teste.
+
+### Confirmação e ação principal
+
+- Confirmação de algo que já aconteceu usa `notify()` (`src/lib/notify.ts`) e aparece no `Toaster` do shell, sobre a página: nada muda de lugar. `FormDialog` já faz isso em `complete(mensagem)`. Erro continua junto do que o causou, nunca no `Toaster`; a única exceção é o Desfazer que falha.
+- O aviso não cobre a coluna de valores nem a barra inferior: abaixo de `lg` fica no início da linha, acima da barra; no desktop, no centro inferior do conteúdo. `notify(mensagem, { label, run })` acrescenta Desfazer, só quando existe um comando que desfaz. Apagar lançamento usa `useEntryRemoval`, que pede ao servidor a [restauração](modulos-persistentes.md#desfazer-a-remoção-de-um-lançamento).
+- Uma ação principal por página, no cabeçalho. No cartão com fatura a pagar, a principal é o pagamento da primeira fatura, e as outras viram secundárias. Na conta sem saldo, é “Informar saldo inicial”; com saldo, “Novo lançamento”; “Conciliar conta” só aparece com lançamentos; na conta arquivada resta “Restaurar conta”. Nenhuma ação aparece duas vezes na página.
+- No celular a ação principal do detalhe tem rótulo curto (`triggerShort` de `FormDialog`), nunca só o ícone. Estado também tem texto: fatura paga mostra “Paga” ao lado do visto. Em painéis, o botão secundário é `soft`; no cabeçalho, `outline`.
+- Lista longa abre em etapas com `useGradualList`; contagem, totais e seleção usam o resultado inteiro.
 
 ## Carga, diálogos e movimento (D-46)
 

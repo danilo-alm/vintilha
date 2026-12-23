@@ -1,8 +1,8 @@
 # E-mail transacional
 
-**Estado em 05/11/2026:** infraestrutura pronta para ser chamada e testada, somente em desenvolvimento com dados inventados. **Nenhum fluxo do produto envia e-mail:** login, recuperação de senha, notificações, relatórios e demais módulos continuam como estavam, e um teste falha se outro módulo passar a importar o pipeline. Não há conta nem domínio Brevo configurados neste repositório; toda a verificação usou dublês. Produção privada segue bloqueada.
+Infraestrutura pronta e testada com dublês. **Nenhum fluxo do produto envia e-mail até o dono autorizar (D-50)**, e um teste falha se outro módulo importar o pipeline. Não há conta nem domínio Brevo configurados. Confirmação de e-mail e recuperação de senha, necessárias antes de publicar (D-59), dependem dessa autorização.
 
-O Brevo é a escolha autorizada pelo usuário ([D-50](../agent.md)). O restante deste documento são escolhas de implementação **provisórias**, que aguardam confirmação.
+O Brevo é a escolha aprovada em [D-50](decisoes-e-fontes.md). As demais escolhas deste documento são **provisórias**.
 
 ## Como está montado
 
@@ -70,7 +70,7 @@ Decisão de privilégio: a web **não pode pedir e-mail** hoje, porque nada lá 
 
 ## Fila, tentativas e reinício
 
-A linha do outbox é a fonte de verdade, como em [`report_files`](worker.md#persistência-e-classificação-física). O pg-boss transporta uma tarefa por tentativa, com `retryLimit: 0`, para não haver uma segunda camada de repetição que a linha desconheça. O worker redescobre o que está devido a cada rodada (padrão de 60 segundos).
+A linha do outbox é a fonte de verdade, como em [`report_files`](worker.md#persistência). O pg-boss transporta uma tarefa por tentativa, com `retryLimit: 0`, para não haver uma segunda camada de repetição que a linha desconheça. O worker redescobre o que está devido a cada rodada (padrão de 60 segundos).
 
 | Parâmetro | Valor |
 | --- | --- |

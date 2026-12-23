@@ -1,66 +1,66 @@
 # Módulos persistentes: saldos, lançamentos, cartões, planejamento e investimentos
 
-Módulos persistentes disponíveis em desenvolvimento e homologação sintética: saldos, lançamentos, cartões, planejamento e investimentos. Produção privada continua bloqueada até o [aceite operacional e de recuperação](entrega-e-aceite.md).
+O que está implementado nos módulos centrais, o mapa do que é cifrado e as escolhas de cálculo. Os outros módulos estão em [módulos complementares](modulos-pendencias.md); o requisito completo, em [requisitos funcionais](requisitos-funcionais.md). Funciona com dados sintéticos; dados reais dependem do [aceite](entrega-e-aceite.md).
 
 ## Cobertura atual
 
-O estado completo de cada fluxo está no [catálogo de requisitos](requisitos-funcionais.md) e em [módulos complementares](modulos-pendencias.md).
+| Área | Rotas | Comportamento persistido |
+| --- | --- | --- |
+| Saldos | `/app/accounts`, `/app/accounts/[id]` | Saldo inicial por data, revisões, saldo calculado e tratamento neutro de ausência (D-28/D-37) |
+| Lançamentos e organização | `/app/transactions`, `/app/organization` | Receitas, despesas, transferências, categorias/tags, filtros, histórico e exportação CSV |
+| Cartões | `/app/cards` | Cartões múltiplos, ciclos explícitos, faturas, parcelas, tarifas, estornos e pagamentos |
+| Visão geral | `/app` | Saldos, receitas/despesas/resultado, gráficos, evidências e filtros |
+| Orçamentos | `/app/planning/budgets` | Limites, subcategorias, realizado/comprometido/disponível/projetado e carrego |
+| Agenda e recorrências | `/app/planning/agenda` | Séries, ocorrências, vínculos com lançamentos, vencimentos e sugestões do histórico |
+| Metas e reserva | `/app/planning/goals` | Metas, provisões, reserva por meses essenciais, aportes/retiradas e simulação de prazo |
+| Projeções | `/app/planning/projection` | Disponível por data/próximo recebimento, componentes, déficits e cenários sem criar movimentos |
+| Investimentos e patrimônio | `/app/investments` | Ativos, posições declaradas, cotações pessoais, proventos, patrimônio e dívidas |
 
-| Área                       | Rotas                                    | Comportamento persistido                                                                           |
-| -------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Saldos                     | `/app/accounts`, `/app/accounts/[id]`    | Referência inicial por data, revisões, saldo calculado e tratamento neutro de ausência (D-28/D-37) |
-| Lançamentos e organização  | `/app/transactions`, `/app/organization` | Receitas, despesas, transferências, categorias/tags, filtros, histórico e exportação CSV           |
-| Cartões                    | `/app/cards`                             | Cartões múltiplos, ciclos explícitos, faturas, parcelas, tarifas, estornos e pagamentos            |
-| Visão geral                | `/app`                                   | Saldos, receitas/despesas/resultado, gráficos, evidências e filtros                                |
-| Orçamentos                 | `/app/planning/budgets`                  | Limites, subcategorias, realizado/comprometido/disponível/projetado e carrego                      |
-| Agenda e recorrências      | `/app/planning/agenda`                   | Séries, ocorrências, vínculos com lançamentos, vencimentos e sugestões do histórico                |
-| Metas e reserva            | `/app/planning/goals`                    | Metas, provisões, reserva por meses essenciais, aportes/retiradas e simulação de prazo             |
-| Projeções                  | `/app/planning/projection`               | Disponível por data/próximo recebimento, componentes, déficits e cenários sem criar movimentos     |
-| Investimentos e patrimônio | `/app/investments`                       | Ativos, posições declaradas, cotações pessoais, proventos, patrimônio e dívidas                    |
+## Persistência
 
-## Arquitetura
+Cada módulo tem repositório em `src/adapters/postgres`. Lançamentos, saldos, cartões, planejamento e investimentos usam `PostgresStateStore`: metadados em `data` (JSONB legível) e valores em `secret` (envelope AES-GCM). Contas têm adaptador próprio. Remoção grava uma lápide; a role de runtime não tem `DELETE` nas tabelas financeiras. Toda escrita passa por `TenantDatabase` ([RLS](rls.md)).
 
-Domínio e casos de uso (`src/modules/*`) não conhecem PostgreSQL. Cada módulo define um repositório em `src/adapters/postgres`. Contas persistem metadados não financeiros; lançamentos, saldos, cartões, planejamento e investimentos usam `PostgresStateStore`, com metadados em `data` e valores financeiros em `secret`. AAD vincula tenant, entidade, finalidade, revisão e chave. Remoções de itens usam lápides; roles de runtime não têm `DELETE` nas tabelas financeiras. Escritas passam por `TenantDatabase`, com tenant, autorização e RLS revalidados.
+O filtro por período do ledger roda em SQL (`readLedger(contexto, {from, to})`) e só decifra as linhas retornadas. Algumas telas ainda carregam o módulo inteiro: avalie paginação antes de ampliar os limites.
 
-Com D-36, filtros por data rodam no banco e somente os valores das linhas retornadas são decifrados. Algumas telas ainda carregam todo o conjunto do módulo; paginação e capacidade em escala precisam ser avaliadas antes de ampliar os limites de produção. Cada tenant tem uma DEK por finalidade/versão; a chave é aberta no máximo uma vez por processo e janela de cache.
+## Desfazer a remoção de um lançamento
+
+`POST /api/ledger/entries/[id]/restore`, com a versão que foi apagada, devolve o mesmo registro (`restoreEntry` em `transactions/commands/ledger.ts`). O caso de uso exige `ledger:write` e procura a lápide só no tenant da sessão: ID de outro espaço responde `notFound`.
+
+- Voltam juntos divisões, etiquetas, as duas pontas da transferência, origem, conciliação ainda fechada, vínculo com a edição em lote e os anexos que saíram no mesmo ato. Anexo apagado antes, sozinho, não volta, porque o arquivo dele já não existe.
+- Recorrência, acerto e provento apontam para o lançamento por ID e não são alterados pela remoção, então voltam a encontrá-lo.
+- O registro volta duas versões à frente da apagada, porque a remoção ocupou a seguinte no [registro de mudanças](sincronizacao-por-entidades.md). Pedido repetido devolve o registro já restaurado; outra versão é conflito.
+- Nada volta pela metade. É conflito quando a categoria ou etiqueta deixou de existir, a mesma linha foi importada de novo, a fatura recebeu outro pagamento depois ou a conciliação ganhou outro ajuste.
+- `PostgresStateStore.change` aceita `removed`, que carrega lápides para a mudança; só o comando decide o que reviver.
 
 ## Política de cifra (D-36)
 
-Somente **valores financeiros** são cifrados. Datas, categorias, tags, tipos, estados, nomes, descrições, apelidos, instituições e demais metadados ficam legíveis. Cada tabela tem `data` (JSONB legível) e, quando há valores, `secret` (envelope AES-GCM só dos campos monetários). Identidade e `tenants` seguem adaptadores e regras próprios.
+Só **valores financeiros** são cifrados. Datas, categorias, tags, tipos, estados, nomes, descrições, apelidos, instituições, contagens e relações ficam legíveis a quem acessa o banco, de propósito. Formato do envelope, chaves, cache e rotação: [criptografia e chaves](criptografia-e-chaves.md). Identidade: [segurança](seguranca-multitenant.md#o-que-é-protegido).
 
-**Chave por tenant.** Cada tenant tem **uma DEK** (AES-256) para seus valores financeiros, por finalidade e versão (D-30); hoje há uma única finalidade, `values`. A tabela `vintilha.data_keys` guarda `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` (a DEK protegida pelo KeyProvider: KMS em produção, arquivo local em desenvolvimento) e `created_at`, com `UNIQUE (tenant_id, purpose, version)`, RLS forçada pela mesma política `tenant_scope` e somente `SELECT`/`INSERT` para as roles de runtime (nada é alterado ou apagado). A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A primeira escrita cria a v1 de forma segura contra concorrência (`INSERT ... ON CONFLICT DO NOTHING` e releitura).
+A fonte do que cada coleção cifra é o campo `secret` em `src/adapters/postgres/collection-specs.ts`; esta tabela resume as principais. Tabelas de [Open Finance](open-finance.md#mapeamento-físico-e-fronteiras), [worker e PDFs](worker.md#persistência) e [e-mail](email-transacional.md#persistência-e-o-que-fica-guardado) estão nos seus documentos.
 
-O envelope `secret` usa o formato 2: `{format: 2, algorithm, keyId, nonce, tag, ciphertext}`, sem DEK embutida. Nonce aleatório de 96 bits por valor; AAD com tenant, entidade, finalidade da coleção, versão do registro, ID/finalidade/versão da chave. O wrap da DEK tem AAD próprio (tenant, finalidade, versão, ID), então uma linha de chave copiada para outro tenant não abre. A chave é resolvida dentro da transação de `TenantDatabase.run` (contexto RLS e autorização revalidados) no máximo uma vez por leitura/alteração; depois, cada valor é cifrado/decifrado localmente.
+| Tabela | Cifrado (`secret`) | Legível |
+| --- | --- | --- |
+| `accounts`, `account_requests` | — | tudo: apelido, instituição, tipo, favorito, arquivo |
+| `data_keys` | — (guarda só a DEK protegida pela KEK) | tenant, finalidade, versão, referência da KEK, data de criação |
+| `ledger_entries` | valor (`amount`), histórico e origem (repetem valores) | tipo, conta, datas, descrição, favorecido, notas, categoria, tags, estado, pagamento de cartão. Colunas geradas `entry_date`/`dest_date` indexadas para filtrar por período em SQL |
+| `ledger_labels` | — | categorias e tags |
+| `ledger_requests` | impressão digital do pedido (contém o valor) | vínculo com o lançamento |
+| `balance_references` | saldo e revisões anteriores | data, observação, data de registro |
+| `cards`, `card_charges` | limite informado; valor da compra/parcela | apelido, final, produto, fechamento, vencimento, datas, descrição, ciclo, categoria, parcelas |
+| `planning_budgets` | limite | nome, categoria, mês, base de cartão |
+| `planning_goals` | alvo, base essencial manual, aportes | nome, tipo, prazo, prioridade, conta |
+| `planning_recurrences` | valor e exceções de valor | nome, periodicidade, datas, conta, categoria, vínculos |
+| `planning_scenarios`, `planning_dismissals` | ajustes (valores); assinatura da sugestão | nome, horizonte; chave da sugestão |
+| `invest_assets`, `invest_quotes` | — | ativos e cotações de mercado (preço público) |
+| `vintilha_market.quotes`, `daily_prices`, `lookups` (schema próprio, sem tenant) | — | cache compartilhado de dados públicos da brapi; ver [dados de mercado](dados-de-mercado.md#persistência-e-isolamento) |
+| `invest_declarations` | quantidade, custo, revisões | conta, ativo, data, motivo |
+| `invest_incomes` | valor unitário, total, quantidade elegível | tipo, datas, situação, conta |
+| `networth_items` | valor, valor original, histórico | tipo, nome, data do valor |
+| `sync_changes`, `sync_cursors` | — (nenhum valor financeiro) | registro de mudanças da [sincronização por entidades](sincronizacao-por-entidades.md): sequência, coleção lógica, ID da entidade, versão, operação (`upsert`/`delete`) e instante; cursor por tenant. RLS forçada, cascata do tenant; runtime com `SELECT`/`INSERT` (e `UPDATE` só no cursor), sem `DELETE` |
 
-Cache: DEKs em claro só na memória do processo, por `(tenant, id da chave)`, por até 5 minutos (`KEY_CACHE_TTL_MS`) e no máximo 1.000 entradas (`KEY_CACHE_MAX_ENTRIES`); a mais antiga sai primeiro e o buffer é zerado ao sair (sem promessa de apagamento perfeito). Acerto no cache não chama KMS nem banco. `TenantKeys.clear()` esvazia o cache (resposta a incidente). Sem chave disponível a operação falha (`Protection unavailable`) e a transação é desfeita; não há fallback em claro.
+## Escolhas de cálculo
 
-Rotação: `TenantKeys.rotate` cria a versão N+1 e a torna atual; os valores antigos não são recifrados. Com nonce aleatório, o limite conservador é 2³² cifragens por chave (NIST SP 800-38D), muito acima do uso de um tenant pessoal; não há contador automático. Ainda não há comando/política de rotação periódica nem recifragem dos valores antigos: decisão pendente. Registros de identidade continuam no formato 1 (DEK por revisão), descrito na [fundação persistente](fundacao-persistente.md#cifra-e-chaves).
-
-| Tabela                                                                           | Cifrado (`secret`)                                     | Legível                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`, `account_requests`                                                   | —                                                      | tudo: apelido, instituição, tipo, favorito, arquivo                                                                                                                                                                                                                                                         |
-| `data_keys`                                                                      | — (guarda só a DEK protegida pela KEK)                 | tenant, finalidade, versão, referência da KEK, data de criação                                                                                                                                                                                                                                              |
-| `ledger_entries`                                                                 | valor (`amount`), histórico e origem (repetem valores) | tipo, conta, datas, descrição, favorecido, notas, categoria, tags, estado, pagamento de cartão. Colunas geradas `entry_date`/`dest_date` indexadas para filtrar por período em SQL                                                                                                                          |
-| `ledger_labels`                                                                  | —                                                      | categorias e tags                                                                                                                                                                                                                                                                                           |
-| `ledger_requests`                                                                | impressão digital do pedido (contém o valor)           | vínculo com o lançamento                                                                                                                                                                                                                                                                                    |
-| `balance_references`                                                             | saldo e revisões anteriores                            | data, observação, data de registro                                                                                                                                                                                                                                                                          |
-| `cards`, `card_charges`                                                          | limite informado; valor da compra/parcela              | apelido, final, produto, fechamento, vencimento, datas, descrição, ciclo, categoria, parcelas                                                                                                                                                                                                               |
-| `planning_budgets`                                                               | limite                                                 | nome, categoria, mês, base de cartão                                                                                                                                                                                                                                                                        |
-| `planning_goals`                                                                 | alvo, base essencial manual, aportes                   | nome, tipo, prazo, prioridade, conta                                                                                                                                                                                                                                                                        |
-| `planning_recurrences`                                                           | valor e exceções de valor                              | nome, periodicidade, datas, conta, categoria, vínculos                                                                                                                                                                                                                                                      |
-| `planning_scenarios`, `planning_dismissals`                                      | ajustes (valores); assinatura da sugestão              | nome, horizonte; chave da sugestão                                                                                                                                                                                                                                                                          |
-| `invest_assets`, `invest_quotes`                                                 | —                                                      | ativos e cotações de mercado (preço público)                                                                                                                                                                                                                                                                |
-| `vintilha_market.quotes`, `daily_prices`, `lookups` (schema próprio, sem tenant) | —                                                      | cache compartilhado de dados públicos da brapi; ver [dados de mercado](dados-de-mercado.md#persistência-e-isolamento)                                                                                                                                                                                       |
-| `invest_declarations`                                                            | quantidade, custo, revisões                            | conta, ativo, data, motivo                                                                                                                                                                                                                                                                                  |
-| `invest_incomes`                                                                 | valor unitário, total, quantidade elegível             | tipo, datas, situação, conta                                                                                                                                                                                                                                                                                |
-| `networth_items`                                                                 | valor, valor original, histórico                       | tipo, nome, data do valor                                                                                                                                                                                                                                                                                   |
-| `sync_changes`, `sync_cursors`                                                   | — (nenhum valor financeiro)                            | registro de mudanças da [sincronização por entidades](sincronizacao-por-entidades.md): sequência, coleção lógica, ID da entidade, versão, operação (`upsert`/`delete`) e instante; cursor por tenant. RLS forçada, cascata do tenant; runtime com `SELECT`/`INSERT` (e `UPDATE` só no cursor), sem `DELETE` |
-
-Leitura: o filtro por período do ledger roda em SQL (`readLedger(contexto, {from, to})`) e só decifra o valor das linhas retornadas. Contagens, relações entre registros e o conteúdo não monetário ficam visíveis a quem acessar o banco; isso é intencional em D-36.
-
-## Escolhas de implementação confirmadas
-
-As escolhas abaixo marcadas como (D-35) estão confirmadas: centavo residual, dia de fechamento, estornos e dias úteis. As demais são decisões de implementação ainda sem confirmação explícita. Cada uma está isolada para ser trocada sem refazer o módulo.
+As marcadas com (D-35) foram confirmadas pelo dono. As demais são **provisórias**: valem hoje e estão isoladas para serem trocadas sem refazer o módulo.
 
 - (D-35) **Centavo residual das parcelas:** fica nas primeiras parcelas, um centavo cada (R$ 100,00 em três: 33,34 + 33,33 + 33,33). Função `splitInstallments` em `modules/cards/domain/card.ts`.
 - (D-35) **Dia de fechamento:** compra até o dia de fechamento, inclusive, é sugerida para a fatura daquele mês; depois, para a seguinte. É apenas sugestão: o ciclo é escolhido e guardado explicitamente em cada lançamento. Meses curtos usam o último dia. O vencimento cai no mês do ciclo se o dia de vencimento for posterior ao de fechamento; caso contrário, no mês seguinte.
@@ -70,13 +70,9 @@ As escolhas abaixo marcadas como (D-35) estão confirmadas: centavo residual, di
 - (D-35) **Dias úteis:** fins de semana, feriados nacionais fixos, Carnaval, Sexta-feira Santa e Corpus Christi. Feriados estaduais/municipais não são considerados.
 - **Sugestão de recorrência:** pelo menos três lançamentos efetivados da mesma origem/conta, com intervalo de 26 a 35 dias e variação de valor até 10%.
 - **Disponível para gastar:** desconta reservas por padrão (opção para ignorá-las), conta cartões apenas por faturas a vencer e ignora limite e cheque especial.
+- **Livre para gastar:** `freeToSpend` (`planning/domain/projection.ts`) reutiliza `projectCash` e aparece na visão geral e no planejamento; o valor por dia é arredondado para baixo. Poupança e investimentos ficam de fora. A regra completa está em [RF-07](requisitos-funcionais.md#rf-07--orçamentos-e-provisões).
+- **Período de comparação:** `previousPeriod` (`planning/domain/calendar.ts`) vale para a visão geral e os relatórios. Mês em andamento compara os mesmos dias; mês completo compara o mês anterior inteiro.
+- **Primeiros passos:** a criação da conta aceita o saldo de hoje, registrado como saldo inicial (D-28). `POST /api/ledger/labels/starter` cria um conjunto de categorias comuns no idioma da pessoa, sem repetir as que já existem.
+- **Resultado total dos investimentos:** ganho ou perda das posições atuais, resultado das vendas e proventos recebidos; ausente quando falta custo ou cotação.
 - **Patrimônio:** conta de investimento com posições detalhadas usa o valor das posições e não soma o saldo da conta; cotação ausente deixa o ativo fora do total, sinalizado; dívida de cartão são as faturas conhecidas e não pagas.
 - **Quantidade e preço:** quantidades até 8 casas, preços até 6, totais em centavos; valor derivado de provento por unidade usa arredondamento bancário a duas casas e preserva o número exato; unidade derivada do total tem 8 casas.
-
-As migrations e testes de persistência/RLS são descritos na [fundação persistente](fundacao-persistente.md) e no [worker](worker.md). Regras atuais de navegação e acessibilidade estão em [design da interface](redesign-interface.md) e [I18n/responsividade](interface-i18n.md).
-
-## Open Finance sintético — 07/11/2026
-
-RF-16/RF-17 têm integração Polp API v2/Celcoin exclusivamente sandbox: consentimento explícito, prévia com cobertura/estimativas/conflitos, associação/criação de destinos, confirmação, resultado, sync e revogação. `open_finance_connections` aplica RLS/cascata e cifra os valores de snapshots/checkpoints. Os casos internos de contas, ledger, cartões e investimentos registram os dados selecionados; correções e remoções locais prevalecem nas repetições. O worker sincroniza somente consentimentos confirmados e confirma a revogação das referências operacionais deixadas por uma exclusão de tenant.
-
-Produção real, reautorização bancária e webhooks públicos permanecem bloqueados; a cobertura conservadora e os campos/eventos encaminhados para revisão estão em [Open Finance](open-finance.md). Sandbox fictício não comprova cobertura nem autenticação bancária real.
