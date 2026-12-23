@@ -103,6 +103,7 @@ function SettleFields({
             }
           >
             <MoneyInput
+              currency="BRL"
               value={amount}
               aria-invalid={bad}
               onValueChange={setAmount}

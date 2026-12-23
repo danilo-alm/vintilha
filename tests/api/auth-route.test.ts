@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { compose } = vi.hoisted(() => ({ compose: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
+import { noLimits } from "@/modules/limits/limits";
 import { GET, POST } from "@/app/api/auth/[...all]/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
@@ -23,7 +24,11 @@ beforeEach(() => {
     role: "participant",
     mustChangePassword: false,
   });
-  compose.mockResolvedValue({ auth: { handler }, access: { identity } });
+  compose.mockResolvedValue({
+    auth: { handler },
+    limits: noLimits,
+    access: { identity },
+  });
 });
 
 describe("Better Auth surface", () => {

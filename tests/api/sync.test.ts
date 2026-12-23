@@ -4,6 +4,7 @@ const { compose } = vi.hoisted(() => ({ compose: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
 
+import { noLimits } from "@/modules/limits/limits";
 import { GET as snapshot } from "@/app/api/sync/snapshot/route";
 import { GET as changes } from "@/app/api/sync/changes/route";
 import { POST as createAccount } from "@/app/api/accounts/route";
@@ -60,6 +61,7 @@ function app(overrides: { accounts?: object; sync?: object } = {}) {
     ...overrides.accounts,
   };
   const value = {
+    limits: noLimits,
     access: { authorize: vi.fn(async () => ({ tenantId: entityId })) },
     accounts,
     sync,

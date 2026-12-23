@@ -7,18 +7,26 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { saveLocale } from "@/app/actions";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import {
+  contrastChoices,
+  contrastIcons,
+  contrastLabels,
+  setContrast,
+  useContrast,
+} from "@/lib/contrast";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** Portalled selects keep both preferences visible when a choice opens inside the card. */
+/** Portalled selects keep the other preferences visible when a choice opens inside the card. */
 export function DisplayPreferences() {
   const t = useTranslations("Common");
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
+  const contrast = useContrast();
   const ready = useHydrated();
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="grid gap-3 px-4 pt-3 pb-4 sm:grid-cols-2">
+    <div className="grid gap-3 px-4 pt-3 pb-4 sm:grid-cols-3">
       <Field label={t("language")}>
         <Select
           value={locale}
@@ -57,6 +65,24 @@ export function DisplayPreferences() {
             },
           ]}
           onValueChange={setTheme}
+        />
+      </Field>
+      <Field label={t("contrast")}>
+        <Select
+          value={contrast}
+          disabled={!ready}
+          options={contrastChoices.map((value) => {
+            const Icon = contrastIcons[value];
+            return {
+              value,
+              label: t(contrastLabels[value]),
+              icon: <Icon className="size-4" />,
+            };
+          })}
+          onValueChange={(value) => {
+            const choice = contrastChoices.find((item) => item === value);
+            if (choice) setContrast(choice);
+          }}
         />
       </Field>
     </div>

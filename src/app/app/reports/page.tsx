@@ -1,17 +1,19 @@
 import { getFormatter, getTimeZone, getTranslations } from "next-intl/server";
-import { CalendarClock, FileText, Lock } from "lucide-react";
+import { FileText, Lock } from "lucide-react";
+import { AgendaIcon } from "@/components/icons";
 import { privatePage } from "@/entrypoints/application";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CollectionCard } from "@/components/ui/collection-card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { IconTile } from "@/components/ui/icon-tile";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { AreaNav } from "@/components/ui/area-nav";
 import { Select } from "@/components/ui/select";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import Link from "next/link";
@@ -101,63 +103,70 @@ export default async function ReportsPage({
       )
         throw error;
     }
+    const form = (
+      <form
+        method="get"
+        aria-label={t("buildForm")}
+        className="grid grid-cols-2 items-end gap-3 pt-1.5 [&>:nth-child(1)]:col-span-2 [&>:nth-child(4)]:col-span-2 lg:[&>*]:col-span-1! lg:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto]"
+      >
+        <Field id="report-type" label={t("reportType")}>
+          <Select
+            key={type}
+            name="type"
+            defaultValue={type}
+            options={typeOptions}
+          />
+        </Field>
+        <Field id="report-from" label={flow("from")}>
+          <DateField name="from" required defaultValue={from} />
+        </Field>
+        <Field id="report-to" label={flow("to")}>
+          <DateField name="to" required defaultValue={to} />
+        </Field>
+        <Field id="report-accounts" label={r("accounts")}>
+          <MultiSelect
+            key={accountIds.join()}
+            label={r("accounts")}
+            name="accountIds"
+            defaultValue={accountIds}
+            options={list.map((item) => ({
+              value: item.id,
+              label: item.nickname,
+            }))}
+            placeholder={t("allAccounts")}
+            allLabel={t("allAccounts")}
+            unit={t("accountsUnit")}
+          />
+        </Field>
+        <Button type="submit" className="justify-self-start">
+          {t("show")}
+        </Button>
+      </form>
+    );
     body = (
       <>
-        <form
-          method="get"
-          aria-label={t("buildForm")}
-          className="mb-3 grid items-end gap-3 rounded-xl border border-divider bg-card p-3.5 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto]"
-        >
-          <Field id="report-type" label={t("reportType")}>
-            <Select
-              key={type}
-
-              name="type"
-
-              defaultValue={type}
-              options={typeOptions}
-            />
-          </Field>
-          <Field id="report-from" label={flow("from")}>
-            <DateField name="from" required defaultValue={from} />
-          </Field>
-          <Field id="report-to" label={flow("to")}>
-            <DateField name="to" required defaultValue={to} />
-          </Field>
-          <Field id="report-accounts" label={r("accounts")}>
-            <MultiSelect
-              key={accountIds.join()}
-
-              label={r("accounts")}
-              name="accountIds"
-              defaultValue={accountIds}
-              options={list.map((item) => ({
-                value: item.id,
-                label: item.nickname,
-              }))}
-              placeholder={t("allAccounts")}
-              allLabel={t("allAccounts")}
-              unit={t("accountsUnit")}
-            />
-          </Field>
-          <Button type="submit" className="justify-self-start">
-            {t("show")}
-          </Button>
-        </form>
         {document ? (
           <>
             <ReportDocumentView
               document={document}
               headerActions={<SaveVersion input={request} />}
+              controls={
+                <Disclosure className="mt-1" summary={t("changeReport")}>
+                  {form}
+                </Disclosure>
+              }
             />
             <p className="mt-2 text-xs leading-4 text-muted-foreground">
               {t("saveHint")}
             </p>
           </>
         ) : (
-          <Notice tone="danger" role="alert">
-            {t("invalidPeriod")}
-          </Notice>
+          <>
+            <Notice tone="danger" role="alert" className="mb-3">
+              {t("invalidPeriod")}
+            </Notice>
+            <Card className="p-4">{form}</Card>
+          </>
         )}
       </>
     );
@@ -172,7 +181,7 @@ export default async function ReportsPage({
               href={`/app/reports/${version.id}`}
               title={r(`type_${version.type}`)}
               subtitle={r("versionNumber", { number: version.number })}
-              mark={<IconTile icon={FileText} tone="primary" />}
+              mark={<IconTile icon={FileText} />}
               badges={
                 <Badge tone={version.origin === "manual" ? "neutral" : "info"}>
                   {t(`origin_${version.origin}`)}
@@ -339,7 +348,7 @@ export default async function ReportsPage({
               <li key={schedule.id} className="min-w-0">
                 <Card className="flex h-full items-start gap-2.5 p-3.5">
                   <IconTile
-                    icon={CalendarClock}
+                    icon={AgendaIcon}
                     tone={schedule.active ? "primary" : "neutral"}
                   />
                   <div className="min-w-0 flex-1">
@@ -366,7 +375,7 @@ export default async function ReportsPage({
           </ul>
         ) : (
           <EmptyState
-            icon={CalendarClock}
+            icon={AgendaIcon}
             title={t("schedulesEmptyTitle")}
             description={t("schedulesEmpty")}
           />
@@ -376,17 +385,15 @@ export default async function ReportsPage({
   }
   return (
     <>
-      <PageHeader title={t("title")} description={t("intro")} />
-      <SegmentedNav
+      <AreaNav
         label={t("title")}
-        variant="tabs"
-        className="mb-4"
         items={tabs.map((item) => ({
           href: item === "build" ? "/app/reports" : `/app/reports?tab=${item}`,
           label: t(`tab_${item}`),
           current: tab === item,
         }))}
       />
+      <PageHeader title={t("title")} description={t("intro")} />
       {tab === "build" && <h2 className="sr-only">{t("tab_build")}</h2>}
       {body}
     </>

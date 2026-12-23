@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowLeftRight, Check, CircleAlert } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
+import { TransactionsIcon } from "@/components/icons";
 import type { ReactNode } from "react";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ import {
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { differenceResult } from "@/modules/balances/domain/balance";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 /** One condition for closing: what it is, whether it holds, and how to resolve it when it does not. */
 function Requirement({
@@ -128,6 +130,7 @@ export function ReconciliationDetailClient({
               accent={institution?.accent}
               secondaryAccent={institution?.secondaryAccent}
               logo={institution?.logo}
+              icon={accountIcon(account)}
             />
             <span className="text-[13px] text-muted-foreground">
               {t("period", {
@@ -384,7 +387,7 @@ export function ReconciliationDetailClient({
             />
           ) : (
             <EmptyState
-              icon={ArrowLeftRight}
+              icon={TransactionsIcon}
               heading="p"
               title={t("movementsEmpty")}
               description={t("movementsEmptyNote")}

@@ -1,7 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { BookOpenCheck, LayoutDashboard } from "lucide-react";
+import { BookOpenCheck } from "lucide-react";
+import { OverviewIcon } from "@/components/icons";
 import { AppShell } from "./app-shell";
 
 /** Shell for the public module catalog; signed-in visitors also get the account menu. */
@@ -21,7 +22,7 @@ export function WorkspaceShell({
       navigation={
         persistent
           ? [
-              { href: "/app", label: a("overview"), icon: LayoutDashboard },
+              { href: "/app", label: a("overview"), icon: OverviewIcon },
               { href: "/modules", label: t("modules"), icon: BookOpenCheck },
             ]
           : [{ href: "/modules", label: t("modules"), icon: BookOpenCheck }]

@@ -103,7 +103,7 @@ function Stepper({
                 <button
                   type="button"
                   onClick={() => onGo(step)}
-                  className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-md px-1 hover:bg-subtle pointer-fine:min-h-7"
+                  className="-mx-1 flex min-h-11 items-center gap-1.5 rounded-control px-1 hover:bg-subtle pointer-fine:min-h-7"
                 >
                   {mark}
                   {name}

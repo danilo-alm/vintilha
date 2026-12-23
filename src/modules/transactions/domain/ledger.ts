@@ -210,6 +210,12 @@ export interface LedgerState {
   dismissals: Dismissal[];
   attachments: Attachment[];
 }
+/** A removed entry as its tombstone keeps it, with the attachments that left together with it. */
+export interface RemovedEntry {
+  entry: Entry;
+  attachments: Attachment[];
+  removedAt: string;
+}
 export function emptyLedgerState(): LedgerState {
   return {
     entries: [],
@@ -306,6 +312,18 @@ export interface Evidence {
   currency?: CurrencyCode;
   originalAmount?: string;
   rate?: string | null;
+  /** Paying a card invoice: cash out, neither consumption nor a transfer between own accounts. */
+  cardPayment?: true;
+}
+const isTransfer = (item: Evidence) =>
+  item.kind === "transfer" && !item.cardPayment;
+/** Transfers with a single leg in view: the other account or date is outside the selection. */
+export function transferBoundaryOf(evidence: readonly Evidence[]) {
+  return evidence.filter(
+    (leg) =>
+      isTransfer(leg) &&
+      evidence.filter((other) => other.entryId === leg.entryId).length === 1,
+  ).length;
 }
 export const metricKeys = [
   "income",
@@ -313,6 +331,7 @@ export const metricKeys = [
   "result",
   "transferIn",
   "transferOut",
+  "cardPayment",
   "cashMovement",
 ] as const;
 export type Metric = (typeof metricKeys)[number];
@@ -327,11 +346,12 @@ export function indicatorEvidence(
       (item) => item.kind === "income" || item.kind === "expense",
     ),
     transferIn: evidence.filter(
-      (item) => item.kind === "transfer" && new Money(item.amount).gt(0),
+      (item) => isTransfer(item) && new Money(item.amount).gt(0),
     ),
     transferOut: evidence.filter(
-      (item) => item.kind === "transfer" && new Money(item.amount).lt(0),
+      (item) => isTransfer(item) && new Money(item.amount).lt(0),
     ),
+    cardPayment: evidence.filter((item) => item.cardPayment),
     cashMovement: [...evidence],
   };
 }
@@ -352,6 +372,7 @@ export function summarize(evidence: Evidence[]) {
     result: total("result"),
     transferIn: total("transferIn"),
     transferOut: total("transferOut", true),
+    cardPayment: total("cardPayment", true),
     cashMovement: total("cashMovement"),
   };
 }
@@ -375,6 +396,7 @@ export function evidenceOf(
       currency: leg.currency,
       originalAmount: leg.amount,
       rate: converted.rate,
+      ...(entry.cardPayment ? { cardPayment: true as const } : {}),
     };
     (converted.value === null ? unconverted : known).push(base);
   }

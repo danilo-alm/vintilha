@@ -36,7 +36,15 @@ export interface ReadOptions {
 export interface RowFilter {
   range?: ReadOptions["range"];
   ids?: readonly string[];
+  /** Only tombstones, whose `deletedAt` comes in the body. For undoing a removal. */
+  removed?: boolean;
+  /** Only rows whose readable field has this value. */
+  where?: { field: string; value: string };
 }
+/** Tombstones a change may bring back, by collection. */
+export type RemovedFilter<S> = {
+  [K in keyof S]?: Pick<RowFilter, "ids" | "where">;
+};
 const identifier = /^[a-z_]{1,63}$/;
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -68,7 +76,18 @@ export async function loadRows(
     : sql``;
   const secretColumn = spec.secret?.length ? sql`, secret` : sql``;
   const filters: SQL[] = [sql`tenant_id = ${context.tenantId}::uuid`];
-  if (spec.softDelete) filters.push(sql`data->>'deletedAt' IS NULL`);
+  if (options?.removed && !spec.softDelete)
+    throw new Error("Collection keeps no tombstones");
+  if (spec.softDelete)
+    filters.push(
+      options?.removed
+        ? sql`data->>'deletedAt' IS NOT NULL`
+        : sql`data->>'deletedAt' IS NULL`,
+    );
+  if (options?.where)
+    filters.push(
+      sql`data->>${options.where.field}::text = ${options.where.value}`,
+    );
   if (options?.ids)
     filters.push(
       options.ids.length
@@ -198,16 +217,24 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       }
     return { data: rest, secret };
   }
-  async change<T>(context: AccessContext, change: (state: S) => T): Promise<T> {
+  async change<T>(
+    context: AccessContext,
+    change: (state: S, removed: Partial<S>) => T,
+    removed?: RemovedFilter<S>,
+  ): Promise<T> {
     return this.database.run(context, this.capabilities.write, (tx) =>
-      this.changeIn(tx, context, change),
+      this.changeIn(tx, context, change, removed),
     );
   }
-  /** Adapter composition only: caller authorizes all capabilities on this same transaction. */
+  /**
+   * Adapter composition only: caller authorizes all capabilities on this same transaction.
+   * `removed` also hands `change` those tombstones; one it puts back in the state is revived.
+   */
   async changeIn<T>(
     tx: Tx,
     context: AccessContext,
-    change: (state: S) => T | Promise<T>,
+    change: (state: S, removed: Partial<S>) => T | Promise<T>,
+    removed: RemovedFilter<S> = {},
   ): Promise<T> {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${context.tenantId}:${this.lock}`}, 0))`,
@@ -215,7 +242,19 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
     const cipher = this.cipher(tx, context);
     const state = await this.load(tx, cipher, context, undefined, true);
     const next = structuredClone(state);
-    const result = await change(next);
+    const tombstones: Partial<Record<keyof S, Versioned[]>> = {};
+    for (const [key, filter] of Object.entries(removed) as [
+      keyof S,
+      RowFilter,
+    ][])
+      tombstones[key] = await loadRows(tx, cipher, context, this.spec[key], {
+        ...filter,
+        removed: true,
+      });
+    const result = await change(
+      next,
+      structuredClone(tombstones) as Partial<S>,
+    );
     for (const [key, spec] of Object.entries(this.spec) as [
       keyof S & string,
       CollectionSpec,
@@ -224,12 +263,16 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
       const before = new Map(
         (state[key] as Versioned[]).map((item) => [item.id, item]),
       );
+      const gone = new Map(
+        (tombstones[key] ?? []).map((item) => [item.id, item]),
+      );
       const after = next[key] as Versioned[];
       const kept = new Set(after.map((item) => item.id));
       // An id the client generated must name a new entity: never one listed twice, an existing
       // one, or a removed one (tombstones are not loaded, so they are checked in the table).
       const clientNew = after.filter(
-        (item) => !before.has(item.id) && isClientId(item.id),
+        (item) =>
+          !before.has(item.id) && !gone.has(item.id) && isClientId(item.id),
       );
       if (
         kept.size !== after.length &&
@@ -284,13 +327,20 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
         );
       };
       for (const item of after) {
-        const previous = before.get(item.id);
-        if (previous && fingerprint(previous) === fingerprint(item)) {
+        const revived = before.has(item.id) ? undefined : gone.get(item.id);
+        const previous = before.get(item.id) ?? revived;
+        if (
+          previous &&
+          !revived &&
+          fingerprint(previous) === fingerprint(item)
+        ) {
           item.version = previous.version;
           continue;
         }
-        const version = (previous?.version ?? 0) + 1;
+        // The removal was logged as the next version, so a revived row has to come after it.
+        const version = (previous?.version ?? 0) + (revived ? 2 : 1);
         const { data, secret } = this.split(spec, structuredClone(item));
+        if (revived) delete (data as Record<string, unknown>).deletedAt;
         const hasSecret = Object.keys(secret).length > 0;
         if (hasSecret && !spec.secret?.length)
           throw new Error("Collection has no secret column");
@@ -312,7 +362,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           );
         } else {
           const { rows } = await tx.execute(
-            sql`UPDATE vintilha.${sql.identifier(spec.table)} SET version = ${version}, data = ${json}::jsonb${spec.secret?.length ? sql`, secret = ${envelope}` : sql``} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid AND version = ${previous.version} RETURNING id`,
+            sql`UPDATE vintilha.${sql.identifier(spec.table)} SET version = ${version}, data = ${json}::jsonb${spec.secret?.length ? sql`, secret = ${envelope}` : sql``} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid AND version = ${previous.version}${revived ? sql` AND data->>'deletedAt' IS NOT NULL` : sql``} RETURNING id`,
           );
           if (rows.length !== 1)
             throw new ApplicationFailure(

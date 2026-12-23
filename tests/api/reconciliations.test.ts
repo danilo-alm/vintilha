@@ -4,6 +4,7 @@ const { compose } = vi.hoisted(() => ({ compose: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
 
+import { noLimits } from "@/modules/limits/limits";
 import { POST as start } from "@/app/api/reconciliations/route";
 
 const origin = "http://vintilha.test";
@@ -32,6 +33,7 @@ beforeEach(() => {
 it("answers a started reconciliation with 201 Created", async () => {
   const reconciliations = { start: vi.fn(async () => reconciliation) };
   compose.mockResolvedValue({
+    limits: noLimits,
     access: { authorize: vi.fn(async () => ({ tenantId })) },
     reconciliations,
   });

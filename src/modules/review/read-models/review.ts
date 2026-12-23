@@ -12,6 +12,7 @@ import {
 } from "@/modules/transactions/domain/ledger";
 import {
   brief,
+  duplicateCopy,
   reviewTypes,
   type ReviewItem,
   type ReviewType,
@@ -57,7 +58,14 @@ export function reviewItems(sources: {
       type: "possible-duplicate",
       signature: "",
       entries: duplicate.entryIds.map((id) => brief(byId.get(id)!)),
-      detail: { hypothesis: duplicate.hypothesis },
+      detail: {
+        hypothesis: duplicate.hypothesis,
+        // Two charges from the bank are settled with the merchant, never by erasing one.
+        copyId:
+          duplicate.hypothesis === "ingestion"
+            ? duplicateCopy(duplicate.entryIds.map((id) => byId.get(id)!))
+            : null,
+      },
     });
   for (const summary of summaries) {
     const difference = summary.statement?.difference;

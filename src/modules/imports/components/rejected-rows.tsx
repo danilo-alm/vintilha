@@ -91,7 +91,7 @@ export function RejectedRows({
   }
   return (
     <div className="flex flex-col">
-      <ul className="max-h-[min(70vh,40rem)] divide-y divide-divider overflow-y-auto">
+      <ul className="max-h-[min(70vh,40rem)] rows overflow-y-auto">
         {rows.map((row) => {
           const draft = draftOf(row);
           const id = `fix-${row.line}`;
@@ -153,7 +153,6 @@ export function RejectedRows({
                 >
                   <Input
                     maxLength={160}
-
                     value={draft.description}
                     aria-invalid={!draft.description.trim() || undefined}
                     onChange={(event) =>
@@ -166,7 +165,7 @@ export function RejectedRows({
           );
         })}
       </ul>
-      <div className="flex flex-col gap-2 border-t border-divider px-3.5 py-3">
+      <div className="flex flex-col gap-2 row-line px-3.5 py-3">
         {outcome && (
           <Notice role="status">
             {t("fixOutcome", {
@@ -204,7 +203,7 @@ export function RejectedRowsReadOnly({ rows }: { rows: RejectedRow[] }) {
   const t = useTranslations("Imports");
   const rawText = useShownRaw();
   return (
-    <ul className="max-h-[min(70vh,40rem)] divide-y divide-divider overflow-y-auto">
+    <ul className="max-h-[min(70vh,40rem)] rows overflow-y-auto">
       {rows.map((row) => (
         <li key={row.line} className="px-3.5 py-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">

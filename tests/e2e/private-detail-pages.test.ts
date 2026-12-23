@@ -153,7 +153,7 @@ it("keeps the opening balance date and categories available on an empty reconcil
     await page
       .getByRole("button", { name: "Informar saldo", exact: true })
       .click();
-    const referenceDate = page.getByLabel("Data da referência", {
+    const referenceDate = page.getByLabel("Data do saldo inicial", {
       exact: true,
     });
     const localizedToday = new Date(
@@ -164,13 +164,13 @@ it("keeps the opening balance date and categories available on an empty reconcil
       .getByLabel("Saldo nessa data (R$)", { exact: true })
       .fill("0,00");
     await page
-      .getByRole("button", { name: "Salvar referência", exact: true })
+      .getByRole("button", { name: "Salvar saldo inicial", exact: true })
       .click();
     await ui(
-      page.getByRole("button", { name: "Adicionar movimentação", exact: true }),
+      page.getByRole("button", { name: "Adicionar lançamento", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Adicionar movimentação", exact: true })
+      .getByRole("button", { name: "Adicionar lançamento", exact: true })
       .click();
     await page.getByLabel("Categoria", { exact: true }).click();
     await ui(

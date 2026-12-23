@@ -82,7 +82,7 @@ export function AgendaCalendar({
               key={weekday.long}
               role="columnheader"
               aria-label={weekday.long}
-              className="min-w-0 py-1.5 text-center text-[11px] leading-4 font-medium text-muted-foreground @xl:px-2 @xl:text-start"
+              className="min-w-0 py-1.5 text-center text-xs leading-4 font-medium text-muted-foreground @xl:px-2 @xl:text-start"
             >
               <span aria-hidden="true" className="@xl:hidden">
                 {weekday.narrow}
@@ -153,7 +153,7 @@ export function AgendaCalendar({
                           );
                         })}
                         {categories.length > visibleMarkers && (
-                          <span className="text-[10px] leading-3 font-semibold text-muted-foreground">
+                          <span className="text-xs leading-4 font-semibold text-muted-foreground">
                             +
                           </span>
                         )}
@@ -170,7 +170,7 @@ export function AgendaCalendar({
                               key={chip.key}
                               title={chip.title}
                               className={cn(
-                                "block min-w-0 rounded px-1 py-0.5 text-[11px] leading-[14px]",
+                                "block min-w-0 rounded px-1 py-0.5 text-xs leading-4",
                                 chip.category === "debit"
                                   ? "border border-dashed border-input text-muted-foreground"
                                   : toneClasses[tone],
@@ -198,7 +198,7 @@ export function AgendaCalendar({
                           );
                         })}
                         {day.chips.length > visibleChips && (
-                          <span className="px-1 text-[11px] leading-[14px] font-medium text-muted-foreground">
+                          <span className="px-1 text-xs leading-4 font-medium text-muted-foreground">
                             {t("calendarMore", {
                               count: day.chips.length - visibleChips,
                             })}
@@ -211,7 +211,7 @@ export function AgendaCalendar({
                       aria-hidden="true"
                       className="flex min-h-14 flex-col items-center p-1 @xl:min-h-24 @xl:items-start @xl:p-1.5"
                     >
-                      <span className="flex size-6 items-center justify-center text-xs leading-none text-muted-foreground/60 tabular-nums">
+                      <span className="flex size-6 items-center justify-center text-xs leading-none text-muted-foreground tabular-nums">
                         {day.number}
                       </span>
                     </span>

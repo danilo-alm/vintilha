@@ -113,8 +113,12 @@ describe("Open Finance consent and initial preview", () => {
   it("keeps the page usable without credentials and has no mode selector", async () => {
     stubFetch(jsonResponse({ ...view, configured: false }));
     renderUi(<ConnectionPanel />, { locale: "en" });
-    await screen.findByText(/Open Finance needs to be configured/u);
-    expect(screen.getByText(/fictitious data only/u)).toBeVisible();
+    await screen.findByRole("heading", {
+      name: "Connecting to banks is not working yet",
+    });
+    expect(
+      screen.getByRole("link", { name: "Import a statement" }),
+    ).toHaveAttribute("href", "/app/imports/new");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: /CPF/u }),
@@ -130,7 +134,7 @@ describe("Open Finance consent and initial preview", () => {
     const user = userEvent.setup();
     await choose("Instituição de origem dos dados", "Instituição sintética");
     await user.type(
-      screen.getByRole("textbox", { name: "CPF sintético" }),
+      screen.getByRole("textbox", { name: "CPF de teste" }),
       "12345678909",
     );
     expect(
@@ -145,7 +149,7 @@ describe("Open Finance consent and initial preview", () => {
       cpf: "12345678909",
       acceptedTerms: true,
     });
-    expect(screen.getByRole("textbox", { name: "CPF sintético" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: "CPF de teste" })).toHaveValue(
       "",
     );
     expect(
@@ -451,7 +455,7 @@ describe("Open Finance consent and initial preview", () => {
     });
     const issues = screen.getByRole("region", { name: "Itens para revisar" });
     expect(within(issues).getByText(/data não informada/u)).toBeVisible();
-    expect(within(issues).getByText("Movimento sem descrição")).toBeVisible();
+    expect(within(issues).getByText("Lançamento sem descrição")).toBeVisible();
     expect(
       within(issues).getByText(/Faltam campos necessários/u),
     ).toBeVisible();
@@ -554,7 +558,7 @@ describe("Open Finance consent and initial preview", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Sync data" }),
     );
-    await screen.findByRole("region", { name: "Synchronization result" });
+    await screen.findByRole("region", { name: "Import result" });
     expect(String(spy.mock.calls[1]![0])).toBe(
       "/api/open-finance/consent-synthetic/sync",
     );

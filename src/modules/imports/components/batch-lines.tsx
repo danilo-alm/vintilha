@@ -23,7 +23,7 @@ export function BatchLines({
   const t = useTranslations("Imports");
   const format = useFormatter();
   return (
-    <ul className="max-h-[min(70vh,40rem)] divide-y divide-divider overflow-y-auto">
+    <ul className="max-h-[min(70vh,40rem)] rows overflow-y-auto">
       {lines.map((line) => {
         const body = (
           <>

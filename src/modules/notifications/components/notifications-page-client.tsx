@@ -92,14 +92,32 @@ export function NotificationsPageClient({
   const muted = center.preferences.mutedUntil;
   // Compared by civil day: a mute ending at some moment of today is still in force today.
   const mutedNow = !!muted && muted.slice(0, 10) >= todayInBrazil();
+  const filterNav = (
+    <SegmentedNav
+      label={t("filterLabel")}
+      scroll={false}
+      items={[
+        {
+          href: "/app/notifications",
+          label: t("filterAll", { count: items.length }),
+          current: !onlyUnread,
+        },
+        {
+          href: "/app/notifications?filter=unread",
+          label: t("filterUnread", { count: unread.length }),
+          current: onlyUnread,
+        },
+      ]}
+    />
+  );
   return (
     <>
+      <NotificationTabs current="center" />
       <PageHeader
         title={t("title")}
         description={t("intro")}
         actions={unread.length > 0 && <MarkAllRead />}
       />
-      <NotificationTabs current="center" />
       {mutedNow && items.length === 0 && (
         <Notice role="note" className="mb-3">
           {t("mutedNotice", {
@@ -120,41 +138,27 @@ export function NotificationsPageClient({
         />
       ) : (
         <>
-          <SegmentedNav
-            className="mb-3"
-            label={t("filterLabel")}
-            scroll={false}
-            items={[
-              {
-                href: "/app/notifications",
-                label: t("filterAll", { count: items.length }),
-                current: !onlyUnread,
-              },
-              {
-                href: "/app/notifications?filter=unread",
-                label: t("filterUnread", { count: unread.length }),
-                current: onlyUnread,
-              },
-            ]}
-          />
           {unread.length > 0 ? (
-            <Section className="mt-0" title={t("unread")}>
+            <Section className="mt-0" title={t("unread")} actions={filterNav}>
               {grid(unread)}
             </Section>
           ) : (
             onlyUnread && (
-              <EmptyState
-                icon={CheckCheck}
-                tone="success"
-                heading="p"
-                title={t("allRead")}
-              />
+              <Section className="mt-0" title={t("unread")} actions={filterNav}>
+                <EmptyState
+                  icon={CheckCheck}
+                  tone="success"
+                  heading="p"
+                  title={t("allRead")}
+                />
+              </Section>
             )
           )}
           {!onlyUnread && read.length > 0 && (
             <Section
               className={unread.length ? undefined : "mt-0"}
               title={t("read")}
+              actions={unread.length ? undefined : filterNav}
             >
               {grid(read)}
             </Section>

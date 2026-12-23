@@ -47,7 +47,7 @@ import {
   rulesInOrder,
 } from "@/modules/transactions/read-models/organization";
 import { entryDetailPage } from "@/modules/transactions/read-models/entry-detail";
-import type { CardsState } from "@/modules/cards/domain/card";
+import { monthPurchases, type CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
 import {
   cardDetailPage,
@@ -102,6 +102,7 @@ import {
   envelopesPage,
   goalsPage,
   planningSummaryPage,
+  freeToSpendOf,
   projectionPage,
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
@@ -123,7 +124,7 @@ import {
 } from "@/modules/sharing/read-models/sharing";
 import { addDays } from "@/modules/planning/domain/calendar";
 import { todayInBrazil } from "./brazil-date";
-import { useSyncedState } from "./synced-state";
+import { useLoadedState, useSyncedState } from "./synced-state";
 
 type Stored<T> = T & { id: string; version: number };
 
@@ -215,10 +216,26 @@ export function useBalances() {
   return useSelected(balanceCollections, (state) => balancesOf(state));
 }
 
+/** Day of each account's opening balance, for the accounts already in this tab; reads nothing. */
+export function useOpeningDates() {
+  const state = useLoadedState();
+  return new Map(
+    list<StoredBalanceReference>(state, "balances.references").map(
+      (reference) => [reference.id, reference.date],
+    ),
+  );
+}
+
 /** Labels, saved views (by name) and accounts, as the movement forms and filters need them. */
 export function useLedgerSupport() {
   return useSelected(
-    ["accounts.accounts", "ledger.labels", "ledger.views"],
+    // Opening balances let the entry form say when a movement stays out of the balance.
+    [
+      "accounts.accounts",
+      "balances.references",
+      "ledger.labels",
+      "ledger.views",
+    ],
     (state) => ({
       accounts: accountsOf(state),
       labels: list<Label>(state, "ledger.labels"),
@@ -416,7 +433,11 @@ export function overviewPageOf(
           dates,
         ),
       }),
+      free: freeToSpendOf(planningSourcesOf(state, today)),
       queue: reviewCounts(reviewQueue(ledger, summaries, planning)),
+      purchases: parsed.data.accountIds
+        ? null
+        : monthPurchases(cards.charges, plan.month),
     });
     return overviewPage({
       accounts: support.accounts,
@@ -666,6 +687,9 @@ export function accountDetailOf(
         labels: ledger.labels,
         reconciliations: ledger.reconciliations.filter(
           (item) => item.accountId === id,
+        ),
+        hasMovements: ledger.entries.some(
+          (item) => item.accountId === id || item.destinationAccountId === id,
         ),
       },
       { id, today, view, filter },

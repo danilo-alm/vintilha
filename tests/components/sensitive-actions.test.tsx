@@ -241,6 +241,7 @@ describe("EntryDelete", () => {
         backHref="/app/transactions?from=x"
         {...props}
       />,
+      { toaster: true },
     );
     return userEvent.setup();
   };
@@ -259,6 +260,30 @@ describe("EntryDelete", () => {
       ),
     );
     expect(sentBody(spy)).toEqual({ version: 4 });
+    // The confirmation outlives the page that asked for the deletion.
+    expect(await screen.findByText("Lançamento apagado.")).toBeVisible();
+  });
+  it("restores the same record on Undo, after the page has gone", async () => {
+    const spy = stubFetch(
+      jsonResponse({ id: "e1" }),
+      jsonResponse({ entry: { id: "e1", version: 6 } }),
+    );
+    const user = setup();
+    await user.click(trigger());
+    await user.click(confirm());
+    await user.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Lançamento restaurado.")).toBeVisible();
+    expect(spy.mock.calls[1]![0]).toBe("/api/ledger/entries/e1/restore");
+    expect(sentBody(spy, 1)).toEqual({ version: 4 });
+  });
+  it("says so when the deletion cannot be undone", async () => {
+    stubFetch(jsonResponse({ id: "e1" }), jsonResponse({}, 409));
+    const user = setup();
+    await user.click(trigger());
+    await user.click(confirm());
+    await user.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText(pt.Shared.undoFailed)).toBeVisible();
+    expect(screen.queryByText("Lançamento restaurado.")).toBeNull();
   });
   it("requires an explicit confirmation for a conciliated movement", async () => {
     const spy = stubFetch(jsonResponse({ id: "e1" }));

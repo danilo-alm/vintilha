@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "@/lib/notify";
 import { MoneyInput } from "@/components/ui/money-input";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { useRef, useState } from "react";
@@ -25,6 +26,7 @@ import {
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField, MonthField } from "@/components/ui/date-field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export function ChargeForm({
   card,
@@ -77,7 +79,6 @@ export function ChargeForm({
     charge ? (charge.refundOf ?? "") : (purchases[0]?.id ?? ""),
   );
   const [problems, setProblems] = useState<string[]>([]);
-  const [saved, setSaved] = useState(false);
   const refund = kind === "refund";
   const plan = kind === "purchase" || kind === "fee";
   const hasRefunds = isPositive(refunded);
@@ -95,7 +96,6 @@ export function ChargeForm({
         className="grid gap-3.5 @md:grid-cols-2"
         onSubmit={async (event) => {
           event.preventDefault();
-          setSaved(false);
           const normalized = amount.trim().replace(/\s/g, "").replace(",", ".");
           const count = plan ? Number(installments) : 1;
           const bad = [
@@ -123,7 +123,10 @@ export function ChargeForm({
             if (problem) bad.push(problem);
           }
           setProblems(bad);
-          if (bad.length) return;
+          if (bad.length) {
+            focusFirstInvalid(event.currentTarget);
+            return;
+          }
           const details = {
             kind,
             date,
@@ -154,8 +157,8 @@ export function ChargeForm({
               setMerchant("");
               setAmount("");
             }
-            setSaved(true);
-            dialog?.complete(t("chargeSaved"));
+            if (dialog) dialog.complete(t("chargeSaved"));
+            else notify(t("chargeSaved"));
             router.refresh();
           }
         }}
@@ -231,6 +234,7 @@ export function ChargeForm({
               label={plan && mode === "full" ? t("totalAmount") : t("amount")}
             >
               <MoneyInput
+                currency="BRL"
                 value={amount}
                 aria-invalid={problems.includes("amount")}
                 onValueChange={setAmount}
@@ -345,12 +349,6 @@ export function ChargeForm({
         </fieldset>
         <div className="@md:col-span-2">
           <MutationError error={error} reviewHref={`/app/cards/${card.id}`} />
-          {/* Inside a dialog the confirmation lives beside its trigger, or it is announced twice. */}
-          {saved && !dialog && (
-            <p role="status" className="text-[13px] font-medium text-success">
-              {t("chargeSaved")}
-            </p>
-          )}
         </div>
       </form>
     </div>

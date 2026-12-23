@@ -59,7 +59,7 @@ export default async function ModulesPage() {
                 <p className="mt-1 text-xs leading-4 text-muted-foreground">
                   {t(note)}
                 </p>
-                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                <p className="mt-2 text-xs leading-4 text-muted-foreground">
                   {module.requirements.join(" · ")}
                 </p>
               </Card>

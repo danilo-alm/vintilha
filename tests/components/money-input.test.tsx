@@ -17,6 +17,7 @@ function Controlled({
   const [value, setValue] = useState(initial);
   return (
     <MoneyInput
+      currency="BRL"
       aria-label="Valor"
       value={value}
       allowNegative={allowNegative}
@@ -46,15 +47,19 @@ describe("MoneyInput", () => {
     expect(input).toHaveValue("12,34");
     expect(onValue).toHaveBeenLastCalledWith("12.34");
   });
-  it("shows no thousands separator while typing, so the caret stays predictable", async () => {
+  it("groups thousands while typing and keeps the caret on the same digit", async () => {
     const { user, input } = setup();
     await user.type(input, "123456789");
-    expect(input).toHaveValue("1234567,89");
+    expect(input).toHaveValue("1.234.567,89");
+    input.setSelectionRange(1, 1);
+    await user.keyboard("{Delete}");
+    expect(input).toHaveValue("134.567,89");
+    expect(input.selectionStart).toBe(1);
   });
   it("uses the decimal separator of the language", async () => {
     const { user, input } = setup({}, "en");
     await user.type(input, "123456");
-    expect(input).toHaveValue("1234.56");
+    expect(input).toHaveValue("1,234.56");
   });
   it("keeps the value exact for amounts beyond a float's precision", async () => {
     const onValue = vi.fn();
@@ -126,7 +131,12 @@ describe("MoneyInput", () => {
   it("submits the normalized value through a hidden field", () => {
     const { container } = renderUi(
       <form>
-        <MoneyInput aria-label="Valor" name="amount" defaultValue="1234,5" />
+        <MoneyInput
+          currency="BRL"
+          aria-label="Valor"
+          name="amount"
+          defaultValue="1234,5"
+        />
       </form>,
     );
     expect(container.querySelector('input[type="hidden"]')).toHaveValue(
@@ -135,7 +145,7 @@ describe("MoneyInput", () => {
   });
   it("disables the hidden value with the field", () => {
     const { container } = renderUi(
-      <MoneyInput aria-label="Valor" name="amount" disabled />,
+      <MoneyInput currency="BRL" aria-label="Valor" name="amount" disabled />,
     );
     expect(container.querySelector('input[type="hidden"]')).toBeDisabled();
   });
@@ -143,6 +153,7 @@ describe("MoneyInput", () => {
     const onValueChange = vi.fn();
     renderUi(
       <MoneyInput
+        currency="BRL"
         aria-label="Valor"
         readOnly
         defaultValue="10.00"
@@ -159,7 +170,7 @@ describe("MoneyInput", () => {
   it("returns to its default when the form resets", async () => {
     renderUi(
       <form data-testid="form">
-        <MoneyInput aria-label="Valor" defaultValue="10.00" />
+        <MoneyInput currency="BRL" aria-label="Valor" defaultValue="10.00" />
       </form>,
     );
     const user = userEvent.setup();
@@ -168,4 +179,19 @@ describe("MoneyInput", () => {
     fireEvent.reset(screen.getByTestId("form"));
     expect(field()).toHaveValue("10,00");
   });
+});
+
+it("shows the symbol of the currency inside the field, and none for several currencies", () => {
+  const { container } = renderUi(
+    <>
+      <MoneyInput aria-label="Real" currency="BRL" />
+      <MoneyInput aria-label="Dólar" currency="USD" />
+      <MoneyInput aria-label="Várias" currency={undefined} />
+    </>,
+  );
+  expect(
+    [...container.querySelectorAll("[data-slot=input]")].map(
+      (item) => item.textContent,
+    ),
+  ).toEqual(["R$", "US$", ""]);
 });

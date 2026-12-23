@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FileImage, FileText, Paperclip, Trash2 } from "lucide-react";
+import { Download, FileImage, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
@@ -115,11 +115,7 @@ export function AttachmentsPanel({
   }
 
   return (
-    <Panel
-      title={x("attachments")}
-      description={x("attachmentsNote")}
-      icon={Paperclip}
-    >
+    <Panel title={x("attachments")} description={x("attachmentsNote")}>
       <FileInput
         className="mb-2.5"
         accept={Object.keys(accepted).join(",")}

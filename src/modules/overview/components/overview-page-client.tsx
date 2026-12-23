@@ -2,39 +2,32 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
-  BarChart3,
-  ChartNoAxesCombined,
-  LineChart,
-  Rocket,
-  Scale,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { AccountsIcon } from "@/components/icons";
 import { useOverviewPage } from "@/lib/entity-selectors";
-import { MetricCard } from "@/components/financial/metric-card";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Card } from "@/components/ui/card";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { daysInMonth } from "@/modules/cards/domain/card";
-import { Delta } from "@/modules/overview/components/delta";
+import { FreeFigure } from "@/modules/planning/components/free-figure";
+import { PositionFigure } from "@/modules/investments/components/position-figure";
+import { Anchor } from "@/components/financial/anchor";
 import {
   AgendaBlock,
   BudgetBlock,
   CategoriesBlock,
   GoalsBlock,
-  InsightsBlock,
   InvoicesBlock,
   MerchantsBlock,
+  MonthBlock,
   ReviewBlock,
 } from "@/modules/overview/components/overview-blocks";
 import {
@@ -43,8 +36,8 @@ import {
 } from "@/modules/overview/components/overview-charts";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
-import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { shareOfLargest } from "@/modules/overview/read-models/overview";
+import { cn } from "@/lib/utils";
+import { shareOfLargest } from "@/modules/transactions/domain/shares";
 
 const asList = (value: string | string[] | undefined) =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
@@ -59,9 +52,14 @@ export function OverviewPageClient({
   const a = useTranslations("Areas");
   const t = useTranslations("OverviewExtras");
   const flow = useTranslations("LedgerFlow");
-  const b = useTranslations("Balances");
   const format = useFormatter();
   const router = useRouter();
+  const [detail, setDetail] = useState<
+    "monthly" | "netWorth" | "categories" | "merchants"
+  >("monthly");
+  // Wide screens show the four details together; narrow ones, the chosen one.
+  const shownIn = (name: typeof detail) =>
+    name === detail ? undefined : "max-lg:hidden";
   const accountIds = [
     ...new Set([...asList(input.accountIds), ...asList(input.accountId)]),
   ];
@@ -115,19 +113,35 @@ export function OverviewPageClient({
     return (
       <>
         {header}
-        <EmptyState
-          icon={Rocket}
-          title={a("emptyTitle")}
-          description={a("emptyNote")}
-          action={
+        <Card className="max-w-2xl p-5 sm:p-8">
+          <h2 className="text-xl leading-7 font-semibold">{a("emptyTitle")}</h2>
+          <p className="mt-1 max-w-[60ch] text-sm leading-6 text-muted-foreground">
+            {a("emptyNote")}
+          </p>
+          <ol className="mt-5 space-y-3">
+            {(["one", "two", "three"] as const).map((step, index) => (
+              <li key={step} className="flex gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle text-[13px] font-semibold tabular-nums"
+                >
+                  {index + 1}
+                </span>
+                <span className="text-sm leading-6">
+                  {t(`firstStep_${step}`)}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-6">
             <FormDialog
               title={a("newAccount")}
               triggerLabel={a("firstAccount")}
             >
               <AccountForm basePath="/app" apiPath="/api" />
             </FormDialog>
-          }
-        />
+          </div>
+        </Card>
       </>
     );
   if (!data || !balance)
@@ -156,16 +170,9 @@ export function OverviewPageClient({
     `/app/transactions/evidence?${scoped({ ...data.period, metric })}`;
   const expenses = { ...data.period, kind: "expense", status: "posted" };
 
-  const day = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    });
-  const monthName = (value: string) =>
+  const monthOnly = (value: string) =>
     format.dateTime(new Date(`${value}-15T12:00:00Z`), {
       month: "long",
-      year: "numeric",
       timeZone: "UTC",
     });
   const currentMonth = data.today.slice(0, 7);
@@ -184,47 +191,35 @@ export function OverviewPageClient({
     };
   });
   const ratioOf = shareOfLargest(data.categories);
-  const netWorth = data.netWorth.at(-1);
   return (
     <>
       {header}
-      <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2">
-        <MonthSwitcher
-          month={data.month}
-          basePath="/app"
-          searchParams={input}
-          max={currentMonth}
-        />
-        {data.month !== currentMonth && (
-          <Button asChild variant="ghost" size="sm">
-            <Link
-              href={`/app?${scoped({ month: currentMonth })}`}
-              scroll={false}
-            >
-              {t("currentMonth")}
-            </Link>
-          </Button>
-        )}
-        {list.length > 1 && (
-          <form
-            method="get"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = new URLSearchParams();
-              for (const [key, value] of new FormData(event.currentTarget))
-                if (typeof value === "string") next.append(key, value);
-              router.push(`/app?${next}`);
-            }}
-            aria-label={t("accountsFilter")}
-            className="flex min-w-0 flex-1 basis-60 items-center gap-2 sm:max-w-sm"
-          >
-            <input type="hidden" name="month" value={data.month} />
+      <Anchor
+        period={
+          <MonthSwitcher
+            month={data.month}
+            basePath="/app"
+            searchParams={input}
+            max={currentMonth}
+          />
+        }
+        filter={
+          list.length > 1 && (
             <MultiSelect
               key={accountIds.join()}
-              className="flex-1"
+              align="end"
               label={t("accountsFilter")}
-              name="accountIds"
               defaultValue={accountIds}
+              compact={{
+                icon: <AccountsIcon aria-hidden="true" />,
+                short: t("accountsShort"),
+              }}
+              onCommit={(ids) => {
+                const next = new URLSearchParams();
+                if (requested) next.set("month", requested);
+                for (const id of ids) next.append("accountIds", id);
+                router.push(`/app?${next}`, { scroll: false });
+              }}
               options={list.map((account) => ({
                 value: account.id,
                 label: account.nickname,
@@ -233,98 +228,89 @@ export function OverviewPageClient({
               allLabel={t("allAccounts")}
               unit={t("accountsUnit")}
             />
-            <Button type="submit" variant="outline">
-              {flow("apply")}
-            </Button>
-          </form>
+          )
+        }
+        bodyClassName={cn(
+          "grid gap-5",
+          data.position &&
+            data.free &&
+            "lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-divider",
         )}
-      </div>
-      <p className="mb-2 text-xs leading-4 text-muted-foreground">
-        {data.inProgress
-          ? t("referenceProgress", {
-              to: day(data.period.to),
-              from: day(data.reference.from),
-              until: day(data.reference.to),
-            })
-          : t("referenceClosed", {
-              month: monthName(data.reference.from.slice(0, 7)),
-            })}{" "}
-        <Link
-          href={records(data.reference)}
-          className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
-        >
-          {t("referenceOpen")}
-          <ArrowRight aria-hidden="true" className="size-3" />
-        </Link>
-      </p>
-      <section
-        aria-label={flow("summary")}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
-        <MetricCard
-          primary={balance.knownCount > 0}
-          tone="neutral"
-          className="col-span-2 lg:col-span-1"
-          label={accountIds.length ? t("selectedBalance") : b("totalTitle")}
-          value={<MoneyValue value={balance.total} />}
-          detail={
-            balance.missing > 0
-              ? b("totalMissing", { missing: balance.missing })
-              : undefined
-          }
-          icon={Scale}
-          href="/app/accounts"
-          linkLabel={a("accounts")}
-        />
-        {(
-          [
-            ["income", ArrowDownLeft, "success", "good"],
-            ["expense", ArrowUpRight, "rose", "bad"],
-            ["result", ChartNoAxesCombined, "primary", "good"],
-          ] as const
-        ).map(([key, icon, tone, rising]) => (
-          <MetricCard
-            key={key}
-            className={key === "result" ? "col-span-2 lg:col-span-1" : ""}
-            label={flow(key)}
-            value={
-              <MoneyValue
-                value={data.totals?.[key] ?? null}
-                tone={key === "result" ? "auto" : undefined}
+        {(data.position || data.free) && (
+          <>
+            {data.position && (
+              <div className={data.free ? "lg:pe-6" : undefined}>
+                <PositionFigure
+                  position={data.position}
+                  known={balance.knownCount > 0 || accountIds.length > 0}
+                  differs={
+                    !accountIds.length &&
+                    balance.total !== null &&
+                    balance.total !== data.position.cash
+                  }
+                  selected={accountIds.length ? balance.total : null}
+                />
+              </div>
+            )}
+            {data.free && (
+              <FreeFigure
+                free={data.free}
+                className={
+                  data.position
+                    ? "border-t border-divider pt-4 lg:border-t-0 lg:ps-6 lg:pt-0"
+                    : undefined
+                }
               />
-            }
-            detail={<Delta change={data.comparison[key]} rising={rising} />}
-            icon={icon}
-            tone={tone}
-            href={evidence(key)}
-            linkLabel={flow("evidenceShort")}
-            linkAriaLabel={flow("evidenceOf", { label: flow(key) })}
-          />
-        ))}
-      </section>
+            )}
+          </>
+        )}
+      </Anchor>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <MonthBlock
+          data={{ ...data, hasCards: data.invoices.hasCards }}
+          title={t("monthTitle", { month: monthOnly(data.month) })}
+          monthOf={(date) => monthOnly(date.slice(0, 7))}
+          evidenceOf={evidence}
+          referenceHref={records(data.reference)}
+        />
+        <InvoicesBlock invoices={data.invoices} today={data.today} />
+      </div>
       {data.unconverted > 0 && (
         <Notice tone="warning" className="mt-3">
           {t("unconverted", { count: data.unconverted })}
         </Notice>
       )}
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <InvoicesBlock invoices={data.invoices} today={data.today} />
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
         <AgendaBlock agenda={data.agenda} />
-      </div>
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <ReviewBlock
           review={data.review}
           beforeReference={balance.beforeReference}
         />
-        <BudgetBlock budget={data.budget} month={data.month} />
+        <BudgetBlock
+          budget={data.budget}
+          byCategory={data.categoryBudgets}
+          month={data.month}
+        />
         <GoalsBlock goals={data.goals} />
-        <InsightsBlock />
       </div>
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+      <SegmentedControl
+        name="overview-detail"
+        aria-label={t("details")}
+        className="mt-3 lg:hidden"
+        value={detail}
+        onValueChange={setDetail}
+        options={[
+          { value: "monthly", label: t("detailMonthly") },
+          { value: "netWorth", label: t("netWorth") },
+          { value: "categories", label: t("detailCategories") },
+          { value: "merchants", label: t("detailMerchants") },
+        ]}
+      />
+      <div className="mt-2 grid gap-3 lg:mt-3 lg:grid-cols-2">
         <Panel
+          className={shownIn("monthly")}
           title={t("monthlyTitle")}
-          icon={BarChart3}
-          tone="teal"
           actions={
             <ul className="flex gap-3 text-xs text-muted-foreground">
               <li className="flex items-center gap-1.5">
@@ -339,7 +325,7 @@ export function OverviewPageClient({
                   aria-hidden="true"
                   className="size-2.5 rounded-sm bg-[var(--chart-expense)]"
                 />
-                {flow("expense")}
+                {flow("expenseTotal")}
               </li>
             </ul>
           }
@@ -347,9 +333,8 @@ export function OverviewPageClient({
           <MonthlyChart points={points} />
         </Panel>
         <Panel
-          title={t("netWorth")}
-          icon={LineChart}
-          tone="primary"
+          className={shownIn("netWorth")}
+          title={t("netWorthTitle")}
           actions={
             <Link
               href="/app/investments/net-worth"
@@ -361,9 +346,6 @@ export function OverviewPageClient({
             </Link>
           }
         >
-          <p className="mb-1 text-lg leading-6 font-semibold tracking-tight">
-            <MoneyValue value={netWorth?.total ?? null} tone="auto" />
-          </p>
           <NetWorthChart
             points={data.netWorth.map((point) => ({
               date: point.date,
@@ -372,9 +354,8 @@ export function OverviewPageClient({
             }))}
           />
         </Panel>
-      </div>
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <CategoriesBlock
+          className={shownIn("categories")}
           categories={data.categories}
           allHref={records(expenses)}
           hrefOf={(categoryId) =>
@@ -386,6 +367,7 @@ export function OverviewPageClient({
           ratioOf={ratioOf}
         />
         <MerchantsBlock
+          className={shownIn("merchants")}
           merchants={data.merchants}
           allHref={records(expenses)}
           hrefOf={(name) => records({ ...expenses, q: name })}

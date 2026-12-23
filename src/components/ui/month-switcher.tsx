@@ -1,11 +1,19 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
+import { MonthPanel } from "./calendar-panel";
+import { FloatingPanel } from "./floating-panel";
 
 /**
- * Compact month navigation: previous, month in full, next. Server Component (no "use client"), and
- * it also renders inside Client Components. Links keep the scroll position.
+ * Level 3, the period, the same on every page: the arrows go to the neighbouring months and the name
+ * opens a year with its twelve months. It has no frame because it belongs to what it changes: the
+ * top of the night block (`Anchor` with `period`) or the title line of a section.
  *
  * `month` is a valid YYYY-MM. Build the links in one of two ways:
  * - `basePath?` + `searchParams?` + `param?="month"`: pass the page's own searchParams and every
@@ -61,9 +69,15 @@ export function MonthSwitcher({
 }) {
   const t = useTranslations("Shared");
   const format = useFormatter();
-  const name = (value: string) =>
+  const router = useRouter();
+  const ready = useHydrated();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const name = (value: string, style: "long" | "short" = "long") =>
     format.dateTime(new Date(`${value}-15T12:00:00Z`), {
-      month: "long",
+      month: style,
       year: "numeric",
       timeZone: "UTC",
     });
@@ -71,20 +85,22 @@ export function MonthSwitcher({
     href?.(value) ?? queryHref(value, basePath, searchParams, param);
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const arrow =
-    "flex size-11 shrink-0 items-center justify-center rounded-lg pointer-fine:size-8 [&_svg]:size-4";
+    "flex size-11 shrink-0 items-center justify-center rounded-control pointer-fine:size-9 [&_svg]:size-4";
   const link = cn(
     arrow,
-    "text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    "text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
   );
   const off = cn(arrow, "text-muted-foreground opacity-40");
   return (
     <nav
       aria-label={t("monthNavigation")}
-      className={cn(
-        "inline-flex max-w-full items-center rounded-lg border border-divider bg-card",
-        className,
-      )}
+      data-control="period"
+      className={cn("inline-flex max-w-full items-center", className)}
     >
       {min && previous < min ? (
         <span aria-hidden="true" className={off}>
@@ -100,13 +116,35 @@ export function MonthSwitcher({
           <ChevronLeft aria-hidden="true" />
         </Link>
       )}
-      <time
-        dateTime={month}
-        aria-current="date"
-        className="min-w-0 flex-1 px-1 text-center text-[13px] leading-5 font-medium tabular-nums first-letter:uppercase sm:min-w-36"
+      <button
+        ref={(element) => {
+          trigger.current = element;
+          setAnchor(element);
+        }}
+        type="button"
+        disabled={!ready}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-describedby={`${id}-hint`}
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-11 min-w-0 items-center gap-1 rounded-control px-2 text-[13px] leading-5 font-semibold text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
       >
-        {name(month)}
-      </time>
+        <time
+          dateTime={month}
+          aria-current="date"
+          className="block truncate first-letter:uppercase"
+        >
+          <span className="hidden @min-[19rem]:inline">{name(month)}</span>
+          <span className="@min-[19rem]:hidden">{name(month, "short")}</span>
+        </time>
+        <ChevronDown
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+      </button>
+      <span id={`${id}-hint`} hidden>
+        {t("calendarChooseMonth")}
+      </span>
       {max && next > max ? (
         <span aria-hidden="true" className={off}>
           <ChevronRight />
@@ -120,6 +158,29 @@ export function MonthSwitcher({
         >
           <ChevronRight aria-hidden="true" />
         </Link>
+      )}
+      {open && anchor && (
+        <FloatingPanel
+          anchor={anchor}
+          label={t("calendarChooseMonth")}
+          className="w-72"
+          onDismiss={() => setOpen(false)}
+        >
+          <MonthPanel
+            value={month}
+            min={min}
+            max={max}
+            clearable={false}
+            headingId={`${id}-year`}
+            onSelect={(value) => {
+              close();
+              if (value !== month)
+                router.push(target(value), { scroll: false });
+            }}
+            onClear={close}
+            onClose={close}
+          />
+        </FloatingPanel>
       )}
     </nav>
   );

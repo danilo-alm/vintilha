@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -25,6 +26,7 @@ export function DeleteRecord({
   conflictMessage?: string;
   reviewHref: string;
 }) {
+  const shared = useTranslations("Shared");
   const router = useRouter();
   const { error, send } = useMutation();
   return (
@@ -38,6 +40,7 @@ export function DeleteRecord({
       triggerSize="sm"
       triggerIcon={<Trash2 aria-hidden="true" />}
       onConfirm={async () => (await send(endpoint, "DELETE", {})) ?? false}
+      doneMessage={shared("deleted")}
       onComplete={() => router.refresh()}
       error={
         error ? (

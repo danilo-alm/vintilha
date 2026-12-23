@@ -80,6 +80,7 @@ export function RateForm({
         >
           <Input
             ref={rateField}
+            currency="BRL"
 
             name="rate"
             inputMode="decimal"

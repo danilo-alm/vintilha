@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { MutationError, useMutation } from "./mutation";
+import { useEntryRemoval } from "./entry-removal";
+import { MutationError } from "./mutation";
 
 export function EntryDelete({
   id,
@@ -21,7 +22,7 @@ export function EntryDelete({
 }) {
   const x = useTranslations("LedgerExtras");
   const router = useRouter();
-  const { send, error } = useMutation();
+  const { remove, error } = useEntryRemoval();
   return (
     <ConfirmDialog
       title={x("deleteTitle")}
@@ -31,12 +32,7 @@ export function EntryDelete({
       triggerLabel={x("delete")}
       triggerIcon={<Trash2 aria-hidden="true" />}
       error={<MutationError error={error} reviewHref={backHref} />}
-      onConfirm={async () =>
-        (await send(`/api/ledger/entries/${id}`, "DELETE", {
-          version,
-          ...(reconciled ? { confirmReconciled: true } : {}),
-        })) ?? false
-      }
+      onConfirm={() => remove({ id, version }, reconciled)}
       onComplete={() => {
         router.push(backHref);
         router.refresh();

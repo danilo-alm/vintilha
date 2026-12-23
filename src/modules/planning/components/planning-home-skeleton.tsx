@@ -3,38 +3,26 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonHeader,
   SkeletonLine,
-  SkeletonMetric,
+  SkeletonHeader,
+  SkeletonAnchor,
+  SkeletonPlanningTabs,
 } from "@/components/ui/page-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 
 export function PlanningHomeSkeleton() {
   return (
     <PageSkeleton>
+      <SkeletonPlanningTabs />
       <SkeletonHeader title="w-40" />
-      <div className="mb-4 flex gap-2 overflow-hidden border-b border-divider pb-2">
-        {["w-14", "w-24", "w-28", "w-20", "w-28"].map((width, index) => (
-          <Skeleton
-            key={index}
-            className={`h-9 shrink-0 rounded-md ${width}`}
-          />
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SkeletonMetric className="col-span-2 lg:col-span-1" />
-        <SkeletonMetric />
-        <SkeletonMetric />
-        <SkeletonMetric className="col-span-2 lg:col-span-1" />
-      </div>
-      <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
-        {[0, 1].map((panel) => (
+      <SkeletonAnchor lines={2} />
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
+        {[0, 1, 2].map((panel) => (
           <Card key={panel} className="min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-3 p-4">
               <SkeletonLine className="w-36" />
               <SkeletonLine size="xs" className="w-12" />
             </div>
-            <div className="divide-y divide-divider">
+            <div className="rows">
               {[0, 1, 2, 3, 4].map((row) => (
                 <div
                   key={row}

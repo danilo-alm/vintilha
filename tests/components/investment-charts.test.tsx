@@ -1,7 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
-  AllocationChart,
   NetWorthChart,
   PortfolioEvolutionChart,
 } from "@/modules/investments/components/investment-charts";
@@ -12,11 +11,6 @@ const charts = (
   <>
     <PortfolioEvolutionChart
       points={[{ date, value: "150.00", partial: false }]}
-    />
-    <AllocationChart
-      items={[{ assetClass: "stock", value: "150.00" }]}
-      total="150.00"
-      excluded={0}
     />
     <NetWorthChart
       points={[
@@ -37,11 +31,7 @@ const charts = (
 describe("investment chart values", () => {
   it("keeps the exact values accessible without a disclosure action", () => {
     renderUi(charts);
-    for (const title of [
-      "Evolução da carteira",
-      "Alocação por classe",
-      "Evolução do patrimônio",
-    ]) {
+    for (const title of ["Evolução da carteira", "Evolução do patrimônio"]) {
       const chart = within(screen.getByRole("region", { name: title }));
       expect(chart.getByRole("table", { name: title })).toHaveTextContent(
         "150,00",

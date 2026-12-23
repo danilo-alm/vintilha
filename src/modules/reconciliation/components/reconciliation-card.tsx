@@ -9,6 +9,7 @@ import { formatDay } from "@/modules/transactions/components/entry-list";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { differenceResult } from "@/modules/balances/domain/balance";
 import type { reconciliationList } from "../read-models/reconciliations";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 export type ReconciliationListItem = ReturnType<
   typeof reconciliationList
@@ -19,7 +20,10 @@ export function ReconciliationCard({
   account,
 }: {
   item: ReconciliationListItem;
-  account?: Pick<AccountView, "nickname" | "institutionId" | "currency">;
+  account?: Pick<
+    AccountView,
+    "nickname" | "institutionId" | "currency" | "type"
+  >;
 }) {
   const t = useTranslations("Reconciliation");
   const locale = useLocale();
@@ -40,6 +44,7 @@ export function ReconciliationCard({
         accent={institution?.accent}
         secondaryAccent={institution?.secondaryAccent}
         logo={institution?.logo}
+        icon={accountIcon(account)}
         badges={
           <Badge tone={open ? "warning" : "success"}>
             {t(open ? "stateOpen" : "stateClosed")}

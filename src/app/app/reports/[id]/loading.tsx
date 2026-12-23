@@ -1,10 +1,11 @@
+import { Columns } from "@/components/ui/columns";
 import {
   PageSkeleton,
-  SkeletonBadge,
   SkeletonButton,
+  SkeletonBadge,
   SkeletonHeader,
-  SkeletonPanel,
   SkeletonStats,
+  SkeletonPanel,
   SkeletonTable,
 } from "@/components/ui/page-skeleton";
 
@@ -30,14 +31,14 @@ export default function Loading() {
         <SkeletonPanel>
           <SkeletonStats count={4} className="sm:grid-cols-2 xl:grid-cols-4" />
         </SkeletonPanel>
-        <div className="grid gap-3 lg:grid-cols-2">
+        <Columns>
           <SkeletonPanel flush>
-            <SkeletonTable columns={2} />
+            <SkeletonTable columns={3} />
           </SkeletonPanel>
           <SkeletonPanel flush>
             <SkeletonTable columns={2} />
           </SkeletonPanel>
-        </div>
+        </Columns>
       </div>
     </PageSkeleton>
   );

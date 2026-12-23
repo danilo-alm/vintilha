@@ -201,3 +201,86 @@ describe("organization", () => {
     ).toEqual(["1b", "2a", "2b"]);
   });
 });
+
+describe("movements related to the open one", () => {
+  const other = (id: string, over: Partial<Entry>) =>
+    ({ ...entry, id, ...over }) as Entry;
+  const related = (entries: Entry[]) =>
+    entryDetailPage(
+      { ...ledger(), entries: [entry, ...entries] },
+      [
+        {
+          id: accountId,
+          nickname: "Conta sintética",
+          institutionId: null,
+          currency: "BRL",
+          type: "checking",
+        },
+      ],
+      entry.id,
+      "",
+    ).related;
+
+  it("lists the latest ones of the same payee, without case or accents, and never itself", () => {
+    const result = related([
+      ...Array.from({ length: 6 }, (_, index) =>
+        other(`same-${index}`, {
+          payee: "MERCADO SINTETICO",
+          date: `2026-10-0${index + 1}`,
+        }),
+      ),
+      other("another", { payee: "Outra loja", categoryId: null }),
+    ]);
+    expect(result).toMatchObject({ by: "payee", name: "Mercado sintético" });
+    expect(result!.result.entries.map((item) => item.id)).toEqual([
+      "same-5",
+      "same-4",
+      "same-3",
+      "same-2",
+      "same-1",
+    ]);
+  });
+
+  it("falls back to the same category in the same month", () => {
+    const result = related([
+      other("category", { payee: "Outra loja", date: "2026-11-02" }),
+      other("older", { payee: "Outra loja", date: "2026-10-02" }),
+    ]);
+    expect(result).toMatchObject({
+      by: "category",
+      name: "Categoria sintética",
+      month: "2026-11",
+    });
+    expect(result!.result.entries.map((item) => item.id)).toEqual(["category"]);
+  });
+
+  it("falls back to the same account, the nearest in date first to stay", () => {
+    const unlike = { payee: "Outra loja", categoryId: null };
+    const result = related([
+      ...Array.from({ length: 6 }, (_, index) =>
+        other(`near-${index}`, { ...unlike, date: `2026-10-0${index + 1}` }),
+      ),
+      other("elsewhere", { ...unlike, accountId: "another-account" }),
+    ]);
+    expect(result).toMatchObject({ by: "account", name: "Conta sintética" });
+    expect(result!.result.entries.map((item) => item.id)).toEqual([
+      "near-5",
+      "near-4",
+      "near-3",
+      "near-2",
+      "near-1",
+    ]);
+  });
+
+  it("says nothing about the only movement of an account", () => {
+    expect(
+      related([
+        other("another", {
+          payee: "Outra loja",
+          categoryId: null,
+          accountId: "another-account",
+        }),
+      ]),
+    ).toBeNull();
+  });
+});

@@ -1,8 +1,10 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ArrowLeftRight } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { TransactionsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useEntryRemoval } from "@/modules/transactions/components/entry-removal";
 import {
   MutationError,
   useMutation,
@@ -48,6 +50,55 @@ export function DismissButton({
   );
 }
 
+/** The marked copy leaves with one click, since the confirmation carries the way back. */
+export function DuplicateActions({
+  itemKey,
+  signature,
+  count,
+  copy,
+  describedBy,
+}: {
+  itemKey: string;
+  signature: string;
+  count: number;
+  /** Null when no entry can be told as the copy: only keeping them is offered. */
+  copy: { id: string; version: number } | null;
+  /** The row that will be removed. */
+  describedBy: string;
+}) {
+  const t = useTranslations("Review");
+  const router = useRouter();
+  const { pending, error, remove } = useEntryRemoval();
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <DismissButton
+        itemKey={itemKey}
+        signature={signature}
+        label={t("duplicateKeep", { count })}
+      />
+      {copy && (
+        <Button
+          size="sm"
+          aria-busy={pending}
+          aria-describedby={describedBy}
+          disabled={pending}
+          onClick={async () => {
+            if (await remove(copy)) router.refresh();
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+          {t(pending ? "duplicateDeleting" : "duplicateDelete")}
+        </Button>
+      )}
+      {error && (
+        <div className="w-full">
+          <MutationError error={error} reviewHref="/app/review" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TransferActions({
   itemKey,
   signature,
@@ -85,7 +136,7 @@ export function TransferActions({
             router.refresh();
         }}
       >
-        <ArrowLeftRight aria-hidden="true" />
+        <TransactionsIcon aria-hidden="true" />
         {t(pending ? "transferLinking" : "transferLink")}
       </Button>
       {error && (

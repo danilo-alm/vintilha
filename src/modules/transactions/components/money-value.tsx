@@ -21,8 +21,8 @@ export function MoneyValue({
   value: string | null;
   /** Foreign amounts show their own currency; totals arrive already converted to BRL. */
   currency?: string;
-  /** "auto": negative reads as danger and exactly zero as neutral. */
-  tone?: "auto";
+  /** "auto": negative reads as danger and exactly zero as neutral. "danger": bad without a sign. */
+  tone?: "auto" | "danger";
   className?: string;
 }) {
   const locale = useLocale();
@@ -53,6 +53,7 @@ export function MoneyValue({
           value.startsWith("-") &&
           !zero &&
           "text-danger",
+        !hidden && tone === "danger" && "text-danger",
         className,
       )}
     />

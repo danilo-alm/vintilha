@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import { CircleCheck, CircleDashed, ListChecks, Server } from "lucide-react";
+import { CircleCheck, CircleDashed } from "lucide-react";
 import { Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -28,7 +28,7 @@ export default async function AdminOperations() {
       <h3 className="bg-subtle/50 px-4 py-1.5 text-xs leading-4 font-semibold text-muted-foreground">
         {title} · {format.number(items.length)}
       </h3>
-      <ul className="divide-y divide-divider">
+      <ul className="rows">
         {items.map(({ id }) => (
           <li key={id} className="flex items-start gap-2.5 px-4 py-2.5">
             {finished ? (
@@ -62,7 +62,7 @@ export default async function AdminOperations() {
         {t("productionBlocked")}
       </Notice>
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <Panel title={t("systemFacts")} icon={Server} tone="sky">
+        <Panel title={t("systemFacts")}>
           <StatGrid className="grid-cols-2 lg:grid-cols-1">
             <Stat label={t("version")}>{operations.version}</Stat>
             <Stat label={t("environment")}>{operations.environment}</Stat>
@@ -78,12 +78,7 @@ export default async function AdminOperations() {
             </Stat>
           </StatGrid>
         </Panel>
-        <Panel
-          flush
-          title={t("readinessTitle")}
-          icon={ListChecks}
-          tone="primary"
-        >
+        <Panel flush title={t("readinessTitle")}>
           <div className="px-4 py-3">
             <p className="mb-1.5 text-[13px] leading-5 font-medium">
               {t("readinessProgress", {
@@ -92,12 +87,11 @@ export default async function AdminOperations() {
               })}
             </p>
             <Meter
-              tone="primary"
               value={(done.length / operations.readiness.length) * 100}
               label={t("readinessTitle")}
             />
           </div>
-          <div className="divide-y divide-divider border-t border-divider">
+          <div className="rows">
             {group(t("readinessPending"), pending, false)}
             {group(t("readinessDone"), done, true)}
           </div>

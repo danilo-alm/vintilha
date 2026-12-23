@@ -1,9 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
   ChartColumn,
   Clock,
   SlidersHorizontal,
@@ -25,7 +25,8 @@ import { institutions } from "@/modules/institutions/catalog";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Card } from "@/components/ui/card";
+import { ScrollFade } from "@/components/ui/scroll-fade";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -46,6 +47,9 @@ import { SearchInput } from "@/components/ui/search-input";
 import { DateField } from "@/components/ui/date-field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { TransactionsPageSkeleton } from "./transactions-page-skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { AccountsIcon, TransactionsIcon } from "@/components/icons";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 const canonical = (query: URLSearchParams) => {
   const sorted = new URLSearchParams(query);
@@ -59,6 +63,8 @@ export function TransactionsPageClient() {
   const x = useTranslations("LedgerExtras");
   const accountT = useTranslations("PersistentAccounts");
   const query = new URLSearchParams(canonicalQuery(searchParams.toString()));
+  const [filtersOpen, setFiltersOpen] = useState<boolean>();
+  const [charts, setCharts] = useState(false);
   const support = useLedgerSupport();
   const ledger = useLedgerResult(query.toString());
   const list = support.data?.accounts;
@@ -93,10 +99,20 @@ export function TransactionsPageClient() {
       </div>
     );
   }
+  // Invalid filters open by themselves, because they are what has to be fixed.
+  const filtering = filtersOpen ?? invalidQuery;
   if (!list || !labels || !views || (!result && !invalidQuery))
     return <TransactionsPageSkeleton />;
   const value = (key: string) => query.get(key) ?? "";
   const accountIds = query.getAll("accountIds");
+  // The amount filter reads each record in its own currency: a symbol only when there is one.
+  const inScope = [...accountIds, value("accountId")].filter(Boolean);
+  const currencies = new Set(
+    list
+      .filter(({ id }) => inScope.length === 0 || inScope.includes(id))
+      .map(({ currency }) => currency),
+  );
+  const filterCurrency = currencies.size === 1 ? [...currencies][0] : undefined;
   const accountName = (id: string) =>
     list.find((account) => account.id === id)?.nickname ?? id;
   const selectOptions = (
@@ -114,7 +130,7 @@ export function TransactionsPageClient() {
       : key === "institutionId"
         ? institutions
         : key === "kind"
-          ? kinds.map((id) => ({ id, name: t(id) }))
+          ? kinds.map((id) => ({ id, name: t(`kindOne_${id}`) }))
           : key === "status"
             ? statuses.map((id) => ({ id, name: t(id) }))
             : key === "origin"
@@ -187,12 +203,15 @@ export function TransactionsPageClient() {
       <Field id={`filter-${key}`} label={t(key)}>
         <Select
           key={value(key)}
-
           name={key}
           defaultValue={value(key)}
-
           options={[
-            { value: "", label: t("all") },
+            {
+              value: "",
+              label: t(
+                key === "kind" || key === "status" ? "all" : "allFeminine",
+              ),
+            },
             ...(key === "categoryId"
               ? [{ value: uncategorizedCategory, label: t("uncategorized") }]
               : []),
@@ -207,9 +226,8 @@ export function TransactionsPageClient() {
   );
   const advanced =
     activeFilters.filter(({ key }) => key !== "q").length + accountIds.length;
-  const newQuery = query;
   const chipClass =
-    "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md bg-primary-soft px-2 py-1 text-xs text-primary hover:opacity-80 pointer-fine:min-h-6";
+    "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-control bg-primary-soft px-2.5 py-1 text-xs text-primary hover:opacity-80 pointer-fine:min-h-6";
   const currentView = result ? canonical(filtersQuery(result.filters)) : "";
   const viewLinks = views.map((view) => {
     const params = filtersQuery({
@@ -225,6 +243,34 @@ export function TransactionsPageClient() {
     };
   });
   const unconverted = result?.unconverted ?? [];
+  const hasAccount = list.length > 0;
+  // Without filters the result is everything there is: search, totals and export have no subject yet.
+  const nothingYet =
+    result?.entries.length === 0 &&
+    activeFilters.length + accountIds.length === 0;
+  const importLink = (
+    <Button asChild variant="outline" className="max-sm:hidden">
+      <Link href="/app/imports">
+        <Upload aria-hidden="true" />
+        {x("importLink")}
+      </Link>
+    </Button>
+  );
+  const newEntry = (
+    <FormDialog
+      title={t("new")}
+      triggerLabel={t("new")}
+      triggerShort={nothingYet ? undefined : x("newShort")}
+      size="lg"
+    >
+      <EntryForm
+        accounts={list}
+        labels={labels}
+        returnQuery={query.toString()}
+        initialAccountId={value("accountId")}
+      />
+    </FormDialog>
+  );
   return (
     <>
       <PageHeader
@@ -232,326 +278,384 @@ export function TransactionsPageClient() {
         title={t("title")}
         description={t("intro")}
         actions={
-          list.length ? (
+          nothingYet ? undefined : (
             <>
-              <Button asChild variant="outline" className="page-action-compact">
-                <Link href="/app/imports">
-                  <Upload aria-hidden="true" />
-                  {x("importLink")}
-                </Link>
-              </Button>
-              <FormDialog title={t("new")} triggerLabel={t("new")} size="lg">
-                <EntryForm
-                  accounts={list}
-                  labels={labels}
-                  returnQuery={newQuery.toString()}
-                  initialAccountId={value("accountId")}
-                />
-              </FormDialog>
+              {importLink}
+              {newEntry}
             </>
-          ) : (
-            <FormDialog
-              title={accountT("new")}
-              triggerLabel={accountT("new")}
-              description={t("needAccount")}
-            >
-              <AccountForm basePath="/app" apiPath="/api" />
-            </FormDialog>
           )
         }
       />
-      <form
-        method="get"
-        className="rounded-xl border border-divider bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04)]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const params = new URLSearchParams();
-          new FormData(event.currentTarget).forEach((value, key) => {
-            if (typeof value === "string" && value !== "")
-              params.append(key, value);
-          });
-          router.push(href(params));
-        }}
-      >
-        <div className="flex items-end gap-2 p-3">
-          <div className="min-w-0 flex-1">
-            <label htmlFor="filter-q" className="sr-only">
-              {t("search")}
-            </label>
-            <SearchInput
-              key={value("q")}
-              id="filter-q"
-              name="q"
-              maxLength={160}
-              defaultValue={value("q")}
-              placeholder={t("q")}
-            />
-          </div>
-          <Button type="submit" className="max-sm:w-11 max-sm:px-0">
-            <ArrowRight aria-hidden="true" className="sm:hidden" />
-            <span className="max-sm:sr-only">{t("searchAction")}</span>
-          </Button>
-        </div>
-        <Disclosure
-          open={!result}
-          className="border-t border-divider px-3 [&>summary]:text-foreground"
-          icon={SlidersHorizontal}
-          summary={t("filters")}
-          meta={advanced > 0 ? <Badge tone="primary">{advanced}</Badge> : null}
-        >
-          <div className="space-y-3 pt-1 pb-3">
-            <fieldset className="min-w-0">
-              <legend className="mb-1 text-xs font-semibold text-muted-foreground">
-                {t("filterGroupAccounts")}
-              </legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field id="filter-accounts" label={x("accounts")}>
-                  {/* A single account arriving from its page joins the same control. */}
-                  <MultiSelect
-                    key={[...accountIds, value("accountId")].join()}
-                    id="filter-accounts"
-                    label={x("accounts")}
-                    name="accountIds"
-                    placeholder={t("all")}
-                    unit={x("accountsUnit")}
-                    allLabel={x("allAccounts")}
-                    defaultValue={[
-                      ...new Set([
-                        ...accountIds,
-                        ...(value("accountId") ? [value("accountId")] : []),
-                      ]),
-                    ]}
-                    options={list.map((account) => {
-                      const institution = findInstitution(
-                        account.institutionId,
-                      );
-                      return {
-                        value: account.id,
-                        label: account.nickname,
-                        icon: (
-                          <InstitutionMark
-                            size="xs"
-                            accent={institution?.accent}
-                            secondaryAccent={institution?.secondaryAccent}
-                            logo={institution?.logo}
-                          />
-                        ),
-                      };
-                    })}
-                  />
-                </Field>
-                {selectField("institutionId")}
-              </div>
-            </fieldset>
-            <fieldset className="min-w-0">
-              <legend className="mb-1 text-xs font-semibold text-muted-foreground">
-                {t("filterGroupClassification")}
-              </legend>
-              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {(
-                  ["kind", "status", "categoryId", "tagId", "origin"] as const
-                ).map(selectField)}
-              </div>
-            </fieldset>
-            <fieldset className="min-w-0">
-              <legend className="mb-1 text-xs font-semibold text-muted-foreground">
-                {t("filterGroupRange")}
-              </legend>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 lg:grid-cols-4">
-                {(["from", "to", "min", "max"] as const).map((key) => (
-                  <Field key={key} id={`filter-${key}`} label={t(key)}>
-                    {key === "from" || key === "to" ? (
-                      <DateField
-                        key={value(key)}
-                        name={key}
-                        defaultValue={value(key)}
-                      />
-                    ) : (
-                      <MoneyInput
-                        key={value(key)}
-                        allowNegative
-                        name={key}
-                        defaultValue={value(key)}
-                      />
-                    )}
-                  </Field>
-                ))}
-              </div>
-            </fieldset>
-            <div className="flex justify-end">
-              <Button type="submit" variant="outline">
-                {t("apply")}
-              </Button>
-            </div>
-          </div>
-        </Disclosure>
-      </form>
-      {activeFilters.length + accountIds.length > 0 && (
-        <nav
-          aria-label={t("activeFilters")}
-          className="mt-2 flex flex-wrap items-center gap-1.5"
-        >
-          <ul className="flex flex-wrap gap-1.5">
-            {activeFilters.map(({ key, value: current }) => {
-              const display = filterDisplay(key, current);
-              return (
-                <li key={key} className="min-w-0 max-w-full">
-                  <Link
-                    href={quick({ [key]: null })}
-                    aria-label={t("removeFilter", {
-                      label: filterName(key),
-                      value: display,
-                    })}
-                    className={chipClass}
-                  >
-                    <span className="min-w-0 break-all">
-                      <span className="font-semibold">{filterName(key)}:</span>{" "}
-                      {display}
-                    </span>
-                    <X aria-hidden="true" className="size-3 shrink-0" />
-                  </Link>
-                </li>
-              );
-            })}
-            {accountIds.map((id) => (
-              <li key={id} className="min-w-0 max-w-full">
-                <Link
-                  href={withoutAccount(id)}
-                  aria-label={t("removeFilter", {
-                    label: x("account"),
-                    value: accountName(id),
-                  })}
-                  className={chipClass}
-                >
-                  <span className="min-w-0 break-all">
-                    <span className="font-semibold">{x("account")}:</span>{" "}
-                    {accountName(id)}
-                  </span>
-                  <X aria-hidden="true" className="size-3 shrink-0" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/app/transactions"
-            className="inline-flex min-h-11 items-center px-1 text-xs font-medium text-muted-foreground hover:text-foreground pointer-fine:min-h-6"
-          >
-            {t("reset")}
-          </Link>
-        </nav>
-      )}
-      {!result ? (
-        <Notice tone="danger" role="alert" className="mt-3">
-          {t("invalidFilters")}{" "}
-          <Link href="/app/transactions" className="font-medium underline">
-            {t("reset")}
-          </Link>
-        </Notice>
-      ) : (
-        <>
-          <div className="mt-3">
-            <LedgerSummary result={result} />
-          </div>
-          <Disclosure
-            variant="card"
-            className="mt-2"
-            icon={ChartColumn}
-            summary={t("chartsToggle")}
-          >
-            <LedgerCharts data={result.charts} filters={result.filters} />
-          </Disclosure>
-          {unconverted.length > 0 && (
-            <Notice tone="warning" role="note" className="mt-2 sm:items-center">
-              <span className="me-2">
-                {x("unconvertedNote", {
-                  count: unconverted.length,
-                  currencies: [
-                    ...new Set(unconverted.map((leg) => leg.currency)),
-                  ].join(", "),
-                })}
-              </span>
+      {nothingYet && (
+        <EmptyState
+          icon={hasAccount ? TransactionsIcon : AccountsIcon}
+          title={t(hasAccount ? "firstTitle" : "firstAccountTitle")}
+          description={t(hasAccount ? "firstNote" : "firstAccountNote")}
+          action={
+            hasAccount ? (
+              <>
+                {newEntry}
+                {importLink}
+              </>
+            ) : (
               <FormDialog
-                title={x("rateTitle")}
-                triggerLabel={x("rateAction")}
-                triggerVariant="outline"
-                triggerSize="sm"
-                triggerIcon="none"
+                title={accountT("new")}
+                triggerLabel={accountT("new")}
               >
-                <RateForm
-                  currencies={[
-                    ...new Set(
-                      unconverted.flatMap((leg) =>
-                        leg.currency ? [leg.currency] : [],
-                      ),
-                    ),
-                  ]}
-                  date={
-                    unconverted.map((leg) => leg.date).sort()[0] ??
-                    result.filters.from ??
-                    ""
-                  }
-                />
+                <AccountForm basePath="/app" apiPath="/api" />
               </FormDialog>
-            </Notice>
-          )}
-          <BatchSelection
-            key={currentView}
-            entries={result.entries.map(({ id, currency }) => ({
-              id,
-              currency,
-            }))}
-            labels={labels}
+            )
+          }
+        />
+      )}
+      {!nothingYet && (
+        <>
+          <form
+            method="get"
+            className="rounded-xl border border-outline bg-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const params = new URLSearchParams();
+              new FormData(event.currentTarget).forEach((value, key) => {
+                if (typeof value === "string" && value !== "")
+                  params.append(key, value);
+              });
+              router.push(href(params));
+            }}
           >
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold" aria-live="polite">
-                {t("resultCount", { count: result.entries.length })}
-              </h2>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <BatchToggle />
-                <ExportMovements
-                  key={JSON.stringify(result.filters)}
-                  filters={result.filters}
+            <div className="flex items-center gap-2 p-2.5">
+              <div className="min-w-0 flex-1">
+                <label htmlFor="filter-q" className="sr-only">
+                  {t("search")}
+                </label>
+                <SearchInput
+                  key={value("q")}
+                  id="filter-q"
+                  name="q"
+                  maxLength={160}
+                  defaultValue={value("q")}
+                  placeholder={t("q")}
+                  enterKeyHint="search"
                 />
               </div>
+              <Button
+                type="submit"
+                variant="outline"
+                // On a phone the keyboard sends the search; this stays for keyboards and readers.
+                className="max-sm:not-focus-visible:sr-only"
+              >
+                {t("searchAction")}
+              </Button>
+              <Button
+                variant={filtering ? "soft" : "outline"}
+                className="relative max-sm:w-11 max-sm:px-0"
+                aria-expanded={filtering}
+                aria-controls="ledger-filters"
+                onClick={() => setFiltersOpen(!filtering)}
+              >
+                <SlidersHorizontal aria-hidden="true" />
+                <span className="max-sm:sr-only">{t("filters")}</span>
+                {advanced > 0 && (
+                  <Badge
+                    tone="primary"
+                    className="max-sm:absolute max-sm:-end-1.5 max-sm:-top-1.5"
+                  >
+                    {advanced}
+                  </Badge>
+                )}
+              </Button>
             </div>
-            <nav
-              aria-label={t("quickViews")}
-              className="mt-1.5 mb-2 flex flex-wrap items-center gap-1.5"
+            <div
+              id="ledger-filters"
+              hidden={!filtering}
+              className="border-t border-divider px-3"
             >
-              <Button asChild variant="ghost" size="sm">
-                <Link href={quick({ status: "pending" })}>
-                  <Clock aria-hidden="true" />
-                  {t("pendingView")}
-                </Link>
-              </Button>
-              <Button asChild variant="ghost" size="sm">
-                <Link
-                  href={quick({
-                    categoryId: uncategorizedCategory,
-                    kind: null,
-                  })}
-                >
-                  <Tag aria-hidden="true" />
-                  {t("uncategorizedView")}
-                </Link>
-              </Button>
-              <SavedViews
-                views={viewLinks}
-                filters={result.filters}
-                canSave={
-                  activeFilters.length + accountIds.length > 0 &&
-                  !viewLinks.some((view) => view.active)
-                }
-              />
+              <div className="space-y-3 pt-1 pb-3">
+                <fieldset className="min-w-0">
+                  <legend className="mb-1 text-xs font-semibold text-muted-foreground">
+                    {t("filterGroupAccounts")}
+                  </legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field id="filter-accounts" label={x("accounts")}>
+                      {/* A single account arriving from its page joins the same control. */}
+                      <MultiSelect
+                        key={[...accountIds, value("accountId")].join()}
+                        id="filter-accounts"
+                        label={x("accounts")}
+                        name="accountIds"
+                        placeholder={t("all")}
+                        unit={x("accountsUnit")}
+                        allLabel={x("allAccounts")}
+                        defaultValue={[
+                          ...new Set([
+                            ...accountIds,
+                            ...(value("accountId") ? [value("accountId")] : []),
+                          ]),
+                        ]}
+                        options={list.map((account) => {
+                          const institution = findInstitution(
+                            account.institutionId,
+                          );
+                          return {
+                            value: account.id,
+                            label: account.nickname,
+                            icon: (
+                              <InstitutionMark
+                                size="xs"
+                                accent={institution?.accent}
+                                secondaryAccent={institution?.secondaryAccent}
+                                logo={institution?.logo}
+                                icon={accountIcon(account)}
+                              />
+                            ),
+                          };
+                        })}
+                      />
+                    </Field>
+                    {selectField("institutionId")}
+                  </div>
+                </fieldset>
+                <fieldset className="min-w-0">
+                  <legend className="mb-1 text-xs font-semibold text-muted-foreground">
+                    {t("filterGroupClassification")}
+                  </legend>
+                  <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    {(
+                      [
+                        "kind",
+                        "status",
+                        "categoryId",
+                        "tagId",
+                        "origin",
+                      ] as const
+                    ).map(selectField)}
+                  </div>
+                </fieldset>
+                <fieldset className="min-w-0">
+                  <legend className="mb-1 text-xs font-semibold text-muted-foreground">
+                    {t("filterGroupRange")}
+                  </legend>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 lg:grid-cols-4">
+                    {(["from", "to", "min", "max"] as const).map((key) => (
+                      <Field key={key} id={`filter-${key}`} label={t(key)}>
+                        {key === "from" || key === "to" ? (
+                          <DateField
+                            key={value(key)}
+                            name={key}
+                            defaultValue={value(key)}
+                          />
+                        ) : (
+                          <MoneyInput
+                            currency={filterCurrency}
+                            key={value(key)}
+                            allowNegative
+                            name={key}
+                            defaultValue={value(key)}
+                          />
+                        )}
+                      </Field>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="flex justify-end">
+                  <Button type="submit" variant="outline">
+                    {t("apply")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </form>
+          {activeFilters.length + accountIds.length > 0 && (
+            <nav
+              aria-label={t("activeFilters")}
+              className="mt-2 flex flex-wrap items-center gap-1.5"
+            >
+              <ul className="flex flex-wrap gap-1.5">
+                {activeFilters.map(({ key, value: current }) => {
+                  const display = filterDisplay(key, current);
+                  return (
+                    <li key={key} className="min-w-0 max-w-full">
+                      <Link
+                        href={quick({ [key]: null })}
+                        aria-label={t("removeFilter", {
+                          label: filterName(key),
+                          value: display,
+                        })}
+                        className={chipClass}
+                      >
+                        <span className="min-w-0 break-all">
+                          <span className="font-semibold">
+                            {filterName(key)}:
+                          </span>{" "}
+                          {display}
+                        </span>
+                        <X aria-hidden="true" className="size-3 shrink-0" />
+                      </Link>
+                    </li>
+                  );
+                })}
+                {accountIds.map((id) => (
+                  <li key={id} className="min-w-0 max-w-full">
+                    <Link
+                      href={withoutAccount(id)}
+                      aria-label={t("removeFilter", {
+                        label: x("account"),
+                        value: accountName(id),
+                      })}
+                      className={chipClass}
+                    >
+                      <span className="min-w-0 break-all">
+                        <span className="font-semibold">{x("account")}:</span>{" "}
+                        {accountName(id)}
+                      </span>
+                      <X aria-hidden="true" className="size-3 shrink-0" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/app/transactions"
+                className="inline-flex min-h-11 items-center px-1 text-xs font-medium text-muted-foreground hover:text-foreground pointer-fine:min-h-6"
+              >
+                {t("reset")}
+              </Link>
             </nav>
-            <BatchAppliedNotice />
-            <EntryList
-              selectable
-              result={result}
-              accounts={list}
-              labels={labels}
-            />
-          </BatchSelection>
+          )}
+          {!result ? (
+            <Notice tone="danger" role="alert" className="mt-3">
+              {t("invalidFilters")}{" "}
+              <Link href="/app/transactions" className="font-medium underline">
+                {t("reset")}
+              </Link>
+            </Notice>
+          ) : (
+            <>
+              <div className="mt-3">
+                <LedgerSummary result={result} />
+              </div>
+              {unconverted.length > 0 && (
+                <Notice
+                  tone="warning"
+                  role="note"
+                  className="mt-2 sm:items-center"
+                >
+                  <span className="me-2">
+                    {x("unconvertedNote", {
+                      count: unconverted.length,
+                      currencies: [
+                        ...new Set(unconverted.map((leg) => leg.currency)),
+                      ].join(", "),
+                    })}
+                  </span>
+                  <FormDialog
+                    title={x("rateTitle")}
+                    triggerLabel={x("rateAction")}
+                    triggerVariant="outline"
+                    triggerSize="sm"
+                    triggerIcon="none"
+                  >
+                    <RateForm
+                      currencies={[
+                        ...new Set(
+                          unconverted.flatMap((leg) =>
+                            leg.currency ? [leg.currency] : [],
+                          ),
+                        ),
+                      ]}
+                      date={
+                        unconverted.map((leg) => leg.date).sort()[0] ??
+                        result.filters.from ??
+                        ""
+                      }
+                    />
+                  </FormDialog>
+                </Notice>
+              )}
+              <BatchSelection
+                key={currentView}
+                entries={result.entries.map(({ id, currency }) => ({
+                  id,
+                  currency,
+                }))}
+                labels={labels}
+              >
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold" aria-live="polite">
+                    {t("resultCount", { count: result.entries.length })}
+                  </h2>
+                  {/* On a phone the tools take their own line, with their names; the narrowest drop the icons. */}
+                  <div className="flex flex-wrap items-center gap-1.5 max-sm:-mx-2 max-sm:w-[calc(100%+1rem)] max-sm:justify-between max-sm:gap-0 max-sm:[&_[data-slot=button]]:px-2 max-[22.4rem]:[&_svg]:hidden">
+                    <Button
+                      variant={charts ? "soft" : "ghost"}
+                      size="sm"
+                      aria-expanded={charts}
+                      aria-controls="ledger-charts"
+                      onClick={() => setCharts(!charts)}
+                    >
+                      <ChartColumn aria-hidden="true" />
+                      {t("chartsToggle")}
+                    </Button>
+                    <BatchToggle />
+                    <ExportMovements
+                      key={JSON.stringify(result.filters)}
+                      filters={result.filters}
+                    />
+                  </div>
+                </div>
+                {charts && (
+                  <Card id="ledger-charts" className="mt-2 p-4">
+                    <LedgerCharts
+                      data={result.charts}
+                      filters={result.filters}
+                    />
+                  </Card>
+                )}
+                <nav
+                  aria-label={t("quickViews")}
+                  data-control="filter"
+                  className="scroll-fade mt-1 mb-2 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
+                >
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={quick({ status: "pending" })}>
+                      <Clock aria-hidden="true" />
+                      {t("pendingView")}
+                    </Link>
+                  </Button>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link
+                      href={quick({
+                        categoryId: uncategorizedCategory,
+                        kind: null,
+                      })}
+                    >
+                      <Tag aria-hidden="true" />
+                      {t("uncategorizedView")}
+                    </Link>
+                  </Button>
+                  <SavedViews
+                    views={viewLinks}
+                    filters={result.filters}
+                    canSave={
+                      activeFilters.length + accountIds.length > 0 &&
+                      !viewLinks.some((view) => view.active)
+                    }
+                  />
+                </nav>
+                <ScrollFade
+                  selector="[data-control=filter]"
+                  watch={currentView}
+                />
+                <BatchAppliedNotice />
+                <EntryList
+                  selectable
+                  gradualKey={currentView}
+                  result={result}
+                  accounts={list}
+                  labels={labels}
+                />
+              </BatchSelection>
+            </>
+          )}
         </>
       )}
     </>

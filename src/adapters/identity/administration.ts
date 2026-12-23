@@ -13,6 +13,10 @@ import type {
   ParticipantDetail,
   ParticipantMutation,
 } from "@/modules/administration/application/administration";
+import type {
+  NewAccess,
+  RegistrationRepository,
+} from "@/modules/access/application/registration";
 import {
   auditCategory,
   type AuditAction,
@@ -36,7 +40,9 @@ interface EventRow {
  * Identity-only adapter. It opens no financial repository and reads no financial table. The single
  * time it assumes a tenant is to erase that tenant as a whole, in `delete`, without reading it.
  */
-export class PostgresAdministration implements AdministrationRepository {
+export class PostgresAdministration
+  implements AdministrationRepository, RegistrationRepository
+{
   /** Stops a stolen session from using the deletion's confirmation to guess the password. */
   private readonly failedConfirmations = new Map<
     string,
@@ -173,6 +179,24 @@ export class PostgresAdministration implements AdministrationRepository {
         userId,
         "participant.created",
       );
+    });
+  }
+  /** The person chose this password, so nothing asks for another one at the first sign-in. */
+  async register(input: NewAccess) {
+    const hash = await hashPassword(input.password);
+    await this.store.transaction(async (client) => {
+      const { userId } = await this.store.createUser(
+        client,
+        input.email,
+        input.name,
+        hash,
+      );
+      await client.query(
+        "UPDATE vintilha_identity.access_accounts SET must_change_password=false WHERE user_id=$1",
+        [userId],
+      );
+      // Their own act: author and target are the same person.
+      await this.store.audit(client, userId, userId, "participant.created");
     });
   }
   async update(actor: AccountSession, id: string, input: ParticipantMutation) {

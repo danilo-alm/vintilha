@@ -36,7 +36,7 @@ import { fieldPanelAction } from "./field-styles";
 const utc = { timeZone: "UTC" } as const;
 
 const navButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:size-8";
+  "flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:size-8";
 
 /** A cell of either grid: the same selected, today, focus and outside-range treatment. */
 const cell = (selected: boolean, current: boolean, off: boolean) =>
@@ -114,7 +114,7 @@ function Header({
           type="button"
           onClick={labelButton.onClick}
           aria-label={`${label}. ${labelButton.aria}`}
-          className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 text-[13px] font-semibold transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-8"
+          className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-control px-2 text-[13px] font-semibold transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-8"
         >
           <span
             id={headingId}
@@ -416,7 +416,7 @@ export function DatePanel({
                     key={date.day}
                     scope="col"
                     abbr={format.weekdayLong.format(displayInstant(date))}
-                    className="h-7 text-center text-[11px] font-medium text-muted-foreground first-letter:uppercase"
+                    className="h-7 text-center text-xs font-medium text-muted-foreground first-letter:uppercase"
                   >
                     {format.weekdayShort.format(displayInstant(date))}
                   </th>

@@ -3,27 +3,22 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { Receipt, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
+import { InvoiceIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Anchor, AnchorFigure } from "@/components/financial/anchor";
+import { cn } from "@/lib/utils";
+import { LimitBar } from "./limit-bar";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { HelpPopover } from "@/components/ui/help-popover";
-import { Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  PageSkeleton,
-  SkeletonButton,
-  SkeletonHeader,
-  SkeletonLine,
-} from "@/components/ui/page-skeleton";
+import { CardDetailSkeleton } from "./card-detail-skeleton";
 import { Section } from "@/components/ui/panel";
-import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { refundablePurchases } from "../read-models/cards";
+import { openInvoices, refundablePurchases } from "../read-models/cards";
 import { CardArchiveButton } from "./card-archive-button";
 import { CardForm } from "./card-form";
 import { CardIdentity } from "./card-identity";
@@ -33,41 +28,12 @@ import { InstallmentGroups } from "./installment-groups";
 import { InvoiceCard } from "./invoice-card";
 import { ObligationList } from "./obligation-list";
 
-function CardDetailSkeleton() {
-  return (
-    <PageSkeleton>
-      <SkeletonLine size="xs" className="mb-1 w-20" />
-      <SkeletonHeader
-        actions={
-          <>
-            <SkeletonButton className="w-28" />
-            <SkeletonButton className="w-20" />
-          </>
-        }
-      />
-      <div className="mb-3 rounded-xl border border-divider p-4">
-        <SkeletonLine className="w-32" />
-        <SkeletonLine className="mt-2 w-2/3" />
-        <SkeletonLine className="mt-3 h-2 w-full" />
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {[0, 1].map((index) => (
-          <div key={index} className="rounded-xl border border-divider p-4">
-            <SkeletonLine className="w-1/2" />
-            <SkeletonLine className="mt-2 w-3/4" />
-            <SkeletonLine className="mt-5 w-full" />
-          </div>
-        ))}
-      </div>
-    </PageSkeleton>
-  );
-}
-
 export function CardDetailClient({ id }: { id: string }) {
   const query = useCardDetail(id);
   const expanded = useSearchParams().get("invoice") ?? undefined;
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
+  const ledger = useTranslations("LedgerFlow");
   const format = useFormatter();
   const missing = query.data?.missing === true;
   if (query.error || missing) {
@@ -93,6 +59,7 @@ export function CardDetailClient({ id }: { id: string }) {
     card,
     invoices,
     limit,
+    current: currentCycle,
     charges,
     today,
     obligations,
@@ -109,13 +76,18 @@ export function CardDetailClient({ id }: { id: string }) {
   const shown = invoices.filter(
     (invoice) => invoice.items.length > 0 || invoice.payments.length > 0,
   );
-  const current = shown.filter((invoice) => invoice.status !== "future");
+  const main = invoices.find((invoice) => invoice.cycle === currentCycle);
+  // Open and unpaid invoices ask for something; the paid ones are history.
+  const { toPay, open } = openInvoices(shown);
+  const current = [...toPay, ...open];
+  const paid = shown.filter((invoice) => invoice.status === "paid");
   const future = shown
     .filter((invoice) => invoice.status === "future")
     .reverse();
   const invoiceCard = (invoice: (typeof shown)[number]) => (
     <InvoiceCard
       cardId={card.id}
+      cardName={card.nickname}
       invoice={invoice}
       charges={charges}
       accounts={activeAccounts}
@@ -123,9 +95,9 @@ export function CardDetailClient({ id }: { id: string }) {
       today={today}
       expanded={invoice.cycle === expanded}
       archived={card.archived}
+      primary={invoice === toPay[0]}
     />
   );
-  const used = limit ? (Number(limit.used) / Number(limit.limit)) * 100 : 0;
 
   return (
     <>
@@ -139,6 +111,8 @@ export function CardDetailClient({ id }: { id: string }) {
               <FormDialog
                 title={t("chargeTitle")}
                 triggerLabel={t("chargeAction")}
+                triggerShort={ledger("entryShort")}
+                triggerVariant={toPay.length > 0 ? "outline" : "default"}
                 description={t("chargeNote")}
                 size="lg"
               >
@@ -186,43 +160,52 @@ export function CardDetailClient({ id }: { id: string }) {
           </>
         }
       />
-      {limit && (
-        <Card className="mb-3 p-3.5">
-          <section aria-labelledby="limit-heading">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h2 id="limit-heading" className="text-sm font-semibold">
-                {t("limitEstimate")}
-              </h2>
-              <HelpPopover label={t("limitEstimate")}>
-                {t("limitNote")}
-              </HelpPopover>
-            </div>
-            <Meter
-              className="mt-2"
-              value={used}
-              label={t("limitUsed")}
-              tone={used >= 90 ? "danger" : used >= 70 ? "warning" : "primary"}
+      {(main || limit) && (
+        <Anchor
+          className="mb-3"
+          bodyClassName={cn(
+            "grid gap-5",
+            main &&
+              limit &&
+              "md:grid-cols-2 md:gap-0 md:divide-x md:divide-divider",
+          )}
+        >
+          {main && (
+            <AnchorFigure
+              className={limit ? "md:pe-6" : undefined}
+              label={t(
+                main.status === "open" ? "openInvoice" : "pendingInvoices",
+              )}
+              value={<MoneyValue value={main.outstanding} tone="auto" />}
+              aside={
+                <span
+                  className={
+                    main.status === "overdue" ? "text-danger" : undefined
+                  }
+                >
+                  {t(main.status === "overdue" ? "overdueSince" : "dueOn", {
+                    date: day(main.due),
+                  })}
+                </span>
+              }
             />
-            <StatGrid className="mt-3 grid-cols-3">
-              <Stat label={t("limitInformed")}>
-                <MoneyValue value={limit.limit} />
-              </Stat>
-              <Stat label={t("limitUsed")}>
-                <MoneyValue value={limit.used} />
-              </Stat>
-              <Stat label={t("limitAvailable")}>
-                <MoneyValue value={limit.available} tone="auto" />
-              </Stat>
-            </StatGrid>
-          </section>
-        </Card>
+          )}
+          {limit && (
+            <AnchorFigure
+              className={
+                main
+                  ? "border-t border-divider pt-4 md:border-t-0 md:ps-6 md:pt-0"
+                  : undefined
+              }
+              label={t("limitAvailable")}
+              value={<MoneyValue value={limit.available} tone="auto" />}
+              help={t("limitNote")}
+            >
+              <LimitBar limit={limit} className="mt-3" bare />
+            </AnchorFigure>
+          )}
+        </Anchor>
       )}
-      <ObligationList cardId={card.id} obligations={obligations} />
-      <InstallmentGroups
-        cardId={card.id}
-        charges={charges}
-        candidates={candidates}
-      />
       <Section
         title={t("invoices")}
         description={t("invoicesNote")}
@@ -239,7 +222,7 @@ export function CardDetailClient({ id }: { id: string }) {
       >
         {shown.length === 0 ? (
           <EmptyState
-            icon={Receipt}
+            icon={InvoiceIcon}
             heading="p"
             title={t("noInvoices")}
             description={t("noInvoicesNote")}
@@ -247,7 +230,12 @@ export function CardDetailClient({ id }: { id: string }) {
         ) : (
           <>
             {current.length > 0 && (
-              <ul className="grid items-start gap-3 xl:grid-cols-2">
+              <ul
+                className={cn(
+                  "grid items-start gap-3",
+                  current.length > 1 && "xl:grid-cols-2",
+                )}
+              >
                 {current.map((invoice) => (
                   <li key={invoice.cycle} className="min-w-0">
                     {invoiceCard(invoice)}
@@ -255,10 +243,25 @@ export function CardDetailClient({ id }: { id: string }) {
                 ))}
               </ul>
             )}
+            {paid.length > 0 && (
+              <ul
+                aria-label={t("paidInvoices")}
+                className={cn(
+                  "rows rounded-xl border border-outline bg-card",
+                  current.length > 0 && "mt-3",
+                )}
+              >
+                {paid.map((invoice) => (
+                  <li key={invoice.cycle}>{invoiceCard(invoice)}</li>
+                ))}
+              </ul>
+            )}
             {future.length > 0 && (
               <Disclosure
                 variant="card"
-                className={current.length > 0 ? "mt-3" : undefined}
+                className={
+                  current.length + paid.length > 0 ? "mt-3" : undefined
+                }
                 open={future.some((invoice) => invoice.cycle === expanded)}
                 summary={extras("futureInvoices", { count: future.length })}
                 meta={
@@ -267,7 +270,12 @@ export function CardDetailClient({ id }: { id: string }) {
                   </span>
                 }
               >
-                <ul className="grid items-start gap-3 xl:grid-cols-2">
+                <ul
+                  className={cn(
+                    "grid items-start gap-3",
+                    future.length > 1 && "xl:grid-cols-2",
+                  )}
+                >
                   {future.map((invoice) => (
                     <li key={invoice.cycle} className="min-w-0">
                       {invoiceCard(invoice)}
@@ -279,6 +287,12 @@ export function CardDetailClient({ id }: { id: string }) {
           </>
         )}
       </Section>
+      <ObligationList cardId={card.id} obligations={obligations} />
+      <InstallmentGroups
+        cardId={card.id}
+        charges={charges}
+        candidates={candidates}
+      />
     </>
   );
 }

@@ -18,7 +18,6 @@ tests
 Dockerfile*
 compose*.yaml
 README.md
-agent.md
 AGENTS.md
 
 dist

@@ -1,9 +1,12 @@
 import { useFormatter, useTranslations } from "next-intl";
+import { Columns } from "@/components/ui/columns";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
-import { Stat, StatGrid } from "@/components/ui/stat";
 import { TableFrame } from "@/components/ui/table-frame";
+import { usePeriod } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
+import { previousPeriod } from "@/modules/planning/domain/calendar";
+import { ShareBar, type ShareFill } from "@/components/financial/share-bar";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import {
   hasLabel,
@@ -11,6 +14,7 @@ import {
   type ReportDocument,
   type ReportSection,
 } from "../application/reports";
+import { budgetRowShares, sectionShares } from "../domain/shares";
 
 /** The screen does not carry every row of a long list; the saved PDF and CSV do. */
 const screenRows = 200;
@@ -50,15 +54,26 @@ function Cell({ section, cell }: { section: ReportSection; cell: ReportCell }) {
 
 function SectionTable({
   section,
+  previous,
   totalRows = section.rows.length,
 }: {
   section: ReportSection;
+  /** What the comparison column compares with. */
+  previous: { from: string; to: string };
   totalRows?: number;
 }) {
   const t = useTranslations("Reports");
   const ui = useTranslations("ReportsUI");
+  const overview = useTranslations("OverviewExtras");
+  const { range } = usePeriod();
   const title = t(`section_${section.key}` as Key);
   const rows = section.rows.slice(0, screenRows);
+  const shares = sectionShares(section);
+  const limits = section.key === "budgets" ? budgetRowShares(section) : [];
+  const fillOf = (index: number): ShareFill =>
+    section.columns[index] === "expense" ? "expense" : "2";
+  // Beside each category, as in the overview, and not as one more column.
+  const onCards = section.columns.indexOf("onCards");
   const numeric = (index: number) =>
     section.rows[0]?.[index]?.kind === "money" ||
     section.rows[0]?.[index]?.kind === "number";
@@ -74,28 +89,103 @@ function SectionTable({
             <caption className="sr-only">{title}</caption>
             <thead>
               <tr>
-                {section.columns.map((column, index) => (
-                  <th
-                    key={column}
-                    scope="col"
-                    className={cn(numeric(index) && "num")}
-                  >
-                    {t(`column_${column}` as Key)}
-                  </th>
-                ))}
+                {section.columns.map((column, index) =>
+                  index === onCards ? null : (
+                    <th
+                      key={column}
+                      scope="col"
+                      className={cn(numeric(index) && "num")}
+                    >
+                      {column === "previousAmount" ? (
+                        <>
+                          {/* A phone has room for the dates, which say it all. */}
+                          <span className="max-sm:sr-only">
+                            {t("column_previousAmount")}
+                          </span>
+                          <span className="block font-normal">
+                            {range(previous.from, previous.to)}
+                          </span>
+                        </>
+                      ) : (
+                        t(`column_${column}` as Key)
+                      )}
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.map((row, rowIndex) => (
                 <tr key={rowIndex}>
                   {row.map((cell, index) => {
-                    const content = <Cell section={section} cell={cell} />;
+                    if (index === onCards) return null;
+                    const cardPart =
+                      section.columns[index] === "amount"
+                        ? row[onCards]?.value
+                        : null;
+                    const share = shares[rowIndex]?.[index] ?? null;
+                    const limit =
+                      section.columns[index] === "realized"
+                        ? limits[rowIndex]
+                        : null;
+                    const exceeded =
+                      section.columns[index] === "available"
+                        ? (limits[rowIndex]?.exceeded ?? null)
+                        : null;
+                    const content = (
+                      <>
+                        {exceeded === null ? (
+                          <Cell section={section} cell={cell} />
+                        ) : (
+                          <>
+                            <MoneyValue value={exceeded} tone="danger" />{" "}
+                            {t("overLimit")}
+                          </>
+                        )}
+                        {limit && (
+                          <ShareBar
+                            size="sm"
+                            className="mt-1 ml-auto min-w-14"
+                            parts={(["realized", "committed"] as const).map(
+                              (key) => ({
+                                key,
+                                share: limit[key],
+                                fill: limit.over ? "danger" : "2",
+                                planned: key === "committed",
+                              }),
+                            )}
+                          />
+                        )}
+                        {share !== null && (
+                          <ShareBar
+                            size="sm"
+                            className="mt-1 ml-auto min-w-14"
+                            parts={[
+                              { key: "amount", share, fill: fillOf(index) },
+                            ]}
+                          />
+                        )}
+                        {cardPart && /[1-9]/.test(cardPart) && (
+                          <span className="mt-1 block text-xs leading-4 font-normal text-muted-foreground">
+                            + <MoneyValue value={cardPart} />{" "}
+                            {overview("onCards")}
+                          </span>
+                        )}
+                      </>
+                    );
                     const money = numeric(index);
                     return index === 0 ? (
                       <th
                         key={index}
                         scope="row"
-                        className={cn(money ? "num" : "min-w-28")}
+                        title={
+                          cell.kind === "text" && !hasLabel(section.key)
+                            ? (cell.value ?? undefined)
+                            : undefined
+                        }
+                        className={cn(
+                          money ? "num" : "max-w-40 truncate sm:max-w-none",
+                        )}
                       >
                         {content}
                       </th>
@@ -117,7 +207,7 @@ function SectionTable({
         </TableFrame>
       )}
       {totalRows > rows.length && (
-        <p className="border-t border-divider px-4 py-2 text-xs leading-4 text-muted-foreground">
+        <p className="row-line px-4 py-2 text-xs leading-4 text-muted-foreground">
           {ui("rowsCut", { shown: rows.length, total: totalRows })}
         </p>
       )}
@@ -129,12 +219,16 @@ function SectionTable({
 export function ReportDocumentView({
   document,
   headerActions,
+  controls,
   totalRows,
 }: {
   document: ReportDocument;
   headerActions?: React.ReactNode;
+  /** What changes the document, folded under what it covers. */
+  controls?: React.ReactNode;
   totalRows?: Record<string, number>;
 }) {
+  const ui = useTranslations("ReportsUI");
   const t = useTranslations("Reports");
   const format = useFormatter();
   const day = (value: string) =>
@@ -142,31 +236,43 @@ export function ReportDocumentView({
       dateStyle: "medium",
       timeZone: "UTC",
     });
+  // A wide table takes the whole line; the narrow ones between two wide share two columns.
   const wide = (section: ReportSection) => section.columns.length > 3;
+  const groups: ReportSection[][] = [];
+  for (const section of document.sections) {
+    const last = groups.at(-1);
+    if (last && !wide(section) && !wide(last[0]!)) last.push(section);
+    else groups.push([section]);
+  }
+  const previous = previousPeriod(document.from, document.to);
   return (
     <div className="space-y-3">
-      <Panel title={t(`type_${document.type}`)} actions={headerActions}>
-        <StatGrid className="sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label={t("period")}>
-            {day(document.from)} – {day(document.to)}
-          </Stat>
-          <Stat label={t("basis")}>
-            {t(`basisName_${document.basis}` as Key)}
-          </Stat>
-          <Stat label={t("accounts")}>
-            <span className="[overflow-wrap:anywhere]">
-              {document.accountNames.join(", ") || t("noAccounts")}
-            </span>
-          </Stat>
-          <Stat label={t("generatedAt")}>
+      <Panel
+        title={t(`type_${document.type}`)}
+        description={
+          <>
+            {t(`basisName_${document.basis}` as Key)}. {t("accounts")}:{" "}
+            {document.accountNames.join(", ") || t("noAccounts")}.{" "}
+            {t("generatedAt")}{" "}
             {format.dateTime(new Date(document.generatedAt), {
               dateStyle: "medium",
               timeStyle: "short",
             })}
             {" · "}
             {document.currency}
-          </Stat>
-        </StatGrid>
+          </>
+        }
+        actions={headerActions}
+      >
+        <p className="flex flex-wrap gap-x-2 text-[13px] leading-5">
+          <span className="font-medium whitespace-nowrap">
+            {day(document.from)} – {day(document.to)}
+          </span>
+          <span className="text-muted-foreground">
+            {ui("accountCount", { count: document.accountNames.length })}
+          </span>
+        </p>
+        {controls}
         {document.limitations.length > 0 && (
           <Notice tone="warning" title={t("limitationLabel")} className="mt-3">
             {document.limitations
@@ -175,19 +281,24 @@ export function ReportDocumentView({
           </Notice>
         )}
       </Panel>
-      <div className="grid gap-3 lg:grid-cols-2">
-        {document.sections.map((section) => (
-          <div
-            key={section.key}
-            className={cn("min-w-0", wide(section) && "lg:col-span-2")}
-          >
+      {groups.map((group) => (
+        <Columns
+          key={group[0]!.key}
+          // The rows, and the title and header that every table has.
+          sizes={group.map(
+            (section) => Math.min(section.rows.length, screenRows) + 2,
+          )}
+        >
+          {group.map((section) => (
             <SectionTable
+              key={section.key}
               section={section}
+              previous={previous}
               totalRows={totalRows?.[section.key]}
             />
-          </div>
-        ))}
-      </div>
+          ))}
+        </Columns>
+      ))}
     </div>
   );
 }

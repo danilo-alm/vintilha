@@ -13,12 +13,10 @@ export function GoalEditor({
   goal,
   accounts,
   categories,
-  today,
 }: {
   goal?: Omit<Goal, "contributions">;
   accounts: { id: string; nickname: string }[];
   categories: { id: string; name: string }[];
-  today: string;
 }) {
   const t = useTranslations("Planning");
   const fields: Field[] = [
@@ -155,55 +153,7 @@ export function GoalEditor({
   );
   if (!goal) return form;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-divider pt-3">
-      {goal.status === "active" && (
-        <FormDialog
-          title={`${t("contribute")}: ${goal.name}`}
-          triggerLabel={t("contribute")}
-          triggerVariant="soft"
-          triggerIcon="plus"
-          description={t("reserveStaysInBalance")}
-        >
-          <ResourceForm
-            id={`contribute-${goal.id}`}
-            fields={[
-              { name: "date", label: t("date"), type: "date" },
-              {
-                name: "amount",
-                label: t("contributionAmount"),
-                type: "signed-money",
-                hint: t("contributionHint"),
-              },
-              {
-                name: "note",
-                label: t("note"),
-                type: "text",
-                max: 200,
-                optional: true,
-                wide: true,
-              },
-            ]}
-            initial={{ date: today, amount: "", note: "" }}
-            endpoint={`/api/planning/goals/${goal.id}`}
-            method="PATCH"
-            build={(v, requestId) => ({
-              action: "contribute",
-              version: goal.version,
-              requestId,
-              date: v.date,
-              amount: normalizeMoney(String(v.amount)),
-              note: String(v.note).trim(),
-            })}
-            submitLabel={t("registerContribution")}
-            savingLabel={t("saving")}
-            savedLabel={t("saved")}
-            invalidLabel={t("invalidField")}
-            reviewHref="/app/planning/goals"
-            resetOnSuccess
-            idempotent
-          />
-        </FormDialog>
-      )}
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
       <FormDialog
         title={`${t("edit")}: ${goal.name}`}
         triggerLabel={t("edit")}
@@ -252,5 +202,64 @@ export function GoalEditor({
         )}
       </div>
     </div>
+  );
+}
+
+/** The next step of a goal: record money set aside for it. */
+export function GoalContribution({
+  goal,
+  today,
+}: {
+  goal: Omit<Goal, "contributions">;
+  today: string;
+}) {
+  const t = useTranslations("Planning");
+  return (
+    <FormDialog
+      title={`${t("contribute")}: ${goal.name}`}
+      triggerLabel={t("contributeShort")}
+      triggerVariant="soft"
+      triggerIcon="plus"
+      description={t("reserveStaysInBalance")}
+    >
+      <ResourceForm
+        id={`contribute-${goal.id}`}
+        fields={[
+          { name: "date", label: t("date"), type: "date" },
+          {
+            name: "amount",
+            label: t("contributionAmount"),
+            type: "signed-money",
+            hint: t("contributionHint"),
+          },
+          {
+            name: "note",
+            label: t("note"),
+            type: "text",
+            max: 200,
+            optional: true,
+            wide: true,
+          },
+        ]}
+        initial={{ date: today, amount: "", note: "" }}
+        endpoint={`/api/planning/goals/${goal.id}`}
+        method="PATCH"
+        build={(v, requestId) => ({
+          action: "contribute",
+          version: goal.version,
+          requestId,
+          date: v.date,
+          amount: normalizeMoney(String(v.amount)),
+          note: String(v.note).trim(),
+        })}
+        submitLabel={t("registerContribution")}
+        savingLabel={t("saving")}
+        savedLabel={t("saved")}
+        invalidLabel={t("invalidField")}
+        reviewHref="/app/planning/goals"
+        resetOnSuccess
+        idempotent
+      />
+    </FormDialog>
   );
 }

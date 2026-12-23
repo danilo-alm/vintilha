@@ -6,6 +6,8 @@ import { FinancialPrivacyProvider } from "@/components/financial/privacy-provide
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EntityStore } from "@/lib/entity-store";
 import { EntityStoreProvider } from "@/lib/private-query-client";
+import { Toaster } from "@/components/ui/toaster";
+import { dismissConfirmation } from "@/lib/notify";
 import en from "@/messages/en.json";
 import pt from "@/messages/pt-BR.json";
 
@@ -71,9 +73,18 @@ export function renderUi(
     hidden?: boolean;
     queryClient?: QueryClient;
     entityStore?: EntityStore;
+    /** Adds the region of the shell where every confirmation appears. */
+    toaster?: boolean;
   } = {},
 ) {
-  return render(<Providers {...options}>{ui}</Providers>);
+  const { toaster, ...providers } = options;
+  if (toaster) dismissConfirmation();
+  return render(
+    <Providers {...providers}>
+      {ui}
+      {toaster && <Toaster />}
+    </Providers>,
+  );
 }
 /** Answers each `fetch` in turn; the last answer repeats. */
 export function stubFetch(...answers: (Response | Error)[]) {

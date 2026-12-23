@@ -2,21 +2,11 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import {
-  Activity,
-  ArrowRight,
-  CircleCheck,
-  KeyRound,
-  ShieldCheck,
-  ShieldOff,
-  ShieldQuestion,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
+import { SharingIcon } from "@/components/icons";
 import { MetricCard } from "@/components/financial/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { type Tone } from "@/components/ui/icon-tile";
 import { Meter } from "@/components/ui/meter";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
@@ -29,8 +19,6 @@ const listSize = 5;
 function PeopleList({
   title,
   description,
-  icon,
-  tone,
   people,
   empty,
   trailing,
@@ -38,8 +26,6 @@ function PeopleList({
 }: {
   title: string;
   description: string;
-  icon: LucideIcon;
-  tone: Tone;
   people: readonly Participant[];
   empty: string;
   trailing?: (person: Participant) => ReactNode;
@@ -53,8 +39,6 @@ function PeopleList({
       flush
       title={title}
       description={description}
-      icon={icon}
-      tone={tone}
       actions={
         hidden && moreHref ? (
           <Link
@@ -76,7 +60,7 @@ function PeopleList({
           {empty}
         </p>
       ) : (
-        <ul className="divide-y divide-divider">
+        <ul className="rows">
           {people.slice(0, listSize).map((person) => (
             <li key={person.userId}>
               <PersonRow
@@ -91,7 +75,7 @@ function PeopleList({
         </ul>
       )}
       {hidden && (
-        <p className="border-t border-divider px-4 py-2 text-xs leading-4 text-muted-foreground tabular-nums">
+        <p className="row-line px-4 py-2 text-xs leading-4 text-muted-foreground tabular-nums">
           {t("listShowing", { shown: listSize, total: people.length })}
         </p>
       )}
@@ -118,25 +102,19 @@ export default async function AdminSecurity() {
       <PageHeader title={t("security")} description={t("securityHint")} />
       {users.length === 0 ? (
         <EmptyState
-          icon={UsersRound}
+          icon={SharingIcon}
           title={t("securityEmpty")}
           description={t("emptyHint")}
         />
       ) : (
         <>
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <Panel
-              title={t("mfaAdoption")}
-              description={t("mfaHelp")}
-              icon={ShieldCheck}
-              tone="amber"
-            >
+            <Panel title={t("mfaAdoption")} description={t("mfaHelp")}>
               <p className="text-2xl leading-8 font-semibold tracking-tight tabular-nums">
                 {format.number(percent / 100, { style: "percent" })}
               </p>
               <Meter
                 className="mt-1.5"
-                tone="teal"
                 value={percent}
                 label={t("mfaAdoption")}
               />
@@ -149,23 +127,17 @@ export default async function AdminSecurity() {
                 label={t("passwordPendingShort")}
                 value={format.number(pending.length)}
                 detail={t("pendingTileHint")}
-                icon={KeyRound}
-                tone="warning"
               />
               <MetricCard
                 label={t("blockedPlural")}
                 value={format.number(blocked)}
                 detail={t("blockedTileHint")}
-                icon={ShieldOff}
-                tone="danger"
               />
               <MetricCard
                 className="max-sm:col-span-2"
                 label={t("activeSessions")}
                 value={format.number(sessions)}
                 detail={t("activeSessionsHint")}
-                icon={Activity}
-                tone="sky"
               />
             </div>
           </div>
@@ -173,8 +145,6 @@ export default async function AdminSecurity() {
             <PeopleList
               title={t("listPending")}
               description={t("listPendingHint")}
-              icon={KeyRound}
-              tone="warning"
               people={pending.toSorted(oldest)}
               moreHref="/admin/users?status=pending"
               empty={t("listPendingEmpty")}
@@ -189,8 +159,6 @@ export default async function AdminSecurity() {
             <PeopleList
               title={t("listNoMfa")}
               description={t("listNoMfaHint")}
-              icon={ShieldQuestion}
-              tone="amber"
               people={users
                 .filter((person) => !person.twoFactorEnabled && !person.blocked)
                 .toSorted(oldest)}
@@ -199,8 +167,6 @@ export default async function AdminSecurity() {
             <PeopleList
               title={t("listSessions")}
               description={t("listSessionsHint")}
-              icon={Activity}
-              tone="sky"
               people={users
                 .filter((person) => person.activeSessions > 0)
                 .toSorted((a, b) => b.activeSessions - a.activeSessions)}

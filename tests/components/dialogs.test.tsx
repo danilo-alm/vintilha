@@ -35,6 +35,7 @@ describe("FormDialog", () => {
         <input aria-label="Nome" />
         <Busy />
       </FormDialog>,
+      { toaster: true },
     );
   it("renders nothing until opened", () => {
     setup();
@@ -108,8 +109,10 @@ describe("FormDialog", () => {
     expect(screen.getByRole("button", { name: "Abrir" })).toHaveFocus();
     expect(document.body.style.overflow).toBe("");
   });
-  it("announces success next to the trigger after closing", async () => {
+  it("confirms in the toaster after closing, without adding anything around the trigger", async () => {
     setup();
+    const around = screen.getByRole("button", { name: "Abrir" }).parentElement!;
+    const before = around.childElementCount;
     const user = await open();
     await user.click(
       screen.getByRole("button", { name: "Concluir", hidden: true }),
@@ -117,17 +120,8 @@ describe("FormDialog", () => {
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("Salvo!"),
     );
-  });
-  it("clears the old success message on reopening", async () => {
-    setup();
-    let user = await open();
-    await user.click(
-      screen.getByRole("button", { name: "Concluir", hidden: true }),
-    );
-    await waitFor(() => expect(document.querySelector("dialog")).toBeNull());
-    user = await open();
-    expect(screen.getByRole("status", hidden)).toBeEmptyDOMElement();
-    void user;
+    expect(around.childElementCount).toBe(before);
+    expect(around).not.toHaveTextContent("Salvo!");
   });
   it("navigates to closeHref on dismissal", async () => {
     setup({ closeHref: "/app/accounts", defaultOpen: true });

@@ -14,8 +14,14 @@ export function Amount({
 }) {
   // Where a tile too narrow for a large amount may wrap: never inside the number.
   const [, currency = "", number = value] = /^(\D*)(.*)$/su.exec(value) ?? [];
+  // From a million up the surrounding tile adapts. Hidden, the length would tell the magnitude.
+  const long = !hidden && value.length > 14;
   return (
-    <span className={cn("money", className)} data-amount>
+    <span
+      className={cn("money", className)}
+      data-amount
+      data-long={long || undefined}
+    >
       {hidden ? (
         <>
           <span aria-hidden="true">••••</span>

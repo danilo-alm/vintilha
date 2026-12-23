@@ -2,23 +2,21 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Archive, ArrowUpDown, Coins, MoreHorizontal } from "lucide-react";
 import {
-  Archive,
-  ArrowUpDown,
-  Landmark,
-  PlugZap,
-  Scale,
-  TriangleAlert,
-  Wallet,
-} from "lucide-react";
+  AccountsIcon,
+  ConnectionsIcon,
+  ReconciliationIcon,
+} from "@/components/icons";
 import { useTranslations } from "next-intl";
-import { MetricCard } from "@/components/financial/metric-card";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
+import { ShareBar, stepFill } from "@/components/financial/share-bar";
 import { Button } from "@/components/ui/button";
+import { Dropdown, MenuLink, MenuSeparator } from "@/components/ui/dropdown";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { AccountCard } from "@/modules/accounts/components/account-card";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { AccountOrder } from "@/modules/accounts/components/account-order";
@@ -26,6 +24,7 @@ import { AccountsPageSkeleton } from "@/modules/accounts/components/accounts-pag
 import { useAccounts, useBalances } from "@/lib/entity-selectors";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { accountsPage } from "@/modules/accounts/read-models/accounts-page";
+import { useServiceOffered } from "@/lib/service-availability";
 
 export function AccountsPageClient() {
   const searchParams = useSearchParams();
@@ -34,6 +33,7 @@ export function AccountsPageClient() {
   const t = useTranslations("PersistentAccounts");
   const b = useTranslations("Balances");
   const extras = useTranslations("AccountsExtras");
+  const canConnect = useServiceOffered("open-finance");
   const archived = searchParams.get("archived") === "true";
   const accounts = accountsQuery.data;
   const summaries = balancesQuery.data;
@@ -63,13 +63,26 @@ export function AccountsPageClient() {
 
   const {
     list,
+    composition,
     summaryOf,
     total,
+    parts,
     missing,
     withoutRate,
     missingCurrencies,
     hasConverted,
   } = accountsPage(accounts, summaries, { archived });
+  // One account is the whole total: its share says nothing.
+  const partOf = (id: string) => {
+    const index = composition.findIndex((item) => item.id === id);
+    return !archived && composition.length > 1 && index >= 0
+      ? { share: composition[index]!.share, fill: stepFill(index) }
+      : undefined;
+  };
+  // Every color of the bar is named beside it; the share of each account is on its own card.
+  const drawn = parts
+    .filter(({ share }) => share > 0)
+    .map(({ key, share }, index) => ({ key, share, fill: stepFill(index) }));
   const ordering =
     searchParams.get("order") === "true" && !archived && list.length > 1;
   const newAccount = (
@@ -91,67 +104,91 @@ export function AccountsPageClient() {
 
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        description={t("scope")}
-        actions={
-          <>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/app/connections">
-                <PlugZap aria-hidden="true" />
-                {extras("connectBank")}
-              </Link>
-            </Button>
-            {!archived && list.length > 1 && (
-              <Button asChild variant="outline" size="sm">
-                <Link href="/app/accounts?order=true">
-                  <ArrowUpDown aria-hidden="true" />
-                  {extras("order")}
-                </Link>
-              </Button>
-            )}
-            {(list.length > 0 || archived) && newAccount}
-          </>
-        }
-      />
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <SegmentedNav
-          label={t("statusFilter")}
-          items={[
-            { href: "/app/accounts", label: t("active"), current: !archived },
-            {
-              href: "/app/accounts?archived=true",
-              label: t("archived"),
-              current: archived,
-            },
-          ]}
+      {archived ? (
+        <PageHeader
+          title={extras("archivedTitle")}
+          back={{ href: "/app/accounts", label: t("back") }}
         />
-        <div className="flex flex-wrap items-center gap-x-4 text-[13px] font-medium">
-          <Link
-            href="/app/reconciliation"
-            className="inline-flex min-h-11 items-center text-muted-foreground hover:text-primary hover:underline pointer-fine:min-h-7"
-          >
-            {extras("reconciliationLink")}
-          </Link>
-          <Link
-            href="/app/accounts/rates"
-            className="inline-flex min-h-11 items-center text-muted-foreground hover:text-primary hover:underline pointer-fine:min-h-7"
-          >
-            {extras("exchangeLink")}
-          </Link>
-        </div>
-      </div>
+      ) : (
+        <PageHeader
+          title={t("title")}
+          description={t("scope")}
+          actions={
+            <>
+              {canConnect && (
+                <Button
+                  asChild
+                  variant="outline"
+                  data-keep-label
+                  className="max-sm:hidden"
+                >
+                  <Link href="/app/connections">
+                    <ConnectionsIcon aria-hidden="true" />
+                    {extras("connectBank")}
+                  </Link>
+                </Button>
+              )}
+              {list.length > 0 && newAccount}
+              <Dropdown
+                label={extras("moreActions")}
+                trigger={
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                }
+              >
+                {() => (
+                  <>
+                    {canConnect && (
+                      <MenuLink
+                        href="/app/connections"
+                        icon={<ConnectionsIcon className="size-4" />}
+                      >
+                        {extras("connectBank")}
+                      </MenuLink>
+                    )}
+                    <MenuLink
+                      href="/app/reconciliation"
+                      icon={<ReconciliationIcon className="size-4" />}
+                    >
+                      {extras("reconciliationLink")}
+                    </MenuLink>
+                    <MenuLink
+                      href="/app/accounts/rates"
+                      icon={<Coins className="size-4" />}
+                    >
+                      {extras("exchangeLink")}
+                    </MenuLink>
+                    <MenuSeparator />
+                    {list.length > 1 && (
+                      <MenuLink
+                        href="/app/accounts?order=true"
+                        icon={<ArrowUpDown className="size-4" />}
+                      >
+                        {extras("order")}
+                      </MenuLink>
+                    )}
+                    <MenuLink
+                      href="/app/accounts?archived=true"
+                      icon={<Archive className="size-4" />}
+                    >
+                      {extras("archivedTitle")}
+                    </MenuLink>
+                  </>
+                )}
+              </Dropdown>
+            </>
+          }
+        />
+      )}
       {list.length === 0 ? (
         archived ? (
           <EmptyState
             icon={Archive}
-            tone="neutral"
             title={t("emptyArchived")}
             description={t("emptyArchivedNote")}
           />
         ) : (
           <EmptyState
-            icon={Landmark}
+            icon={AccountsIcon}
             title={t("empty")}
             description={t("emptyNote")}
             action={newAccount}
@@ -160,28 +197,38 @@ export function AccountsPageClient() {
       ) : (
         <>
           {!archived && (
-            <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-3">
-              <MetricCard
-                primary={total !== null}
-                className="col-span-2 md:col-span-1"
+            <Anchor className="mb-3">
+              <AnchorFigure
                 label={b("totalTitle")}
-                value={<MoneyValue value={total} />}
-                description={hasConverted ? extras("convertedNote") : undefined}
-                icon={Scale}
-              />
-              <MetricCard
-                label={t("countLabel")}
-                value={list.length}
-                icon={Wallet}
-                tone="primary"
-              />
-              <MetricCard
-                label={b("withoutReference")}
-                value={missing}
-                icon={TriangleAlert}
-                tone={missing > 0 ? "warning" : "neutral"}
-              />
-            </div>
+                value={<MoneyValue value={total} tone="auto" />}
+                aside={missing > 0 && t("missingBalance", { count: missing })}
+                help={hasConverted ? extras("convertedNote") : undefined}
+              >
+                {parts.length > 0 && (
+                  <div className="grid items-center gap-x-8 gap-y-2 lg:grid-cols-2">
+                    <ShareBar
+                      className="mt-3 lg:mt-0"
+                      size="lg"
+                      parts={drawn}
+                    />
+                    <Breakdown
+                      items={parts.map(({ key, amount }) => ({
+                        key,
+                        label: b(`part_${key}`),
+                        value: <MoneyValue value={amount} tone="auto" />,
+                        fill: drawn.find((part) => part.key === key)?.fill,
+                        href:
+                          key === "cash"
+                            ? undefined
+                            : key === "investment"
+                              ? "/app/investments"
+                              : "/app/investments/net-worth",
+                      }))}
+                    />
+                  </div>
+                )}
+              </AnchorFigure>
+            </Anchor>
           )}
           {!archived && withoutRate > 0 && (
             <Notice
@@ -199,12 +246,13 @@ export function AccountsPageClient() {
               </Link>
             </Notice>
           )}
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {list.map((account) => (
               <AccountCard
                 key={account.id}
                 account={account}
                 summary={summaryOf(account.id)}
+                part={partOf(account.id)}
               />
             ))}
           </ul>

@@ -7,6 +7,7 @@ import {
   presentEntry,
   summarize,
   topMerchants,
+  transferBoundaryOf,
   type Evidence,
   type LedgerState,
 } from "../domain/ledger";
@@ -149,11 +150,7 @@ export function ledgerQuery(
     ),
     /** Foreign legs without a known rate: shown apart, never summed as equivalent. */
     unconverted,
-    transferBoundary: evidence.filter(
-      (leg) =>
-        leg.kind === "transfer" &&
-        evidence.filter((other) => other.entryId === leg.entryId).length === 1,
-    ).length,
+    transferBoundary: transferBoundaryOf(evidence),
     coverage: "partial-synthetic" as const,
     currency: "BRL" as const,
     basis: "posted-account-movements" as const,

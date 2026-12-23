@@ -1,14 +1,17 @@
 /**
  * Offline authoring utility, never imported by the application.
  * Creates its own disposable loopback PostgreSQL; ignores external DB inputs.
- * Requires a real production build for its Inter font bytes.
- * Run: npm run build, then node --import tsx scripts/capture-product.mts
+ * The development server downloads IBM Plex Sans, as the build does: run it online.
+ * Run: npm run capture:landing
+ * It replaces the images and both manifests, then lists any amount in `Landing.screens` (the images'
+ * alternative text, in both catalogs) that the screens no longer show.
  * Iterate without touching public/product: CAPTURE_OUTPUT=<dir> with optional
  * CAPTURE_SCREENS, CAPTURE_LOCALES, CAPTURE_THEMES and CAPTURE_SIZES (comma lists).
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFile,
   mkdtemp,
   mkdir,
   readdir,
@@ -24,14 +27,18 @@ import {
   chromium,
   expect,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
+import { format } from "prettier";
 import sharp from "sharp";
 import { hashPassword } from "better-auth/crypto";
 import { migrateSyntheticDatabase } from "../src/adapters/postgres/migrate";
 import { LocalKeyProvider } from "../src/adapters/crypto/local-key-provider";
 import { RecordEnvelope } from "../src/adapters/crypto/envelope";
 import { EncryptedIdentityStore } from "../src/adapters/identity/encrypted-store";
+import en from "../src/messages/en.json";
+import pt from "../src/messages/pt-BR.json";
 import { todayInBrazil } from "../src/lib/brazil-date";
 import {
   addMonths,
@@ -61,20 +68,21 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 type Locale = "pt-BR" | "en";
 type Localized = string | Record<Locale, string>;
 const locales: Locale[] = ["pt-BR", "en"];
-const themes = ["light", "dark"];
-// Native-density pixels: a capture is displayed smaller than its viewport, on
-// screens of density 2 or 3, so density 1 images are visibly blurred.
-const sizes = [
-  { name: "desktop", suffix: "", width: 1280, height: 800, dpr: 2 },
-  { name: "tablet", suffix: "-tablet", width: 768, height: 1024, dpr: 2 },
-  { name: "mobile", suffix: "-mobile", width: 390, height: 844, dpr: 3 },
-];
-// Lossless keeps every text edge, and native-density interface pixels compress
-// better this way than at quality 90. The smoothed reduction does not, so it stays lossy.
-const encoding = {
-  native: { lossless: true, effort: 6 },
-  reduced: { quality: 90, smartSubsample: true, effort: 6 },
+const descriptions: Record<Locale, Record<string, string>> = {
+  "pt-BR": pt.Landing.screens,
+  en: en.Landing.screens,
 };
+/** Amounts compare by what is read, whatever the kind of space or hyphenation of the markup. */
+const figures = (text: string) => text.replace(/\s/gu, "");
+const themes = ["light", "dark"];
+// Each crop is captured at the width the page shows it, so its text keeps the product's own size.
+// The viewport is tall enough for the bottom navigation never to cover what is being captured.
+const sizes = [
+  { name: "wide", width: 820, height: 2600, dpr: 2 },
+  { name: "phone", width: 390, height: 3200, dpr: 3 },
+];
+// Lossless keeps every text edge, and native-density interface pixels compress better this way.
+const encoding = { lossless: true, effort: 6 };
 const selected = <T extends string>(name: string, all: readonly T[]) => {
   const chosen = process.env[name]?.split(",").filter(Boolean) as
     T[] | undefined;
@@ -82,89 +90,119 @@ const selected = <T extends string>(name: string, all: readonly T[]) => {
     ? all.filter((item) => chosen.includes(item))
     : [...all];
 };
+/** The parts of the application the landing shows, each by its own heading or list. */
 function captureScreens(seeded: Awaited<ReturnType<typeof seedTenant>>) {
+  const panel = (page: Page, heading: RegExp) =>
+    page
+      .locator("section", { has: page.getByRole("heading", { name: heading }) })
+      .locator("[data-slot=card]")
+      .first();
+  const freeToSpend = /^(Livre para gastar|Free to spend)/u;
+  const lastMonth = addMonths(todayInBrazil().slice(0, 7), -1);
   return [
     {
-      id: "overview-private",
+      id: "free",
       route: "/app",
-      example: seeded.examples.overview,
-      hideValues: true,
+      // Half of the overview's night block. The other half is the net worth of the opening.
+      alone: (page) => page.getByRole("region", { name: freeToSpend }),
+      parts: (page) => [
+        page.locator("[data-anchor]", {
+          has: page.getByRole("region", { name: freeToSpend }),
+        }),
+      ],
     },
-    { id: "overview", route: "/app", example: seeded.examples.overview },
     {
-      id: "accounts",
-      route: "/app/accounts",
-      example: seeded.examples.account,
+      id: "month",
+      route: "/app",
+      parts: (page) => [panel(page, /^(Resultado de|Result for)/u)],
     },
-    { id: "cards", route: "/app/cards", example: seeded.examples.card },
     {
-      id: "card-detail",
+      id: "invoices",
       route: `/app/cards/${seeded.cardId}`,
-      example: seeded.examples.charge,
-    },
-    {
-      id: "transactions",
-      route: "/app/transactions",
-      example: seeded.examples.entry,
+      open: (page) =>
+        page.getByText(/faturas futuras|future (invoices|statements)/u),
+      parts: (page) => {
+        const invoices = page.locator("details ul.grid > li:visible");
+        return [invoices.nth(0), invoices.nth(1)];
+      },
     },
     {
       id: "budgets",
       // The month just closed: on the first days of a month, budgets are almost empty.
-      route: `/app/planning/budgets?month=${addMonths(todayInBrazil().slice(0, 7), -1)}`,
-      example: seeded.examples.budget,
+      route: `/app/planning/budgets?month=${lastMonth}`,
+      parts: (page) => {
+        const budgets = page.locator("main ul.grid > li");
+        // From the first group's heading: the second group's heading falls inside the picture.
+        return [page.locator("#budgets-over"), budgets.nth(0), budgets.nth(1)];
+      },
     },
     {
       id: "goals",
       route: "/app/planning/goals",
-      example: seeded.examples.goal,
+      parts: (page) => [
+        page
+          .locator("main ul.grid > li")
+          // Starts with the goal's name; an account set aside for it only contains it.
+          .filter({ hasText: new RegExp(`^\\s*${seeded.examples.goal}`, "u") }),
+      ],
     },
     {
-      id: "investments",
-      route: "/app/investments",
-      example: seeded.examples.asset,
+      id: "net-worth",
+      route: "/app/investments/net-worth",
+      parts: (page) => [
+        panel(page, /^(Evolução do patrimônio|Net worth over time)/u),
+      ],
     },
-    { id: "review", route: "/app/review", example: seeded.examples.review },
-  ] as { id: string; route: string; example: string; hideValues?: boolean }[];
+  ] satisfies {
+    id: string;
+    route: string;
+    open?: (page: Page) => Locator;
+    alone?: (page: Page) => Locator;
+    parts: (page: Page) => Locator[];
+  }[] as {
+    id: string;
+    route: string;
+    open?: (page: Page) => Locator;
+    alone?: (page: Page) => Locator;
+    parts: (page: Page) => Locator[];
+  }[];
 }
-/** Everything on screen, SVG included, that reads as money, a percentage or a chart axis. */
-const financialTextOnScreen = (page: Page) =>
-  page.evaluate(() => {
-    const seen = new Set<string>();
-    const walker = document.createTreeWalker(
-      document.body,
-      NodeFilter.SHOW_TEXT,
-    );
-    while (walker.nextNode()) {
-      const node = walker.currentNode;
-      const parent = node.parentElement;
-      if (!parent || ["SCRIPT", "STYLE"].includes(parent.tagName)) continue;
-      const box = parent.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) continue;
-      const text = (node.textContent ?? "").trim();
-      if (
-        /R\$|US\$|\$\s?\d|\d+[.,]\d{2}\b|\d\s?%/u.test(text) ||
-        (parent.closest("svg") && /\d/u.test(text))
-      )
-        seen.add(text);
-    }
-    return [...seen];
-  });
 /** Every chart container has drawn its SVG. Stability is confirmed by the screenshot loop. */
 const waitForCharts = (page: Page) =>
   page.waitForFunction(() =>
-    [...document.querySelectorAll(".recharts-responsive-container")].every(
-      (chart) => chart.querySelector("svg .recharts-surface, svg"),
-    ),
+    [...document.querySelectorAll(".recharts-responsive-container")]
+      // Below the desktop width the overview shows one chart at a time.
+      .filter((chart) => chart.getBoundingClientRect().width > 0)
+      .every((chart) => chart.querySelector("svg .recharts-surface, svg")),
   );
-async function stableScreenshot(page: Page) {
+async function stableScreenshot(page: Page, clip: Clip) {
   let previous: Buffer | undefined;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 40; attempt++) {
     await wait(250);
-    const shot = await page.screenshot({ animations: "disabled" });
+    const shot = await page.screenshot({ animations: "disabled", clip });
     if (previous?.equals(shot)) return shot;
     previous = shot;
   }
   throw Error("Screen did not settle before capture");
+}
+type Clip = { x: number; y: number; width: number; height: number };
+/** The smallest whole-pixel rectangle around the given parts. */
+async function around(parts: Locator[]): Promise<Clip> {
+  const boxes = await Promise.all(
+    parts.map(async (part) => {
+      const box = await part.boundingBox();
+      if (!box) throw Error("Capture target is not on screen");
+      return box;
+    }),
+  );
+  const x = Math.floor(Math.min(...boxes.map((box) => box.x)));
+  const y = Math.floor(Math.min(...boxes.map((box) => box.y)));
+  return {
+    x,
+    y,
+    width: Math.ceil(Math.max(...boxes.map((box) => box.x + box.width))) - x,
+    height: Math.ceil(Math.max(...boxes.map((box) => box.y + box.height))) - y,
+  };
 }
 async function seedTenant(
   context: BrowserContext,
@@ -553,17 +591,7 @@ async function seedTenant(
   });
   return {
     cardId: cards[0]!.id,
-    examples: {
-      overview: l(data.cards[0].nickname),
-      account: l(data.accounts[0].nickname),
-      card: l(data.cards[0].nickname),
-      charge: l(data.cards[0].nickname),
-      entry: l(data.entrySeries[2].description),
-      budget: l(data.budgets[1].name),
-      goal: l(data.goals[1].name),
-      asset: l(data.assets[0].name),
-      review: l(data.import.rows[0][1]),
-    },
+    examples: { goal: l(data.goals[1].name) },
   };
 }
 let container: string | undefined;
@@ -574,13 +602,6 @@ let migrator: Pool | undefined;
 let keys: LocalKeyProvider | undefined;
 const directory = await mkdtemp(join(tmpdir(), "vintilha-product-capture-"));
 try {
-  let buildId: string;
-  try {
-    buildId = (await readFile(resolve(".next/BUILD_ID"), "utf8")).trim();
-    if (!buildId) throw Error();
-  } catch {
-    throw Error("Run npm run build with the real Inter font before capturing");
-  }
   const password = randomBytes(32).toString("hex");
   container = docker(
     [
@@ -652,7 +673,6 @@ try {
       DATABASE_MIGRATIONS_URL: migratorUrl,
       VINTILHA_SYNTHETIC_DATABASE: "true",
       NODE_ENV: "test",
-      VINTILHA_E2E_LOCAL_INTER: "true",
     },
     resolve("migrations"),
   );
@@ -696,7 +716,6 @@ try {
       NODE_ENV: "test",
       PLAYWRIGHT_PORT: String(webPort),
       VINTILHA_APP_ENABLED: "true",
-      VINTILHA_E2E_LOCAL_INTER: "true",
       APP_URL: origin,
       DATABASE_URL: runtimeUrl,
       AUTH_SECRET: randomBytes(32).toString("hex"),
@@ -722,17 +741,28 @@ try {
   browser = await chromium.launch({
     channel: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
   });
+  const partial = Boolean(process.env.CAPTURE_OUTPUT);
+  // The published images are only replaced once every one of them is ready.
   const output = process.env.CAPTURE_OUTPUT
     ? resolve(process.env.CAPTURE_OUTPUT)
-    : resolve("public/product");
-  const partial = Boolean(process.env.CAPTURE_OUTPUT);
+    : join(directory, "captures");
   await mkdir(output, { recursive: true });
-  if (!partial)
-    for (const name of await readdir(output))
-      if (name.endsWith(".webp")) await rm(join(output, name));
-  const captures: Record<string, unknown>[] = [];
+  const captures: {
+    filename: string;
+    screen: string;
+    locale: Locale;
+    theme: string;
+    size: string;
+    viewport: { width: number; height: number };
+    dpr: number;
+    width: number;
+    height: number;
+    bytes: number;
+    sha256: string;
+  }[] = [];
   const errors: string[] = [];
   const consoleErrors = new Set<string>();
+  const stale = new Set<string>();
   for (const locale of selected("CAPTURE_LOCALES", locales)) {
     const tenant = data.tenants[locale];
     const base = await browser.newContext();
@@ -781,47 +811,38 @@ try {
           await expect(page.locator("[data-page-skeleton]")).toHaveCount(0, {
             timeout: 60000,
           });
-          await expect(
-            page
-              .getByText(screen.example, { exact: true })
-              .locator("visible=true")
-              .first(),
-          ).toBeVisible({ timeout: 60000 });
           await expect(page.locator("html")).toHaveAttribute("lang", locale);
           await expect(page.locator("html")).toHaveClass(new RegExp(theme));
           await page.evaluate(() => document.fonts.ready);
-          const font = await page.evaluate(() => ({
-            loaded: [...document.fonts].some(
-              (face) =>
-                face.family.replace(/["']/g, "") === "Inter" &&
-                face.status === "loaded",
-            ),
-            used: /^["']?Inter["']?(?:,|$)/.test(
-              getComputedStyle(document.body).fontFamily,
-            ),
-          }));
-          if (!font.loaded || !font.used)
-            throw Error(
-              "Real compiled Inter must be loaded and applied before capture",
-            );
+          const font = await page.evaluate(
+            () => getComputedStyle(document.body).fontFamily,
+          );
+          if (
+            !/IBM Plex Sans/u.test(font) ||
+            !(await page.evaluate(() =>
+              [...document.fonts].some(
+                (face) =>
+                  face.family.includes("IBM Plex Sans") &&
+                  !face.family.includes("Fallback") &&
+                  face.status === "loaded",
+              ),
+            ))
+          )
+            throw Error(`IBM Plex Sans must be loaded before capture: ${font}`);
           await page.waitForFunction(
             () => document.querySelector("[data-navigating]") === null,
           );
           await waitForCharts(page);
-          const privacy = page.getByRole("button", {
-            name: locale === "en" ? "Hide amounts" : "Ocultar valores",
-            exact: true,
+          if (screen.open) await screen.open(page).click();
+          for (const part of screen.parts(page))
+            await expect(part).toBeVisible({ timeout: 60000 });
+          await screen.alone?.(page).evaluate((node: HTMLElement) => {
+            for (const sibling of node.parentElement!.children)
+              if (sibling !== node)
+                (sibling as HTMLElement).style.display = "none";
+            node.style.borderTop = "0";
+            node.style.paddingTop = "0";
           });
-          if (screen.hideValues) {
-            // The product's own control: nothing is masked by CSS or pixel edits.
-            await privacy.click();
-            await expect(privacy).toHaveAttribute("aria-pressed", "true");
-            const leaks = await financialTextOnScreen(page);
-            if (leaks.length)
-              throw Error(
-                `Hero capture shows financial text: ${leaks.join(" | ")}`,
-              );
-          }
           await page.evaluate(() => window.scrollTo(0, 0));
           await expect(page.locator("[data-page-skeleton]")).toHaveCount(0);
           if (
@@ -832,61 +853,72 @@ try {
             throw Error(
               `Capture overflow: ${screen.id}/${locale}/${theme}/${size.width}`,
             );
-          const overlay = await page.evaluate(() =>
-            [...document.querySelectorAll("nextjs-portal")]
-              .flatMap((portal) => [
-                ...(portal.shadowRoot?.querySelectorAll("*") ?? []),
-              ])
-              .filter((node) => !["STYLE", "SCRIPT"].includes(node.tagName))
-              .map((node) => {
-                const box = node.getBoundingClientRect();
-                return box.width > 0 && box.height > 0 ? node.tagName : "";
+          // Next's development toast is not part of the product. A suggestion
+          // ("Insight") is only kept out of the picture; an "Issue" stops here.
+          const issues = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>("nextjs-portal")]
+              .map((portal) => {
+                const nodes = [
+                  ...(portal.shadowRoot?.querySelectorAll("*") ?? []),
+                ];
+                const text = nodes
+                  .filter(
+                    (node) =>
+                      !["STYLE", "SCRIPT"].includes(node.tagName) &&
+                      !node.childElementCount &&
+                      node.getBoundingClientRect().width > 0,
+                  )
+                  .map((node) => node.textContent)
+                  .join(" ");
+                portal.style.display = "none";
+                return text;
               })
-              .filter(Boolean),
+              .filter((text) => /issue|error/iu.test(text)),
           );
-          if (overlay.length)
+          if (issues.length)
             throw Error(
-              `Next development overlay visible on ${screen.id}/${locale}/${theme}/${size.width}: ${overlay.join(",")}`,
+              `Next reported an issue on ${screen.id}/${locale}/${theme}/${size.width}: ${issues.join(" | ")}`,
             );
-          const shot = await stableScreenshot(page);
-          const stem = `${screen.id}-${locale}-${theme}`;
-          const write = async (suffix: string, pixels: Buffer, dpr: number) => {
-            const filename = `${stem}${suffix}.webp`;
-            const encoded = await sharp(pixels)
-              .webp(encoding[dpr === 1 ? "reduced" : "native"])
-              .toBuffer();
-            await writeFile(join(output, filename), encoded);
-            if (partial)
-              await writeFile(join(output, `${stem}${suffix}.png`), pixels);
-            const { width, height } = await sharp(encoded).metadata();
-            captures.push({
-              filename,
-              screen: screen.id,
-              locale,
-              theme,
-              viewport: { width: size.width, height: size.height },
-              dpr,
-              width,
-              height,
-              bytes: encoded.length,
-              sha256: createHash("sha256").update(encoded).digest("hex"),
+          // What surrounds the component takes the page's colour, as on the landing.
+          for (const part of screen.parts(page))
+            await part.evaluate((node) => {
+              for (
+                let around = node.parentElement;
+                around && around !== document.body;
+                around = around.parentElement
+              )
+                around.style.backgroundColor = "transparent";
             });
-            console.log(`Captured ${filename} (${encoded.length} bytes)`);
-          };
-          await write(size.suffix, shot, size.dpr);
-          if (size.name === "desktop")
-            await write(
-              "-1280",
-              await sharp(shot)
-                .resize({ width: size.width, kernel: "lanczos3" })
-                .png()
-                .toBuffer(),
-              1,
-            );
-          if (screen.hideValues) {
-            await privacy.click();
-            await expect(privacy).toHaveAttribute("aria-pressed", "false");
-          }
+          const clip = await around(screen.parts(page));
+          const shot = await stableScreenshot(page, clip);
+          const seen = (
+            await Promise.all(
+              screen.parts(page).map((part) => part.innerText()),
+            )
+          ).join(" ");
+          for (const [amount] of descriptions[locale][screen.id]!.matchAll(
+            /R\$\s?[\d.,]+[.,]\d{2}/gu,
+          ))
+            if (!figures(seen).includes(figures(amount)))
+              stale.add(`${locale} ${screen.id}: ${amount}`);
+          const filename = `${screen.id}-${locale}-${theme}-${size.name}.webp`;
+          const encoded = await sharp(shot).webp(encoding).toBuffer();
+          await writeFile(join(output, filename), encoded);
+          const { width, height } = await sharp(encoded).metadata();
+          captures.push({
+            filename,
+            screen: screen.id,
+            locale,
+            theme,
+            size: size.name,
+            viewport: { width: size.width, height: size.height },
+            dpr: size.dpr,
+            width,
+            height,
+            bytes: encoded.length,
+            sha256: createHash("sha256").update(encoded).digest("hex"),
+          });
+          console.log(`Captured ${filename} (${encoded.length} bytes)`);
         }
         await context.close();
       }
@@ -897,21 +929,38 @@ try {
     throw Error(
       `Browser console reported ${consoleErrors.size} errors; review before publishing captures: ${[...consoleErrors].join(" | ")}`,
     );
-  if (!partial)
+  if (!partial) {
+    const published = resolve("public/product");
+    for (const name of await readdir(published))
+      if (name.endsWith(".webp")) await rm(join(published, name));
+    for (const { filename } of captures)
+      await copyFile(join(output, filename), join(published, filename));
     await writeFile(
       resolve("artifacts/landing/captures.json"),
       JSON.stringify(
         {
           classification: data.classification,
           capturedOn: todayInBrazil(),
-          sourceProductionBuild: buildId,
-          font: "Inter; exact production WOFF2 transported with next/font/local in the temporary development snapshot",
+          font: "IBM Plex Sans",
           encoding,
           captures,
         },
         null,
         2,
       ) + "\n",
+    );
+    // What the page needs to reserve each image's space before it loads.
+    const spaces: Record<string, [number, number]> = {};
+    for (const { screen, locale, theme, size, width, height } of captures)
+      spaces[`${screen}-${locale}-${theme}-${size}`] = [width, height];
+    await writeFile(
+      resolve("src/components/landing/captures.json"),
+      await format(JSON.stringify(spaces), { parser: "json" }),
+    );
+  }
+  if (stale.size)
+    throw Error(
+      `Images saved. Update Landing.screens in both catalogs; no longer on screen: ${[...stale].join(" | ")}`,
     );
 } catch (error) {
   console.error(

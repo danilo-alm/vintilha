@@ -30,11 +30,9 @@ describe("account lifecycle", () => {
     await ui(
       page.getByText("Cadastre sua primeira conta", { exact: true }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Nova conta", exact: true }).click();
     await page
-      .getByRole("button", { name: "Criar conta", exact: true })
-      .click();
-    await page
-      .getByLabel("Apelido da conta", { exact: true })
+      .getByLabel("Nome da conta", { exact: true })
       .fill("Conta persistente sintética");
     await page
       .getByRole("button", { name: "Salvar conta", exact: true })
@@ -66,7 +64,7 @@ describe("account lifecycle", () => {
       /R\$\s*0,00/u,
     );
     await ui(
-      page.getByRole("status").filter({ hasText: "Informar saldo" }),
+      page.getByRole("button", { name: "Informar saldo inicial", exact: true }),
     ).toBeVisible();
     await ui(page.getByText("Indisponível")).toHaveCount(0);
   });
@@ -79,7 +77,7 @@ describe("account lifecycle", () => {
       .getByRole("button", { name: "Editar conta", exact: true })
       .click();
     await page
-      .getByLabel("Apelido da conta", { exact: true })
+      .getByLabel("Nome da conta", { exact: true })
       .fill("Conta revisada sintética");
     await page
       .getByRole("button", { name: "Salvar conta", exact: true })
@@ -144,11 +142,24 @@ describe("account lifecycle", () => {
     await ui(
       page.getByRole("button", { name: "Novo lançamento", exact: true }),
     ).toHaveCount(0);
+    await ui(page.getByText("Conta arquivada.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Desfazer", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Arquivar conta", exact: true })
+      .click();
+    await ui(
+      page.getByRole("button", { name: "Restaurar conta", exact: true }),
+    ).toBeVisible();
     await page.goto(`${origin}/app/accounts`);
     await ui(
       page.getByText("Cadastre sua primeira conta", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Arquivadas", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Mais opções de contas", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Contas arquivadas", exact: true })
+      .click();
     await page
       .getByRole("link", { name: "Conta arquivável", exact: true })
       .click();
@@ -177,11 +188,11 @@ describe("account lifecycle", () => {
         response.request().method() === "PUT",
     );
     await page
-      .getByRole("button", { name: "Save reference", exact: true })
+      .getByRole("button", { name: "Save opening balance", exact: true })
       .click();
     expect((await saved).status()).toBe(200);
     await ui(
-      page.getByText("Reference saved. The balance was recalculated."),
+      page.getByText("Opening balance saved. The balance was recalculated."),
     ).toBeVisible();
     await ui(page.getByText(/1,500\.50/u).first()).toBeVisible();
   });

@@ -45,6 +45,10 @@ export interface BudgetMonth {
   /** Pending entries, expected recurrences and card amounts still to come. */
   committed: string;
   available: string;
+  /** Limit plus carry-over: what `available` is left of and `exceeded` is over. */
+  cap: string;
+  /** How far past the cap, without a sign; null within it. */
+  exceeded: string | null;
   /** realized + committed: what the month tends to reach, from known data only. */
   projected: string;
   percent: number;
@@ -153,6 +157,8 @@ export function budgetMonth(
     realized: realized.toFixed(2),
     committed: committed.toFixed(2),
     available: cap.minus(projected).toFixed(2),
+    cap: cap.toFixed(2),
+    exceeded: projected.gt(cap) ? projected.minus(cap).toFixed(2) : null,
     projected: projected.toFixed(2),
     percent,
     // Exact comparison: the rounded percent is only for display.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PlanningHomeClient } from "@/modules/planning/components/planning-home-client";
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
@@ -106,7 +106,15 @@ it("computes the planning home from the synced entities and reuses them on revis
   ).toBeInTheDocument();
   expect(screen.getByText("Limite sintético")).toBeInTheDocument();
   expect(screen.getAllByText(/1\.234,56/u).length).toBeGreaterThan(0);
-  expect(screen.getByText(/734,56/u)).toBeInTheDocument();
+  // Past the limit: how far past, without a sign, and the same words for screen readers.
+  const limit = within(
+    screen.getByText("Limite sintético").closest<HTMLElement>("li")!,
+  );
+  expect(limit.getByText(/^R\$\s734,56$/u, { selector: "p *" })).toBeVisible();
+  expect(limit.getByText(/acima$/u)).toBeVisible();
+  expect(limit.getByText(/Uso do orçamento/u)).toHaveTextContent(
+    /247% \(R\$\s734,56 acima de R\$\s500,00\)$/u,
+  );
   // The budget counts the expected occurrence; the projection runs to a month ahead.
   expect(screen.getByText(/3\.765,44/u)).toBeInTheDocument();
   const reads = fetch.mock.calls.length;
@@ -136,8 +144,7 @@ it("shows a neutral zero with the next step when the projection has no balance (
   await waitFor(() =>
     expect(screen.getAllByText("Despesa sintética")[0]).toBeInTheDocument(),
   );
-  // The next step lives in the card's help popover (D-42).
-  expect(screen.getByText(en.Planning.projectionLimited)).toBeInTheDocument();
+  expect(screen.getByText(en.Planning.freeMissing)).toBeInTheDocument();
   expect(screen.getAllByText(/R\$\s?0\.00/u).length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toMatch(/unavailable|no data/iu);
 });
@@ -172,5 +179,90 @@ it("shows no values when the entities cannot be read, and retries in English", a
   fireEvent.click(screen.getByRole("button", { name: en.Planning.retry }));
   await waitFor(() =>
     expect(screen.getAllByText("Despesa sintética")[0]).toBeInTheDocument(),
+  );
+});
+
+it("tells an invoice's closing from its due date and shows its amount once", async () => {
+  const cardId = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+  serveEntities({
+    "accounts.accounts": [account],
+    "cards.cards": [
+      {
+        id: cardId,
+        version: 1,
+        nickname: "Cartão sintético",
+        institutionId: null,
+        last4: null,
+        product: "",
+        closingDay: 15,
+        dueDay: 25,
+        creditLimit: null,
+        payAccountId: null,
+        currency: "BRL",
+        archived: false,
+      },
+    ],
+    "cards.charges": [
+      {
+        id: "0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e",
+        version: 1,
+        cardId,
+        kind: "purchase",
+        date: "2026-11-05",
+        description: "Compra sintética",
+        merchant: "Loja",
+        amount: "42.00",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: "2026-11",
+        categoryId: null,
+        refundOf: null,
+        requestId: null,
+        planGroupId: null,
+      },
+    ],
+  });
+  renderUi(<PlanningHomeClient />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  expect(await screen.findByText(/fechamento/u)).toBeVisible();
+  expect(screen.getByText(/vencimento/u)).toBeVisible();
+  expect(screen.getAllByText(/42,00/u)).toHaveLength(1);
+});
+
+it("shows a goal as what is set aside of its target", async () => {
+  serveEntities({
+    ...withBalance,
+    "planning.goals": [
+      {
+        id: "0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e",
+        version: 1,
+        kind: "goal",
+        name: "Viagem sintética",
+        target: "2000.00",
+        deadline: null,
+        priority: 2,
+        accountId,
+        categoryId: null,
+        emergencyMonths: null,
+        essentialCategoryIds: [],
+        essentialMonthly: null,
+        status: "active",
+        contributions: [
+          { id: "m", date: "2026-11-01", amount: "500.00", note: "" },
+        ],
+      },
+    ],
+  });
+  renderUi(<PlanningHomeClient />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  const name = await screen.findByText("Viagem sintética");
+  expect(name.closest("p")).toHaveTextContent(
+    /R\$\s500,00 de R\$\s2\.000,00$/u,
   );
 });

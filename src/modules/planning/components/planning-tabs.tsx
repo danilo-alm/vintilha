@@ -1,22 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  CalendarDays,
-  LayoutGrid,
-  PiggyBank,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
-import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { AreaNav } from "@/components/ui/area-nav";
 
 const tabs = [
-  ["", LayoutGrid],
-  ["budgets", Wallet],
-  ["agenda", CalendarDays],
-  ["goals", PiggyBank],
-  ["projection", TrendingUp],
+  ["", "tab_overview"],
+  ["budgets", "tab_budgets"],
+  ["agenda", "nav_agenda"],
+  ["goals", "nav_goals"],
+  ["projection", "nav_projection"],
 ] as const;
+/** One word each, so that the five fit on a phone; the page title carries the full name. */
 export function PlanningTabs({
   current,
 }: {
@@ -24,15 +18,12 @@ export function PlanningTabs({
 }) {
   const t = useTranslations("Planning");
   return (
-    <SegmentedNav
-      className="mb-4"
-      variant="tabs"
+    <AreaNav
       label={t("sections")}
-      items={tabs.map(([tab, icon]) => ({
+      items={tabs.map(([tab, name]) => ({
         href: `/app/planning${tab ? `/${tab}` : ""}`,
-        label: t(`tab_${tab || "overview"}`),
+        label: t(name),
         current: current === tab,
-        icon,
       }))}
     />
   );

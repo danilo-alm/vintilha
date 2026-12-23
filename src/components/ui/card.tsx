@@ -2,12 +2,19 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * A group inside a card: the color of the page instead of one more card, so no edge is needed.
+ * Same outline token as the card, visible only with more contrast.
+ */
+export const inset = "rounded-lg border border-outline bg-background";
+
+/** Stands out by its surface alone. The edge has a color only with more contrast (D-61). */
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
       className={cn(
-        "rounded-xl border border-divider bg-card text-card-foreground shadow-[0_1px_2px_rgb(15_23_42/0.04)]",
+        "rounded-xl border border-outline bg-card text-card-foreground",
         className,
       )}
       {...props}

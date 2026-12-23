@@ -15,6 +15,8 @@ export function accountDetailPage(
     allAccounts: readonly AccountView[];
     labels: readonly Label[];
     reconciliations: readonly { id: string; status: string }[];
+    /** Whether the account has any movement, whatever the view of the history. */
+    hasMovements: boolean;
   },
   options: {
     id: string;
@@ -83,10 +85,18 @@ export function accountDetailPage(
       filters: { accountId: id, ...filter },
     },
     accounts: allAccounts.map(
-      ({ id: accountId, nickname, institutionId, currency, archived }) => ({
+      ({
         id: accountId,
         nickname,
         institutionId,
+        currency,
+        archived,
+        type,
+      }) => ({
+        id: accountId,
+        nickname,
+        institutionId,
+        type,
         currency,
         archived,
       }),
@@ -98,6 +108,7 @@ export function accountDetailPage(
       icon,
       parentId,
     })),
+    hasMovements: parts.hasMovements,
     openReconciliationId:
       reconciliations.find((item) => item.status === "open")?.id ?? null,
   };

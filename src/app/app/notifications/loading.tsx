@@ -1,25 +1,28 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonButton,
-  SkeletonHeader,
   SkeletonLine,
-  SkeletonSection,
-  SkeletonSegmented,
+  SkeletonButton,
   SkeletonTile,
+  SkeletonHeader,
+  SkeletonSegmented,
+  SkeletonSection,
   SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
+      <SkeletonTwoTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton size="sm" className="w-32" />}
       />
-      <SkeletonTwoTabs />
-      <SkeletonSegmented className="mb-3" widths={["w-10", "w-16"]} />
-      <SkeletonSection title="w-20" className="mt-0">
+      <SkeletonSection
+        title="w-20"
+        className="mt-0"
+        actions={<SkeletonSegmented widths={["w-10", "w-16"]} />}
+      >
         <div className="grid gap-2 lg:grid-cols-2">
           {[0, 1, 2, 3, 4, 5].map((item) => (
             <Card

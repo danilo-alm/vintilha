@@ -32,7 +32,7 @@ describe("what a visitor without a session reaches", () => {
   it("refuses the private API", async () => {
     expect((await fetch(`${e2e().origin}/api/accounts`)).status).toBe(401);
   });
-  it("offers sign-in on the landing, and sends private pages to login", async () => {
+  it("offers an account and signing in on the landing, and sends private pages to login", async () => {
     const { origin } = e2e();
     const context = await openContext({
       viewport: { width: 360, height: 900 },
@@ -43,7 +43,10 @@ describe("what a visitor without a session reaches", () => {
     const page = await context.newPage();
     await page.goto(origin);
     const links = page.getByRole("link", { name: "Entrar", exact: true });
-    await ui(links).toHaveCount(3);
+    await ui(links).toHaveCount(2);
+    await ui(
+      page.getByRole("link", { name: "Criar conta", exact: true }).first(),
+    ).toHaveAttribute("href", "/register");
     await links.first().click();
     await ui(page).toHaveURL(/\/login$/);
     await page.goto(`${origin}/app/accounts`);

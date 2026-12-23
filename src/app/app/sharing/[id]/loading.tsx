@@ -1,12 +1,12 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
+  SkeletonLine,
   SkeletonBadge,
   SkeletonHeader,
-  SkeletonLine,
+  SkeletonStats,
   SkeletonPanel,
   SkeletonRows,
-  SkeletonStats,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
@@ -17,14 +17,14 @@ export default function Loading() {
         <SkeletonStats count={3} className="grid-cols-2 sm:grid-cols-3" />
       </Card>
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <SkeletonPanel flush icon>
+        <SkeletonPanel flush>
           <SkeletonRows count={3} meta={false} />
         </SkeletonPanel>
         <div className="min-w-0 space-y-3">
-          <SkeletonPanel icon>
+          <SkeletonPanel>
             <SkeletonLine className="w-1/2" />
           </SkeletonPanel>
-          <SkeletonPanel flush icon>
+          <SkeletonPanel flush>
             <SkeletonRows count={2} />
           </SkeletonPanel>
         </div>

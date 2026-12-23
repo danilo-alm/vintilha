@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { ArrowLeftRight, HandCoins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -64,12 +63,7 @@ export function ObligationDetail({
         }
       />
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Panel
-          icon={HandCoins}
-          tone="primary"
-          title={t("obligationBadge")}
-          description={t("obligationNote")}
-        >
+        <Panel title={t("obligationBadge")} description={t("obligationNote")}>
           <dl className="mb-4 grid grid-cols-2 gap-3 text-[13px]">
             <div className="min-w-0">
               <dt className="text-muted-foreground">{t("debtor")}</dt>
@@ -108,19 +102,14 @@ export function ObligationDetail({
             </div>
           )}
         </Panel>
-        <Panel
-          icon={ArrowLeftRight}
-          tone="success"
-          title={t("settlements")}
-          flush={item.settlements.length > 0}
-        >
+        <Panel title={t("settlements")} flush={item.settlements.length > 0}>
           {item.settlements.length === 0 ? (
             <p className="text-[13px] leading-5 text-muted-foreground">
               {t("obligationSettlementsEmpty")}
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-divider">
+              <ul className="rows">
                 {item.settlements.map((payment) => (
                   <li key={payment.id} className="px-4 py-2.5">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -143,7 +132,7 @@ export function ObligationDetail({
                   </li>
                 ))}
               </ul>
-              <div className="border-t border-divider p-3">
+              <div className="row-line p-3">
                 <Notice role="note">{t("obligationCannotDelete")}</Notice>
               </div>
             </>

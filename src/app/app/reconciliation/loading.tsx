@@ -1,10 +1,10 @@
 import {
   PageSkeleton,
-  SkeletonButton,
-  SkeletonCollectionGrid,
-  SkeletonHeader,
   SkeletonLine,
+  SkeletonButton,
+  SkeletonHeader,
   SkeletonSegmented,
+  SkeletonCollectionGrid,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {

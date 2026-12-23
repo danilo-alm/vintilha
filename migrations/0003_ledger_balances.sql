@@ -1,4 +1,4 @@
--- Synthetic data only. Physical classification: docs/fundacao-persistente.md (ledger and balance entries).
+-- Synthetic data only. Physical classification: docs/modulos-persistentes.md (ledger and balance entries).
 -- Financial values, dates, descriptions, categories and balances live only in the encrypted envelope.
 CREATE TABLE vintilha.ledger_entries (
   tenant_id uuid NOT NULL REFERENCES vintilha.tenants(id),

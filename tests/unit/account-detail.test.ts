@@ -177,6 +177,7 @@ describe("account detail screen", () => {
         institutionId: null,
         currency: "BRL",
         archived: false,
+        type: "checking",
       },
     ]);
     expect(body.labels).toEqual([

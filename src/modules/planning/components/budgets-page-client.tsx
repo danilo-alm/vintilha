@@ -5,22 +5,31 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { usePlanningPage } from "@/lib/entity-selectors";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
+import {
+  BudgetBar,
+  BudgetLeft,
+  BudgetLeftOf,
+  BudgetParts,
+} from "@/modules/planning/components/budget-bar";
+import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { BudgetEditor } from "@/modules/planning/components/budget-editor";
 import { BudgetMethodNav } from "@/modules/planning/components/budget-method-nav";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { Archive, Wallet } from "lucide-react";
+import { Archive } from "lucide-react";
+import { BudgetIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Masked, Meter } from "@/components/ui/meter";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { cn } from "@/lib/utils";
+import { budgetGroups } from "@/modules/planning/read-models/planning";
 
 export function BudgetsPageClient({
   input,
@@ -57,21 +66,63 @@ export function BudgetsPageClient({
       ? (view.categories.find((c) => c.id === id)?.name ?? t("overall"))
       : t("overall");
   const categories = view.categories.map((c) => ({ id: c.id, name: c.name }));
-  // What needs attention comes first; the order among equals stays as created.
-  const severity = { over: 0, alert: 1, ok: 2 } as const;
-  const items = [...view.items].sort(
-    (a, b) => severity[a.result.state] - severity[b.result.state],
+  const { over, alert } = view.alerts;
+  const overall = view.items.find(({ budget }) => budget.categoryId === null);
+  // Every budget is seen in the list: here goes only how many ask for something.
+  const attention = [
+    over > 0 && x("budgetAlertOver", { count: over }),
+    alert > 0 && x("budgetAlertAttention", { count: alert }),
+  ].filter(Boolean);
+  const details = (
+    { budget, result }: Pick<(typeof view.items)[number], "budget" | "result">,
+    className: string,
+  ) => (
+    <Disclosure className={className} summary={t("details")}>
+      <StatGrid className="mt-2 grid-cols-2">
+        <Stat label={t("budgetCategory")}>
+          {categoryName(budget.categoryId)}
+        </Stat>
+        <Stat label={t("projected")}>
+          <MoneyValue value={result.projected} tone="auto" />
+        </Stat>
+        {budget.carryOver === "carry" && (
+          <Stat label={t("carryIn")}>
+            <MoneyValue value={result.carryIn} tone="auto" />
+          </Stat>
+        )}
+        <Stat label={t("carryOver")}>
+          {t(budget.carryOver === "carry" ? "carryYes" : "carryNo")}
+        </Stat>
+        <Stat label={t("cardBase")}>
+          {t(
+            budget.cardBase === "consumption"
+              ? "baseConsumption"
+              : "baseCommitments",
+          )}
+        </Stat>
+      </StatGrid>
+      <BudgetEditor
+        budget={budget}
+        categories={categories}
+        defaultMonth={view.month}
+      />
+    </Disclosure>
   );
-  const overCount = items.filter((i) => i.result.state === "over").length;
-  const alertCount = items.filter((i) => i.result.state === "alert").length;
-  const tones = { ok: "success", alert: "warning", over: "danger" } as const;
-  const meterTones = {
-    ok: "primary",
-    alert: "warning",
-    over: "danger",
-  } as const;
+  const attentionLink = attention.length > 0 && (
+    <p role="note" className="mt-1 text-[13px] leading-5">
+      <Link
+        href="/app/notifications"
+        className="inline-flex min-h-11 items-center font-medium text-primary hover:underline pointer-fine:min-h-6"
+      >
+        {attention.join(" · ")}
+      </Link>
+    </p>
+  );
+  // The overall budget is already the block above; the list holds the others.
+  const listed = view.items.filter((item) => item !== overall);
   return (
     <>
+      <PlanningTabs current="budgets" />
       <PageHeader
         title={t("tab_budgets")}
         description={t("budgetsIntro")}
@@ -90,111 +141,138 @@ export function BudgetsPageClient({
           </FormDialog>
         }
       />
-      <PlanningTabs current="budgets" />
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <BudgetMethodNav current="limits" month={input.month && view.month} />
-        <MonthSwitcher month={view.month} basePath="/app/planning/budgets" />
-      </div>
-      {(overCount > 0 || alertCount > 0) && (
-        <Notice
-          tone={overCount > 0 ? "danger" : "warning"}
-          role="note"
-          className="mb-3"
-        >
-          {[
-            overCount > 0 && x("budgetAlertOver", { count: overCount }),
-            alertCount > 0 && x("budgetAlertAttention", { count: alertCount }),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          .{" "}
-          <Link
-            href="/app/notifications"
-            className="font-medium whitespace-nowrap text-primary hover:underline"
-          >
-            {x("budgetAlertOpen")}
-          </Link>
-        </Notice>
-      )}
-      {view.items.length === 0 ? (
-        <EmptyState
-          icon={Wallet}
-          heading="p"
-          title={t("noBudgets")}
-          description={t("noBudgetsNote")}
-        />
-      ) : (
-        <ul className="grid gap-3 xl:grid-cols-2">
-          {items.map(({ budget, result }) => (
-            <li key={budget.id} className="min-w-0">
-              <Card
+      <Anchor
+        period={
+          <MonthSwitcher month={view.month} basePath="/app/planning/budgets" />
+        }
+      >
+        {view.items.length > 0 &&
+          (overall ? (
+            <AnchorFigure
+              label={overall.budget.name}
+              value={<BudgetLeft result={overall.result} />}
+              aside={<BudgetLeftOf result={overall.result} />}
+              help={t("budgetNote")}
+            >
+              <BudgetBar
+                className="mt-3"
+                size="lg"
+                name={overall.budget.name}
+                {...overall.result}
+                shares={overall.shares}
+              />
+              <BudgetParts
+                className="mt-2"
+                state={overall.result.state}
+                result={overall.result}
+              />
+              {attentionLink}
+              {details(overall, "mt-1")}
+            </AnchorFigure>
+          ) : (
+            // Without an overall limit there is no total: the sum of categories would be another
+            // number, so the answer is the state of the limits.
+            <AnchorFigure
+              label={t("budgetsState")}
+              value={
+                attention.length > 0 ? (
+                  <Link
+                    href="/app/notifications"
+                    className="underline decoration-divider decoration-1 underline-offset-4 hover:decoration-current"
+                  >
+                    {attention[0]}
+                  </Link>
+                ) : (
+                  x("budgetsFine")
+                )
+              }
+              aside={attention[1]}
+              help={t("budgetNote")}
+            />
+          ))}
+      </Anchor>
+      <Section
+        className="mt-5"
+        title={x("byCategory")}
+        actions={
+          <BudgetMethodNav current="limits" month={input.month && view.month} />
+        }
+      >
+        {view.items.length === 0 ? (
+          <EmptyState
+            icon={BudgetIcon}
+            heading="p"
+            title={t("noBudgets")}
+            description={t("noBudgetsNote")}
+          />
+        ) : (
+          budgetGroups(listed).map(({ key, items }, index) => (
+            <section
+              key={key}
+              aria-labelledby={`budgets-${key}`}
+              className={index > 0 ? "mt-5" : undefined}
+            >
+              <h3
+                id={`budgets-${key}`}
                 className={cn(
-                  "h-full p-3.5",
-                  result.state === "over" && "border-danger/40",
-                  result.state === "alert" && "border-warning/40",
+                  "mb-2 text-sm leading-5 font-semibold",
+                  key === "over" && "text-danger",
                 )}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-sm leading-5 font-semibold">
-                      {budget.name}
-                    </h3>
-                    <p className="text-xs leading-4 text-muted-foreground">
-                      {categoryName(budget.categoryId)}
-                    </p>
-                  </div>
-                  <Badge
-                    tone={tones[result.state]}
-                    role={result.state === "ok" ? undefined : "status"}
-                  >
-                    {t(`stateShort_${result.state}`)} ·{" "}
-                    <Masked>{result.percent}%</Masked>
-                  </Badge>
-                </div>
-                <Meter
-                  className="mt-2.5"
-                  value={result.percent}
-                  tone={meterTones[result.state]}
-                  label={t("usage", { name: budget.name })}
-                />
-                <StatGrid className="mt-3 grid-cols-3">
-                  <Stat label={t("limit")}>
-                    <MoneyValue value={result.limit} />
-                  </Stat>
-                  <Stat label={t("realized")}>
-                    <MoneyValue value={result.realized} tone="auto" />
-                  </Stat>
-                  <Stat label={t("available")}>
-                    <MoneyValue value={result.available} tone="auto" />
-                  </Stat>
-                  <Stat label={t("carryIn")}>
-                    <MoneyValue value={result.carryIn} tone="auto" />
-                  </Stat>
-                  <Stat label={t("committed")}>
-                    <MoneyValue value={result.committed} tone="auto" />
-                  </Stat>
-                  <Stat label={t("projected")}>
-                    <MoneyValue value={result.projected} tone="auto" />
-                  </Stat>
-                </StatGrid>
-                <p className="mt-2.5 text-xs leading-4 text-muted-foreground">
-                  {t(
-                    budget.cardBase === "consumption"
-                      ? "baseConsumption"
-                      : "baseCommitments",
-                  )}{" "}
-                  · {t(budget.carryOver === "carry" ? "carryYes" : "carryNo")}
-                </p>
-                <BudgetEditor
-                  budget={budget}
-                  categories={categories}
-                  defaultMonth={view.month}
-                />
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+                {t(key === "over" ? "stateShort_over" : "stateShort_ok")}{" "}
+                <span
+                  className={cn(
+                    "ms-1 font-normal tabular-nums",
+                    key === "within" && "text-muted-foreground",
+                  )}
+                >
+                  {items.length}
+                </span>
+              </h3>
+              <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {items.map(({ budget, result, shares }) => (
+                  <li key={budget.id} className="min-w-0">
+                    <Card className="flex h-full flex-col p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4
+                          className="min-w-0 truncate text-sm leading-5 font-semibold"
+                          title={budget.name}
+                        >
+                          {budget.name}
+                        </h4>
+                        {result.state === "alert" && (
+                          <Badge tone="warning">{t("stateShort_alert")}</Badge>
+                        )}
+                      </div>
+                      <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-5">
+                        <BudgetLeft
+                          result={result}
+                          className="text-xl leading-7 font-semibold tracking-[-0.01em]"
+                        />
+                        <span className="text-muted-foreground">
+                          <BudgetLeftOf result={result} />
+                        </span>
+                      </p>
+                      <BudgetBar
+                        className="mt-2"
+                        name={budget.name}
+                        {...result}
+                        shares={shares}
+                      />
+                      <BudgetParts
+                        className="mt-1.5"
+                        state={result.state}
+                        result={result}
+                      />
+                      {details({ budget, result }, "mt-auto pt-1")}
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </Section>
       {view.archived.length > 0 && (
         <Disclosure
           variant="card"

@@ -1,12 +1,42 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { ApplicationFailure } from "@/modules/access/application/access";
+import {
+  ApplicationFailure,
+  isApplicationFailure,
+} from "@/modules/access/application/access";
+import type { FailureCode } from "@/modules/access/contracts/failures";
+import type { RateLimitFailure } from "@/modules/limits/limits";
 
 export function json(body: unknown, code = 200) {
   return NextResponse.json(body, {
     status: code,
     headers: { "Cache-Control": "private, no-store" },
   });
+}
+const failureStatus: Record<FailureCode, number> = {
+  invalid: 400,
+  unauthenticated: 401,
+  forbidden: 403,
+  passwordChangeRequired: 403,
+  notFound: 404,
+  conflict: 409,
+  capacity: 429,
+  rateLimited: 429,
+  serviceUnavailable: 503,
+};
+/** The one mapping from a failure to HTTP. Anything unexpected is opaque. */
+export function failureResponse(error: unknown, extra?: object) {
+  if (!isApplicationFailure(error)) return json({ error: "unavailable" }, 503);
+  const response = json(
+    { error: error.code, ...extra },
+    failureStatus[error.code],
+  );
+  if (error.code === "rateLimited")
+    response.headers.set(
+      "Retry-After",
+      String((error as RateLimitFailure).retryAfter),
+    );
+  return response;
 }
 export async function readJson(
   request: Request,

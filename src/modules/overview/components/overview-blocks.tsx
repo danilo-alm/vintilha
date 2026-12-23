@@ -1,27 +1,27 @@
+import { GoalAmount } from "@/modules/planning/components/goal-amount";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { ShareBar } from "@/components/financial/share-bar";
+import { useDayMonth } from "@/lib/use-day-month";
 import {
-  ArrowRight,
-  CalendarDays,
-  CheckCircle2,
-  CreditCard,
-  Goal,
-  Inbox,
-  PieChart,
-  Sparkles,
-  Store,
-  Wallet,
-} from "lucide-react";
+  BudgetBar,
+  BudgetLeft,
+  BudgetLeftOf,
+  BudgetLeftShort,
+  BudgetParts,
+} from "@/modules/planning/components/budget-bar";
+import { Delta } from "./delta";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Badge } from "@/components/ui/badge";
-import { Masked, Meter } from "@/components/ui/meter";
+import { Meter } from "@/components/ui/meter";
 import { Panel } from "@/components/ui/panel";
-import { ServiceUnavailableNotice } from "@/components/ui/service-unavailable";
 import { cn } from "@/lib/utils";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { Overview } from "../application/overview";
+import { CardsIcon } from "@/components/icons";
 
 export type MonthOverview = NonNullable<
   Awaited<ReturnType<Overview["page"]>>["data"]
@@ -70,7 +70,10 @@ function Row({
       <span className="flex items-center gap-2.5">
         {lead}
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+          <span
+            className="block truncate text-[13px] leading-5 font-medium transition-colors group-hover/row:text-primary"
+            title={typeof title === "string" ? title : undefined}
+          >
             {title}
           </span>
           {meta && (
@@ -84,6 +87,12 @@ function Row({
             {value}
           </span>
         )}
+        {href && (
+          <ChevronRight
+            aria-hidden="true"
+            className="-ms-1 size-4 shrink-0 text-muted-foreground"
+          />
+        )}
       </span>
       {footer && <span className="mt-1.5 block">{footer}</span>}
     </>
@@ -96,7 +105,7 @@ function Row({
           href={href}
           className={cn(
             box,
-            "transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "group/row transition-colors hover:bg-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           )}
         >
           {body}
@@ -109,7 +118,7 @@ function Row({
 }
 
 function Rows({ children }: { children: ReactNode }) {
-  return <ul className="divide-y divide-divider">{children}</ul>;
+  return <ul className="rows">{children}</ul>;
 }
 
 /** Stands in for a list with nothing yet: says what appears here and what to do next. */
@@ -128,14 +137,145 @@ function Empty({
   );
 }
 
-function useDays() {
+const flowFills = { income: "income", expense: "expense" } as const;
+
+/** The month as two bars on one scale and their difference. Each figure leads to its records. */
+export function MonthBlock({
+  data,
+  title,
+  monthOf,
+  evidenceOf,
+  referenceHref,
+  className,
+}: {
+  data: Pick<
+    MonthOverview,
+    | "totals"
+    | "shares"
+    | "comparison"
+    | "inProgress"
+    | "period"
+    | "reference"
+    | "cardPurchases"
+    | "month"
+  > & { hasCards: boolean };
+  title: string;
+  monthOf: (date: string) => string;
+  evidenceOf: (metric: "income" | "expense" | "result") => string;
+  referenceHref: string;
+  className?: string;
+}) {
+  const t = useTranslations("OverviewExtras");
+  const flow = useTranslations("LedgerFlow");
   const format = useFormatter();
-  return (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    });
+  const line = (
+    key: "income" | "expense" | "result",
+    rising: "good" | "bad",
+  ) => {
+    const result = key === "result";
+    const name = key === "expense" ? "expenseTotal" : key;
+    return (
+      <div
+        key={key}
+        className={cn(
+          "relative -mx-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
+          result &&
+            "mt-1 pt-3 before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-foreground",
+        )}
+      >
+        <dt className="text-[13px] leading-5 font-medium">
+          <Link
+            href={evidenceOf(key)}
+            aria-label={flow("evidenceOf", { label: flow(name) })}
+            className="after:absolute after:inset-0 focus-visible:outline-none"
+          >
+            {result ? t("monthResult") : flow(name)}
+          </Link>
+        </dt>
+        <dd className="ms-auto flex flex-wrap items-baseline justify-end gap-x-2 text-end">
+          <span className="text-xs leading-4 text-muted-foreground">
+            <Delta
+              change={data.comparison[key]}
+              rising={rising}
+              partialOf={
+                data.inProgress ? monthOf(data.reference.from) : undefined
+              }
+            />
+          </span>
+          <MoneyValue
+            value={data.totals?.[key] ?? null}
+            tone={result ? "auto" : undefined}
+            className={cn(
+              "font-semibold tracking-[-0.01em]",
+              result ? "text-xl leading-7" : "text-base leading-6",
+            )}
+          />
+        </dd>
+        {!result && (
+          <ShareBar
+            className="mt-1"
+            size="lg"
+            parts={[
+              {
+                key,
+                share: data.shares?.[key] ?? 0,
+                fill: flowFills[key],
+              },
+            ]}
+          />
+        )}
+      </div>
+    );
+  };
+  return (
+    <Panel
+      className={className}
+      title={title}
+      description={[
+        data.inProgress ? t("referenceProgress") : t("referenceClosed"),
+        ...(data.hasCards ? [t("expenseScope")] : []),
+      ].join(" ")}
+      actions={
+        <Link
+          href={referenceHref}
+          className="inline-flex min-h-11 items-center text-xs text-muted-foreground hover:text-primary hover:underline pointer-fine:min-h-6"
+        >
+          <span className="sr-only">{t("referenceOpen")}: </span>
+          {t("versus", {
+            period: data.inProgress
+              ? format.dateTimeRange(
+                  new Date(`${data.reference.from}T12:00:00Z`),
+                  new Date(`${data.reference.to}T12:00:00Z`),
+                  { day: "numeric", month: "short", timeZone: "UTC" },
+                )
+              : monthOf(data.reference.from),
+          })}
+        </Link>
+      }
+    >
+      <dl>
+        {line("income", "good")}
+        {line("expense", "bad")}
+        {line("result", "good")}
+        {/* Outside the result until the statement is paid; budgets already count it. */}
+        {data.cardPurchases && (
+          <div className="relative -mx-2 flex min-h-11 items-center justify-between gap-x-3 rounded-lg px-2 text-[13px] leading-5 transition-colors hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring pointer-fine:min-h-8">
+            <dt className="text-muted-foreground">
+              <Link
+                href={`/app/cards?month=${data.month}`}
+                className="after:absolute after:inset-0 focus-visible:outline-none"
+              >
+                {t("cardPurchases")}
+              </Link>
+            </dt>
+            <dd className="text-end font-medium">
+              + <MoneyValue value={data.cardPurchases} />
+            </dd>
+          </div>
+        )}
+      </dl>
+    </Panel>
+  );
 }
 
 export function InvoicesBlock({
@@ -147,14 +287,11 @@ export function InvoicesBlock({
 }) {
   const t = useTranslations("OverviewExtras");
   const cards = useTranslations("Cards");
-  const days = useDays();
+  const days = useDayMonth();
   const shown = invoices.rows;
   return (
     <Panel
       title={t("invoicesTitle")}
-      description={t("invoicesNote")}
-      icon={CreditCard}
-      tone="rose"
       flush
       actions={
         <AreaLink href="/app/cards" label={t("invoicesOpen")}>
@@ -181,6 +318,7 @@ export function InvoicesBlock({
             const overdue =
               row.status === "overdue" ||
               (row.status !== "open" && row.due < today);
+            const dueToday = !overdue && row.due === today;
             return (
               <Row
                 key={`${row.cardId}-${row.cycle}`}
@@ -191,20 +329,40 @@ export function InvoicesBlock({
                     accent={institution?.accent}
                     secondaryAccent={institution?.secondaryAccent}
                     logo={institution?.logo}
+                    icon={CardsIcon}
                   />
                 }
                 title={row.nickname}
                 meta={
                   <>
-                    {overdue ? (
-                      <Badge tone="danger">{cards("status_overdue")}</Badge>
-                    ) : (
-                      <span>{cards(`status_${row.status as "open"}`)}</span>
+                    {!dueToday && !overdue && (
+                      <>
+                        <span className="max-[22.4rem]:hidden">
+                          {t("dueOn", { date: days(row.due) })}
+                        </span>
+                        {/* No room for the words on the narrowest phones: a date is not cut. */}
+                        <span className="min-[22.4rem]:hidden">
+                          {days(row.due)}
+                        </span>
+                      </>
                     )}
-                    <span>
-                      {!overdue && "· "}
-                      {t("dueOn", { date: days(row.due) })}
-                    </span>
+                    {overdue ? (
+                      // The badge already says that it was due: the date alone keeps one line.
+                      <>
+                        <Badge tone="danger">{cards("status_overdue")}</Badge>
+                        <span className="max-[22.4rem]:hidden">
+                          {days(row.due)}
+                        </span>
+                      </>
+                    ) : dueToday ? (
+                      <Badge tone="warning">{t("dueToday")}</Badge>
+                    ) : (
+                      row.status !== "open" && (
+                        <Badge>
+                          {cards(`status_${row.status as "closed"}`)}
+                        </Badge>
+                      )
+                    )}
                   </>
                 }
                 value={<MoneyValue value={row.amount} />}
@@ -234,9 +392,6 @@ export function AgendaBlock({ agenda }: { agenda: MonthOverview["agenda"] }) {
   return (
     <Panel
       title={t("agendaTitle")}
-      description={t("agendaNote")}
-      icon={CalendarDays}
-      tone="amber"
       flush
       actions={
         <AreaLink href="/app/planning/agenda" label={t("agendaOpen")}>
@@ -260,19 +415,23 @@ export function AgendaBlock({ agenda }: { agenda: MonthOverview["agenda"] }) {
               lead={
                 <time
                   dateTime={item.date}
-                  className="flex size-8 shrink-0 flex-col items-center justify-center rounded-lg bg-subtle leading-none"
+                  className="flex size-9 shrink-0 flex-col items-center justify-center rounded-lg bg-subtle leading-none"
                 >
-                  <span className="text-[13px] font-semibold tabular-nums">
+                  <span className="text-sm leading-4 font-semibold tabular-nums">
                     {part(item.date, "day")}
                   </span>
-                  <span className="mt-0.5 text-[9px] text-muted-foreground uppercase">
+                  <span className="mt-0.5 text-xs leading-3 text-muted-foreground">
                     {part(item.date, "month").replace(".", "")}
                   </span>
                 </time>
               }
               title={item.title}
               meta={
-                <span>{planning(`type_${item.type as "occurrence"}`)}</span>
+                item.type !== "occurrence" && (
+                  <span>
+                    {planning(`type_${item.type as "goal-deadline"}`)}
+                  </span>
+                )
               }
               value={
                 item.amount === null ||
@@ -302,22 +461,21 @@ export function AgendaBlock({ agenda }: { agenda: MonthOverview["agenda"] }) {
 export function ReviewBlock({
   review,
   beforeReference,
+  className,
 }: {
+  className?: string;
   review: MonthOverview["review"];
   beforeReference: number;
 }) {
   const t = useTranslations("OverviewExtras");
   const balances = useTranslations("Balances");
-  const areas = useTranslations("Areas");
   const types = (Object.entries(review.byType) as [string, number][])
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1]);
-  const shown = types.slice(0, 3);
   return (
     <Panel
+      className={className}
       title={t("reviewTitle")}
-      icon={review.total ? Inbox : CheckCircle2}
-      tone={review.total ? "warning" : "success"}
       actions={
         review.total > 0 && (
           <AreaLink href="/app/review" label={t("reviewOpen")}>
@@ -331,31 +489,18 @@ export function ReviewBlock({
           {t("reviewClear")}
         </p>
       ) : (
-        <>
-          <p className="text-xl leading-7 font-semibold tracking-tight tabular-nums">
-            <span aria-hidden="true">{review.total}</span>
-            <span className="sr-only">
-              {areas("reviewCount", { count: review.total })}
-            </span>
-          </p>
-          <ul className="mt-1 space-y-0.5 text-xs leading-4 text-muted-foreground">
-            {shown.map(([type, count]) => (
-              <li key={type} className="flex justify-between gap-2">
-                <span className="min-w-0">
-                  {t(`review_${type as "uncategorized"}`)}
-                </span>
-                <span className="shrink-0 font-medium text-foreground tabular-nums">
-                  {count}
-                </span>
-              </li>
-            ))}
-            {types.length > shown.length && (
-              <li>
-                {t("reviewOthers", { count: types.length - shown.length })}
-              </li>
-            )}
-          </ul>
-        </>
+        <ul className="space-y-1.5 text-[13px] leading-5">
+          {types.map(([type, count]) => (
+            <li key={type} className="flex justify-between gap-2">
+              <span className="min-w-0">
+                {t(`review_${type as "uncategorized"}`)}
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                {count}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       {beforeReference > 0 && (
         <p className="mt-2 border-t border-divider pt-2 text-xs leading-4 text-warning">
@@ -370,53 +515,60 @@ export function ReviewBlock({
 
 export function BudgetBlock({
   budget,
+  byCategory,
   month,
 }: {
   budget: MonthOverview["budget"];
+  byCategory: MonthOverview["categoryBudgets"];
   month: string;
 }) {
   const t = useTranslations("OverviewExtras");
-  const planning = useTranslations("Planning");
   const href = `/app/planning/budgets?month=${month}`;
-  const tone =
-    budget?.state === "over"
-      ? "danger"
-      : budget?.state === "alert"
-        ? "warning"
-        : "primary";
   return (
     <Panel
       title={t("budgetTitle")}
-      icon={Wallet}
-      tone="primary"
       actions={
-        budget && (
+        (budget || byCategory.length > 0) && (
           <AreaLink href={href} label={t("budgetOpen")}>
             {t("open")}
           </AreaLink>
         )
       }
     >
-      <p className="text-xl leading-7 font-semibold tracking-tight">
-        <MoneyValue value={budget?.available ?? null} tone="auto" />
-      </p>
-      {budget ? (
+      {byCategory.length > 0 ? (
+        <ul className="space-y-2.5">
+          {byCategory.map((item) => (
+            <li key={item.id}>
+              <p className="flex items-baseline justify-between gap-2 text-xs leading-4">
+                <span
+                  className="min-w-0 truncate font-medium"
+                  title={item.name}
+                >
+                  {item.name}
+                </span>
+                <BudgetLeftShort result={item} />
+              </p>
+              <BudgetBar {...item} className="mt-1" size="sm" />
+            </li>
+          ))}
+        </ul>
+      ) : budget ? (
         <>
-          <p className="text-xs leading-4 text-muted-foreground">
-            {t("budgetOf")} <MoneyValue value={budget.limit} />
-          </p>
-          <Meter
-            className="mt-2"
-            value={budget.percent}
-            tone={tone}
-            label={t("budgetUsed")}
-          />
-          <p className="mt-1 flex items-center justify-between gap-2 text-xs leading-4 text-muted-foreground">
-            <span>{planning(`stateShort_${budget.state as "ok"}`)}</span>
-            <span className="tabular-nums">
-              <Masked>{budget.percent}%</Masked>
+          <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-5">
+            <BudgetLeft
+              result={budget}
+              className="text-xl leading-7 font-semibold tracking-[-0.01em]"
+            />{" "}
+            <span className="text-muted-foreground">
+              <BudgetLeftOf result={budget} />
             </span>
           </p>
+          <BudgetBar className="mt-1.5" name={t("budgetOverall")} {...budget} />
+          <BudgetParts
+            className="mt-1.5"
+            state={budget.state}
+            result={budget}
+          />
         </>
       ) : (
         <>
@@ -435,8 +587,6 @@ export function GoalsBlock({ goals }: { goals: MonthOverview["goals"] }) {
   return (
     <Panel
       title={t("goalsTitle")}
-      icon={Goal}
-      tone="teal"
       actions={
         goals.length > 0 && (
           <AreaLink href="/app/planning/goals" label={t("goalsOpen")}>
@@ -456,18 +606,21 @@ export function GoalsBlock({ goals }: { goals: MonthOverview["goals"] }) {
         <ul className="space-y-2.5">
           {goals.map((goal) => (
             <li key={goal.id}>
-              <p className="flex items-baseline justify-between gap-2 text-xs leading-4">
-                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+              {/* A long name takes its own line; the amounts never break. */}
+              <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs leading-4">
+                <span
+                  className="max-w-full truncate font-medium"
+                  title={goal.name}
+                >
                   {goal.name}
                 </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  <Masked>{goal.percent ?? 0}%</Masked>
+                <span className="whitespace-nowrap">
+                  <GoalAmount reserved={goal.reserved} target={goal.target} />
                 </span>
               </p>
               <Meter
                 className="mt-1"
                 value={goal.percent ?? 0}
-                tone="teal"
                 label={goal.name}
               />
             </li>
@@ -478,21 +631,14 @@ export function GoalsBlock({ goals }: { goals: MonthOverview["goals"] }) {
   );
 }
 
-export function InsightsBlock() {
-  const t = useTranslations("OverviewExtras");
-  return (
-    <Panel title={t("insightsTitle")} icon={Sparkles}>
-      <ServiceUnavailableNotice service="ai" />
-    </Panel>
-  );
-}
-
 export function CategoriesBlock({
   categories,
   hrefOf,
   ratioOf,
   allHref,
+  className,
 }: {
+  className?: string;
   categories: MonthOverview["categories"];
   hrefOf: (categoryId: string | null) => string;
   ratioOf: (amount: string) => number;
@@ -502,10 +648,9 @@ export function CategoriesBlock({
   const flow = useTranslations("LedgerFlow");
   return (
     <Panel
+      className={className}
       title={t("categoriesTitle")}
       description={t("categoriesNote")}
-      icon={PieChart}
-      tone="primary"
       flush
       actions={
         <AreaLink href={allHref} label={t("categoriesOpen")}>
@@ -524,6 +669,13 @@ export function CategoriesBlock({
                 key={item.categoryId ?? "none"}
                 href={hrefOf(item.categoryId)}
                 title={name}
+                meta={
+                  item.onCards && (
+                    <span>
+                      + <MoneyValue value={item.onCards} /> {t("onCards")}
+                    </span>
+                  )
+                }
                 value={<MoneyValue value={item.amount} />}
                 footer={<Meter value={ratioOf(item.amount)} label={name} />}
               />
@@ -539,7 +691,9 @@ export function MerchantsBlock({
   merchants,
   hrefOf,
   allHref,
+  className,
 }: {
+  className?: string;
   merchants: MonthOverview["merchants"];
   hrefOf: (name: string) => string;
   allHref: string;
@@ -547,10 +701,9 @@ export function MerchantsBlock({
   const t = useTranslations("OverviewExtras");
   return (
     <Panel
+      className={className}
       title={t("merchantsTitle")}
       description={t("merchantsNote")}
-      icon={Store}
-      tone="sky"
       flush
       actions={
         <AreaLink href={allHref} label={t("merchantsOpen")}>

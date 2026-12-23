@@ -21,81 +21,97 @@ const displays: Display[] = (["pt-BR", "en"] as const).flatMap((locale) =>
   ),
 );
 
-describe("the sign-in screen", () => {
-  it.each(displays.map((display) => [displayName(display), display] as const))(
-    "keeps the form first and accessible (%s)",
-    async (_, display) => {
-      const context = await openContext();
-      const page = await context.newPage();
-      await applyDisplay(context, page, display);
-      await page.goto(`${e2e().origin}/login`);
-      const signIn = display.locale === "en" ? "Sign in" : "Entrar";
-      await ui(
-        page.getByRole("main").getByRole("heading", { level: 1 }),
-      ).toContainText(signIn);
-      const submit = page.getByRole("button", { name: signIn, exact: true });
-      await ui(submit).toBeInViewport();
-      await ui(page.locator("header [role='img']")).toHaveCSS("width", "112px");
-      await expectNoOverflow(page);
-      // The capture beside the form is cropped; it must not make the page scroll.
+const screens = [
+  {
+    path: "/login",
+    title: { "pt-BR": "Entrar no Vintilha", en: "Sign in to Vintilha" },
+    submit: { "pt-BR": "Entrar", en: "Sign in" },
+  },
+  {
+    path: "/register",
+    title: { "pt-BR": "Criar sua conta", en: "Create your account" },
+    submit: { "pt-BR": "Criar conta", en: "Create account" },
+  },
+] as const;
+
+describe("signing in and signing up", () => {
+  it.each(
+    screens.flatMap((screen) =>
+      displays.map(
+        (display) =>
+          [`${screen.path} ${displayName(display)}`, screen, display] as const,
+      ),
+    ),
+  )("keeps the form first and accessible (%s)", async (_, screen, display) => {
+    const context = await openContext();
+    const page = await context.newPage();
+    await applyDisplay(context, page, display);
+    await page.goto(`${e2e().origin}${screen.path}`);
+    await ui(
+      page.getByRole("main").getByRole("heading", { level: 1 }),
+    ).toHaveText(screen.title[display.locale]);
+    const submit = page.getByRole("button", {
+      name: screen.submit[display.locale],
+      exact: true,
+    });
+    await ui(submit).toBeInViewport({ ratio: 1 });
+    await ui(page.locator("header [role='img']")).toHaveCSS("width", "112px");
+    await expectNoOverflow(page);
+    // The context beside the form must not make the page scroll.
+    if (screen.path === "/login")
       expect(
         await page.evaluate(
           () => document.documentElement.scrollHeight <= window.innerHeight,
         ),
       ).toBe(true);
-      await expectAccessible(page);
-      await mkdir(resolve("test-results"), { recursive: true });
-      await page.screenshot({
-        path: resolve(
-          `test-results/login-${display.locale}-${display.theme}-${display.width}.png`,
-        ),
-      });
-    },
-  );
+    await expectAccessible(page);
+    await mkdir(resolve("test-results"), { recursive: true });
+    await page.screenshot({
+      path: resolve(
+        `test-results${screen.path}-${display.locale}-${display.theme}-${display.width}.png`,
+      ),
+    });
+  });
 
-  it("does not download the product capture on a phone", async () => {
+  it("keeps the logo and the form in place from one page to the next", async () => {
+    const context = await openContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+    const place = async (path: string) => {
+      await page.goto(`${e2e().origin}${path}`);
+      const logo = await page.locator("header [role='img']").boundingBox();
+      const title = await page.locator("h1").boundingBox();
+      return { logo, x: title!.x, y: title!.y };
+    };
+    const login = await place("/login");
+    expect(await place("/register")).toEqual(login);
+    expect(login.x).toBe(login.logo!.x);
+    expect((await place("/")).logo).toEqual(login.logo);
+  });
+
+  it("keeps the context beside the form for wide screens only", async () => {
     const context = await openContext({
       viewport: { width: 390, height: 844 },
     });
     const page = await context.newPage();
-    const captures: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().includes("/product/")) captures.push(request.url());
-    });
-    await page.goto(`${e2e().origin}/login`, { waitUntil: "networkidle" });
-    expect(captures).toEqual([]);
-    await ui(page.getByRole("complementary")).toBeHidden();
+    const panel = page.getByRole("complementary");
+    for (const [path, text] of [
+      ["/register", "Registre uma conta e o saldo de hoje."],
+      ["/login", "Patrimônio"],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${e2e().origin}${path}`);
+      await ui(panel).toBeHidden();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await ui(panel).toBeVisible();
+      await ui(panel).toContainText(text);
+    }
+    // The limits of the protection are a link away.
+    await panel.getByRole("link", { name: /limites/u }).click();
+    await ui(page).toHaveURL(/#seguranca$/u);
+    await ui(page.locator("#protection-title")).toBeInViewport();
   });
-
-  it.each([1024, 1440, 1920])(
-    "shows a sharp, labelled, masked capture on a 2x screen at %i px",
-    async (width) => {
-      const context = await openContext({
-        viewport: { width, height: 900 },
-        deviceScaleFactor: 2,
-      });
-      const page = await context.newPage();
-      await page.goto(`${e2e().origin}/login`);
-      const panel = page.getByRole("complementary");
-      await ui(panel).toContainText("Dados sintéticos");
-      const image = panel.locator("img:visible");
-      await ui(image).toHaveAttribute("src", /overview-private/u);
-      const { source, natural, rendered } = await image.evaluate(
-        async (element: HTMLImageElement) => {
-          await element.decode();
-          const file = await fetch(element.currentSrc);
-          const bitmap = await createImageBitmap(await file.blob());
-          return {
-            source: element.currentSrc,
-            natural: bitmap.width,
-            rendered: element.getBoundingClientRect().width,
-          };
-        },
-      );
-      expect(source).not.toContain("/_next/image");
-      expect(natural / rendered, source).toBeGreaterThanOrEqual(1.9);
-    },
-  );
 
   it("takes the brand back to the public page", async () => {
     const context = await openContext();

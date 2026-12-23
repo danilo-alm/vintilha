@@ -1,4 +1,5 @@
 "use client";
+import { inset } from "@/components/ui/card";
 import { MoneyInput } from "@/components/ui/money-input";
 
 import { useTranslations } from "next-intl";
@@ -50,7 +51,7 @@ export function SplitEditor({
     <div
       role="group"
       aria-labelledby="split-title"
-      className="min-w-0 rounded-xl border border-divider p-3"
+      className={cn(inset, "min-w-0 p-3")}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p
@@ -99,6 +100,7 @@ export function SplitEditor({
                   {x("splitAmount", { number })}
                 </label>
                 <MoneyInput
+                  currency={currency}
                   id={`split-amount-${part.key}`}
                   className="mt-1.5"
                   autoComplete="off"
@@ -117,7 +119,6 @@ export function SplitEditor({
                   maxLength={120}
                   autoComplete="off"
                   placeholder={x("splitNotePlaceholder")}
-
                   value={part.note}
                   onChange={(event) =>
                     update(part.key, { note: event.currentTarget.value })

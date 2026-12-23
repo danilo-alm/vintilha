@@ -2,18 +2,11 @@
 
 import Link from "next/link";
 import { useTranslations, useFormatter } from "next-intl";
-import {
-  CopyMinus,
-  FileCheck2,
-  FileX2,
-  SkipForward,
-  Upload,
-} from "lucide-react";
+import { FileCheck2, FileX2, Upload } from "lucide-react";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { MetricCard } from "@/components/financial/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -44,9 +37,7 @@ function ImportDetailSkeleton() {
         <SkeletonMetric />
       </div>
       <SkeletonLine className="mb-3 w-2/3 max-w-xl" />
-      <Card className="rounded-xl border border-divider">
-        <SkeletonEntryList count={8} />
-      </Card>
+      <SkeletonEntryList count={8} />
     </PageSkeleton>
   );
 }
@@ -143,7 +134,7 @@ export function ImportDetailClient({
             }))}
           />
           {batch.lineCount > query.data.page.lineLimit && (
-            <p className="border-t border-divider px-3.5 py-2 text-xs leading-4 text-muted-foreground">
+            <p className="row-line px-3.5 py-2 text-xs leading-4 text-muted-foreground">
               {t("linesCapped", {
                 shown: query.data.page.lineLimit,
                 total: batch.lineCount,
@@ -205,24 +196,18 @@ export function ImportDetailClient({
         <MetricCard
           label={t("count_imported")}
           value={format.number(batch.counts.imported)}
-          icon={FileCheck2}
-          tone="success"
         />
         <MetricCard
           label={t("count_duplicate")}
           value={format.number(batch.counts.duplicate)}
-          icon={CopyMinus}
         />
         <MetricCard
           label={t("count_skipped")}
           value={format.number(batch.counts.skipped)}
-          icon={SkipForward}
         />
         <MetricCard
           label={t("count_rejected")}
           value={format.number(batch.counts.rejected)}
-          icon={FileX2}
-          tone={batch.counts.rejected > 0 ? "danger" : "neutral"}
         />
       </div>
       <p className="mb-3 text-xs leading-4 text-muted-foreground">
@@ -244,8 +229,7 @@ export function ImportDetailClient({
                   ? t("rejectedOperationsNote")
                   : t("rejectedAccountNote")
             }
-            icon={FileX2}
-            tone="danger"
+            mark={{ icon: FileX2, tone: "danger" }}
             flush
           >
             {isCard || isOperations ? (
@@ -264,7 +248,6 @@ export function ImportDetailClient({
       ) : (
         <EmptyState
           icon={FileCheck2}
-          tone="neutral"
           title={t("batchEmptyTitle")}
           description={t("batchEmptyNote")}
         />

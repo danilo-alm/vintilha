@@ -8,17 +8,16 @@ import { Card } from "@/components/ui/card";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  PageSkeleton,
-  SkeletonButton,
-  SkeletonHeader,
-  SkeletonLine,
-} from "@/components/ui/page-skeleton";
+import { ChargeDetailSkeleton } from "./charge-detail-skeleton";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { ChargeForm } from "./charge-form";
 import { useCardDetail } from "@/lib/entity-selectors";
 import { DeleteAction } from "./delete-action";
-import { chargeRefunds, refundablePurchases } from "../read-models/cards";
+import {
+  chargeRefunds,
+  installmentsLeft,
+  refundablePurchases,
+} from "../read-models/cards";
 import { schedule } from "../domain/card";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 
@@ -32,33 +31,6 @@ const statusTone = {
   partial: "warning",
   paid: "success",
 } as const;
-
-function ChargeDetailSkeleton() {
-  return (
-    <PageSkeleton>
-      <SkeletonLine size="xs" className="mb-1 w-20" />
-      <SkeletonHeader
-        actions={
-          <>
-            <SkeletonButton className="w-28" />
-            <SkeletonButton className="w-20" />
-          </>
-        }
-      />
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card className="p-4">
-          <SkeletonLine className="w-16" />
-          <SkeletonLine className="mt-2 w-40" />
-          <SkeletonLine className="mt-5 w-full" />
-        </Card>
-        <Card className="p-4">
-          <SkeletonLine className="w-32" />
-          <SkeletonLine className="mt-2 w-full" />
-        </Card>
-      </div>
-    </PageSkeleton>
-  );
-}
 
 /** Keeps the existing compact detail layout while loading its one authorized card snapshot. */
 export function ChargeDetailClient({
@@ -133,6 +105,7 @@ export function ChargeDetailClient({
   const category = categories.find((item) => item.id === charge.categoryId);
   const items = schedule(charge);
   const status = new Map(invoices.map((item) => [item.cycle, item.status]));
+  const left = installmentsLeft(items, invoices);
   const isolated = charge.installmentNumber !== null;
   const cardHref = (cycle?: string) =>
     cycle
@@ -229,6 +202,21 @@ export function ChargeDetailClient({
             </Stat>
             {category && (
               <Stat label={extras("categoryLabel")}>{category.name}</Stat>
+            )}
+            {/* A refund changes what is owed in ways the installments alone do not show. */}
+            {!refund && items.length > 1 && refunds.length === 0 && (
+              <Stat label={extras("leftToPay")} hint={extras("leftToPayHint")}>
+                <MoneyValue
+                  className="whitespace-normal!"
+                  value={left.amount}
+                />
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {extras("leftInstallments", {
+                    count: left.count,
+                    of: items.length,
+                  })}
+                </span>
+              </Stat>
             )}
             {refunds.length > 0 && (
               <>

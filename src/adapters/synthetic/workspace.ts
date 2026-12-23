@@ -10,6 +10,7 @@ import type { AccountRepository } from "@/modules/accounts/application/accounts"
 import {
   emptyLedgerState,
   type LedgerState,
+  type RemovedEntry,
 } from "@/modules/transactions/domain/ledger";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
 
@@ -21,6 +22,8 @@ interface Workspace {
   capabilities: readonly AccountCapability[];
   accounts: Map<string, Account>;
   ledger: LedgerState;
+  /** Tombstones, as storage keeps them: the undo of a removal reads them. */
+  removed: Map<string, RemovedEntry>;
 }
 
 /** Volatile synthetic adapter. Invented examples only; no real authentication or disk. */
@@ -74,6 +77,7 @@ export class SyntheticWorkspace
       ],
       accounts: new Map(),
       ledger: emptyLedgerState(),
+      removed: new Map(),
     });
     return { token, maxAge: lifetimeMs / 1000 };
   }
@@ -161,11 +165,29 @@ export class SyntheticWorkspace
 
   async changeLedger<T>(
     context: AccessContext,
-    change: (state: LedgerState) => T,
+    change: (state: LedgerState, removed: RemovedEntry | null) => T,
+    options?: { removedEntryId?: string },
   ): Promise<T> {
     const workspace = this.ledgerScope(context, true);
-    const next = structuredClone(workspace.ledger);
-    const result = change(next);
+    const before = workspace.ledger;
+    const next = structuredClone(before);
+    const result = change(
+      next,
+      structuredClone(
+        workspace.removed.get(options?.removedEntryId ?? "") ?? null,
+      ),
+    );
+    const kept = new Set(next.entries.map((entry) => entry.id));
+    for (const id of kept) workspace.removed.delete(id);
+    for (const entry of before.entries)
+      if (!kept.has(entry.id))
+        workspace.removed.set(entry.id, {
+          entry,
+          attachments: before.attachments.filter(
+            (item) => item.entryId === entry.id,
+          ),
+          removedAt: new Date(this.now()).toISOString(),
+        });
     workspace.ledger = next;
     return structuredClone(result);
   }

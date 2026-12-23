@@ -12,9 +12,16 @@ import { MoneyValue } from "@/modules/transactions/components/money-value";
 export function Delta({
   change,
   rising,
+  partialOf,
 }: {
   change: { amount: string; percent: string | null } | null;
   rising: "good" | "bad";
+  /**
+   * Name of the reference month while the current one is still running. The difference then says
+   * more about what has not been paid yet than about the month, so the arrow has no color and there
+   * is no percentage; the comparison with the same days is spoken.
+   */
+  partialOf?: string;
 }) {
   const t = useTranslations("OverviewExtras");
   const format = useFormatter();
@@ -34,7 +41,9 @@ export function Delta({
     return (
       <span className="inline-flex items-center gap-1 text-muted-foreground">
         <Equal aria-hidden="true" className="size-3 shrink-0" />
-        {t("deltaSame")}
+        <span className="sr-only">
+          {partialOf ? t("partialSame", { month: partialOf }) : t("deltaSame")}
+        </span>
       </span>
     );
   const Icon = falling ? ArrowDownRight : ArrowUpRight;
@@ -45,12 +54,21 @@ export function Delta({
         aria-hidden="true"
         className={cn(
           "size-3.5 shrink-0",
-          good ? "text-success" : "text-danger",
+          !partialOf && (good ? "text-success" : "text-danger"),
         )}
       />
       <span className="sr-only">{t(falling ? "deltaDown" : "deltaUp")} </span>
-      <MoneyValue value={amount} className="font-medium text-foreground" />
-      {change.percent !== null && (
+      <MoneyValue
+        value={amount}
+        className={partialOf ? undefined : "font-medium text-foreground"}
+      />
+      {partialOf && (
+        <span className="sr-only">
+          {" "}
+          {t("partialThan", { month: partialOf })}
+        </span>
+      )}
+      {!partialOf && change.percent !== null && (
         <span className="tabular-nums">
           (
           {format.number(Math.abs(Number(change.percent)) / 100, {

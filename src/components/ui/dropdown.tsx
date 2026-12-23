@@ -138,7 +138,7 @@ export function Dropdown({
           }
         }}
         className={cn(
-          "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors pointer-fine:min-h-9 pointer-fine:min-w-9 hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60",
+          "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-control px-2 text-sm font-medium text-muted-foreground transition-colors pointer-fine:min-h-9 pointer-fine:min-w-9 hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60",
           open && "bg-subtle text-foreground",
           triggerClassName,
         )}
@@ -241,7 +241,7 @@ export function MenuLabel({ children }: { children: ReactNode }) {
   return (
     <p
       role="presentation"
-      className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+      className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground"
     >
       {children}
     </p>

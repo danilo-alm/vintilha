@@ -1,6 +1,6 @@
 .conversation {
   --bottom-space: 1.5rem;
-  height: var(--assistant-height, calc(100dvh - 5.5rem));
+  height: var(--assistant-height, calc(100dvh - 5.5rem - var(--bottom-bar)));
 }
 
 /* The composer is the single field frame, including its keyboard focus indicator. */

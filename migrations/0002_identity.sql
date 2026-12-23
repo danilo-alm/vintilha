@@ -1,4 +1,4 @@
--- Classification approved with readable email; see docs/classificacao-autenticacao.md.
+-- Classification approved with readable email; see docs/seguranca-multitenant.md.
 -- This schema contains identity only, never financial payloads.
 CREATE SCHEMA vintilha_identity AUTHORIZATION vintilha_migrator;
 REVOKE ALL ON SCHEMA vintilha_identity FROM PUBLIC;

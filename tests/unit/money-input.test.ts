@@ -24,6 +24,18 @@ describe("cents-first monetary input", () => {
     expect(formatMoneyInput("3.99", "en")).toBe("3.99");
   });
 
+  it("groups thousands while typing without changing the stored value", () => {
+    expect(formatMoneyInput("999.99", "pt-BR")).toBe("999,99");
+    expect(formatMoneyInput("1234567.89", "pt-BR")).toBe("1.234.567,89");
+    expect(formatMoneyInput("-1234.56", "en")).toBe("-1,234.56");
+    expect(moneyFromDigits("1.234,567")).toBe("12345.67");
+    // Backspace right after a separator removes the digit before it.
+    expect(deleteMoneyDigit("1.234,56", 2, 2, true)).toEqual({
+      raw: ".234,56",
+      position: 0,
+    });
+  });
+
   it("preserves empty, initial values, zero and financial precision", () => {
     expect(moneyFromDigits("")).toBe("");
     expect(moneyFromDigits("0")).toBe("0.00");
@@ -31,7 +43,7 @@ describe("cents-first monetary input", () => {
     expect(normalizeMoneyValue("3,99")).toBe("3.99");
     expect(moneyFromDigits("900719925474099399")).toBe("9007199254740993.99");
     expect(formatMoneyInput("9007199254740993.99", "pt-BR")).toBe(
-      "9007199254740993,99",
+      "9.007.199.254.740.993,99",
     );
   });
 
@@ -50,6 +62,8 @@ describe("cents-first monetary input", () => {
     expect(parseMoneyPaste("3.99", "pt-BR")).toBe("3.99");
     expect(parseMoneyPaste("3,99", "en")).toBe("3.99");
     expect(parseMoneyPaste("-3,99", "pt-BR", true)).toBe("-3.99");
+    // A value copied from the page carries the typographic minus.
+    expect(parseMoneyPaste("\u2212R$ 3,99", "pt-BR", true)).toBe("-3.99");
     expect(parseMoneyPaste("-3,99", "pt-BR")).toBeNull();
     expect(parseMoneyPaste("3,999", "pt-BR")).toBeNull();
   });

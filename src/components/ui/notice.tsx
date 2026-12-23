@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
-import {
-  CircleAlert,
-  Info,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const tones = {
@@ -15,7 +11,7 @@ const tones = {
     mark: "text-warning",
   },
   danger: { icon: CircleAlert, box: "bg-danger-soft", mark: "text-danger" },
-} satisfies Record<string, { icon: LucideIcon; box: string; mark: string }>;
+} satisfies Record<string, { icon: IconComponent; box: string; mark: string }>;
 
 /** Inline message about coverage, review or failure. Replaces bordered paragraphs. */
 export function Notice({

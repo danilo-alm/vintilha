@@ -49,7 +49,7 @@ export function AuditFilters({
         aria-expanded={open}
         aria-controls={`${id}-fields`}
         onClick={() => setOpen((current) => !current)}
-        className="flex min-h-11 w-full items-center gap-1.5 rounded-lg px-1.5 text-sm font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:hidden"
+        className="flex min-h-11 w-full items-center gap-1.5 rounded-control px-1.5 text-sm font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:hidden"
       >
         <ChevronRight
           aria-hidden="true"

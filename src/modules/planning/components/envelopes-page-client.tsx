@@ -5,14 +5,15 @@ import { useFormatter, useTranslations } from "next-intl";
 import { usePlanningPage } from "@/lib/entity-selectors";
 import { Archive, Mails } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
 import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
-import { IconTile } from "@/components/ui/icon-tile";
 import { Meter } from "@/components/ui/meter";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { BudgetMethodNav } from "@/modules/planning/components/budget-method-nav";
 import {
@@ -72,140 +73,142 @@ export function EnvelopesPageClient({
   const negative = totals.overAssigned;
   return (
     <>
+      <PlanningTabs current="budgets" />
       <PageHeader
         title={t("tab_budgets")}
         description={x("envelopesIntro")}
         actions={<NewEnvelope categories={categories} />}
       />
-      <PlanningTabs current="budgets" />
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <BudgetMethodNav
-          current="envelopes"
-          month={input.month && view.month}
-        />
-        <MonthSwitcher
-          month={view.month}
-          basePath="/app/planning/budgets/envelopes"
-        />
-      </div>
-      <Card className="mb-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-          <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
-            <IconTile
-              icon={Mails}
-              tone={negative ? "danger" : "primary"}
-              size="lg"
-            />
-            <div className="min-w-0">
-              <h2 className="text-[13px] leading-5 font-medium text-muted-foreground">
-                {x("toAssign")}
-              </h2>
-              <p className="text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
-                <MoneyValue value={view.toAssign} tone="auto" />
-              </p>
-              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                {x("toAssignNote")}
-              </p>
-            </div>
-          </div>
+      <Anchor
+        period={
+          <MonthSwitcher
+            month={view.month}
+            basePath="/app/planning/budgets/envelopes"
+          />
+        }
+      >
+        <AnchorFigure
+          label={x("toAssign")}
+          value={<MoneyValue value={view.toAssign} />}
+          help={x("toAssignNote")}
+        >
           {view.items.length > 0 && (
-            <StatGrid className="min-w-0 flex-1 basis-72 grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
-              <Stat label={x("envelopeAssigned")}>
-                <MoneyValue value={totals.assigned} />
-              </Stat>
-              <Stat label={x("envelopeSpent")}>
-                <MoneyValue value={totals.spent} />
-              </Stat>
-              <Stat label={t("available")}>
-                <MoneyValue value={totals.available} tone="auto" />
-              </Stat>
-            </StatGrid>
+            <Breakdown
+              className="mt-2"
+              items={(
+                [
+                  ["assigned", x("envelopeAssigned")],
+                  ["spent", x("envelopeSpent")],
+                  ["available", t("available")],
+                ] as const
+              ).map(([key, label]) => ({
+                key,
+                label,
+                value: <MoneyValue value={totals[key]} />,
+              }))}
+            />
           )}
-        </div>
+        </AnchorFigure>
         {negative && (
           <Notice tone="warning" className="mt-3">
             {x("toAssignNegative")}
           </Notice>
         )}
-      </Card>
-      {view.items.length === 0 ? (
-        <EmptyState
-          icon={Mails}
-          heading="p"
-          title={x("envelopesEmpty")}
-          description={x("envelopesEmptyNote")}
-        />
-      ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
-          {view.items.map(({ envelope, result }) => {
-            // Display only: the figures themselves stay exact strings.
-            const { over, percent } = envelopeProgress(result);
-            const names = envelope.categoryIds
-              .map(categoryName)
-              .filter(Boolean);
-            return (
-              <li key={envelope.id} className="min-w-0">
-                <Card className="flex h-full flex-col gap-2.5 p-3.5">
-                  <div className="flex min-w-0 items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                        <h3 className="min-w-0 text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
-                          {envelope.name}
-                        </h3>
-                        {over && (
-                          <Badge tone="danger">{x("envelopeOver")}</Badge>
-                        )}
+      </Anchor>
+      <Section
+        className="mt-5"
+        title={x("byCategory")}
+        actions={
+          <BudgetMethodNav
+            current="envelopes"
+            month={input.month && view.month}
+          />
+        }
+      >
+        {view.items.length === 0 ? (
+          <EmptyState
+            icon={Mails}
+            heading="p"
+            title={x("envelopesEmpty")}
+            description={x("envelopesEmptyNote")}
+          />
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {view.items.map(({ envelope, result }) => {
+              // Display only: the figures themselves stay exact strings.
+              const { over, exceeded, percent } = envelopeProgress(result);
+              const names = envelope.categoryIds
+                .map(categoryName)
+                .filter(Boolean);
+              return (
+                <li key={envelope.id} className="min-w-0">
+                  <Card className="flex h-full flex-col gap-2.5 p-3.5">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                          <h3 className="min-w-0 text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+                            {envelope.name}
+                          </h3>
+                          {over && (
+                            <Badge tone="danger">{x("envelopeOver")}</Badge>
+                          )}
+                        </div>
+                        <p className="line-clamp-2 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+                          {names.length
+                            ? names.join(" · ")
+                            : x("envelopeNoCategories")}
+                        </p>
                       </div>
-                      <p className="line-clamp-2 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
-                        {names.length
-                          ? names.join(" · ")
-                          : x("envelopeNoCategories")}
+                      <EnvelopeActions
+                        envelope={envelope}
+                        month={view.month}
+                        monthLabel={monthLabel}
+                        assigned={result.assigned}
+                        others={view.items
+                          .filter((o) => o.envelope.id !== envelope.id)
+                          .map((o) => ({
+                            id: o.envelope.id,
+                            name: o.envelope.name,
+                          }))}
+                        categories={categories}
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs leading-4 text-muted-foreground">
+                        {exceeded === null
+                          ? t("available")
+                          : x("envelopeOverBy")}
+                      </p>
+                      <p className="text-lg leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
+                        <MoneyValue
+                          value={exceeded ?? result.available}
+                          tone={exceeded === null ? "auto" : "danger"}
+                        />
                       </p>
                     </div>
-                    <EnvelopeActions
-                      envelope={envelope}
-                      month={view.month}
-                      monthLabel={monthLabel}
-                      assigned={result.assigned}
-                      others={view.items
-                        .filter((o) => o.envelope.id !== envelope.id)
-                        .map((o) => ({
-                          id: o.envelope.id,
-                          name: o.envelope.name,
-                        }))}
-                      categories={categories}
+                    <Meter
+                      value={percent}
+                      tone={over ? "danger" : "data"}
+                      label={x("envelopeUsage", { name: envelope.name })}
                     />
-                  </div>
-                  <div>
-                    <p className="text-xs leading-4 text-muted-foreground">
-                      {t("available")}
-                    </p>
-                    <p className="text-lg leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
-                      <MoneyValue value={result.available} tone="auto" />
-                    </p>
-                  </div>
-                  <Meter
-                    value={percent}
-                    tone={over ? "danger" : "primary"}
-                    label={x("envelopeUsage", { name: envelope.name })}
-                  />
-                  <StatGrid className="grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
-                    <Stat label={x("envelopeCarry")}>
-                      <MoneyValue value={result.carry} tone="auto" />
-                    </Stat>
-                    <Stat label={x("envelopeAssigned")}>
-                      <MoneyValue value={result.assigned} />
-                    </Stat>
-                    <Stat label={x("envelopeSpent")}>
-                      <MoneyValue value={result.spent} />
-                    </Stat>
-                  </StatGrid>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    <StatGrid className="flex flex-wrap gap-x-5">
+                      <Stat label={x("envelopeCarry")}>
+                        <MoneyValue value={result.carry} tone="auto" />
+                      </Stat>
+                      <Stat label={x("envelopeAssigned")}>
+                        <MoneyValue value={result.assigned} />
+                      </Stat>
+                      <Stat label={x("envelopeSpent")}>
+                        <MoneyValue value={result.spent} />
+                      </Stat>
+                    </StatGrid>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
       {view.archived.length > 0 && (
         <Disclosure
           variant="card"

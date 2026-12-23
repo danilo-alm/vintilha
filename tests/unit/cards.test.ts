@@ -275,7 +275,8 @@ describe("cards use cases", () => {
     );
     const result = await ledger.query(session, {});
     expect(result.totals?.expense).toBe("0.00");
-    expect(result.totals?.transferOut).toBe("50.00");
+    expect(result.totals?.transferOut).toBe("0.00");
+    expect(result.totals?.cardPayment).toBe("50.00");
     // Overpaying is refused, and the exact remainder settles the invoice.
     await expect(
       cards.pay(session, card.id, {
@@ -421,6 +422,8 @@ describe("cards use cases", () => {
       limit: "5000.00",
       used: "1000.00",
       available: "4000.00",
+      usedShare: 20,
+      shares: { pending: 5, open: 5, future: 10 },
     });
   });
 });

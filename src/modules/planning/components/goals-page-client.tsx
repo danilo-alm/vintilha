@@ -1,29 +1,28 @@
 "use client";
 
+import { GoalAmount } from "./goal-amount";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { usePlanningPage } from "@/lib/entity-selectors";
-import {
-  Archive,
-  CalendarClock,
-  Landmark,
-  PiggyBank,
-  ShieldCheck,
-  Target,
-} from "lucide-react";
+import { Archive, ShieldCheck } from "lucide-react";
+import { AgendaIcon, GoalIcon } from "@/components/icons";
+import { Anchor, AnchorFigure } from "@/components/financial/anchor";
+import { ShareBar } from "@/components/financial/share-bar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { IconTile } from "@/components/ui/icon-tile";
-import { Meter } from "@/components/ui/meter";
+import { Masked, Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
-import { GoalEditor } from "@/modules/planning/components/goal-editor";
+import {
+  GoalContribution,
+  GoalEditor,
+} from "@/modules/planning/components/goal-editor";
+import { cn } from "@/lib/utils";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 
 export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
@@ -39,7 +38,7 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
   if (query.error)
     return (
       <>
-        <PageHeader title={t("tab_goals")} />
+        <PageHeader title={t("nav_goals")} />
         <Notice tone="danger" role="alert">
           {x("loadError")}{" "}
           <button
@@ -54,31 +53,25 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
     );
   if (!query.data) return skeleton;
   const { view, accounts: accountList, categories } = query.data;
-  const active = accountList
+  const accounts = accountList
     .filter((account) => !account.archived)
     .map(({ id, nickname }) => ({ id, nickname }));
   const today = view.today;
   const nameOf = (id: string) =>
     accountList.find((a) => a.id === id)?.nickname ?? "";
+  const freeIn = (id: string | null) =>
+    view.allocations.find((a) => a.accountId === id)?.free ?? null;
+  const hasAmount = (value: string | null) => !!value && /[1-9]/.test(value);
   const kindIcon = {
-    goal: Target,
-    provision: CalendarClock,
+    goal: GoalIcon,
+    provision: AgendaIcon,
     emergency: ShieldCheck,
-  } as const;
-  const kindTone = {
-    goal: "primary",
-    provision: "amber",
-    emergency: "teal",
-  } as const;
-  const allocationTone = {
-    ok: "success",
-    over: "danger",
-    unknown: "warning",
   } as const;
   return (
     <>
+      <PlanningTabs current="goals" />
       <PageHeader
-        title={t("tab_goals")}
+        title={t("nav_goals")}
         description={t("goalsIntro")}
         actions={
           <FormDialog
@@ -87,156 +80,238 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
             triggerIcon="plus"
             size="lg"
           >
-            <GoalEditor
-              accounts={active}
-              categories={categories}
-              today={today}
-            />
+            <GoalEditor accounts={accounts} categories={categories} />
           </FormDialog>
         }
       />
-      <PlanningTabs current="goals" />
       {view.items.length === 0 ? (
         <EmptyState
-          icon={PiggyBank}
-          tone="teal"
+          icon={GoalIcon}
           heading="p"
           title={t("noGoals")}
           description={t("noGoalsNote")}
         />
       ) : (
-        <ul className="grid gap-3 xl:grid-cols-2">
-          {view.items.map(({ goal, progress }) => (
-            <li key={goal.id} className="min-w-0">
-              <Card className="h-full p-3.5">
-                <div className="flex items-start gap-2.5">
-                  <IconTile
-                    icon={kindIcon[goal.kind]}
-                    tone={kindTone[goal.kind]}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-sm leading-5 font-semibold break-words">
-                      {goal.name}
-                    </h2>
-                    <p className="text-xs leading-4 text-muted-foreground">
-                      {t(`kind_${goal.kind}`)} ·{" "}
-                      {t(`priority_${goal.priority}`)}
-                      {" · "}
-                      {goal.deadline ? day(goal.deadline) : t("noDeadline")}
+        <>
+          <Anchor>
+            <AnchorFigure
+              label={t("reservedTotal")}
+              value={<MoneyValue value={view.totalReserved} tone="auto" />}
+              help={`${t("reserveStaysInBalance")} ${t("allocationsNote")}`}
+            >
+              {view.allocations.length > 0 && (
+                <ul
+                  aria-label={t("allocations")}
+                  className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3"
+                >
+                  {view.allocations.map((a) => (
+                    <li key={a.accountId} className="min-w-0 text-[13px]">
+                      <p className="flex flex-wrap items-baseline justify-between gap-x-3 leading-5">
+                        <span
+                          className="max-w-full truncate font-medium"
+                          title={nameOf(a.accountId)}
+                        >
+                          {nameOf(a.accountId)}
+                        </span>
+                        <span className="whitespace-nowrap text-muted-foreground">
+                          <MoneyValue
+                            value={a.reserved}
+                            className="font-medium text-foreground"
+                          />
+                          {a.balance !== null && (
+                            <>
+                              {" "}
+                              {x("of")} <MoneyValue value={a.balance} />
+                            </>
+                          )}
+                        </span>
+                      </p>
+                      <ShareBar
+                        className="mt-1.5"
+                        size="sm"
+                        parts={[
+                          {
+                            key: "reserved",
+                            share: a.balance === null ? 0 : a.share,
+                            fill: a.status === "over" ? "danger" : "2",
+                          },
+                        ]}
+                      />
+                      {a.status !== "ok" && (
+                        <p
+                          role={a.status === "over" ? "alert" : undefined}
+                          className={cn(
+                            "mt-1 text-xs leading-4",
+                            a.status === "over"
+                              ? "text-danger"
+                              : "text-warning",
+                          )}
+                        >
+                          {t(`allocation_${a.status}`)}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </AnchorFigure>
+          </Anchor>
+          <ul className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {view.items.map(({ goal, progress }) => {
+              const Icon = kindIcon[goal.kind];
+              const active = goal.status === "active";
+              return (
+                <li key={goal.id} className="min-w-0">
+                  <Card className="flex h-full flex-col p-4">
+                    <div className="flex items-center gap-2">
+                      <Icon
+                        aria-hidden="true"
+                        className="size-[18px] shrink-0 text-muted-foreground"
+                      />
+                      <h2
+                        className="min-w-0 flex-1 truncate text-sm leading-5 font-semibold"
+                        title={goal.name}
+                      >
+                        {goal.name}
+                      </h2>
+                      {active ? (
+                        progress.percent !== null && (
+                          <span className="text-[13px] text-muted-foreground tabular-nums">
+                            <Masked>{progress.percent}%</Masked>
+                          </span>
+                        )
+                      ) : (
+                        <Badge tone="success">
+                          {t(`goalStatus_${goal.status}`)}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-5">
+                      <GoalAmount
+                        reserved={progress.reserved}
+                        target={progress.target}
+                        className="text-xl leading-7 font-semibold tracking-[-0.01em]"
+                      />
                     </p>
-                  </div>
-                  <Badge
-                    tone={goal.status === "completed" ? "success" : "primary"}
-                  >
-                    {t(`goalStatus_${goal.status}`)}
-                  </Badge>
-                </div>
-                <Meter
-                  className="mt-2.5"
-                  value={progress.percent ?? 0}
-                  tone={progress.percent === 100 ? "success" : "primary"}
-                  label={t("goalProgress", { name: goal.name })}
-                />
-                <StatGrid className="mt-3 grid-cols-3">
-                  <Stat label={t("target")}>
-                    <MoneyValue value={progress.target} />
-                  </Stat>
-                  <Stat label={t("reservedOf")}>
-                    <MoneyValue value={progress.reserved} tone="auto" />
-                  </Stat>
-                  <Stat label={t("remaining")}>
-                    <MoneyValue value={progress.remaining} tone="auto" />
-                  </Stat>
-                </StatGrid>
-                {goal.kind === "emergency" && progress.target === null && (
-                  <Notice className="mt-2.5">{t("emergencyNoBase")}</Notice>
-                )}
-                {progress.monthlyNeeded && (
-                  <p className="mt-2.5 text-xs leading-4 text-muted-foreground">
-                    {t("monthlyNeeded")}:{" "}
-                    <strong className="font-semibold text-foreground">
-                      <MoneyValue value={progress.monthlyNeeded} />
-                    </strong>
-                    {progress.delayed && (
-                      <>
-                        {" · "}
-                        {t("ifDelayed", {
-                          months: progress.delayed.months,
-                        })}{" "}
-                        <MoneyValue value={progress.delayed.monthlyNeeded} />
-                      </>
+                    <Meter
+                      className="mt-2 h-2.5"
+                      value={progress.percent ?? 0}
+                      tone={progress.percent === 100 ? "success" : "data"}
+                      label={t("goalProgress", { name: goal.name })}
+                    />
+                    {goal.kind === "emergency" && progress.target === null && (
+                      <Notice className="mt-2.5">{t("emergencyNoBase")}</Notice>
                     )}
-                    {progress.anticipated && (
-                      <>
-                        {" · "}
-                        {t("ifAnticipated", {
-                          months: progress.anticipated.months,
-                        })}{" "}
-                        <MoneyValue
-                          value={progress.anticipated.monthlyNeeded}
-                        />
-                      </>
+                    {progress.overdue && (
+                      <Notice tone="danger" className="mt-2.5">
+                        {t("overdue")}
+                      </Notice>
                     )}
-                  </p>
-                )}
-                {progress.overdue && (
-                  <Notice tone="danger" className="mt-2.5">
-                    {t("overdue")}
-                  </Notice>
-                )}
-                <GoalEditor
-                  goal={goal}
-                  accounts={active}
-                  categories={categories}
-                  today={today}
-                />
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-      {view.items.length > 0 && (
-        <p className="mt-2 text-xs leading-4 text-muted-foreground">
-          {t("reserveStaysInBalance")}
-        </p>
+                    <div className="mt-auto flex min-h-11 flex-wrap items-center justify-between gap-2 pt-3">
+                      <p className="min-w-0 text-[13px] leading-5">
+                        {active && hasAmount(progress.monthlyNeeded) && (
+                          <span className="block font-medium">
+                            {t.rich("monthlyStep", {
+                              amount: () => (
+                                <MoneyValue value={progress.monthlyNeeded} />
+                              ),
+                            })}
+                          </span>
+                        )}
+                        {progress.emergency ? (
+                          <span className="block text-muted-foreground">
+                            <Masked>
+                              {t("coversShort", {
+                                months: Number(
+                                  progress.emergency.monthsCovered,
+                                ),
+                              })}
+                            </Masked>
+                          </span>
+                        ) : null}
+                        {goal.deadline && (
+                          <span className="block text-muted-foreground">
+                            {t("deadlineOn", { date: day(goal.deadline) })}
+                          </span>
+                        )}
+                      </p>
+                      {active && <GoalContribution goal={goal} today={today} />}
+                    </div>
+                    <Disclosure className="mt-1" summary={t("details")}>
+                      <StatGrid className="mt-2 grid-cols-2">
+                        <Stat label={t("remaining")}>
+                          <MoneyValue value={progress.remaining} tone="auto" />
+                        </Stat>
+                        <Stat label={t("priority")}>
+                          {t(`priority_${goal.priority}`)}
+                        </Stat>
+                        {progress.delayed && (
+                          <Stat
+                            label={t("ifDelayed", {
+                              months: progress.delayed.months,
+                            })}
+                          >
+                            <MoneyValue
+                              value={progress.delayed.monthlyNeeded}
+                            />
+                          </Stat>
+                        )}
+                        {progress.anticipated && (
+                          <Stat
+                            label={t("ifAnticipated", {
+                              months: progress.anticipated.months,
+                            })}
+                          >
+                            <MoneyValue
+                              value={progress.anticipated.monthlyNeeded}
+                            />
+                          </Stat>
+                        )}
+                        {active &&
+                          hasAmount(progress.remaining) &&
+                          hasAmount(freeIn(goal.accountId)) && (
+                            <Stat
+                              className="col-span-2"
+                              label={t("freeInAccount", {
+                                account: nameOf(goal.accountId!),
+                              })}
+                              hint={t("freeInAccountStep")}
+                            >
+                              <MoneyValue value={freeIn(goal.accountId)} />
+                            </Stat>
+                          )}
+                      </StatGrid>
+                      {progress.emergency && (
+                        <p className="mt-3 text-xs leading-4 text-muted-foreground">
+                          <strong className="font-semibold text-foreground">
+                            <Masked>
+                              {t("monthsCovered", {
+                                months: Number(
+                                  progress.emergency.monthsCovered,
+                                ),
+                              })}
+                            </Masked>
+                          </strong>{" "}
+                          {t(`emergencyBase_${progress.emergency.source}`, {
+                            months: goal.emergencyMonths ?? 0,
+                          })}{" "}
+                          <MoneyValue value={progress.emergency.monthlyBase} />
+                        </p>
+                      )}
+                      <GoalEditor
+                        goal={goal}
+                        accounts={accounts}
+                        categories={categories}
+                      />
+                    </Disclosure>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
       <div className="mt-3 space-y-3">
-        {view.allocations.length > 0 && (
-          <Panel
-            flush
-            icon={Landmark}
-            tone="sky"
-            title={t("allocations")}
-            description={t("allocationsNote")}
-          >
-            <ul className="divide-y divide-divider">
-              {view.allocations.map((a) => (
-                <li
-                  key={a.accountId}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-[13px]"
-                >
-                  <span className="min-w-0 font-medium">
-                    {nameOf(a.accountId)}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span>
-                      {t("reservedOf")}: <MoneyValue value={a.reserved} />
-                    </span>
-                    <span>
-                      {t("balanceLabel")}: <MoneyValue value={a.balance} />
-                    </span>
-                    <Badge
-                      tone={allocationTone[a.status]}
-                      role={a.status === "over" ? "alert" : undefined}
-                    >
-                      {t(`allocation_${a.status}`)}
-                    </Badge>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        )}
         {view.archived.length > 0 && (
           <Disclosure
             variant="card"
@@ -250,9 +325,8 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
                   <span className="font-medium">{g.name}</span>
                   <GoalEditor
                     goal={g}
-                    accounts={active}
+                    accounts={accounts}
                     categories={categories}
-                    today={today}
                   />
                 </li>
               ))}

@@ -162,7 +162,7 @@
         "pt-BR": "Mercado",
         "en": "Groceries"
       },
-      "icon": "food"
+      "icon": "groceries"
     },
     {
       "key": "dining",
@@ -250,7 +250,7 @@
         "pt-BR": "Trabalhos extras",
         "en": "Side work"
       },
-      "icon": "work"
+      "icon": "extras"
     },
     {
       "key": "yield",
@@ -648,6 +648,20 @@
       "paid": ["218.37", "241.92", "256.08", "229.14", "211.65", "238.41"]
     },
     {
+      "key": "condominium",
+      "name": {
+        "pt-BR": "Condomínio",
+        "en": "Building fees"
+      },
+      "kind": "expense",
+      "amountType": "fixed",
+      "amount": "684.90",
+      "account": "main",
+      "category": "housing",
+      "startDate": "2026-11-28",
+      "paid": []
+    },
+    {
       "key": "salary",
       "name": {
         "pt-BR": "Salário",
@@ -797,7 +811,7 @@
       "last4": null,
       "creditLimit": "18500.00",
       "closingDay": 15,
-      "dueDay": 22,
+      "dueDay": 28,
       "chargeSeries": [
         {
           "category": "pets",
@@ -1025,6 +1039,28 @@
         "350.00",
         "350.00"
       ]
+    },
+    {
+      "kind": "goal",
+      "name": {
+        "pt-BR": "Material escolar",
+        "en": "School supplies"
+      },
+      "target": "1400.00",
+      "deadline": "2027-01-31",
+      "priority": 2,
+      "account": "main",
+      "category": null,
+      "emergencyMonths": null,
+      "essentialCategories": [],
+      "contributions": [
+        "150.00",
+        "150.00",
+        "150.00",
+        "150.00",
+        "150.00",
+        "150.00"
+      ]
     }
   ],
   "assets": [
@@ -1079,7 +1115,7 @@
         "pt-BR": "Cooperativa Serra Azul ON",
         "en": "Serra Azul Cooperative ON"
       },
-      "assetClass": "stock-on",
+      "assetClass": "stock",
       "operations": [
         ["2026-06-16", "50", "21.35"],
         ["2026-09-30", "20", "22.40", "sell"]

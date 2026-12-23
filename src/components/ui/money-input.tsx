@@ -15,8 +15,16 @@ import { Input, type InputProps } from "./input";
 
 export type MoneyInputProps = Omit<
   InputProps,
-  "value" | "defaultValue" | "onChange" | "type" | "inputMode" | "placeholder"
+  | "value"
+  | "defaultValue"
+  | "onChange"
+  | "type"
+  | "inputMode"
+  | "placeholder"
+  | "currency"
 > & {
+  /** Shown inside the field. Leave undefined only where the amount covers several currencies. */
+  currency: string | undefined;
   /** Decimal units (3.99), or empty. Existing comma decimals are also accepted. */
   value?: string;
   defaultValue?: string;

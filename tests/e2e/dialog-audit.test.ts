@@ -32,13 +32,13 @@ const dialogs: Dialog[] = [
   {
     key: "charges",
     path: (cardPath) => cardPath,
-    en: { trigger: "New entry", title: "Record a purchase, charge or refund" },
+    en: { trigger: "New transaction", title: "New card transaction" },
     pt: {
       trigger: "Novo lançamento",
-      title: "Registrar compra, encargo ou estorno",
+      title: "Novo lançamento no cartão",
     },
   },
-  same("Create account", "Criar conta", "accounts", "/app/accounts"),
+  same("New account", "Nova conta", "accounts", "/app/accounts"),
   same(
     "New transaction",
     "Novo lançamento",

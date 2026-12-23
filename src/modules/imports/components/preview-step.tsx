@@ -136,7 +136,7 @@ export function PreviewStep({
               {t("previewFilterEmpty")}
             </p>
           ) : (
-            <ul className="divide-y divide-divider">
+            <ul className="rows">
               {shown.map((row) => (
                 <li key={row.line} className="px-3 py-2.5">
                   <div className="flex min-w-0 items-start justify-between gap-3">

@@ -1,5 +1,7 @@
 "use client";
 
+import { inset } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -20,6 +22,7 @@ import { MutationError, useMutation } from "./mutation";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export type RuleAccount = { id: string; nickname: string };
 
@@ -55,7 +58,7 @@ export function RuleCard({
   const category = labels.find((label) => label.id === rule.setCategoryId);
   const account = accounts.find((item) => item.id === rule.accountId);
   return (
-    <li className="group relative flex h-full min-w-0 flex-col gap-2 rounded-xl border border-divider p-3 transition-colors hover:border-primary/50 hover:bg-primary-soft/30">
+    <li className="group relative flex h-full min-w-0 flex-col gap-2 rounded-xl border border-outline bg-card p-3 transition-colors hover:bg-subtle/60">
       <div className="flex min-w-0 items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
           <Wand2 aria-hidden="true" className="size-4" />
@@ -200,6 +203,7 @@ export function RuleEditor({
               ),
             ),
           );
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         setIssues(new Set());
@@ -223,7 +227,6 @@ export function RuleEditor({
               autoComplete="off"
               placeholder={x("ruleNamePlaceholder")}
               aria-invalid={issues.has("name")}
-
               value={details.name}
               onChange={(event) => change("name", event.currentTarget.value)}
             />
@@ -273,7 +276,6 @@ export function RuleEditor({
                   autoComplete="off"
                   placeholder={x("ruleValuePlaceholder")}
                   aria-invalid={issues.has("matchValue")}
-
                   value={details.matchValue}
                   onChange={(event) =>
                     change("matchValue", event.currentTarget.value)
@@ -319,7 +321,6 @@ export function RuleEditor({
                 maxLength={120}
                 autoComplete="off"
                 placeholder={x("ruleRenamePlaceholder")}
-
                 value={details.renameTo ?? ""}
                 onChange={(event) =>
                   change("renameTo", event.currentTarget.value)
@@ -377,7 +378,6 @@ export function RuleEditor({
               max={1000}
               step={1}
               aria-invalid={issues.has("priority")}
-
               value={Number.isNaN(details.priority) ? "" : details.priority}
               onChange={(event) =>
                 change("priority", event.currentTarget.valueAsNumber)
@@ -511,7 +511,7 @@ export function RuleImpact({
           <p className="text-[13px] leading-5 font-medium">
             {x("ruleImpactCount", { count: items.length })}
           </p>
-          <ul className="divide-y divide-divider rounded-lg border border-divider">
+          <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
             {items.map((item) => {
               const rows = [
                 ...(item.before.payee !== item.after.payee

@@ -1,12 +1,12 @@
 import {
   PageSkeleton,
-  SkeletonBadge,
-  SkeletonButton,
-  SkeletonField,
-  SkeletonHeader,
   SkeletonLine,
+  SkeletonButton,
+  SkeletonBadge,
+  SkeletonHeader,
   SkeletonPanel,
   SkeletonRows,
+  SkeletonField,
   SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,10 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonHeader title="w-40" />
       <SkeletonTwoTabs />
+      <SkeletonHeader title="w-40" />
       <div className="grid gap-3 lg:grid-cols-2">
-        <SkeletonPanel icon>
+        <SkeletonPanel>
           <div className="space-y-3">
             <SkeletonField />
             <SkeletonField />
@@ -26,8 +26,8 @@ export default function Loading() {
           </div>
         </SkeletonPanel>
         <div className="grid content-start gap-3">
-          <SkeletonPanel icon flush>
-            <div className="divide-y divide-divider">
+          <SkeletonPanel flush>
+            <div className="rows">
               {[0, 1].map((item) => (
                 <div
                   key={item}
@@ -45,17 +45,17 @@ export default function Loading() {
               ))}
             </div>
           </SkeletonPanel>
-          <SkeletonPanel icon flush>
+          <SkeletonPanel flush>
             <div className="grid gap-3 px-4 pt-3 pb-4 sm:grid-cols-2">
               <SkeletonField />
               <SkeletonField />
             </div>
           </SkeletonPanel>
         </div>
-        <SkeletonPanel icon flush>
+        <SkeletonPanel flush>
           <SkeletonRows lead="sm" count={4} value={false} />
         </SkeletonPanel>
-        <SkeletonPanel icon>
+        <SkeletonPanel>
           <SkeletonLine className="mb-2 w-4/5" />
           <Skeleton className="h-14 w-full rounded-lg" />
         </SkeletonPanel>

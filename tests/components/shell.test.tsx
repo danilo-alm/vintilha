@@ -137,6 +137,49 @@ describe("AppShell", () => {
     });
   });
 
+  describe("bottom navigation on narrow screens", () => {
+    const tabbed = items.map((item) => ({
+      ...item,
+      tab: item.href === "/app" ? "Início" : undefined,
+    }));
+    const bar = () =>
+      screen.getByRole("navigation", { name: "Áreas principais" });
+    it("shows the areas that have a short name, each with its visible label", () => {
+      navigation.pathname = "/app";
+      shell({ navigation: tabbed });
+      const links = within(bar()).getAllByRole("link");
+      expect(links.map((link) => link.textContent)).toEqual(["Início"]);
+      expect(links[0]).toHaveAttribute("aria-current", "page");
+    });
+    it("opens every area from More, named by its visible text", async () => {
+      navigation.pathname = "/app/accounts/123";
+      shell({ navigation: tabbed });
+      expect(
+        within(bar()).getByRole("link", { name: "Início" }),
+      ).not.toHaveAttribute("aria-current");
+      const more = within(bar()).getByRole("button", {
+        name: "Mais: Abrir navegação",
+      });
+      expect(more).toHaveTextContent(/^Mais/u);
+      await userEvent.setup().click(more);
+      expect(more).toHaveAttribute("aria-expanded", "true");
+      const dialog = screen
+        .getByRole("heading", { name: "Áreas", hidden: true })
+        .closest("dialog")!;
+      expect(
+        within(dialog).getByRole("link", { name: "Contas", hidden: true }),
+      ).toHaveAttribute("aria-current", "page");
+    });
+    it("is absent when no area has a short name, leaving the top button", () => {
+      shell();
+      expect(
+        screen.queryByRole("navigation", { name: "Áreas principais" }),
+      ).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Abrir navegação" }),
+      ).toBeInTheDocument();
+    });
+  });
   describe("navigation drawer (D-43)", () => {
     const openDrawer = async () => {
       const user = userEvent.setup();
@@ -361,15 +404,20 @@ describe("ThemeMenu", () => {
   };
   it("offers system, light and dark, marking the current one", async () => {
     const user = setup();
-    await user.click(screen.getByRole("button", { name: "Tema" }));
-    expect(
-      screen
+    await user.click(screen.getByRole("button", { name: "Tema e contraste" }));
+    const options = (name: string) =>
+      within(screen.getByRole("group", { name }))
         .getAllByRole("menuitemradio")
-        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
-    ).toEqual([
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+    expect(options("Tema")).toEqual([
       ["Sistema", "true"],
       ["Claro", "false"],
       ["Escuro", "false"],
+    ]);
+    expect(options("Contraste")).toEqual([
+      ["Automático", "true"],
+      ["Padrão", "false"],
+      ["Maior", "false"],
     ]);
   });
   it.each([
@@ -377,7 +425,7 @@ describe("ThemeMenu", () => {
     ["Escuro", "dark"],
   ])("applies and remembers %s", async (name, theme) => {
     const user = setup();
-    await user.click(screen.getByRole("button", { name: "Tema" }));
+    await user.click(screen.getByRole("button", { name: "Tema e contraste" }));
     await user.click(screen.getByRole("menuitemradio", { name }));
     await waitFor(() => expect(document.documentElement).toHaveClass(theme));
     expect(window.localStorage.getItem("theme")).toBe(theme);
@@ -385,18 +433,24 @@ describe("ThemeMenu", () => {
   });
   it("is named in English too", () => {
     setup("en");
-    expect(screen.getByRole("button", { name: "Theme" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Theme and contrast" }),
+    ).toBeInTheDocument();
   });
   it("is in the application's top bar", () => {
     shell();
     expect(
-      within(screen.getByRole("banner")).getByRole("button", { name: "Tema" }),
+      within(screen.getByRole("banner")).getByRole("button", {
+        name: "Tema e contraste",
+      }),
     ).toBeInTheDocument();
   });
   it("is on the signed-out bar, beside the language", () => {
     renderUi(<LoginBar />);
     const bar = within(screen.getByRole("banner"));
-    expect(bar.getByRole("button", { name: "Tema" })).toBeInTheDocument();
+    expect(
+      bar.getByRole("button", { name: "Tema e contraste" }),
+    ).toBeInTheDocument();
     expect(bar.getByRole("button", { name: /idioma/iu })).toBeInTheDocument();
   });
 });
@@ -516,6 +570,25 @@ describe("DateField", () => {
       expect(values.filter(Boolean)).toEqual([]);
     },
   );
+  it("starts over when typing at the end of a complete date", async () => {
+    const { user } = setup({ defaultValue: "2026-12-22" });
+    await user.type(date(), "05102026");
+    expect(date()).toHaveValue("05/10/2026");
+  });
+  it("replaces the digits ahead when typing inside a complete date", async () => {
+    const { user } = setup({ defaultValue: "2026-12-22" });
+    await user.type(date(), "15", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 0,
+    });
+    expect(date()).toHaveValue("15/12/2026");
+    // "7" cannot open a month, so it takes the whole part.
+    await user.type(date(), "7", {
+      initialSelectionStart: 3,
+      initialSelectionEnd: 3,
+    });
+    expect(date()).toHaveValue("15/07/2026");
+  });
   it("flags a date before the minimum", async () => {
     const { user } = setup({ min: "2026-01-01" });
     await user.type(date(), "31122025");

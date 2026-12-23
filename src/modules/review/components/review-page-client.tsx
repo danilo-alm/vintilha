@@ -7,9 +7,10 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
+import { cn } from "@/lib/utils";
+import { FilterNav } from "@/components/ui/filter-nav";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/panel";
-import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { useReviewPage } from "@/lib/entity-selectors";
 import type { ReviewItem } from "@/modules/review/application/review";
 import {
@@ -109,10 +110,9 @@ export function ReviewPageClient({
         />
       ) : (
         <>
-          <SegmentedNav
+          <FilterNav
             className="mb-1"
             label={t("filterLabel")}
-            scroll={false}
             items={[
               {
                 href: "/app/review",
@@ -130,7 +130,6 @@ export function ReviewPageClient({
             <EmptyState
               className="mt-4"
               icon={SearchX}
-              tone="neutral"
               title={t("emptyFiltered")}
               action={
                 <Button asChild variant="soft">
@@ -156,7 +155,12 @@ export function ReviewPageClient({
                     ) : undefined
                   }
                 >
-                  <ul className="grid gap-3 md:grid-cols-2">
+                  <ul
+                    className={cn(
+                      "grid gap-3",
+                      list.length > 1 && "lg:grid-cols-2",
+                    )}
+                  >
                     {list.map(card)}
                   </ul>
                   {type && count > size && (

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
@@ -36,6 +37,7 @@ export function DeleteAction({
   triggerSize?: "sm" | "default";
 }) {
   const router = useRouter();
+  const shared = useTranslations("Shared");
   const { error, send } = useMutation();
   const [failed, setFailed] = useState(false);
   return (
@@ -54,6 +56,7 @@ export function DeleteAction({
         setFailed(!result);
         return result ?? false;
       }}
+      doneMessage={shared("deleted")}
       onComplete={() => {
         if (redirectTo) router.push(redirectTo);
         router.refresh();

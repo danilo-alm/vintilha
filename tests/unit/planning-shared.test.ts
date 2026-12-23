@@ -10,9 +10,13 @@ import {
 } from "@/modules/planning/commands/planning";
 import type { PlanningState } from "@/modules/planning/domain/state";
 import {
+  budgetGroups,
+  budgetShares,
+  byAttention,
   envelopeProgress,
   envelopesTotals,
   liveState,
+  projectionSteps,
 } from "@/modules/planning/read-models/planning";
 import {
   agendaPage,
@@ -247,7 +251,7 @@ describe("planning read models", () => {
         spent: "10.00",
         available: "20.00",
       } as never),
-    ).toEqual({ over: false, percent: 33 });
+    ).toEqual({ over: false, exceeded: null, percent: 33 });
     expect(
       envelopeProgress({
         carry: "0.00",
@@ -255,7 +259,7 @@ describe("planning read models", () => {
         spent: "5.00",
         available: "-5.00",
       } as never),
-    ).toEqual({ over: true, percent: 100 });
+    ).toEqual({ over: true, exceeded: "5.00", percent: 100 });
     expect(
       envelopeProgress({
         carry: "0.00",
@@ -263,7 +267,7 @@ describe("planning read models", () => {
         spent: "0.00",
         available: "0.00",
       } as never),
-    ).toEqual({ over: false, percent: 0 });
+    ).toEqual({ over: false, exceeded: null, percent: 0 });
   });
 });
 
@@ -287,6 +291,7 @@ describe("planning screens", () => {
         {
           id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
           nickname: "Conta sintética",
+          type: "checking",
           currency: "BRL",
           archived: false,
         },
@@ -339,6 +344,84 @@ describe("planning screens", () => {
       ["2026-11-30", "1500.00"],
       ["2026-12-30", "1500.00"],
     ]);
-    expect(summary.goals).toEqual({ totalReserved: "0.00", count: 0 });
+    expect(summary.goals).toEqual({ totalReserved: "0.00", items: [] });
+  });
+
+  it("sizes a budget by its limit with the carry-over, and an exceeded one by its use", () => {
+    expect(
+      budgetShares({
+        realized: "50.00",
+        committed: "25.00",
+        projected: "75.00",
+        available: "125.00",
+      }),
+    ).toEqual({ realized: 25, committed: 12.5 });
+    expect(
+      budgetShares({
+        realized: "300.00",
+        committed: "100.00",
+        projected: "400.00",
+        available: "-200.00",
+      }),
+    ).toEqual({ realized: 75, committed: 25 });
+  });
+
+  it("puts what is over the limit first and then what is closest to it", () => {
+    const item = (id: string, state: string, percent: number) => ({
+      budget: { id },
+      result: { state, percent },
+    });
+    const items = [
+      item("calm", "ok", 10),
+      item("close", "ok", 70),
+      item("over", "over", 120),
+      item("alert", "alert", 85),
+    ];
+    expect(
+      byAttention({ items } as never).map(({ budget }) => budget.id),
+    ).toEqual(["over", "alert", "close", "calm"]);
+  });
+
+  it("keeps in the path only what changes the balance, with its sign", () => {
+    expect(
+      projectionSteps({
+        incomes: "100.00",
+        expenses: "30.00",
+        invoices: "0.00",
+        pending: "-5.00",
+        reserved: "0.00",
+      } as never),
+    ).toEqual([
+      { key: "incomes", amount: "100.00" },
+      { key: "expenses", amount: "-30.00" },
+      { key: "pending", amount: "-5.00" },
+    ]);
+  });
+});
+
+describe("the groups of the limits", () => {
+  const item = (id: string, state: "ok" | "alert" | "over") => ({
+    id,
+    result: { state },
+  });
+  it("puts only what passed the limit apart, keeping the order", () => {
+    const groups = budgetGroups([
+      item("a", "over"),
+      item("b", "over"),
+      item("c", "alert"),
+      item("d", "ok"),
+    ]);
+    expect(
+      groups.map(({ key, items }) => [key, items.map(({ id }) => id)]),
+    ).toEqual([
+      ["over", ["a", "b"]],
+      ["within", ["c", "d"]],
+    ]);
+  });
+  it("leaves out a group with nothing in it", () => {
+    expect(budgetGroups([item("a", "ok")]).map(({ key }) => key)).toEqual([
+      "within",
+    ]);
+    expect(budgetGroups([])).toEqual([]);
   });
 });

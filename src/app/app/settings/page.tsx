@@ -1,23 +1,13 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import {
-  ArrowRight,
-  Bell,
-  Download,
-  Layers,
-  PlugZap,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-  UserRound,
-} from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
+import { ConnectionsIcon, NotificationsIcon } from "@/components/icons";
 import { privatePage } from "@/entrypoints/application";
 import { Badge } from "@/components/ui/badge";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { IconTile } from "@/components/ui/icon-tile";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { ServiceUnavailableNotice } from "@/components/ui/service-unavailable";
 import { PasswordForm } from "@/modules/settings/components/password-form";
 import { DisplayPreferences } from "@/modules/settings/components/display-preferences";
 import { ProfileForm } from "@/modules/settings/components/profile-form";
@@ -28,7 +18,8 @@ import {
 } from "@/modules/settings/components/two-factor";
 
 export default async function SettingsPage() {
-  const { auth, cookie } = await privatePage();
+  const { auth, cookie, external } = await privatePage();
+  const services = await external.status(cookie).catch(() => null);
   const t = await getTranslations("Settings");
   const session = await auth.api.getSession({
     headers: new Headers({ cookie: cookie ?? "" }),
@@ -48,26 +39,30 @@ export default async function SettingsPage() {
       href: "/app/notifications/preferences",
       label: t("shortcutNotifications"),
       note: t("shortcutNotificationsNote"),
-      icon: Bell,
+      icon: NotificationsIcon,
     },
-    {
-      href: "/app/connections",
-      label: t("shortcutConnections"),
-      note: t("shortcutConnectionsNote"),
-      icon: PlugZap,
-    },
+    ...(services?.["open-finance"] === false
+      ? []
+      : [
+          {
+            href: "/app/connections",
+            label: t("shortcutConnections"),
+            note: t("shortcutConnectionsNote"),
+            icon: ConnectionsIcon,
+          },
+        ]),
   ];
   return (
     <>
-      <PageHeader title={t("title")} description={t("intro")} />
       <SettingsTabs current="general" />
+      <PageHeader title={t("title")} description={t("intro")} />
       <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title={t("profile")} icon={UserRound} tone="primary">
+        <Panel title={t("profile")}>
           <ProfileForm name={user?.name ?? ""} email={user?.email ?? ""} />
         </Panel>
         <div className="grid content-start gap-3">
-          <Panel title={t("security")} icon={ShieldCheck} tone="success" flush>
-            <div className="divide-y divide-divider">
+          <Panel title={t("security")} flush>
+            <div className="rows">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-[13px] leading-5 font-medium">
@@ -120,12 +115,12 @@ export default async function SettingsPage() {
               </div>
             </div>
           </Panel>
-          <Panel title={t("display")} icon={SlidersHorizontal} flush>
+          <Panel title={t("display")} flush>
             <DisplayPreferences />
           </Panel>
         </div>
-        <Panel title={t("more")} icon={Layers} flush>
-          <ul className="divide-y divide-divider">
+        <Panel title={t("more")} flush>
+          <ul className="rows">
             {shortcuts.map(({ href, label, note, icon }) => (
               <li key={href}>
                 <Link
@@ -149,12 +144,6 @@ export default async function SettingsPage() {
               </li>
             ))}
           </ul>
-        </Panel>
-        <Panel title={t("openai")} icon={Sparkles}>
-          <p className="mb-2 text-[13px] leading-5 text-muted-foreground">
-            {t("openaiNote")}
-          </p>
-          <ServiceUnavailableNotice service="ai" />
         </Panel>
       </div>
     </>

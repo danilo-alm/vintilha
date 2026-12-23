@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { Landmark, Scale } from "lucide-react";
+import { AccountsIcon, BalanceIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
@@ -129,7 +129,7 @@ export function ReconciliationsPageClient({
       )}
       {active.length === 0 && all.length === 0 ? (
         <EmptyState
-          icon={Landmark}
+          icon={AccountsIcon}
           title={t("noAccountsTitle")}
           description={t("noAccountsNote")}
           action={
@@ -140,7 +140,7 @@ export function ReconciliationsPageClient({
         />
       ) : list.length === 0 ? (
         <EmptyState
-          icon={Scale}
+          icon={BalanceIcon}
           title={t(all.length === 0 ? "emptyTitle" : "emptyFiltered")}
           description={all.length === 0 ? t("emptyNote") : undefined}
           action={all.length === 0 ? start : undefined}

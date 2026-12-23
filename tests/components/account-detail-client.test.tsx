@@ -194,3 +194,109 @@ it("archives in place from the write's answer, without reloading the page or the
   ).toHaveLength(1);
   expect(reload).not.toHaveBeenCalled();
 });
+
+/** Answers the archive command as the server does, with the account as it became. */
+function serveArchive(data: Record<string, unknown[]>) {
+  const fetch = serveEntities(data);
+  const serve = fetch.getMockImplementation()!;
+  const sent: { version: number; archived: boolean }[] = [];
+  fetch.mockImplementation(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return serve(input, init);
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      const account = syntheticAccount(id, "Conta sintética", {
+        archived: body.archived,
+        version: body.version + 1,
+      });
+      return jsonResponse({
+        account,
+        sync: {
+          cursor: 1 + sent.length,
+          changes: [
+            {
+              collection: "accounts.accounts",
+              id,
+              version: account.version,
+              op: "upsert",
+              entity: account,
+            },
+          ],
+        },
+      });
+    },
+  );
+  return sent;
+}
+const open = async () => {
+  renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+    toaster: true,
+  });
+  await screen.findByRole("heading", { name: "Conta sintética" });
+};
+
+it("asks a new account only for its opening balance, and offers the first movement once", async () => {
+  const data = { "accounts.accounts": collections()["accounts.accounts"] };
+  serveEntities(data);
+  await open();
+  expect(
+    screen.getByRole("button", { name: "Informar saldo inicial" }),
+  ).toHaveAttribute("data-variant", "default");
+  expect(
+    screen.getAllByRole("button", { name: "Novo lançamento" }),
+  ).toHaveLength(1);
+  expect(screen.queryByText("Informar saldo")).toBeNull();
+  // Nothing to compare with the bank yet.
+  expect(screen.queryByRole("link", { name: "Conciliar conta" })).toBeNull();
+});
+
+it("leads with the new movement once the balance is known", async () => {
+  const data = collections();
+  serveEntities(data);
+  await open();
+  expect(
+    screen.getByRole("button", { name: "Novo lançamento" }),
+  ).toHaveAttribute("data-variant", "default");
+  expect(
+    screen.queryByRole("button", { name: "Informar saldo inicial" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Conciliar conta" }),
+  ).toBeInTheDocument();
+});
+
+it("confirms the archiving and undoes it with the version the archiving produced", async () => {
+  const data = collections();
+  const sent = serveArchive(data);
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Arquivar conta" }));
+  const undo = await screen.findByRole("button", { name: "Desfazer" });
+  expect(screen.getByText("Conta arquivada.")).toBeInTheDocument();
+  fireEvent.click(undo);
+  expect(
+    await screen.findByRole("button", { name: "Arquivar conta" }),
+  ).toBeInTheDocument();
+  expect(sent).toEqual([
+    { action: "archive", version: 1, archived: true },
+    { action: "archive", version: 2, archived: false },
+  ]);
+});
+
+it("offers only the restoration while the account is archived", async () => {
+  const data = {
+    ...collections(),
+    "accounts.accounts": [
+      syntheticAccount(id, "Conta sintética", { archived: true }),
+    ],
+  };
+  serveEntities(data);
+  await open();
+  const actions = screen
+    .getAllByRole("button")
+    .map((button) => button.textContent)
+    .filter(Boolean);
+  expect(actions).toEqual(["Restaurar conta"]);
+  expect(screen.queryByRole("link", { name: "Conciliar conta" })).toBeNull();
+});

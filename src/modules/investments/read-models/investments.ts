@@ -1,6 +1,8 @@
+import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import type { AccountType } from "@/modules/accounts/domain/account";
 import type { Invoice } from "@/modules/cards/domain/card";
+import { cardDebtAt } from "@/modules/cards/read-models/cards";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
   debtSchedule,
@@ -52,6 +54,18 @@ export function investmentsHome(
   view: ReturnType<typeof portfolioView>,
   series: ReturnType<typeof portfolioSeries>,
 ) {
+  const holdingShares = sharesOf(
+    Object.fromEntries(
+      view.holdings.flatMap((h) =>
+        h.value === null ? [] : [[h.assetId, h.value]],
+      ),
+    ),
+  );
+  const classShares = sharesOf(
+    Object.fromEntries(
+      view.allocation.map((item) => [item.assetClass, item.value]),
+    ),
+  );
   return {
     view: {
       date: view.date,
@@ -62,30 +76,41 @@ export function investmentsHome(
         assetClass,
         archived,
       })),
-      holdings: view.holdings.map(
-        ({
-          assetId,
-          quantity,
-          price,
-          priceStale,
-          value,
-          knownCost,
-          unrealized,
-        }) => ({
-          assetId,
-          quantity,
-          price: price
-            ? { value: price.value, date: price.date, nature: price.nature }
-            : null,
-          priceStale,
-          value,
-          knownCost,
-          unrealized,
-        }),
-      ),
+      // The heaviest first; what has no value yet comes last, never as zero.
+      holdings: [...view.holdings]
+        .sort((a, b) =>
+          a.value === null || b.value === null
+            ? Number(a.value === null) - Number(b.value === null)
+            : new Money(b.value).comparedTo(a.value),
+        )
+        .map(
+          ({
+            assetId,
+            quantity,
+            price,
+            priceStale,
+            value,
+            knownCost,
+            averagePrice,
+            unrealized,
+          }) => ({
+            assetId,
+            quantity,
+            price: price
+              ? { value: price.value, date: price.date, nature: price.nature }
+              : null,
+            priceStale,
+            value,
+            knownCost,
+            averagePrice,
+            unrealized,
+            share: holdingShares[assetId] ?? null,
+          }),
+        ),
       total: view.total,
       unrealized: view.unrealized,
       realized: view.realized,
+      totalResult: view.totalResult,
       incomeReceived: view.incomeReceived,
       partial: view.partial,
       withoutPriceCount: view.withoutPrice.length,
@@ -95,9 +120,36 @@ export function investmentsHome(
         firstFlowDate:
           view.performance.flows.map((flow) => flow.date).sort()[0] ?? null,
       },
-      allocation: view.allocation,
+      allocation: view.allocation.map((item) => ({
+        ...item,
+        share: classShares[item.assetClass]!,
+      })),
     },
     series,
+  };
+}
+
+/** What is owned, split into its parts, and what is owed, on the same scale. */
+export function positionShares(point: {
+  cash: string;
+  investments: string;
+  otherAssets: string;
+  liabilities: string;
+}) {
+  const owned = [point.cash, point.investments, point.otherAssets]
+    .map((value) => Money.max(value, 0))
+    .reduce((sum, value) => sum.plus(value), new Money(0));
+  const scale = Money.max(owned, point.liabilities).toFixed(2);
+  return {
+    ...sharesOf(
+      {
+        cash: point.cash,
+        investments: point.investments,
+        goods: point.otherAssets,
+      },
+      scale,
+    ),
+    ...sharesOf({ debts: point.liabilities }, scale),
   };
 }
 
@@ -115,6 +167,7 @@ export function netWorthPage(
         otherAssets: view.result.otherAssets,
         liabilities: view.result.liabilities,
         total: view.result.total,
+        shares: positionShares(view.result),
         limitations: view.result.limitations,
         hasOverlaps: view.result.overlaps.length > 0,
       },
@@ -167,6 +220,12 @@ export function portfolioView(state: InvestmentsState, date: string) {
   const known = list.filter((h) => h.value !== null);
   const total = known.reduce((s, h) => s.plus(h.value!), new Money(0));
   const costKnown = list.filter((h) => h.knownCost !== null);
+  const unrealized =
+    costKnown.length === list.length &&
+    known.length === list.length &&
+    list.length
+      ? known.reduce((s, h) => s.plus(h.unrealized!), new Money(0)).toFixed(2)
+      : null;
   return {
     date,
     assets: state.assets,
@@ -175,14 +234,17 @@ export function portfolioView(state: InvestmentsState, date: string) {
     // Only subtotals of what has a price: nothing is valued at zero.
     withoutPrice: list.filter((h) => h.value === null).map((h) => h.assetId),
     partial: known.length !== list.length,
-    unrealized:
-      costKnown.length === list.length &&
-      known.length === list.length &&
-      list.length
-        ? known.reduce((s, h) => s.plus(h.unrealized!), new Money(0)).toFixed(2)
-        : null,
+    unrealized,
     incomeReceived: receivedIncome(state, date.slice(0, 4)),
     realized: positions.realized,
+    // Everything the portfolio gained, whatever the year; unknown while a part is unknown.
+    totalResult:
+      unrealized === null || positions.realized === null
+        ? null
+        : new Money(unrealized)
+            .plus(positions.realized)
+            .plus(receivedIncome(state))
+            .toFixed(2),
     performance: {
       ...performance(
         state.operations,
@@ -278,17 +340,7 @@ export function netWorthSeriesView(sources: {
       state.quotes,
       date,
     );
-    const cardDebt = cards
-      .flatMap(({ invoices }) => invoices)
-      .filter((invoice) => invoice.closing <= date)
-      .reduce((sum, invoice) => {
-        const paid = invoice.payments
-          .filter((payment) => payment.date <= date)
-          .reduce((s, payment) => s.plus(payment.amount), new Money(0));
-        const owed = new Money(invoice.total).minus(paid);
-        return owed.gt(0) ? sum.plus(owed) : sum;
-      }, new Money(0))
-      .toFixed(2);
+    const cardDebt = cardDebtAt(cards, date);
     const items = state.items
       .map((item) => {
         const values = [
@@ -320,7 +372,8 @@ export function netWorthSeriesView(sources: {
 }
 
 /** Income received in a year, from the events with a known total. */
-export function receivedIncome(state: InvestmentsState, year: string) {
+/** Received income of one year, or of the whole history without one. */
+export function receivedIncome(state: InvestmentsState, year = "") {
   return state.incomes
     .filter((i) => i.status === "received" && i.date.startsWith(year))
     .reduce((sum, i) => {
@@ -388,11 +441,7 @@ export function netWorthView(sources: {
 }) {
   const { state, summaries, cards, date } = sources;
   const accounts = sources.accounts.filter((a) => !a.archived);
-  const cardDebt = cards
-    .flatMap(({ invoices }) => invoices)
-    .filter((i) => i.status !== "future" && new Money(i.outstanding).gt(0))
-    .reduce((sum, i) => sum.plus(i.outstanding), new Money(0))
-    .toFixed(2);
+  const cardDebt = cardDebtAt(cards, date);
   const list = holdings(
     state.assets.filter((a) => !a.archived),
     positionsAt(state.declarations, state.operations, state.events, date)

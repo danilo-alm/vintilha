@@ -108,6 +108,8 @@ import {
   noMarketCache,
   RedisMarketCache,
 } from "@/adapters/market-data/redis-cache";
+import { RedisLimitStore } from "@/adapters/limits/stores";
+import { Registration } from "@/modules/access/application/registration";
 import { MarketData } from "@/modules/market-data/application/market-data";
 import { Cards } from "@/modules/cards/application/cards";
 import { Planning } from "@/modules/planning/application/planning";
@@ -2708,6 +2710,101 @@ describe("pending modules on real PostgreSQL", () => {
         details: entry(account.id),
       }),
     ).resolves.toBeTruthy();
+  });
+
+  it("undoes a removal with everything the entry carried, once, only for its tenant and visible to sync", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const label = (type: "category" | "tag") =>
+      app.ledger.saveLabel(g, {
+        name: `Rótulo sintético ${randomUUID()}`,
+        type,
+        parentId: null,
+      });
+    const [home, tag] = [await label("category"), await label("tag")];
+    const created = await app.ledger.create(g, {
+      requestId: randomUUID(),
+      details: entry(account.id, {
+        tagIds: [tag.id],
+        splits: [
+          { categoryId: home.id, amount: "1000.00", note: "" },
+          { categoryId: null, amount: "234.56", note: "" },
+        ],
+      }),
+    });
+    const receipt = (name: string) =>
+      app.attachments.upload(g, created.id, {
+        name,
+        type: "application/pdf",
+        bytes: new Uint8Array(Buffer.from("%PDF-1.4 sintético")),
+      });
+    const kept = await receipt("fica.pdf");
+    const discarded = await receipt("sai.pdf");
+    await app.attachments.remove(g, discarded.id);
+    await app.balances.setReference(g, account.id, {
+      version: null,
+      date: "2026-11-01",
+      amount: "0",
+      note: "",
+    });
+    // Conferred by a closed period, which the undo has to give back too.
+    const started = await app.reconciliations.start(g, {
+      requestId: randomUUID(),
+      accountId: account.id,
+      from: "2026-11-01",
+      to: "2026-11-05",
+      statementBalance: "-1234.56",
+    });
+    const open = await app.reconciliations.get(g, started.id);
+    await app.reconciliations.close(g, started.id, { version: open.version });
+    const before = await app.ledger.get(g, created.id);
+    expect(before.reconciliationId).toBe(started.id);
+    const context = await workspace.authorize(g, "accounts:read");
+    const cursor = async () =>
+      Number(
+        (
+          await admin.query(
+            "SELECT coalesce(max(seq), 0) AS seq FROM vintilha.sync_changes WHERE tenant_id = $1",
+            [context.tenantId],
+          )
+        ).rows[0].seq,
+      );
+    const since = await cursor();
+    const { version } = before;
+    await app.ledger.remove(g, created.id, {
+      version,
+      confirmReconciled: true,
+    });
+    await expect(
+      app.ledger.restore(h, created.id, { version }),
+    ).rejects.toMatchObject({ code: "notFound" });
+    await expect(
+      app.ledger.restore(g, created.id, { version: version + 1 }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    const restored = await app.ledger.restore(g, created.id, { version });
+    expect(restored).toEqual({ ...before, version: version + 2 });
+    expect(await app.ledger.restore(g, created.id, { version })).toEqual(
+      restored,
+    );
+    // Read back from the table: opened with the new version and with no tombstone mark.
+    expect(await app.ledger.get(g, created.id)).toEqual(restored);
+    const row = await rowText("ledger_entries", created.id);
+    expect(row).not.toContain("deletedAt");
+    expect(row).not.toContain("1234.56");
+    const { bytes } = await app.attachments.download(g, kept.id);
+    expect(Buffer.from(bytes).toString()).toContain("sintético");
+    await expect(
+      app.attachments.download(g, discarded.id),
+    ).rejects.toMatchObject({ code: "notFound" });
+    const page = await app.sync.changes(g, { since, limit: 50 });
+    if (page.reset) throw new Error("unexpected reset");
+    const mine = page.changes.filter((change) => change.id === created.id);
+    // Two ahead of the removed version: a browser that saw the removal accepts it back.
+    expect(mine.at(-1)).toMatchObject({
+      op: "upsert",
+      version: version + 2,
+      entity: { id: created.id, amount: "1234.56", version: version + 2 },
+    });
   });
 
   it("does not rewrite or version entries that an unrelated write did not change", async () => {
@@ -6747,6 +6844,80 @@ describe("shared market-data cache", () => {
   });
 });
 
+describe("open sign-up on real PostgreSQL", () => {
+  // The web's own role, with no provisioning rights.
+  let store: EncryptedIdentityStore;
+  beforeAll(() => {
+    store = new EncryptedIdentityStore(
+      identityPool,
+      new RecordEnvelope(keys),
+      randomBytes(32),
+      randomUUID(),
+    );
+  });
+  const origin = "http://127.0.0.1:3196";
+  const person = () => ({
+    name: "Pessoa Sintética",
+    email: `cadastro-${randomUUID()}@synthetic.invalid`,
+    password: "uma frase sintética",
+  });
+  it("creates an isolated participant who signs in at once, with an empty space", async () => {
+    const auth = createIdentityAuth(store, {
+      origin,
+      secret: randomBytes(32).toString("hex"),
+    });
+    const access = new BetterAuthAccess(auth, store);
+    const input = person();
+    await new Registration(new PostgresAdministration(store), true).create(
+      input,
+    );
+    const response = await auth.handler(
+      new Request(`${origin}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: input.email, password: input.password }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const cookie = response.headers
+      .getSetCookie()
+      .map((v) => v.split(";")[0])
+      .join("; ");
+    const account = await access.identity(cookie);
+    expect(account).toMatchObject({
+      role: "participant",
+      mustChangePassword: false,
+      blocked: false,
+    });
+    await expect(access.administrator(cookie)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    const { rows } = await admin.query(
+      "SELECT count(*)::int AS spaces FROM vintilha.tenants WHERE owner_user_id=$1",
+      [account.userId],
+    );
+    expect(rows).toEqual([{ spaces: 1 }]);
+  });
+  it("creates one account when the same e-mail arrives several times together", async () => {
+    const registration = new Registration(
+      new PostgresAdministration(store),
+      true,
+    );
+    const input = person();
+    const outcomes = await Promise.allSettled(
+      [input.email, input.email.toUpperCase(), input.email].map((email) =>
+        registration.create({ ...input, email }),
+      ),
+    );
+    expect(
+      outcomes.filter(({ status }) => status === "fulfilled"),
+    ).toHaveLength(1);
+    for (const outcome of outcomes)
+      if (outcome.status === "rejected")
+        expect(outcome.reason).toMatchObject({ code: "conflict" });
+  });
+});
+
 describe("Redis first layer", () => {
   const url = process.env.VINTILHA_TEST_REDIS_URL;
   if (!url)
@@ -6773,6 +6944,26 @@ describe("Redis first layer", () => {
     expect(await cache.lock("market:test:lock", 5000)).toEqual(
       expect.any(String),
     );
+  });
+
+  it("counts a request limit across processes until the window ends", async () => {
+    const one = new RedisLimitStore(url);
+    const other = new RedisLimitStore(url);
+    const key = `limit:test:${randomUUID()}`;
+    expect(await one.hit(key, 1)).toEqual({ count: 1, resetSeconds: 1 });
+    expect((await other.hit(key, 1)).count).toBe(2);
+    await other.clear(key);
+    expect((await one.hit(key, 1)).count).toBe(1);
+    await new Promise((done) => setTimeout(done, 1200));
+    expect((await one.hit(key, 1)).count).toBe(1);
+    await Promise.all([one.close(), other.close()]);
+  });
+
+  it("keeps counting in this process when Redis is unreachable", async () => {
+    const down = new RedisLimitStore("redis://127.0.0.1:9/0", undefined, 300);
+    expect((await down.hit("limit:test:down", 60)).count).toBe(1);
+    expect((await down.hit("limit:test:down", 60)).count).toBe(2);
+    await down.close();
   });
 
   it("shares cached answers between two processes", async () => {

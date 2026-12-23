@@ -1,11 +1,11 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonButton,
-  SkeletonHeader,
   SkeletonLine,
-  SkeletonPanel,
+  SkeletonButton,
   SkeletonTile,
+  SkeletonHeader,
+  SkeletonPanel,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 

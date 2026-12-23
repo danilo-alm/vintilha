@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { compose } = vi.hoisted(() => ({ compose: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
+import { noLimits } from "@/modules/limits/limits";
 import { GET } from "@/app/api/investments/assets/[id]/market/route";
 import { POST } from "@/app/api/investments/market-quotes/route";
 import { GET as searchTickers } from "@/app/api/investments/tickers/route";
@@ -39,6 +40,7 @@ function fixture() {
     })),
   };
   compose.mockResolvedValue({
+    limits: noLimits,
     access: { authorize: vi.fn(async () => ({})) },
     investmentMarket,
   });

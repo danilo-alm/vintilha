@@ -182,6 +182,7 @@ export function QuoteForm({
       type: "decimal",
       places: 6,
       positive: true,
+      currency: "BRL",
       hint: t("priceHint"),
     },
     {
@@ -258,11 +259,14 @@ export function IncomeForm({
   accounts,
   today,
   income,
+  defaults,
 }: {
   assetId: string;
   accounts: { id: string; nickname: string }[];
   today: string;
   income?: Income;
+  /** Where a new income starts, from the asset's own history. */
+  defaults?: Pick<Income, "kind" | "gross" | "accountId">;
 }) {
   const t = useTranslations("Investments");
   const fields: Field[] = [
@@ -309,6 +313,7 @@ export function IncomeForm({
       name: "unitValue",
       label: t("incomeUnit"),
       type: "decimal",
+      currency: "BRL",
       places: 8,
       positive: true,
       when: (v) => v.entryMode === "per-unit",
@@ -354,7 +359,7 @@ export function IncomeForm({
       id={`income-${income?.id ?? "new"}`}
       fields={fields}
       initial={{
-        kind: income?.kind ?? "dividend",
+        kind: income?.kind ?? defaults?.kind ?? "dividend",
         status: income?.status ?? "received",
         date: income?.date ?? today,
         rightsDate: income?.rightsDate ?? "",
@@ -363,8 +368,8 @@ export function IncomeForm({
         unitValue: income?.unitValue ?? "",
         eligibleQuantity: income?.eligibleQuantity ?? "",
         quantityBasis: income?.quantityBasis ?? "declared",
-        gross: income?.gross ?? true,
-        accountId: income?.accountId ?? "",
+        gross: income?.gross ?? defaults?.gross ?? true,
+        accountId: (income ?? defaults)?.accountId ?? "",
         note: income?.note ?? "",
       }}
       endpoint={

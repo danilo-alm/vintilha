@@ -2,14 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  History,
-  ShieldAlert,
-  ShieldEllipsis,
-  UserRound,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, History, ShieldAlert } from "lucide-react";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
@@ -127,12 +120,7 @@ export default async function AdminAccount({
         </div>
       </header>
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel
-          title={t("accountFacts")}
-          description={t("privacyHelp")}
-          icon={UserRound}
-          tone="primary"
-        >
+        <Panel title={t("accountFacts")} description={t("privacyHelp")}>
           <StatGrid className="grid-cols-2 gap-y-5 sm:grid-cols-3">
             <Stat label={t("createdOn")}>{when(person.createdAt)}</Stat>
             <Stat label={t("lastSignIn")}>
@@ -154,14 +142,14 @@ export default async function AdminAccount({
               )}
             </Stat>
             <Stat label={t("identifier")}>
-              <code className="font-mono text-[11px] leading-4 font-normal break-all">
+              <code className="font-mono text-xs leading-4 font-normal break-all">
                 {person.userId}
               </code>
             </Stat>
           </StatGrid>
         </Panel>
-        <Panel flush title={t("accessPanel")} icon={ShieldEllipsis} tone="teal">
-          <ul className="divide-y divide-divider">
+        <Panel flush title={t("accessPanel")}>
+          <ul className="rows">
             <ActionRow
               title={t("password")}
               detail={t("resetPasswordHint")}
@@ -201,7 +189,6 @@ export default async function AdminAccount({
           flush
           title={t("accountHistory")}
           description={t("auditHint")}
-          icon={History}
           actions={
             <Link
               href={`/admin/audit?account=${person.userId}`}
@@ -220,7 +207,6 @@ export default async function AdminAccount({
           ) : (
             <EmptyState
               icon={History}
-              tone="neutral"
               heading="p"
               title={t("auditEmpty")}
               className="border-0"
@@ -231,8 +217,7 @@ export default async function AdminAccount({
           className="self-start"
           flush
           title={t("dangerZone")}
-          icon={ShieldAlert}
-          tone="danger"
+          mark={{ icon: ShieldAlert, tone: "danger" }}
         >
           <ul>
             <ActionRow

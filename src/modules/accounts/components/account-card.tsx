@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { ShareBar, type ShareFill } from "@/components/financial/share-bar";
+import { Masked } from "@/components/ui/meter";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CollectionCard } from "@/components/ui/collection-card";
@@ -14,13 +16,17 @@ import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { presentationCurrency } from "@/modules/currencies/domain/fx";
 import type { AccountView } from "../domain/account";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 export function AccountCard({
   account,
   summary,
+  part,
 }: {
   account: AccountView;
   summary?: BalanceSummary;
+  /** Its part of the total, with the color it has in the bar above the list. */
+  part?: { share: number; fill: ShareFill };
 }) {
   const t = useTranslations("PersistentAccounts");
   const b = useTranslations("Balances");
@@ -36,20 +42,25 @@ export function AccountCard({
         id={`account-${account.id}`}
         href={`/app/accounts/${account.id}`}
         title={account.nickname}
-        subtitle={
-          <>
-            {institution?.name ?? t("noInstitution")} · {t(account.type)}
-            {account.maskedIdentifier &&
-              ` · ${extras("identifierShort", { value: account.maskedIdentifier })}`}
-            {foreign && ` · ${account.currency}`}
-          </>
-        }
+        subtitle={[
+          institution?.name,
+          // The ending already tells two accounts of a bank apart; the type is for the others.
+          account.maskedIdentifier && institution
+            ? extras("identifierShort", { value: account.maskedIdentifier })
+            : t(account.type),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         accent={institution?.accent}
         secondaryAccent={institution?.secondaryAccent}
         logo={institution?.logo}
+        icon={accountIcon(account)}
         badges={
           account.favorite ? (
-            <span className="inline-flex text-amber" title={t("favorite")}>
+            <span
+              className="inline-flex text-muted-foreground"
+              title={t("favorite")}
+            >
               <Star aria-hidden="true" className="size-3.5 fill-current" />
               <span className="sr-only">{t("favorite")}</span>
             </span>
@@ -57,17 +68,13 @@ export function AccountCard({
         }
         primary={
           <>
-            <p className="text-xs text-muted-foreground">{b("title")}</p>
-            <p className="mt-0.5 text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
-              <BalanceLine summary={summary} className="whitespace-normal!" />
+            <p className="text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
+              <BalanceLine summary={summary} />
             </p>
             {foreign && summary?.presentation && (
               <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                 {extras("presentationLabel")}:{" "}
-                <MoneyValue
-                  value={summary.presentation}
-                  className="whitespace-normal!"
-                />
+                <MoneyValue value={summary.presentation} />
               </p>
             )}
             {withoutRate && (
@@ -78,24 +85,29 @@ export function AccountCard({
           </>
         }
         footer={
-          summary?.latestMovement || summary?.pendingCount ? (
-            <div className="space-y-0.5">
-              {summary.latestMovement && (
-                <p>
-                  {b("latest")}:{" "}
-                  {format.dateTime(
-                    new Date(`${summary.latestMovement}T12:00:00Z`),
-                    { dateStyle: "medium", timeZone: "UTC" },
-                  )}
-                </p>
+          part || summary?.pendingCount ? (
+            <div className="space-y-1.5">
+              {part && (
+                <div className="flex items-center gap-2.5">
+                  <ShareBar size="sm" parts={[{ key: account.id, ...part }]} />
+                  <span className="shrink-0 tabular-nums">
+                    <Masked>
+                      {extras("shareOfTotal", {
+                        share: format.number(part.share / 100, {
+                          style: "percent",
+                          maximumFractionDigits: part.share < 1 ? 1 : 0,
+                        }),
+                      })}
+                    </Masked>
+                  </span>
+                </div>
               )}
-              {summary.pendingCount > 0 && (
+              {summary && summary.pendingCount > 0 && (
                 <p>
                   {b("pending")}: {summary.pendingCount} ·{" "}
                   <MoneyValue
                     value={summary.pendingAmount}
                     currency={account.currency}
-                    className="whitespace-normal!"
                   />
                 </p>
               )}

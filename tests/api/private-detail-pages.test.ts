@@ -4,6 +4,7 @@ const { application } = vi.hoisted(() => ({ application: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application }));
 
+import { noLimits } from "@/modules/limits/limits";
 import { GET as reportPage } from "@/app/api/reports/versions/[id]/page/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
@@ -54,6 +55,7 @@ describe("private detail page APIs", () => {
       },
     ]);
     application.mockResolvedValue({
+      limits: noLimits,
       access: { authorize },
       reports: { version, closings },
       accounts: { list },
@@ -88,6 +90,7 @@ describe("private detail page APIs", () => {
       { kind: "text", value: `Linha sintética ${index}` },
     ]);
     application.mockResolvedValue({
+      limits: noLimits,
       access: { authorize },
       reports: {
         version: async () => ({

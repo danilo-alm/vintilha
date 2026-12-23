@@ -52,7 +52,7 @@ export function SegmentedControl<Value extends string = string>({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn(
-        "max-w-full flex-wrap gap-0.5 rounded-lg bg-subtle p-0.5",
+        "max-w-full flex-wrap gap-0.5 rounded-control bg-subtle p-0.5",
         fill ? "grid auto-cols-fr grid-flow-col" : "flex w-fit",
         className,
       )}
@@ -60,7 +60,7 @@ export function SegmentedControl<Value extends string = string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex min-h-10 cursor-pointer items-center justify-center rounded-md px-3 text-center text-[13px] leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-disabled:cursor-not-allowed has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring pointer-fine:min-h-8 forced-colors:has-checked:outline-2 forced-colors:has-checked:outline-[Highlight]"
+          className="flex min-h-10 cursor-pointer items-center justify-center rounded-control px-3 text-center text-[13px] leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-card has-checked:text-foreground has-checked:ring-1 has-checked:ring-input has-checked:ring-inset has-disabled:cursor-not-allowed has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring pointer-fine:min-h-8 forced-colors:has-checked:outline-2 forced-colors:has-checked:outline-[Highlight]"
         >
           <input
             ref={ref}

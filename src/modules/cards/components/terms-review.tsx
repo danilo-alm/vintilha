@@ -115,7 +115,7 @@ export function TermsReview({
   return (
     <section
       aria-labelledby="terms-review-title"
-      className="rounded-lg border border-divider bg-subtle/40 p-3"
+      className="rounded-lg border border-outline bg-subtle/60 p-3"
     >
       <div className="flex items-center gap-1.5">
         <h3

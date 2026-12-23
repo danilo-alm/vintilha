@@ -4,7 +4,7 @@ import { CardDetailClient } from "@/modules/cards/components/card-detail-client"
 import { ChargeDetailClient } from "@/modules/cards/components/charge-detail-client";
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
-import { syntheticAccount } from "./entities";
+import { syntheticAccount, syntheticEntries } from "./entities";
 import { Providers, renderUi, serveEntities } from "./render";
 
 beforeEach(() => {
@@ -95,6 +95,23 @@ it("computes the card and its charge details from the same synced entities", asy
   ).toBe(true);
 });
 
+it("leads with paying the invoice that is due, with the same badge as the overview", async () => {
+  vi.setSystemTime(new Date("2026-11-17T15:00:00Z"));
+  serveEntities(collections);
+  renderUi(<CardDetailClient id={cardId} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await screen.findByRole("heading", { name: "Cartão sintético" });
+  expect(screen.getByText("Vence hoje")).toBeVisible();
+  const primary = screen
+    .getAllByRole("button")
+    .filter((button) => button.classList.contains("bg-primary"));
+  expect(primary.map((button) => button.textContent)).toEqual([
+    "Registrar pagamento",
+  ]);
+});
+
 it("hides the charge amount in privacy mode", async () => {
   serveEntities(collections);
   renderUi(<ChargeDetailClient id={cardId} chargeId={chargeId} />, {
@@ -141,4 +158,49 @@ it("shows a translated error and retries", async () => {
       screen.getByRole("heading", { name: "Cartão sintético" }),
     ).toBeInTheDocument(),
   );
+});
+
+it("shows what is left to pay on a purchase in installments", async () => {
+  const [card] = collections["cards.cards"];
+  const [charge] = collections["cards.charges"];
+  serveEntities({
+    ...collections,
+    "cards.cards": [card],
+    "cards.charges": [
+      { ...charge, amount: "300.00", installments: 3, firstCycle: "2026-10" },
+    ],
+    "ledger.entries": syntheticEntries({
+      accountId: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
+      amount: "100.00",
+      date: "2026-10-17",
+      cardPayment: { cardId, cycle: "2026-10" },
+    }),
+  });
+  renderUi(<ChargeDetailClient id={cardId} chargeId={chargeId} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  const label = await screen.findByText("Falta pagar");
+  const stat = label.closest("dt")!.parentElement!;
+  expect(stat).toHaveTextContent(/200,00/u);
+  expect(stat).toHaveTextContent("2 de 3 parcelas");
+});
+
+it("shows the due date of a statement without the year, which broke the line on phones", async () => {
+  serveEntities({
+    ...collections,
+    "cards.charges": [{ ...collections["cards.charges"][0]!, installments: 4 }],
+  });
+  renderUi(<CardDetailClient id={cardId} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await screen.findByRole("heading", { name: "Cartão sintético" });
+  fireEvent.click(screen.getByText(/faturas futuras/u));
+  const due = screen
+    .getAllByText(/^Vence em/u)
+    .filter((node) => node.closest("li"))
+    .map((node) => node.textContent);
+  expect(due.length).toBeGreaterThan(1);
+  for (const text of due) expect(text).toMatch(/^Vence em \d+ de \p{L}+\.?$/u);
 });

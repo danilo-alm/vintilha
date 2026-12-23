@@ -7,6 +7,7 @@ import type {
   Label,
   Reconciliation,
   LedgerState,
+  RemovedEntry,
   Rule,
   SavedView,
 } from "@/modules/transactions/domain/ledger";
@@ -24,6 +25,9 @@ import {
 
 type StoredEntry = EntryRecord & Versioned;
 type StoredLabel = Label & Versioned;
+interface Tombstone {
+  deletedAt: string;
+}
 interface StoredRequest extends Versioned {
   entryId: string;
   fingerprint: string;
@@ -83,11 +87,42 @@ export class PostgresLedger implements LedgerRepository {
   }
   async changeLedger<T>(
     context: AccessContext,
-    change: (state: LedgerState) => T,
+    change: (state: LedgerState, removed: RemovedEntry | null) => T,
+    options?: { removedEntryId?: string },
   ): Promise<T> {
-    return this.store.change(context, (rows) =>
-      this.applyChange(context, rows, change),
+    const id = options?.removedEntryId;
+    return this.store.change(
+      context,
+      (rows, tombstones) =>
+        this.applyChange(context, rows, (state) =>
+          change(state, this.removedEntry(context, tombstones)),
+        ),
+      id
+        ? {
+            entries: { ids: [id] },
+            attachments: { where: { field: "entryId", value: id } },
+          }
+        : undefined,
     );
+  }
+  /** Attachments removed on their own, at another moment, stay removed: their file is gone. */
+  private removedEntry(
+    context: AccessContext,
+    { entries, attachments }: Partial<Rows>,
+  ): RemovedEntry | null {
+    const row = entries?.[0] as (StoredEntry & Tombstone) | undefined;
+    if (!row) return null;
+    const { deletedAt: removedAt, ...record } = row;
+    return {
+      entry: entryFromRecord(record, context.tenantId),
+      attachments: ((attachments ?? []) as (Attachment & Tombstone)[])
+        .filter((item) => item.deletedAt === removedAt)
+        .map(({ deletedAt, ...item }) => {
+          void deletedAt;
+          return item;
+        }),
+      removedAt,
+    };
   }
   /** Called only inside an authorized unit of work that also holds the ledger lock. */
   async changeLedgerIn<T>(

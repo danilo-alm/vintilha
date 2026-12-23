@@ -64,6 +64,16 @@ it("computes the movement detail from the synced entities and reuses them on rev
   ).toBe(true);
 });
 
+it("does not repeat the description under the title that already says it", async () => {
+  serveEntities(collections());
+  renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await screen.findByRole("heading", { name: "Compra sintética do detalhe" });
+  expect(screen.getAllByText("Compra sintética do detalhe")).toHaveLength(1);
+});
+
 it("hides the amount in privacy mode", async () => {
   serveEntities(collections());
   renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {
@@ -98,7 +108,7 @@ it("retries transient failures in English and says when a movement is not in the
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "This record does not exist in this space.",
+      "This transaction does not exist here.",
     ),
   );
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

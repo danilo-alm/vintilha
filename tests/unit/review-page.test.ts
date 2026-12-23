@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ReviewItem } from "@/modules/review/domain/review";
+import { duplicateCopy, type ReviewItem } from "@/modules/review/domain/review";
+import type { Entry } from "@/modules/transactions/domain/ledger";
 import {
   reviewFullSize,
   reviewPage,
@@ -76,5 +77,44 @@ describe("review screen", () => {
     );
     expect(page.type).toBeNull();
     expect(page.origins).toEqual(new Map([["e1", "import"]]));
+  });
+});
+
+describe("which duplicate is the copy", () => {
+  const entry = (
+    id: string,
+    type: "manual" | "import",
+    recordedAt: string,
+    reconciliationId: string | null = null,
+  ) =>
+    ({
+      id,
+      reconciliationId,
+      origin: { type, recordedAt },
+    }) as unknown as Entry;
+  it("is the typed one before the one the bank sent", () => {
+    expect(
+      duplicateCopy([
+        entry("a", "import", "2026-11-03"),
+        entry("b", "manual", "2026-11-02"),
+      ]),
+    ).toBe("b");
+  });
+  it("is the last recorded between equals", () => {
+    expect(
+      duplicateCopy([
+        entry("a", "manual", "2026-11-03"),
+        entry("b", "manual", "2026-11-02"),
+      ]),
+    ).toBe("a");
+  });
+  it("is never a conferred one", () => {
+    expect(
+      duplicateCopy([
+        entry("a", "manual", "2026-11-03", "r"),
+        entry("b", "import", "2026-11-02"),
+      ]),
+    ).toBe("b");
+    expect(duplicateCopy([entry("a", "manual", "2026-11-03", "r")])).toBeNull();
   });
 });

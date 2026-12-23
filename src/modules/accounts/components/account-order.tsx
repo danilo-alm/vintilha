@@ -14,6 +14,7 @@ import {
   useMutation,
 } from "@/modules/transactions/components/mutation";
 import type { AccountView } from "../domain/account";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 /**
  * Explicit ordering mode. Moving is by button so it works the same with keyboard, touch and screen
@@ -109,6 +110,7 @@ export function AccountOrder({ accounts }: { accounts: AccountView[] }) {
                   accent={institution?.accent}
                   secondaryAccent={institution?.secondaryAccent}
                   logo={institution?.logo}
+                  icon={accountIcon(account)}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm leading-5 font-semibold [overflow-wrap:anywhere]">

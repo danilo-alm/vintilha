@@ -8,14 +8,20 @@ import {
 } from "@/modules/sync/read-models/entity-state";
 import { useEntityStore } from "./private-query-client";
 
-/**
- * The synced state once every collection a screen needs is loaded, or null while loading. The
- * screen computes its view with the shared read models; nothing is fetched per screen.
- */
 /** The server never has the tab's entities; hydration starts from the same empty state. */
 const serverState = emptyEntityState();
 const serverSnapshot = () => serverState;
 
+/** What the tab already holds, without asking for anything that is missing. */
+export function useLoadedState() {
+  const store = useEntityStore();
+  return useSyncExternalStore(store.subscribe, store.getState, serverSnapshot);
+}
+
+/**
+ * The synced state once every collection a screen needs is loaded, or null while loading. The
+ * screen computes its view with the shared read models; nothing is fetched per screen.
+ */
 export function useSyncedState(collections: readonly SyncCollection[]): {
   state: EntityState | null;
   error: boolean;

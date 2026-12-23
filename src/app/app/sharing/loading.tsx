@@ -1,14 +1,12 @@
 import {
   PageSkeleton,
   SkeletonButton,
-  SkeletonCollectionGrid,
   SkeletonHeader,
-  SkeletonLine,
-  SkeletonPanel,
-  SkeletonSection,
+  SkeletonAnchor,
   SkeletonStats,
+  SkeletonCollectionGrid,
+  SkeletonSection,
 } from "@/components/ui/page-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
@@ -17,22 +15,7 @@ export default function Loading() {
         title="w-40"
         actions={<SkeletonButton className="w-32" />}
       />
-      <Skeleton className="mb-3 h-14 w-full rounded-lg sm:h-9" />
-      <div className="grid items-start gap-3 md:grid-cols-2">
-        {[0, 1].map((item) => (
-          <SkeletonPanel key={item} icon>
-            {[0, 1].map((row) => (
-              <div
-                key={row}
-                className="flex min-h-11 items-center justify-between gap-3 pointer-fine:min-h-8"
-              >
-                <SkeletonLine className="w-1/3" />
-                <SkeletonLine className="w-16 shrink-0" />
-              </div>
-            ))}
-          </SkeletonPanel>
-        ))}
-      </div>
+      <SkeletonAnchor figures={2} lines={1} />
       <SkeletonSection>
         <SkeletonCollectionGrid
           className="grid gap-3 lg:grid-cols-2"

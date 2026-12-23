@@ -9,6 +9,8 @@ import type {
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
 import {
+  monthPurchases,
+  periodPurchases,
   termsImpact,
   type Card,
   type CardDetails,
@@ -189,6 +191,21 @@ export class Cards {
     const today = this.runtime.today();
     const month = parsed.data.month ?? today.slice(0, 7);
     return cardsCollection(state, payments, month, today);
+  }
+  /** What was bought on every card in a month, whole and by category. */
+  async purchases(session: string | undefined, month: string) {
+    const context = await this.access.authorize(session, "cards:read");
+    const { charges } = await this.repository.read(context);
+    return monthPurchases(charges, month);
+  }
+  /** The same purchases for any period. */
+  async purchasesBetween(
+    session: string | undefined,
+    period: { from: string; to: string },
+  ) {
+    const context = await this.access.authorize(session, "cards:read");
+    const { charges } = await this.repository.read(context);
+    return periodPurchases(charges, period);
   }
   async views(session: string | undefined, input: unknown = {}) {
     const parsed = viewQuerySchema.safeParse(input);

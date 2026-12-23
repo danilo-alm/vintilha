@@ -108,6 +108,8 @@ function TemporalField({
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const caret = useRef<number | null>(null);
+  /** The next change comes from typing over a complete value, so it is never a deletion. */
+  const overwriting = useRef<{ caret: number | null } | null>(null);
   const [localValue, setLocalValue] = useState(defaultValue ?? "");
   const [draft, setDraft] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
@@ -145,14 +147,17 @@ function TemporalField({
   });
   const invalid = field["aria-invalid"] || !!problem || undefined;
 
+  const latest = useRef(value);
   function commit(next: string) {
-    if (valueProp === undefined) setLocalValue(next);
+    if (valueProp === undefined) {
+      setLocalValue(next);
+      latest.current = next;
+    }
     if (next !== value) {
       const target = { name, value: next };
       onChange?.({ target, currentTarget: target, type: "change" });
     }
   }
-  const latest = useRef(value);
   useEffect(() => {
     latest.current = value;
   }, [value]);
@@ -165,7 +170,9 @@ function TemporalField({
         return latest.current;
       },
       set value(next: string) {
-        // `register` writes here on mount and on reset, and reads right after.
+        // `register` writes here on mount and on reset, and reads right after. It also writes the
+        // same value back when the form renders again, which must not erase what is being typed.
+        if ((next ?? "") === latest.current) return;
         latest.current = next ?? "";
         setDraft(null);
         setLocalValue(next ?? "");
@@ -203,6 +210,33 @@ function TemporalField({
       caret.current = null;
     }
   });
+
+  /**
+   * A complete value has no room for another digit: typing at its end starts over, and typing
+   * inside it replaces the digit ahead, or the whole part when that digit could not start it.
+   */
+  function makeRoom(element: HTMLInputElement, digit: string) {
+    const start = element.selectionStart;
+    if (start === null || start !== element.selectionEnd) return;
+    if (text.length < placeholder.length) return;
+    const next = text.slice(start).search(/\d/);
+    if (next < 0) {
+      element.setSelectionRange(0, text.length);
+      overwriting.current = { caret: null };
+      return;
+    }
+    const at = start + next;
+    const part = text.slice(0, at).split(pattern.separator).length - 1;
+    const segment = pattern.order[part];
+    const opensPart = at === 0 || text[at - 1] === pattern.separator;
+    const fillsPart =
+      opensPart &&
+      segment !== "year" &&
+      Number(digit) > (segment === "day" ? 3 : 1);
+    element.setSelectionRange(at, at + (fillsPart ? 2 : 1));
+    // "5" becomes "05/": the caret moves on to the next part.
+    overwriting.current = { caret: fillsPart ? at + 3 : null };
+  }
 
   const close = (returnFocus: boolean) => {
     setOpen(false);
@@ -266,7 +300,9 @@ function TemporalField({
             const raw = element.value;
             setLeft(false);
             const pasted = parseTemporalInput(raw, pattern);
-            const deleting = raw.length < text.length;
+            const typedOver = overwriting.current;
+            overwriting.current = null;
+            const deleting = !typedOver && raw.length < text.length;
             const atEnd = element.selectionStart === raw.length;
             const masked = pasted
               ? formatTemporalValue(pasted, pattern)
@@ -279,7 +315,7 @@ function TemporalField({
               let position = 0;
               for (let seen = 0; seen < digits && position < masked.length;)
                 if (/\d/.test(masked[position++]!)) seen += 1;
-              caret.current = position;
+              caret.current = typedOver?.caret ?? position;
             }
             setDraft(masked);
             commit(parseTemporalInput(masked, pattern) ?? "");
@@ -304,6 +340,15 @@ function TemporalField({
               event.preventDefault();
               setOpen(true);
             }
+            overwriting.current = null;
+            if (
+              /^\d$/.test(event.key) &&
+              !readOnly &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey
+            )
+              makeRoom(event.currentTarget, event.key);
           }}
         />
         <FieldInvalidIcon />

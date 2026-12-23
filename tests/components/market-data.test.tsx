@@ -175,7 +175,7 @@ describe("MarketPanel", () => {
     const region = await panel();
     expect(await within(region).findByText("Desatualizado")).toBeVisible();
     expect(region).toHaveTextContent(
-      "Mostrando o último preço guardado: limite de consultas do provedor; tente mais tarde.",
+      "Mostrando o último preço guardado: muitas consultas agora; tente mais tarde.",
     );
     expect(region).toHaveTextContent(/R\$\s?32,45/u);
   });
@@ -233,11 +233,11 @@ describe("MarketPanel", () => {
     const region = await panel();
     expect(
       await within(region).findByText(
-        "Não foi possível consultar o preço: o provedor demorou a responder; tente mais tarde. Você pode adicionar a cotação manualmente.",
+        "Não foi possível consultar o preço: a fonte de preços demorou demais; tente mais tarde. Você pode adicionar a cotação manualmente.",
       ),
     ).toBeInTheDocument();
     expect(region).toHaveTextContent(
-      "Não foi possível consultar o histórico: o provedor demorou a responder; tente mais tarde.",
+      "Não foi possível consultar o histórico: a fonte de preços demorou demais; tente mais tarde.",
     );
     expect(region).not.toHaveTextContent(/Indisponível|Sem dados/u);
   });
@@ -272,9 +272,7 @@ describe("MarketPanel", () => {
     renderPanel();
     const region = await panel();
     expect(
-      await within(region).findByText(
-        "Adicione o ticker em Editar ativo para ver o preço de mercado.",
-      ),
+      await within(region).findByText("Adicione o ticker em Editar ativo."),
     ).toBeInTheDocument();
     expect(within(region).queryByRole("button", { name: /Registrar/u })).toBe(
       null,
@@ -561,7 +559,7 @@ describe("MarketIneligibleNote", () => {
   it.each([
     ["not-listed", /Ativo fora de bolsa não tem preço público/u],
     ["crypto", /Criptoativos não têm preço nesta fonte de mercado/u],
-    ["not-configured", /não estão configurados nesta instalação/u],
+    ["not-configured", /Preços de mercado não estão disponíveis agora/u],
   ] as const)(
     "explains %s without a fabricated value and gives the next step",
     (reason, text) => {

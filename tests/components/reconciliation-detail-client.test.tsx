@@ -122,7 +122,7 @@ it("starts a new balance reference on today's date when there is none", async ()
   fireEvent.click(
     await screen.findByRole("button", { name: "Informar saldo" }),
   );
-  expect(await screen.findByLabelText("Data da referência")).toHaveValue(
+  expect(await screen.findByLabelText("Data do saldo inicial")).toHaveValue(
     "10/11/2026",
   );
 });
@@ -134,7 +134,7 @@ it("keeps available categories in the reconciliation movement form", async () =>
     locale: "pt-BR",
   });
   fireEvent.click(
-    await screen.findByRole("button", { name: "Adicionar movimentação" }),
+    await screen.findByRole("button", { name: "Adicionar lançamento" }),
   );
   fireEvent.click(await screen.findByRole("combobox", { name: "Categoria" }));
   expect(

@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { ArrowLeftRight, HandCoins, Users, X } from "lucide-react";
+import { X } from "lucide-react";
+import { SharingIcon, TransactionsIcon } from "@/components/icons";
 import type { ReactNode } from "react";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
 import { Badge } from "@/components/ui/badge";
 import { CollectionCard } from "@/components/ui/collection-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, Section } from "@/components/ui/panel";
+import { Section } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { useSharingPage } from "@/lib/entity-selectors";
-import { cn } from "@/lib/utils";
 import { SettleAction } from "@/modules/sharing/components/settle-form";
 import { NewRecordAction } from "@/modules/sharing/components/new-record";
 import { me } from "@/modules/sharing/domain/sharing";
@@ -65,7 +66,9 @@ export function SharingPageClient({
   } = query.data;
   const day = (value: string) =>
     dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
       timeZone: "UTC",
     });
   const entries = query.data.entries.map((entry) => ({
@@ -73,51 +76,35 @@ export function SharingPageClient({
     dateLabel: day(entry.date),
   }));
   const name = (value: string) => (value === me ? t("you") : value);
-  const balanceColumn = (
-    title: string,
-    icon: typeof Users,
-    tone: "success" | "rose",
+  const side = (
+    key: "owedToMe" | "iOwe",
     list: typeof owed,
+    total: string,
     empty: string,
+    className?: string,
   ) => (
-    <Panel icon={icon} tone={tone} title={title}>
-      <p className="text-xl leading-7 font-semibold tracking-tight [overflow-wrap:anywhere]">
-        <MoneyValue
-          value={list === owed ? owedTotal : owingTotal}
-          tone="auto"
+    <AnchorFigure
+      className={className}
+      label={t(key)}
+      value={<MoneyValue value={total} />}
+      aside={list.length === 0 && empty}
+    >
+      {list.length > 0 && (
+        <Breakdown
+          className="mt-2"
+          items={list.map((b) => ({
+            key: b.person,
+            label: <span className="[overflow-wrap:anywhere]">{b.person}</span>,
+            value: <MoneyValue value={absoluteAmount(b.balance)} />,
+            href:
+              person === b.person
+                ? "/app/sharing"
+                : `/app/sharing?person=${encodeURIComponent(b.person)}`,
+            current: person === b.person,
+          }))}
         />
-      </p>
-      {list.length === 0 ? (
-        <p className="mt-1 text-xs leading-4 text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-0.5">
-          {list.map((b) => (
-            <li key={b.person}>
-              <Link
-                href={
-                  person === b.person
-                    ? "/app/sharing"
-                    : `/app/sharing?person=${encodeURIComponent(b.person)}`
-                }
-                scroll={false}
-                aria-current={person === b.person ? "true" : undefined}
-                className={cn(
-                  "-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-[13px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring pointer-fine:min-h-8",
-                  person === b.person && "bg-primary-soft/60",
-                )}
-              >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {b.person}
-                </span>
-                <span className="shrink-0 font-medium">
-                  <MoneyValue value={absoluteAmount(b.balance)} />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
       )}
-    </Panel>
+    </AnchorFigure>
   );
   return (
     <>
@@ -128,16 +115,16 @@ export function SharingPageClient({
           <NewRecordAction today={today} people={people} entries={entries} />
         }
       />
-      <div className="grid items-start gap-3 md:grid-cols-2">
-        {balanceColumn(
-          t("owedToMe"),
-          HandCoins,
-          "success",
-          owed,
-          t("owedEmpty"),
+      <Anchor bodyClassName="grid gap-x-10 gap-y-4 md:grid-cols-2">
+        {side("owedToMe", owed, owedTotal, t("owedEmpty"))}
+        {side(
+          "iOwe",
+          owing,
+          owingTotal,
+          t("owingEmpty"),
+          "border-t border-divider pt-4 md:border-s md:border-t-0 md:ps-10 md:pt-0",
         )}
-        {balanceColumn(t("iOwe"), Users, "rose", owing, t("owingEmpty"))}
-      </div>
+      </Anchor>
       {person && (
         <div className="mt-3">
           <Link
@@ -156,7 +143,7 @@ export function SharingPageClient({
       <Section title={t("obligations")} description={t("obligationNote")}>
         {obligations.length === 0 ? (
           <EmptyState
-            icon={ArrowLeftRight}
+            icon={TransactionsIcon}
             heading="p"
             title={t("obligationsEmpty")}
             description={t("obligationsEmptyNote")}
@@ -173,7 +160,7 @@ export function SharingPageClient({
                     id={`obligation-${item.id}`}
                     href={`/app/sharing/${item.id}`}
                     title={item.description}
-                    mark={<IconTile icon={ArrowLeftRight} tone="primary" />}
+                    mark={<IconTile icon={TransactionsIcon} />}
                     subtitle={
                       <>
                         <span className="sr-only">
@@ -224,7 +211,7 @@ export function SharingPageClient({
       <Section title={t("expenses")} description={t("expensesNote")}>
         {expenses.length === 0 ? (
           <EmptyState
-            icon={Users}
+            icon={SharingIcon}
             heading="p"
             title={t("empty")}
             description={t("emptyNote")}
@@ -240,7 +227,7 @@ export function SharingPageClient({
                     id={`split-${expense.id}`}
                     href={`/app/sharing/${expense.id}`}
                     title={expense.description}
-                    mark={<IconTile icon={Users} tone="sky" />}
+                    mark={<IconTile icon={SharingIcon} />}
                     subtitle={
                       <>
                         <span className="sr-only">{t("splitBadge")}. </span>
@@ -253,7 +240,7 @@ export function SharingPageClient({
                       </Badge>
                     }
                     primary={
-                      <StatGrid className="grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
+                      <StatGrid className="flex flex-wrap gap-x-5">
                         <Stat label={t("total")}>
                           <MoneyValue value={expense.total} />
                         </Stat>

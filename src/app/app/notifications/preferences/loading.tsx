@@ -1,10 +1,10 @@
 import {
   PageSkeleton,
-  SkeletonButton,
-  SkeletonField,
-  SkeletonHeader,
   SkeletonLine,
+  SkeletonButton,
+  SkeletonHeader,
   SkeletonPanel,
+  SkeletonField,
   SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,12 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonHeader title="w-40" />
       <SkeletonTwoTabs />
+      <SkeletonHeader title="w-40" />
       <Skeleton className="mb-3 h-14 w-full rounded-lg sm:h-9" />
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <SkeletonPanel flush>
-          <div className="divide-y divide-divider">
+          <div className="rows">
             {[0, 1, 2, 3, 4, 5].map((item) => (
               <div
                 key={item}

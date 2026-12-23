@@ -1,3 +1,6 @@
+/** The one minus of every displayed value: U+2212, as wide as the plus. Inputs and files keep "-". */
+export const withMinusSign = (text: string) => text.replace("-", "\u2212");
+
 /** Format decimal strings without converting monetary values to Number. BRL unless stated. */
 export function formatMoney(value: string, locale: string, currency = "BRL") {
   const negative = value.startsWith("-");
@@ -16,7 +19,7 @@ export function formatMoney(value: string, locale: string, currency = "BRL") {
       }
       if (part.type === "group") return "";
       if (part.type === "fraction") return fraction.padEnd(2, "0");
-      return part.value;
+      return part.type === "minusSign" ? "\u2212" : part.value;
     })
     .join("");
 }

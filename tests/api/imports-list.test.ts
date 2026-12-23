@@ -4,6 +4,7 @@ const { application } = vi.hoisted(() => ({ application: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application }));
 
+import { noLimits } from "@/modules/limits/limits";
 import { GET } from "@/app/api/imports/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
@@ -18,6 +19,7 @@ describe("GET /api/imports collection", () => {
   it("requires a session and returns only the destination fields used by the page", async () => {
     const authorize = vi.fn(async (cookie: string | undefined) => {
       if (!cookie) throw new ApplicationFailure("unauthenticated");
+      return { tenantId: "synthetic" };
     });
     const batches = [
       {
@@ -79,6 +81,7 @@ describe("GET /api/imports collection", () => {
       },
     ]);
     application.mockResolvedValue({
+      limits: noLimits,
       access: { authorize },
       imports: { list: importsList },
       accounts: { list: accountsList },
@@ -133,11 +136,12 @@ describe("GET /api/imports collection", () => {
   });
 
   it("does not read destination catalogs when the person has no import batches", async () => {
-    const authorize = vi.fn(async () => undefined);
+    const authorize = vi.fn(async () => ({ tenantId: "synthetic" }));
     const importsList = vi.fn(async () => []);
     const accountsList = vi.fn();
     const cardsList = vi.fn();
     application.mockResolvedValue({
+      limits: noLimits,
       access: { authorize },
       imports: { list: importsList },
       accounts: { list: accountsList },

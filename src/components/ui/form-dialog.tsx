@@ -10,8 +10,9 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Check, PencilLine, Plus, X } from "lucide-react";
+import { PencilLine, Plus, X } from "lucide-react";
 import { useExitAnimation } from "@/lib/use-exit-animation";
+import { notify } from "@/lib/notify";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -20,10 +21,14 @@ import { FormDialogContext, useFormDialog } from "./form-dialog-context";
 
 export { useFormDialog } from "./form-dialog-context";
 
-/** Contextual forms share native focus containment, responsive sizing and dismissal. */
+/**
+ * Contextual forms share native focus containment, responsive sizing and dismissal. The confirmation
+ * goes to the `Toaster`, so the page around the trigger does not move.
+ */
 export function FormDialog({
   title,
   triggerLabel,
+  triggerShort,
   description,
   children,
   triggerVariant = "default",
@@ -35,6 +40,8 @@ export function FormDialog({
 }: {
   title: string;
   triggerLabel: string;
+  /** Visible on a phone in place of `triggerLabel`, which stays the accessible name. */
+  triggerShort?: string;
   description?: string;
   children: ReactNode;
   triggerVariant?: "default" | "outline" | "ghost" | "soft";
@@ -51,7 +58,6 @@ export function FormDialog({
   const [rendered, setRendered] = useState(defaultOpen);
   if (open && !rendered) setRendered(true);
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const pendingRef = useRef(false);
   const setBusy = useCallback((value: boolean) => {
@@ -64,44 +70,40 @@ export function FormDialog({
     if (closeHref) router.push(closeHref, { scroll: false });
   }, [closeHref, router]);
   const complete = useCallback((message?: string) => {
-    setFeedback(message ?? "");
     setOpen(false);
+    if (message) notify(message);
   }, []);
   const Icon = triggerIcon === "pencil" ? PencilLine : Plus;
 
   return (
-    <div className="inline-flex min-w-0 max-w-full flex-col items-start gap-1">
+    <div
+      className="inline-flex min-w-0 max-w-full"
+      data-keep-label={triggerShort ? "" : undefined}
+    >
       <Button
         ref={trigger}
+        // A short label exists to be read on a phone: the header must not fold it into its icon.
+        data-keep-label={triggerShort ? "" : undefined}
         variant={triggerVariant}
         size={triggerSize ?? (triggerVariant === "ghost" ? "sm" : "default")}
         className="max-w-full text-start whitespace-normal"
         disabled={!ready}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => {
-          setFeedback("");
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
       >
         {triggerIcon !== "none" && <Icon aria-hidden="true" />}
-        {triggerLabel}
-      </Button>
-      <p
-        role="status"
-        className={
-          feedback
-            ? "motion-fade flex items-center gap-1.5 text-xs text-success"
-            : "sr-only"
-        }
-      >
-        {feedback && (
+        {triggerShort ? (
           <>
-            <Check aria-hidden="true" className="size-3.5 shrink-0" />
-            {feedback}
+            <span aria-hidden="true" className="sm:hidden">
+              {triggerShort}
+            </span>
+            <span className="max-sm:sr-only">{triggerLabel}</span>
           </>
+        ) : (
+          triggerLabel
         )}
-      </p>
+      </Button>
       {rendered && ready && (
         <DialogSurface
           id={id}

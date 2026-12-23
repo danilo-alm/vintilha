@@ -33,7 +33,9 @@ it("computes the portfolio and net worth from synced entities while moving betwe
   await ui(
     page.getByRole("heading", { name: "Net worth and debts", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Back to investments", exact: true })
+    .click();
   await ui(
     page.getByRole("heading", { name: "Investments", exact: true }),
   ).toBeVisible();
@@ -58,7 +60,7 @@ async function openAssetDialog() {
   return page;
 }
 const submit = (page: Page) =>
-  page.getByRole("button", { name: "Register asset", exact: true }).click();
+  page.getByRole("button", { name: "Save asset", exact: true }).click();
 const name = (page: Page) => page.getByLabel("Name", { exact: true });
 const assets = "**/api/investments/assets";
 
@@ -141,13 +143,12 @@ it("keeps investment charts and their exact values without the disclosure action
   });
   await page.goto(`${e2e().origin}/app/investments`);
   await ui(page.locator('[data-chart-graphic="portfolio"]')).toBeVisible();
-  await ui(page.locator('[data-chart-graphic="allocation"]')).toBeVisible();
   await ui(
     page.getByText("Ver valores e registros", { exact: true }),
   ).toHaveCount(0);
   await ui(
-    page.getByRole("table", { name: "Alocação por classe" }),
-  ).toContainText(/150,00/u);
+    page.getByRole("region", { name: "Valor de mercado" }),
+  ).toContainText(/Ação\s*100%\s*R\$\s*150,00/u);
   await page.goto(`${e2e().origin}/app/investments/net-worth`);
   await ui(page.locator('[data-chart-graphic="net-worth"]')).toBeVisible();
   await ui(

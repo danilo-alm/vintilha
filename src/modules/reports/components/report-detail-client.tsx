@@ -80,7 +80,7 @@ export function ReportDetailClient({
         actions={
           <>
             <PdfDownload versionId={version.id} fileLocale={fileLocale} />
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className="self-start">
               <a href={`/api/reports/versions/${version.id}/csv`} download>
                 <FileSpreadsheet aria-hidden="true" />
                 {t("downloadCsv")}

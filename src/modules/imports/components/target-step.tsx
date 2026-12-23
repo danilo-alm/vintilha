@@ -2,7 +2,7 @@
 import { HelpPopover } from "@/components/ui/help-popover";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { CandlestickChart, CreditCard, Landmark } from "lucide-react";
+import { AccountsIcon, CardsIcon, InvestmentsIcon } from "@/components/icons";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
@@ -14,9 +14,9 @@ import { Field, FieldLegend } from "@/components/ui/field";
 import { RadioCard } from "@/components/ui/radio";
 
 const kinds = [
-  { kind: "account", icon: Landmark },
-  { kind: "card", icon: CreditCard },
-  { kind: "operations", icon: CandlestickChart },
+  { kind: "account", icon: AccountsIcon },
+  { kind: "card", icon: CardsIcon },
+  { kind: "operations", icon: InvestmentsIcon },
 ] as const;
 
 const asOptions = (destinations: readonly Destination[]) =>
@@ -91,7 +91,7 @@ export function TargetStep({
               checked={kind === value}
               onChange={() => onKind(value)}
               className="h-full items-center"
-              icon={<IconTile icon={icon} tone="neutral" size="sm" />}
+              icon={<IconTile icon={icon} size="sm" />}
               title={t(`kind_${value}`)}
               description={t(`kindHint_${value}`)}
             />

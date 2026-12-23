@@ -19,7 +19,7 @@ export default function Loading() {
       />
       <SkeletonLine size="base" className="mb-3 w-3/4" />
       <div className="grid items-stretch gap-3 lg:grid-cols-2">
-        <SkeletonPanel icon>
+        <SkeletonPanel>
           <SkeletonStats count={3} className="grid-cols-2" />
         </SkeletonPanel>
         <SkeletonPanel>

@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "@/lib/notify";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 import { Checkbox } from "@/components/ui/checkbox";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 const hours = Array.from({ length: 24 }, (_, hour) => ({
   value: String(hour),
@@ -64,7 +66,6 @@ export function PreferencesForm({
     preferences.mutedUntil ? civilDay(preferences.mutedUntil) : "",
   );
   const [days, setDays] = useState(String(preferences.dueSoonDays));
-  const [saved, setSaved] = useState(false);
   const [bad, setBad] = useState<string[]>([]);
   const setType = (type: keyof typeof types, patch: Partial<TypePreference>) =>
     setTypes((current) => ({
@@ -77,7 +78,6 @@ export function PreferencesForm({
       noValidate
       onSubmit={async (event) => {
         event.preventDefault();
-        setSaved(false);
         const dueDays = Number(days);
         const problems = [
           ...(/^\d{1,2}$/.test(days) && dueDays >= 1 && dueDays <= 30
@@ -90,7 +90,10 @@ export function PreferencesForm({
             : []),
         ];
         setBad(problems);
-        if (problems.length) return;
+        if (problems.length) {
+          focusFirstInvalid(event.currentTarget);
+          return;
+        }
         const result = await send("/api/notifications/preferences", "PUT", {
           version: preferences.version,
           types,
@@ -102,14 +105,14 @@ export function PreferencesForm({
           dueSoonDays: dueDays,
         });
         if (!result) return;
-        setSaved(true);
+        notify(t("saved"));
         router.refresh();
       }}
     >
       <fieldset disabled={pending} className="contents">
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <Panel flush title={t("typesTitle")} description={t("typesNote")}>
-            <ul className="divide-y divide-divider">
+            <ul className="rows">
               {notificationTypes.map((type) => (
                 <li
                   key={type}
@@ -218,7 +221,6 @@ export function PreferencesForm({
                     inputMode="numeric"
                     value={days}
                     aria-invalid={bad.includes("days")}
-
                     onChange={(e) => setDays(e.target.value)}
                   />
                 </Field>
@@ -227,11 +229,6 @@ export function PreferencesForm({
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-          {saved && (
-            <p role="status" className="text-[13px] font-medium text-success">
-              {t("saved")}
-            </p>
-          )}
           <Button type="submit" aria-busy={pending}>
             {pending ? t("saving") : t("save")}
           </Button>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { usePlanningPage } from "@/lib/entity-selectors";
@@ -8,17 +8,20 @@ import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { RecurrenceEditor } from "@/modules/planning/components/recurrence-editor";
 import { ActionButton } from "@/components/forms/action-button";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { CalendarDays, List, Repeat, Sparkles } from "lucide-react";
+import { ChevronDown, List } from "lucide-react";
+import { AgendaIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
+import { PeriodBar } from "@/components/ui/period-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { useDayMonth } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
 import { AgendaRow } from "@/modules/planning/components/agenda-row";
 import {
@@ -73,11 +76,8 @@ export function AgendaPageClient({
   const x = useTranslations("PlanningExtras");
   const format = useFormatter();
   const router = useRouter();
-  const dayLabel = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    });
+  const [ranging, setRanging] = useState(false);
+  const dayMonth = useDayMonth();
   const full = (value: string) =>
     format.dateTime(new Date(`${value}T12:00:00Z`), {
       weekday: "long",
@@ -92,7 +92,7 @@ export function AgendaPageClient({
   if (query.error)
     return (
       <>
-        <PageHeader title={t("tab_agenda")} />
+        <PageHeader title={t("nav_agenda")} />
         <Notice tone="danger" role="alert">
           {x("loadError")}{" "}
           <button
@@ -129,6 +129,7 @@ export function AgendaPageClient({
     const next = new URLSearchParams();
     for (const [key, value] of new FormData(event.currentTarget))
       if (typeof value === "string") next.append(key, value);
+    setRanging(false);
     router.push(`/app/planning/agenda?${next}`);
   };
   const versionOf = (id: string) =>
@@ -228,15 +229,15 @@ export function AgendaPageClient({
       <Panel
         key="suggestions"
         flush
-        icon={Sparkles}
-        tone="amber"
         title={t("suggestions")}
         description={t("suggestionsNote")}
       >
-        <ul className="divide-y divide-divider">
+        <ul className="rows">
           {suggestions.map((s) => (
             <li key={s.key} className="px-4 py-2.5">
-              <p className="text-[13px] font-medium">{s.name}</p>
+              <p className="truncate text-[13px] font-medium" title={s.name}>
+                {s.name}
+              </p>
               <p className="text-xs leading-4 text-muted-foreground">
                 {t("suggestionDetail", {
                   count: s.count,
@@ -290,8 +291,6 @@ export function AgendaPageClient({
   const recurrencesPanel = (
     <Panel
       flush={recurrences.length > 0}
-      icon={Repeat}
-      tone="primary"
       title={t("recurrences")}
       actions={recurrences.length > 0 && <Badge>{recurrences.length}</Badge>}
     >
@@ -300,11 +299,14 @@ export function AgendaPageClient({
           {t("noRecurrences")}
         </p>
       ) : (
-        <ul className="divide-y divide-divider">
+        <ul className="rows">
           {recurrences.map(({ recurrence: r, next }) => (
             <li key={r.id} className="px-4 py-2.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <p className="min-w-0 text-[13px] leading-5 font-medium">
+              <div className="flex items-baseline justify-between gap-x-3">
+                <p
+                  className="min-w-0 truncate text-[13px] leading-5 font-medium"
+                  title={r.name}
+                >
                   {r.name}
                 </p>
                 <span
@@ -316,21 +318,16 @@ export function AgendaPageClient({
                   <MoneyValue value={r.amount} />
                 </span>
               </div>
-              <p className="text-xs leading-4 text-muted-foreground">
+              <p className="truncate text-xs leading-4 text-muted-foreground">
                 {t("every", {
                   interval: r.interval,
-                  unit: t(`unit_${r.unit}`),
+                  unit: r.unit,
                 })}{" "}
-                · {accountName(r.accountId)}
-                {next ? ` · ${t("nextOn", { date: dayLabel(next.date) })}` : ""}
+                {next && ` · ${t("nextOn", { date: dayMonth(next.date) })}`}
+                {` · ${accountName(r.accountId)}`}
               </p>
               <div className="mt-1 flex items-center gap-1.5">
-                <Badge tone={r.kind === "income" ? "success" : "rose"}>
-                  {t(r.kind)}
-                </Badge>
-                <Badge tone={r.active ? "primary" : "neutral"}>
-                  {t(r.active ? "activeSeries" : "pausedSeries")}
-                </Badge>
+                {!r.active && <Badge>{t("pausedSeries")}</Badge>}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 <FormDialog
@@ -384,10 +381,32 @@ export function AgendaPageClient({
       )}
     </Panel>
   );
+  const viewNav = (
+    <SegmentedNav
+      label={x("viewLabel")}
+      scroll={false}
+      iconsOnly
+      items={[
+        {
+          href: queryOf(input, { view: "list" }),
+          label: x("viewList"),
+          current: !calendarView,
+          icon: List,
+        },
+        {
+          href: queryOf(input, { view: "calendar" }),
+          label: x("viewCalendar"),
+          current: calendarView,
+          icon: AgendaIcon,
+        },
+      ]}
+    />
+  );
   return (
     <>
+      <PlanningTabs current="agenda" />
       <PageHeader
-        title={t("tab_agenda")}
+        title={t("nav_agenda")}
         description={t("agendaIntro")}
         actions={
           <FormDialog
@@ -412,49 +431,32 @@ export function AgendaPageClient({
           </FormDialog>
         }
       />
-      <PlanningTabs current="agenda" />
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <SegmentedNav
-          label={x("viewLabel")}
-          scroll={false}
-          items={[
-            {
-              href: queryOf(input, { view: "list" }),
-              label: x("viewList"),
-              current: !calendarView,
-              icon: List,
-            },
-            {
-              href: queryOf(input, { view: "calendar" }),
-              label: x("viewCalendar"),
-              current: calendarView,
-              icon: CalendarDays,
-            },
-          ]}
-        />
-        {calendarView && (
-          <MonthSwitcher
-            month={month}
-            href={(target) =>
-              queryOf(
-                { ...input, day: undefined },
-                { view: "calendar", month: target },
-              )
-            }
-          />
-        )}
-      </div>
       {calendarView ? (
         <>
           <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_23rem]">
             <Card className="min-w-0 overflow-hidden">
               <h2 className="sr-only">{x("calendarLabel")}</h2>
+              <PeriodBar
+                period={
+                  <MonthSwitcher
+                    month={month}
+                    href={(target) =>
+                      queryOf(
+                        { ...input, day: undefined },
+                        { view: "calendar", month: target },
+                      )
+                    }
+                  />
+                }
+              >
+                {viewNav}
+              </PeriodBar>
               <AgendaCalendar
                 label={x("calendarLabel")}
                 weekdays={weekdays}
                 weeks={weeks}
               />
-              <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-divider px-4 py-2 text-[11px] leading-4 text-muted-foreground">
+              <ul className="flex flex-wrap gap-x-3 gap-y-1 row-line px-4 py-2 text-xs leading-4 text-muted-foreground">
                 {agendaCategories.map((category) => {
                   const { icon: Icon, text } = agendaStyle[category];
                   return (
@@ -475,15 +477,13 @@ export function AgendaPageClient({
                   {x("nonBusinessDay")}
                 </li>
               </ul>
-              <p className="border-t border-divider px-4 py-2 text-[11px] leading-4 text-muted-foreground">
+              <p className="row-line px-4 py-2 text-xs leading-4 text-muted-foreground">
                 {t("calendarNote")}
               </p>
             </Card>
             <Panel
               flush={selectedItems.length > 0}
               className={menuRoom}
-              icon={CalendarDays}
-              tone="sky"
               title={
                 <span className="first-letter:uppercase inline-block">
                   {full(selectedDay)}
@@ -501,7 +501,7 @@ export function AgendaPageClient({
                     {x("dayEmpty")}
                   </p>
                 ) : (
-                  <ol className="divide-y divide-divider">
+                  <ol className="rows">
                     {selectedItems.map((item) => (
                       <AgendaRow
                         key={`${item.type}-${item.refId}-${item.date}`}
@@ -521,44 +521,68 @@ export function AgendaPageClient({
         </>
       ) : (
         <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <Panel
-            flush={agenda.items.length > 0}
-            className={menuRoom}
-            title={t("timeline")}
-            description={t("calendarNote")}
-            actions={
-              <form
-                method="get"
-                onSubmit={onFilter}
-                className="grid w-full grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] items-end gap-2 sm:flex sm:w-auto sm:flex-wrap"
-              >
-                <Field id="agenda-from" label={t("from")}>
-                  <DateField name="from" defaultValue={agenda.from} />
-                </Field>
-                <Field id="agenda-to" label={t("to")}>
-                  <DateField name="to" defaultValue={agenda.to} />
-                </Field>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="col-span-full justify-self-end"
+          <Card className="min-w-0">
+            <h2 className="sr-only">{t("timeline")}</h2>
+            <PeriodBar
+              period={
+                <button
+                  type="button"
+                  aria-expanded={ranging}
+                  aria-controls="agenda-range"
+                  onClick={() => setRanging((value) => !value)}
+                  className="flex min-h-11 items-center gap-1 rounded-control px-2.5 text-[13px] leading-5 font-semibold hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
                 >
-                  {t("apply")}
-                </Button>
-              </form>
-            }
-          >
+                  {x("agendaRange", {
+                    from: dayMonth(agenda.from),
+                    to: dayMonth(agenda.to),
+                  })}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                      ranging && "rotate-180",
+                    )}
+                  />
+                </button>
+              }
+            >
+              {viewNav}
+            </PeriodBar>
+            <form
+              id="agenda-range"
+              method="get"
+              hidden={!ranging}
+              onSubmit={onFilter}
+              className="grid grid-cols-2 items-end gap-2 border-b border-divider p-4 sm:flex [&[hidden]]:hidden"
+            >
+              <Field id="agenda-from" label={t("from")}>
+                <DateField
+                  key={agenda.from}
+                  name="from"
+                  defaultValue={agenda.from}
+                />
+              </Field>
+              <Field id="agenda-to" label={t("to")}>
+                <DateField key={agenda.to} name="to" defaultValue={agenda.to} />
+              </Field>
+              <Button
+                type="submit"
+                variant="outline"
+                className="col-span-full justify-self-end"
+              >
+                {t("apply")}
+              </Button>
+            </form>
             {agenda.items.length === 0 ? (
               <EmptyState
-                className="border-none px-0 py-4"
-                icon={CalendarDays}
-                tone="sky"
+                className="border-none p-4"
+                icon={AgendaIcon}
                 heading="p"
                 title={t("agendaEmpty")}
                 description={t("agendaEmptyNote")}
               />
             ) : (
-              <ol className="divide-y divide-divider">
+              <ol className="rows">
                 {agenda.items.map((item) => (
                   <AgendaRow
                     key={`${item.type}-${item.refId}-${item.date}`}
@@ -567,7 +591,7 @@ export function AgendaPageClient({
                 ))}
               </ol>
             )}
-          </Panel>
+          </Card>
           <div className="min-w-0 space-y-3">
             {sidePanels}
             {recurrencesPanel}

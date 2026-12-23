@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Lightbulb } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Panel } from "@/components/ui/panel";
@@ -51,14 +50,8 @@ export function RecurrenceInsights({
     />
   );
   return (
-    <Panel
-      flush
-      icon={Lightbulb}
-      tone="amber"
-      title={x("insightsTitle")}
-      description={x("insightsNote")}
-    >
-      <ul className="divide-y divide-divider">
+    <Panel flush title={x("insightsTitle")} description={x("insightsNote")}>
+      <ul className="rows">
         {shownSignals.map((signal) => {
           const recurrence = known(signal.recurrenceId)!;
           return (

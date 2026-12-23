@@ -26,6 +26,9 @@ import {
 import { currencyLabel } from "@/modules/currencies/components/format";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
+import { todayInBrazil } from "@/lib/brazil-date";
+import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
 import { Checkbox } from "@/components/ui/checkbox";
 import { fieldLabel } from "@/components/ui/field-styles";
 
@@ -36,6 +39,8 @@ type FormValues = {
   currency: CurrencyCode;
   maskedIdentifier: string;
   favorite: boolean;
+  /** Only on creation: the balance today, recorded as the opening balance (D-28). */
+  openingBalance: string;
 };
 /** Final digits only: the same shape the server accepts. */
 const maskedIdentifierPattern = /^\d{2,6}(-[\dXx])?$/;
@@ -82,6 +87,7 @@ export function AccountForm({
       currency: account?.currency ?? presentationCurrency,
       maskedIdentifier: account?.maskedIdentifier ?? "",
       favorite: account?.favorite ?? false,
+      openingBalance: "",
     },
   });
   const chosenCurrency = useWatch({ control: formControl, name: "currency" });
@@ -98,8 +104,9 @@ export function AccountForm({
           setFailure(null);
           try {
             requestId.current ??= crypto.randomUUID();
+            const { openingBalance, ...identity } = values;
             const details = {
-              ...values,
+              ...identity,
               nickname: values.nickname.trim(),
               institutionId: values.institutionId || null,
               maskedIdentifier: values.maskedIdentifier.trim() || null,
@@ -140,7 +147,31 @@ export function AccountForm({
               sync?: Parameters<typeof confirmWrite>[1];
             };
             await confirmWrite(queryClient, sync);
-            dialog?.complete(t("saved"));
+            // The account exists from here on: a balance that could not be saved is asked again on
+            // its page, never by creating the account twice.
+            let message = t("saved");
+            if (!account && openingBalance.trim()) {
+              const recorded = await fetch(
+                `${apiPath}/accounts/${saved.id}/balance`,
+                {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    version: null,
+                    date: todayInBrazil(),
+                    amount: normalizeAmount(openingBalance),
+                    note: "",
+                  }),
+                },
+              ).catch(() => null);
+              if (recorded?.ok)
+                await confirmWrite(
+                  queryClient,
+                  (await recorded.json().catch(() => null))?.sync,
+                );
+              else message = t("savedWithoutBalance");
+            }
+            dialog?.complete(message);
             if (!dialog?.preserveRoute)
               router.push(`${basePath}/accounts/${saved.id}`);
             router.refresh();
@@ -287,6 +318,30 @@ export function AccountForm({
                     value: code,
                     label: currencyLabel(code, locale),
                   }))}
+                />
+              )}
+            />
+          </Field>
+        )}
+        {!account && (
+          <Field
+            id="account-opening-balance"
+            label={t("openingBalance", { currency: chosenCurrency })}
+            hint={t("openingBalanceHint")}
+          >
+            <Controller
+              control={formControl}
+              name="openingBalance"
+              render={({ field }) => (
+                <MoneyInput
+                  allowNegative
+                  ref={field.ref}
+                  name={field.name}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  currency={chosenCurrency}
+                  autoComplete="off"
                 />
               )}
             />

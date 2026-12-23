@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { periodPurchases, type Charge } from "@/modules/cards/domain/card";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
@@ -57,6 +58,7 @@ describe("reports", () => {
   async function setup() {
     const context = await workspace();
     const state: ReportsState = { versions: [], schedules: [], closings: [] };
+    const charges: Charge[] = [];
     const reports = new Reports(
       context.access,
       {
@@ -68,6 +70,8 @@ describe("reports", () => {
         accounts: context.accounts,
         balances: {} as never,
         cards: {
+          purchasesBetween: async (_: unknown, period: never) =>
+            periodPurchases(charges, period),
           views: vi.fn(async (_: unknown, { month }: { month: string }) => ({
             month,
             consumption: { total: "1.00" },
@@ -106,7 +110,7 @@ describe("reports", () => {
       },
       runtime,
     );
-    return { ...context, reports, state };
+    return { ...context, reports, state, charges };
   }
   const period = { from: "2026-10-01", to: "2026-10-31" };
   const rowsOf = (document: ReportDocument, key: string) =>
@@ -160,6 +164,100 @@ describe("reports", () => {
       transferOut: "50.00",
       transferIn: "50.00",
     });
+  });
+  it("writes what the cards add beside each category, only for the period and the whole space", async () => {
+    const { reports, session, entry, ledger, accounts, account, charges } =
+      await setup();
+    const category = (name: string) =>
+      ledger.saveLabel(session, { name, type: "category", parentId: null });
+    const groceries = await category("Mercado");
+    const travel = await category("Viagem");
+    await entry({ amount: "108.65", categoryId: groceries.id });
+    const buy = (categoryId: string, amount: string, date = "2026-10-05") =>
+      charges.push({
+        id: randomUUID(),
+        kind: "purchase",
+        installmentNumber: null,
+        categoryId,
+        amount,
+        date,
+      } as Charge);
+    buy(groceries.id, "1000.50");
+    buy(groceries.id, "64.00", "2026-10-31");
+    buy(groceries.id, "9.00", "2026-11-01");
+    buy(travel.id, "80.00");
+    const build = (accountIds?: string[]) =>
+      reports.build(session, { type: "categories", ...period, accountIds });
+    const document = await build();
+    expect(document.sections[0]!.columns).toEqual([
+      "category",
+      "amount",
+      "onCards",
+    ]);
+    expect(
+      rowsOf(document, "categories").map((row) => row.map((c) => c.value)),
+    ).toEqual([
+      ["Mercado", "108.65", "1064.50"],
+      ["Viagem", "0.00", "80.00"],
+    ]);
+    expect(
+      reportCsv(document, (key) => key)
+        .split("\r\n")
+        .slice(-3, -1),
+    ).toEqual(['"Mercado","108.65","1064.50"', '"Viagem","0.00","80.00"']);
+    await accounts.create(session, {
+      nickname: "Outra",
+      institutionId: "bb",
+      type: "savings",
+      currency: "BRL",
+      favorite: false,
+    });
+    expect((await build([account.id])).sections[0]!.columns).toEqual([
+      "category",
+      "amount",
+    ]);
+  });
+  it("summarizes the month with categories, the previous month, budgets and cards", async () => {
+    const { reports, session, entry, account, accounts } = await setup();
+    await entry({ amount: "300.00", date: "2026-10-10" });
+    await entry({ amount: "120.00", date: "2026-09-10" });
+    const document = await reports.build(session, {
+      type: "summary",
+      ...period,
+    });
+    expect(document.sections.map(({ key }) => key)).toEqual([
+      "totals",
+      "categories",
+      "merchants",
+      "budgets",
+      "bases",
+    ]);
+    const expense = rowsOf(document, "totals").find(
+      ([metric]) => metric!.value === "expense",
+    )!;
+    expect(expense.map(({ value }) => value)).toEqual([
+      "expense",
+      "300.00",
+      "120.00",
+    ]);
+    // Budgets and cards are not split by account: a selection leaves them out.
+    await accounts.create(session, {
+      nickname: "Outra",
+      institutionId: "bb",
+      type: "savings",
+      currency: "BRL",
+      favorite: false,
+    });
+    const selected = await reports.build(session, {
+      type: "summary",
+      ...period,
+      accountIds: [account.id],
+    });
+    expect(selected.sections.map(({ key }) => key)).toEqual([
+      "totals",
+      "categories",
+      "merchants",
+    ]);
   });
   it("orders movements by date in the cash flow", async () => {
     const { reports, session, entry } = await setup();
@@ -585,14 +683,14 @@ describe("reconciliation", () => {
         access: Parameters<typeof context.access.changeLedger>[0],
         change: Parameters<typeof context.access.changeLedger<T>>[1],
       ) =>
-        context.access.changeLedger(access, (state) => {
+        context.access.changeLedger(access, (state, removed) => {
           const before = new Map(
             state.reconciliations.map((item) => [
               item.id,
               JSON.stringify(item),
             ]),
           );
-          const result = change(state);
+          const result = change(state, removed);
           for (const item of state.reconciliations)
             if (before.get(item.id) !== JSON.stringify(item)) item.version += 1;
           return result;

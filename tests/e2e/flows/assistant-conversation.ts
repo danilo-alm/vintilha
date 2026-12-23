@@ -49,36 +49,19 @@ export async function verifyAssistantConversation(
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(page.locator("html")).toHaveClass(new RegExp(theme));
     const pt = locale === "pt-BR";
-    const textbox = page.getByRole("textbox", {
-      name: pt ? "Sua pergunta" : "Your question",
-      exact: true,
-    });
-    const send = page.getByRole("button", {
-      name: pt ? "Enviar pergunta" : "Send question",
-      exact: true,
-    });
+    // Off, the page explains itself and leaves the menu: no field that cannot answer.
     await expect(
-      page
-        .getByText(pt ? "Serviço indisponível" : "Service unavailable", {
-          exact: false,
-        })
-        .first(),
+      page.getByRole("heading", {
+        name: pt
+          ? "O assistente ainda não está funcionando"
+          : "The assistant is not working yet",
+      }),
     ).toBeVisible();
-    await textbox.fill(
-      "Rascunho sintético com nome longo " + "contexto ".repeat(40),
-    );
-    await textbox.press("End");
-    await textbox.press("Shift+Enter");
-    await textbox.press("a");
-    await expect(textbox).toHaveValue(/\na$/);
-    await textbox.press("Enter");
-    await expect(send).toBeDisabled();
+    await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation").locator('a[href="/app/assistant"]'),
+    ).toHaveCount(0);
     expect(calls).toBe(0);
-    await expect(textbox).toBeFocused();
-    await expect(textbox).toHaveAttribute("maxlength", "1000");
-    const box = await textbox.boundingBox();
-    expect(box!.y).toBeGreaterThanOrEqual(48);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(height);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -91,7 +74,6 @@ export async function verifyAssistantConversation(
           .analyze()
       ).violations,
     ).toEqual([]);
-    await textbox.fill("");
     await page.screenshot({
       path: resolve(
         `test-results/assistant/empty-${locale}-${theme}-${width}.png`,
@@ -209,9 +191,9 @@ export async function verifyAssistantConversation(
     json: { error: "serviceUnavailable" },
   });
   await expect(
-    page.getByText("Service unavailable", { exact: false }).first(),
+    page.getByText("The assistant stopped answering", { exact: false }).first(),
   ).toBeVisible();
-  await expect(send).toBeDisabled();
+  await expect(send).toHaveCount(0);
   await expect(log).toContainText(
     "Synthetic question preserved after a failure",
   );
@@ -326,6 +308,11 @@ export async function verifyAssistantConversation(
   });
   await phoneContext.addCookies(await context.cookies());
   const phone = await phoneContext.newPage();
+  await phone.route("**/api/external/status", (route) =>
+    route.fulfill({
+      json: { ai: true, "open-finance": false, "market-data": false },
+    }),
+  );
   await phone.goto(`${origin}/app/assistant`);
   const phoneTextbox = phone.getByRole("textbox", {
     name: "Your question",
@@ -333,11 +320,8 @@ export async function verifyAssistantConversation(
   });
   await phoneTextbox.tap();
   await phoneTextbox.fill("Synthetic draft on touch screen");
-  await expect(
-    phone.getByText("Service unavailable", { exact: false }).first(),
-  ).toBeVisible();
   const phoneSend = phone.locator('form button[type="submit"]');
-  await expect(phoneSend).toBeDisabled();
+  await expect(phoneSend).toBeEnabled();
   const target = await phoneSend.boundingBox();
   expect(target!.width).toBeGreaterThanOrEqual(44);
   expect(target!.height).toBeGreaterThanOrEqual(44);

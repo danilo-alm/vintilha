@@ -1,4 +1,4 @@
-/** Exact decimal string in the viewer's locale, without converting it to Number. */
+/** Exact decimal string, for display, in the viewer's locale, without converting it to Number. */
 export function formatDecimal(value: string, locale: string) {
   const negative = value.startsWith("-");
   const [integer = "0", fraction = ""] = value.replace(/^-/, "").split(".");
@@ -9,7 +9,7 @@ export function formatDecimal(value: string, locale: string) {
     new Intl.NumberFormat(locale)
       .formatToParts(1.5)
       .find((part) => part.type === "decimal")?.value ?? ".";
-  return `${negative ? "-" : ""}${grouped}${fraction ? `${separator}${fraction}` : ""}`;
+  return `${negative ? "\u2212" : ""}${grouped}${fraction ? `${separator}${fraction}` : ""}`;
 }
 
 /** "1 vira 2": corporate event factors in words, as the message keys phrase them. */

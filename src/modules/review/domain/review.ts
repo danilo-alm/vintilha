@@ -51,3 +51,21 @@ export const brief = ({
   accountId,
   kind,
 });
+
+/**
+ * Which of the entries registered twice is the copy: never a conferred one, and the typed one
+ * before the one the bank sent, which a new import would bring back. Between equals, the last
+ * recorded. Null when all were conferred.
+ */
+export function duplicateCopy(entries: readonly Entry[]): string | null {
+  const typed = (entry: Entry) => Number(entry.origin.type === "manual");
+  const [copy] = entries
+    .filter((entry) => !entry.reconciliationId)
+    .sort(
+      (a, b) =>
+        typed(b) - typed(a) ||
+        b.origin.recordedAt.localeCompare(a.origin.recordedAt) ||
+        b.id.localeCompare(a.id),
+    );
+  return copy?.id ?? null;
+}

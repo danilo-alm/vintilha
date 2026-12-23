@@ -10,7 +10,6 @@ export default async function NotFound() {
       <h1 className="sr-only">{t("notFound")}</h1>
       <EmptyState
         icon={SearchX}
-        tone="neutral"
         heading="p"
         title={t("notFound")}
         description={t("notFoundHint")}

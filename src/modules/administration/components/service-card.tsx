@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
 import {
-  Bot,
   Check,
   CircleAlert,
   CircleCheck,
@@ -8,14 +7,17 @@ import {
   Database,
   HardDrive,
   KeyRound,
-  Landmark,
-  LineChart,
   ListChecks,
   Mail,
   Minus,
   Settings2,
-  type LucideIcon,
 } from "lucide-react";
+import {
+  AccountsIcon,
+  AssistantIcon,
+  InvestmentsIcon,
+  type IconComponent,
+} from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { IconTile, type Tone } from "@/components/ui/icon-tile";
@@ -26,21 +28,21 @@ import type {
   ServiceState,
 } from "../application/platform";
 
-const stateLook: Record<ServiceState, { icon: LucideIcon; tone: Tone }> = {
+const stateLook: Record<ServiceState, { icon: IconComponent; tone: Tone }> = {
   operational: { icon: CircleCheck, tone: "success" },
   unavailable: { icon: CircleAlert, tone: "danger" },
   notConfigured: { icon: Settings2, tone: "warning" },
   // Work still ahead, not a failure: it must not read as one.
   notImplemented: { icon: Construction, tone: "neutral" },
 };
-const serviceIcons: Record<ServiceId, LucideIcon> = {
+const serviceIcons: Record<ServiceId, IconComponent> = {
   database: Database,
   "object-storage": HardDrive,
   "key-provider": KeyRound,
   "job-queue": ListChecks,
-  "open-finance": Landmark,
-  "market-data": LineChart,
-  ai: Bot,
+  "open-finance": AccountsIcon,
+  "market-data": InvestmentsIcon,
+  ai: AssistantIcon,
   email: Mail,
 };
 
@@ -56,7 +58,7 @@ export function ServiceStateBadge({ state }: { state: ServiceState }) {
 }
 
 export function ServiceIcon({ id }: { id: ServiceId }) {
-  return <IconTile icon={serviceIcons[id]} tone="neutral" size="sm" />;
+  return <IconTile icon={serviceIcons[id]} size="sm" />;
 }
 
 /** Names of the variables and whether each is set. Their values never leave the server. */
@@ -79,7 +81,7 @@ export function ServiceConfiguration({
           key={variable}
           className="flex items-start justify-between gap-2 text-xs leading-4"
         >
-          <code className="min-w-0 font-mono text-[11px] leading-4 break-all">
+          <code className="min-w-0 font-mono text-xs leading-4 break-all">
             {variable}
           </code>
           <span

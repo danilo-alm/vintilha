@@ -18,23 +18,22 @@ export default function Loading() {
         ))}
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
-        <SkeletonPanel icon className="lg:col-span-2">
+        <SkeletonPanel className="lg:col-span-2">
           <SkeletonChart className="h-56" />
         </SkeletonPanel>
-        <SkeletonPanel icon flush actions={<SkeletonLink />}>
+        <SkeletonPanel flush actions={<SkeletonLink />}>
           <SkeletonRows dense count={7} />
         </SkeletonPanel>
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <SkeletonPanel
-          icon
           flush
           className="lg:col-span-2"
           actions={<SkeletonLink />}
         >
           <SkeletonRows dense count={6} />
         </SkeletonPanel>
-        <SkeletonPanel icon flush actions={<SkeletonLink />}>
+        <SkeletonPanel flush actions={<SkeletonLink />}>
           <SkeletonRows dense count={5} />
         </SkeletonPanel>
       </div>

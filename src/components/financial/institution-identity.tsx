@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
-import { Landmark } from "lucide-react";
+import { BankIcon, type IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export function institutionStyle(
@@ -23,11 +23,14 @@ export function InstitutionMark({
   accent,
   secondaryAccent,
   logo,
+  icon: Icon = BankIcon,
   size = "md",
 }: {
   accent?: string;
   secondaryAccent?: string;
   logo?: string;
+  /** What the item is, when there is no logo to show. */
+  icon?: IconComponent;
   size?: "xs" | "sm" | "md";
 }) {
   if (logo) {
@@ -56,25 +59,27 @@ export function InstitutionMark({
     <span
       aria-hidden="true"
       className={cn(
-        "relative flex shrink-0 items-center justify-center overflow-hidden border border-divider bg-background",
+        "relative flex shrink-0 items-center justify-center overflow-hidden bg-subtle",
         size === "xs" && "size-5 rounded-md",
         size === "sm" && "size-8 rounded-lg",
         size === "md" && "size-9 rounded-lg",
       )}
       style={institutionStyle(accent, secondaryAccent)}
     >
-      <Landmark
+      <Icon
         className={cn(
           "text-muted-foreground",
-          size === "xs" ? "size-3" : "size-4",
+          size === "xs" ? "size-3.5" : "size-[18px]",
         )}
       />
-      <span
-        className={cn(
-          "institution-stripe absolute inset-x-0 bottom-0",
-          size === "xs" ? "h-0.5" : "h-[3px]",
-        )}
-      />
+      {accent && (
+        <span
+          className={cn(
+            "institution-stripe absolute inset-x-0 bottom-0",
+            size === "xs" ? "h-0.5" : "h-[3px]",
+          )}
+        />
+      )}
     </span>
   );
 }
@@ -86,6 +91,7 @@ export function InstitutionIdentity({
   accent,
   secondaryAccent,
   logo,
+  icon,
   compact = false,
 }: {
   name: string;
@@ -93,6 +99,7 @@ export function InstitutionIdentity({
   accent?: string;
   secondaryAccent?: string;
   logo?: string;
+  icon?: IconComponent;
   compact?: boolean;
 }) {
   return (
@@ -101,6 +108,7 @@ export function InstitutionIdentity({
         accent={accent}
         secondaryAccent={secondaryAccent}
         logo={logo}
+        icon={icon}
         size={compact ? "sm" : "md"}
       />
       <div className="min-w-0">

@@ -1,43 +1,34 @@
+import { Columns } from "@/components/ui/columns";
 import {
   PageSkeleton,
+  SkeletonLine,
   SkeletonButton,
-  SkeletonField,
   SkeletonHeader,
+  SkeletonAreaNav,
   SkeletonPanel,
-  SkeletonSegmented,
-  SkeletonStats,
   SkeletonTable,
+  SkeletonLink,
 } from "@/components/ui/page-skeleton";
 
-/** The default tab, which builds a report from the filters above it. */
+/** The default tab, which builds a report from the filters folded in its header. */
 export default function Loading() {
   return (
     <PageSkeleton>
+      <SkeletonAreaNav widths={["w-14", "w-24", "w-24", "w-24"]} />
       <SkeletonHeader title="w-40" />
-      <SkeletonSegmented
-        className="mb-4"
-        variant="tabs"
-        widths={["w-14", "w-16", "w-20", "w-20"]}
-      />
-      <div className="mb-3 grid items-end gap-3 rounded-xl border border-divider bg-card p-3.5 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto]">
-        <SkeletonField />
-        <SkeletonField label="w-10" />
-        <SkeletonField label="w-10" />
-        <SkeletonField />
-        <SkeletonButton className="w-20" />
-      </div>
       <div className="space-y-3">
-        <SkeletonPanel actions={<SkeletonButton size="sm" className="w-28" />}>
-          <SkeletonStats count={4} className="sm:grid-cols-2 xl:grid-cols-4" />
+        <SkeletonPanel actions={<SkeletonButton className="w-28" />}>
+          <SkeletonLine className="w-56" />
+          <SkeletonLink className="mt-1 w-52 pointer-fine:min-h-8" />
         </SkeletonPanel>
-        <div className="grid gap-3 lg:grid-cols-2">
+        <Columns>
           <SkeletonPanel flush>
-            <SkeletonTable columns={2} />
+            <SkeletonTable columns={3} />
           </SkeletonPanel>
           <SkeletonPanel flush>
             <SkeletonTable columns={2} />
           </SkeletonPanel>
-        </div>
+        </Columns>
       </div>
     </PageSkeleton>
   );

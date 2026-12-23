@@ -4,7 +4,7 @@ import { checkDevelopmentStorage } from "@/adapters/storage/development";
 import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
 
 /** Every table of the financial schema must be listed here and protected by forced RLS. */
-const protectedTables = [
+export const protectedTables = [
   "account_requests",
   "accounts",
   "api_tokens",
@@ -14,6 +14,7 @@ const protectedTables = [
   "card_obligations",
   "cards",
   "data_keys",
+  "email_contents",
   "fx_rates",
   "import_batches",
   "invest_assets",
@@ -31,6 +32,7 @@ const protectedTables = [
   "networth_items",
   "notification_preferences",
   "notifications",
+  "open_finance_connections",
   "period_closings",
   "planning_budgets",
   "planning_dismissals",
@@ -44,6 +46,8 @@ const protectedTables = [
   "report_versions",
   "review_dismissals",
   "shared_expenses",
+  "sync_changes",
+  "sync_cursors",
   "personal_obligations",
   "tenants",
 ];

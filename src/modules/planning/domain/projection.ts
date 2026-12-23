@@ -1,6 +1,7 @@
 import type Decimal from "decimal.js";
 import { Money } from "@/modules/transactions/domain/ledger";
 import { splitInstallments, addMonths } from "@/modules/cards/domain/card";
+import { addDays, daysBetween } from "./calendar";
 import type { Occurrence } from "./recurrence";
 
 export interface ProjectionAccount {
@@ -143,6 +144,90 @@ export function projectCash(input: ProjectionInput): Projection {
   if (input.invoices.some((i) => i.accountId === null && inWindow(i.due)))
     limitations.push("unassignedInvoices");
   return { until: input.until, accounts, consolidated, limitations };
+}
+
+export interface FreeToSpend {
+  /** Last day covered: the eve of the next income, or the end of the window without one. */
+  until: string;
+  nextIncome: { name: string; date: string; amount: string } | null;
+  balance: string;
+  reserved: string;
+  bills: string;
+  invoices: string;
+  /** balance - reserved - bills - invoices, before any future income. */
+  amount: string;
+  /** Rounded down, so following it never spends more than there is. */
+  perDay: string | null;
+  days: number;
+  negative: boolean;
+}
+/**
+ * What is left to spend before the next income, with every part shown. No expected income enters,
+ * and an unpaid invoice counts even after its due date.
+ */
+export function freeToSpend(
+  input: Pick<
+    ProjectionInput,
+    | "today"
+    | "accounts"
+    | "occurrences"
+    | "invoices"
+    | "pending"
+    | "reservations"
+  > & { withoutIncome: string },
+): FreeToSpend | null {
+  const { today } = input;
+  const accounts = input.accounts.filter((a) => a.balance !== null);
+  if (!accounts.length) return null;
+  const ids = new Set(accounts.map((a) => a.id));
+  const next = input.occurrences
+    .filter(
+      (o) =>
+        o.kind === "income" &&
+        o.status === "expected" &&
+        o.effectiveDate > today &&
+        o.effectiveDate <= addDays(input.withoutIncome, 1),
+    )
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))[0];
+  const until = next ? addDays(next.effectiveDate, -1) : input.withoutIncome;
+  const { consolidated } = projectCash({
+    today,
+    until,
+    accounts,
+    occurrences: input.occurrences.filter((o) => o.kind === "expense"),
+    invoices: input.invoices.map((i) => ({
+      ...i,
+      due: i.due < today ? today : i.due,
+    })),
+    pending: input.pending.filter(
+      (p) => ids.has(p.accountId) && new Money(p.amount).lt(0),
+    ),
+    // A reserve kept in an account left out of this sum is already out of it.
+    reservations: input.reservations.filter(
+      (r) => r.accountId === null || ids.has(r.accountId),
+    ),
+    deductReservations: true,
+  });
+  const amount = new Money(consolidated.projected!);
+  const days = daysBetween(today, until) + 1;
+  return {
+    until,
+    nextIncome: next
+      ? { name: next.name, date: next.effectiveDate, amount: next.amount }
+      : null,
+    balance: consolidated.balance!,
+    reserved: consolidated.reserved,
+    bills: new Money(consolidated.expenses)
+      .minus(consolidated.pending)
+      .toFixed(2),
+    invoices: consolidated.invoices,
+    amount: amount.toFixed(2),
+    perDay: amount.gt(0)
+      ? amount.div(days).toDecimalPlaces(2, Money.ROUND_DOWN).toFixed(2)
+      : null,
+    days,
+    negative: amount.lt(0),
+  };
 }
 
 export type Adjustment =

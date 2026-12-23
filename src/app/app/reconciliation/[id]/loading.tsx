@@ -1,14 +1,14 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonBadge,
-  SkeletonButton,
-  SkeletonEntryList,
-  SkeletonHeader,
-  SkeletonIdentityMeta,
   SkeletonLine,
-  SkeletonSection,
+  SkeletonButton,
+  SkeletonBadge,
+  SkeletonIdentityMeta,
+  SkeletonHeader,
   SkeletonStats,
+  SkeletonSection,
+  SkeletonEntryList,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 

@@ -1,18 +1,31 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Sans } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import { cookies } from "next/headers";
+import { colors } from "@/design/tokens";
 import { visualPrivacyCookie } from "@/lib/visual-privacy";
 import { Providers } from "./providers";
 import "./globals.css";
 
 // next/font downloads at build time and self-hosts: no request reaches Google at runtime.
-const inter = Inter({
+const plex = IBM_Plex_Sans({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-plex",
 });
+
+/** `cover` exposes the safe-area insets that the bottom navigation and the drawer respect. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: colors.light.card },
+    { media: "(prefers-color-scheme: dark)", color: colors.dark.card },
+  ],
+};
 
 // The product name is invariant across languages; keep the title in the initial head.
 export const metadata: Metadata = {
@@ -30,7 +43,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir="ltr"
-      className={inter.variable}
+      className={plex.variable}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >

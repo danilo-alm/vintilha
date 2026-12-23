@@ -13,7 +13,7 @@ export default function Loading() {
     <PageSkeleton>
       <SkeletonHeader title="w-32" />
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <SkeletonPanel icon>
+        <SkeletonPanel>
           <SkeletonLine size="2xl" className="w-16" />
           <SkeletonMeter className="mt-1.5" />
           <SkeletonLine size="xs" className="mt-1.5 w-1/2" />
@@ -26,7 +26,7 @@ export default function Loading() {
       </div>
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
         {[0, 1, 2].map((item) => (
-          <SkeletonPanel key={item} icon flush>
+          <SkeletonPanel key={item} flush>
             <SkeletonRows dense count={3} />
           </SkeletonPanel>
         ))}

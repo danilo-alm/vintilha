@@ -1,3 +1,4 @@
+import { shareOfLargest, sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import { Money, type Entry } from "@/modules/transactions/domain/ledger";
 import {
@@ -40,6 +41,51 @@ export function cardPayments(
     }));
 }
 
+/**
+ * What the cards owed on a day: every invoice whose cycle had started, open ones included, with the
+ * charges and payments known by then. The only rule for card debt, today or in the past.
+ */
+export function cardDebtAt(
+  cards: readonly { invoices: readonly Invoice[] }[],
+  date: string,
+) {
+  return cards
+    .flatMap(({ invoices }) => invoices)
+    .filter((invoice) => invoice.opening <= date)
+    .reduce((sum, invoice) => {
+      const charged = invoice.items
+        .filter(
+          (item) => invoice.closing <= date || !item.date || item.date <= date,
+        )
+        .reduce((total, item) => total.plus(item.amount), new Money(0));
+      const owed = invoice.payments
+        .filter((payment) => payment.date <= date)
+        .reduce((left, payment) => left.minus(payment.amount), charged);
+      return owed.gt(0) ? sum.plus(owed) : sum;
+    }, new Money(0))
+    .toFixed(2);
+}
+
+const isPending = (invoice: Pick<Invoice, "status">) =>
+  ["closed", "overdue", "partial"].includes(invoice.status);
+
+/** The estimated limit with the size of what takes it: owed now, the open cycle and the rest. */
+function cardLimit(card: CardsState["cards"][number], invoices: Invoice[]) {
+  const limit = limitEstimate(card, invoices);
+  if (!limit) return null;
+  const pending = pendingOutstanding(invoices.filter(isPending));
+  const open = pendingOutstanding(
+    invoices.filter((item) => item.status === "open"),
+  );
+  const future = new Money(limit.used).minus(pending).minus(open).toFixed(2);
+  return {
+    ...limit,
+    /** Percent of the limit in use, for the state of the bar. */
+    usedShare: sharesOf({ used: limit.used }, limit.limit).used,
+    shares: sharesOf({ pending, open, future }, limit.limit),
+  };
+}
+
 /** Each card with its open invoice, the ones still owed, its limit and next due date. */
 export function cardOverview(
   state: CardsState,
@@ -55,14 +101,12 @@ export function cardOverview(
       state.obligations,
     );
     const open = invoices.find((item) => item.status === "open") ?? null;
-    const pending = invoices.filter((item) =>
-      ["closed", "overdue", "partial"].includes(item.status),
-    );
+    const pending = invoices.filter(isPending);
     return {
       card,
       open,
       pending,
-      limit: limitEstimate(card, invoices),
+      limit: cardLimit(card, invoices),
       nextDue: pending.map((item) => item.due).sort()[0] ?? open?.due ?? null,
     };
   });
@@ -82,12 +126,25 @@ export interface CardsCollectionItem {
   > & { brand: CardsState["cards"][number]["brand"] | null };
   open: Pick<Invoice, "closing" | "total"> | null;
   pending: Pick<Invoice, "outstanding">[];
-  limit: NonNullable<ReturnType<typeof limitEstimate>> | null;
+  limit: ReturnType<typeof cardLimit>;
+  /** What is still owed on closed invoices, and whether some of it is past due. */
+  toPay: string;
+  overdue: boolean;
   nextDue: string | null;
 }
 export interface CardsCollection {
   overview: CardsCollectionItem[];
+  /** The cards in use together: what to pay now, by when, and what is still open. */
+  due: {
+    toPay: string;
+    open: string;
+    nextDue: string | null;
+    /** Whether `nextDue`, the oldest of them, has already passed. */
+    overdue: boolean;
+  };
   views: MonthViews;
+  /** Sizes of the three month views against the largest of them. */
+  viewShares: Record<"consumption" | "commitments" | "cash", number>;
   obligationTotal: string | null;
 }
 
@@ -114,6 +171,8 @@ export function cardsCollection(
       open: open ? { closing: open.closing, total: open.total } : null,
       pending: pending.map((invoice) => ({ outstanding: invoice.outstanding })),
       limit,
+      toPay: pendingOutstanding(pending),
+      overdue: pending.some((item) => item.status === "overdue"),
       nextDue,
     }),
   );
@@ -139,7 +198,33 @@ export function cardsCollection(
         .reduce((sum, item) => sum.plus(item.amount), new Money(0))
         .toFixed(2)
     : null;
-  return { overview, views, obligationTotal };
+  const active = overview.filter((item) => !item.card.archived);
+  const owing = active.filter((item) => item.pending.length > 0);
+  const shareOf = shareOfLargest([
+    { amount: views.consumption.total },
+    { amount: views.commitments.total },
+    { amount: views.cash.total },
+  ]);
+  return {
+    overview,
+    due: {
+      toPay: pendingOutstanding(owing.flatMap((item) => item.pending)),
+      open: pendingOutstanding(
+        active.flatMap(({ open }) =>
+          open ? [{ outstanding: open.total }] : [],
+        ),
+      ),
+      nextDue: owing.map((item) => item.nextDue!).sort()[0] ?? null,
+      overdue: owing.some((item) => item.overdue),
+    },
+    views,
+    viewShares: {
+      consumption: shareOf(views.consumption.total),
+      commitments: shareOf(views.commitments.total),
+      cash: shareOf(views.cash.total),
+    },
+    obligationTotal,
+  };
 }
 
 /** Invoices for one card, newest cycle first, with its charges and obligations. */
@@ -164,7 +249,8 @@ export function cardInvoices(
   return {
     card,
     invoices,
-    limit: limitEstimate(card, invoices),
+    limit: cardLimit(card, invoices),
+    current: currentInvoice(invoices)?.cycle ?? null,
     charges,
     obligations: state.obligations
       .filter((item) => item.cardId === cardId)
@@ -225,6 +311,19 @@ export function pendingOutstanding(
     .toFixed(2);
 }
 
+/** The invoice a card is about today: the first one to pay or, with none owed, the open one. */
+export function currentInvoice<
+  I extends Pick<Invoice, "status" | "due" | "outstanding">,
+>(invoices: readonly I[]) {
+  return (
+    invoices
+      .filter((item) => isPending(item) && new Money(item.outstanding).gt(0))
+      .sort((a, b) => a.due.localeCompare(b.due))[0] ??
+    invoices.find((item) => item.status === "open") ??
+    null
+  );
+}
+
 const sumOf = (items: readonly ScheduledItem[]) =>
   items.reduce((sum, item) => sum.plus(item.amount), new Money(0));
 
@@ -256,6 +355,23 @@ export function chargeRefunds(
   return {
     refunded: refunded.toFixed(2),
     remaining: new Money(charge.amount).minus(refunded).toFixed(2),
+  };
+}
+
+/** Installments of a purchase that sit in invoices not fully paid yet. */
+export function installmentsLeft(
+  items: readonly Pick<ScheduledItem, "cycle" | "amount">[],
+  invoices: readonly Pick<Invoice, "cycle" | "status">[],
+) {
+  const paid = new Set(
+    invoices.filter((i) => i.status === "paid").map((i) => i.cycle),
+  );
+  const left = items.filter((item) => !paid.has(item.cycle));
+  return {
+    count: left.length,
+    amount: left
+      .reduce((sum, item) => sum.plus(item.amount), new Money(0))
+      .toFixed(2),
   };
 }
 
@@ -357,6 +473,7 @@ export function cardDetailPage(
         paid,
         outstanding,
         items,
+        paidShare: sharesOf({ paid }, total).paid,
         payments: payments.map(({ entryId, date, amount }) => ({
           entryId,
           date,
@@ -365,6 +482,7 @@ export function cardDetailPage(
       }),
     ),
     limit: view.limit,
+    current: view.current,
     charges: view.charges.map(({ requestId, externalId, ...charge }) => {
       void requestId;
       void externalId;
@@ -379,5 +497,23 @@ export function cardDetailPage(
     categories: labels
       .filter((label) => label.type === "category")
       .map(({ id, name }) => ({ id, name })),
+  };
+}
+
+/**
+ * The invoices that still ask for something, in the order in which they ask: the ones already
+ * closed, by due date, and then the one that is still receiving purchases.
+ */
+export function openInvoices<
+  T extends { status: Invoice["status"]; due: string },
+>(invoices: readonly T[]) {
+  const asking = invoices.filter(
+    ({ status }) => status !== "future" && status !== "paid",
+  );
+  return {
+    toPay: asking
+      .filter(({ status }) => status !== "open")
+      .sort((a, b) => a.due.localeCompare(b.due)),
+    open: asking.filter(({ status }) => status === "open"),
   };
 }

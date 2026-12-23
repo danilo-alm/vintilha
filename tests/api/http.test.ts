@@ -19,13 +19,14 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => `[${key}]`,
 }));
 
-import { json, readJson } from "@/entrypoints/http";
+import { noLimits } from "@/modules/limits/limits";
+import { failureResponse, json, readJson } from "@/entrypoints/http";
 import {
   privateAccount,
   privateEntry,
   privatePage,
 } from "@/entrypoints/application";
-import { failureResponse, identityPage } from "@/entrypoints/identity";
+import { identityPage } from "@/entrypoints/identity";
 import {
   fileResponse,
   reportToCsv,
@@ -197,6 +198,7 @@ describe("private page guard", () => {
     authorize.mockResolvedValue({});
     get.mockResolvedValue({ id: "item" });
     compose.mockResolvedValue({
+      limits: noLimits,
       access: { identity, authorize },
       accounts: { get },
       ledger: { get },

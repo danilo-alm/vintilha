@@ -4,6 +4,7 @@ import { ApplicationFailure } from "@/modules/access/application/access";
 const compose = vi.hoisted(() => vi.fn());
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
 vi.mock("server-only", () => ({}));
+import { noLimits } from "@/modules/limits/limits";
 import { GET, POST } from "@/app/api/admin/email/route";
 
 const origin = "http://localhost:3000";
@@ -20,6 +21,7 @@ function app(administrator = vi.fn(async () => ({}))) {
     emailCommand: vi.fn(async () => ({ changed: 1 })),
   };
   compose.mockResolvedValue({
+    limits: noLimits,
     access: { administrator, identity: vi.fn() },
     administration,
   });

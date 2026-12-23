@@ -435,6 +435,7 @@ export function OperationForm({
               error={invalid("grossTotal")}
             >
               <MoneyInput
+                currency="BRL"
                 value={values.grossTotal}
                 onValueChange={(value) => set("grossTotal", value)}
               />
@@ -451,6 +452,7 @@ export function OperationForm({
               error={invalid("unitPrice")}
             >
               <Input
+                currency="BRL"
                 inputMode="decimal"
                 value={displayedUnit}
                 onChange={(e) => {
@@ -471,6 +473,7 @@ export function OperationForm({
             error={invalid("costs")}
           >
             <MoneyInput
+              currency="BRL"
               value={values.costs}
               onValueChange={(value) => set("costs", value)}
             />

@@ -21,7 +21,7 @@ describe("signing in", () => {
     const { page } = await signedIn();
     await page.goto(`${e2e().origin}/login`);
     await ui(page).toHaveURL(/\/app$/u);
-    await ui(page.getByRole("heading", { level: 1 })).toHaveText("Visão geral");
+    await ui(page.getByRole("heading", { level: 1 })).toHaveText("Início");
     await ui(
       page.getByRole("button", { name: "Entrar", exact: true }),
     ).toHaveCount(0);
@@ -50,7 +50,7 @@ describe("signing in", () => {
     expect(handoff.status()).toBe(303);
     expect(handoff.headers()["content-type"]).toBeUndefined();
     await ui(page).toHaveURL(/\/app$/);
-    await ui(page.getByRole("heading", { level: 1 })).toHaveText("Visão geral");
+    await ui(page.getByRole("heading", { level: 1 })).toHaveText("Início");
   });
   it("gives one generic answer to a wrong password", async () => {
     const person = await newPerson();
@@ -146,8 +146,10 @@ describe("signing out", () => {
     await ui(page).toHaveURL(/\/login$/);
     await page.goto(origin);
     await ui(
-      page.getByRole("link", { name: "Sign in", exact: true }),
-    ).toHaveCount(3);
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Sign in", exact: true }),
+    ).toBeVisible();
     await ui(
       page.getByRole("link", { name: "Open my workspace", exact: true }),
     ).toHaveCount(0);
@@ -197,8 +199,10 @@ describe("signing out", () => {
     await context.addCookies(issued);
     await page.goto(origin);
     await ui(
-      page.getByRole("link", { name: "Sign in", exact: true }),
-    ).toHaveCount(3);
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Sign in", exact: true }),
+    ).toBeVisible();
     await ui(
       page.getByRole("link", { name: "Open my workspace", exact: true }),
     ).toHaveCount(0);

@@ -2,7 +2,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ChartBar, EyeOff, type LucideIcon } from "lucide-react";
+import { withMinusSign } from "@/lib/format-money";
+import { EyeOff } from "lucide-react";
+import { ResultIcon, type IconComponent } from "@/components/icons";
 import {
   Bar,
   BarChart,
@@ -16,21 +18,29 @@ import {
 } from "recharts";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { Badge } from "@/components/ui/badge";
+import {
+  bandAxis,
+  chartMargin,
+  lineAxis,
+  valueAxis,
+} from "@/components/ui/chart-axis";
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table-frame";
+import { chartMonth } from "@/lib/chart-month";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
   formatMoney,
   MoneyValue,
 } from "@/modules/transactions/components/money-value";
 
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
+/** What each flow is called when it is a total of the accounts. */
+const nameOf = { income: "income", expense: "expenseTotal" } as const;
 const tooltipStyle = {
   background: "var(--card)",
   border: "1px solid var(--divider)",
-  borderRadius: 8,
+  borderRadius: "var(--radius-lg)",
   color: "var(--foreground)",
   fontSize: 12,
 };
@@ -43,7 +53,7 @@ function ChartNote({
   note,
   height,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   note?: string;
   height: string;
@@ -53,7 +63,7 @@ function ChartNote({
       role="status"
       className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-divider px-3 text-center ${height}`}
     >
-      <IconTile icon={icon} tone="neutral" size="sm" />
+      <IconTile icon={icon} size="sm" />
       <p className="text-[13px] font-medium">{title}</p>
       {note && (
         <p className="max-w-xs text-xs leading-4 text-muted-foreground">
@@ -67,10 +77,12 @@ function ChartNote({
 function useCompact() {
   const locale = useLocale();
   return (value: number) =>
-    new Intl.NumberFormat(locale, {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(value);
+    withMinusSign(
+      new Intl.NumberFormat(locale, {
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }).format(value),
+    );
 }
 
 function ChartBox({
@@ -108,15 +120,9 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
   const charts = useTranslations("FunctionalUI");
   const flow = useTranslations("LedgerFlow");
   const locale = useLocale();
-  const format = useFormatter();
   const { hidden } = useFinancialPrivacy();
   const tick = useCompact();
-  const monthName = (month: string) =>
-    format.dateTime(new Date(`${month}-15T12:00:00Z`), {
-      month: "short",
-      year: "2-digit",
-      timeZone: "UTC",
-    });
+  const monthName = (month: string) => chartMonth(locale, month);
   if (hidden)
     return (
       <ChartNote icon={EyeOff} title={charts("chartsHidden")} height="h-44" />
@@ -124,7 +130,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
   if (!points.length)
     return (
       <ChartNote
-        icon={ChartBar}
+        icon={ResultIcon}
         title={charts("noMonthlyTitle")}
         note={charts("noMonthlyData")}
         height="h-44"
@@ -150,22 +156,11 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
             accessibilityLayer={false}
             barCategoryGap="28%"
             barGap={2}
-            margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
+            margin={chartMargin}
           >
             <CartesianGrid stroke="var(--divider)" vertical={false} />
-            <XAxis
-              dataKey="label"
-              tick={tickStyle}
-              tickLine={false}
-              axisLine={{ stroke: "var(--divider)" }}
-            />
-            <YAxis
-              width={52}
-              tickFormatter={tick}
-              tick={tickStyle}
-              tickLine={false}
-              axisLine={false}
-            />
+            <XAxis dataKey="label" {...bandAxis} />
+            <YAxis {...valueAxis} tickFormatter={tick} />
             <Tooltip
               contentStyle={tooltipStyle}
               cursor={{ fill: "var(--subtle)" }}
@@ -173,7 +168,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
                 const point = item.payload as MonthPoint;
                 const key =
                   item.dataKey === "incomePlot" ? "income" : "expense";
-                return [formatMoney(point[key], locale), flow(key)];
+                return [formatMoney(point[key], locale), flow(nameOf[key])];
               }}
             />
             <Bar
@@ -186,7 +181,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
             />
             <Bar
               dataKey="expensePlot"
-              name={flow("expense")}
+              name={flow("expenseTotal")}
               fill="var(--chart-expense)"
               radius={[4, 4, 0, 0]}
               maxBarSize={28}
@@ -206,7 +201,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
                   {flow("income")}
                 </th>
                 <th scope="col" className="num">
-                  {flow("expense")}
+                  {flow("expenseTotal")}
                 </th>
               </tr>
             </thead>
@@ -227,7 +222,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
                             href={href}
                             aria-label={charts("openMonth", {
                               month: monthName(point.month),
-                              kind: flow(kind),
+                              kind: flow(nameOf[kind]),
                             })}
                           >
                             <MoneyValue value={point[kind]} />
@@ -262,48 +257,40 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
   const format = useFormatter();
   const { hidden } = useFinancialPrivacy();
   const tick = useCompact();
-  const label = (date: string, style: "short" | "long" = "short") =>
+  const longMonth = (date: string) =>
     format.dateTime(new Date(`${date}T12:00:00Z`), {
-      month: style,
-      year: style === "short" ? "2-digit" : "numeric",
+      month: "long",
+      year: "numeric",
       timeZone: "UTC",
     });
   const anyLimited = points.some((point) => point.limited);
   const data = points.map((point) => ({
     ...point,
-    label: label(point.date),
+    label: chartMonth(locale, point.date),
     plot: Number(point.total),
   }));
   return (
     <>
       {hidden ? (
-        <ChartNote icon={EyeOff} title={charts("chartsHidden")} height="h-36" />
+        <ChartNote icon={EyeOff} title={charts("chartsHidden")} height="h-44" />
       ) : (
-        <ChartBox height="h-36" name="overview-net-worth">
+        <ChartBox height="h-44" name="overview-net-worth">
           <ResponsiveContainer
             width="100%"
             height="100%"
             minWidth={0}
-            initialDimension={{ width: 400, height: 144 }}
+            initialDimension={{ width: 400, height: 176 }}
           >
             <LineChart
               data={data}
               accessibilityLayer={false}
-              margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              margin={chartMargin}
             >
               <CartesianGrid stroke="var(--divider)" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={tickStyle}
-                tickLine={false}
-                axisLine={{ stroke: "var(--divider)" }}
-              />
+              <XAxis dataKey="label" {...lineAxis} />
               <YAxis
-                width={52}
+                {...valueAxis}
                 tickFormatter={tick}
-                tick={tickStyle}
-                tickLine={false}
-                axisLine={false}
                 domain={["auto", "auto"]}
               />
               <Tooltip
@@ -343,19 +330,10 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
           </ResponsiveContainer>
         </ChartBox>
       )}
-      {anyLimited && (
-        <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 size-2.5 shrink-0 rounded-full border-2 border-[var(--chart-category)] bg-card"
-          />
-          {t("netWorthLimitedNote")}
-        </p>
-      )}
       <Disclosure summary={charts("chartValues")} className="mt-2">
-        <TableFrame label={t("netWorth")}>
+        <TableFrame label={t("netWorthTitle")}>
           <table className="data-table">
-            <caption className="sr-only">{t("netWorth")}</caption>
+            <caption className="sr-only">{t("netWorthTitle")}</caption>
             <thead>
               <tr>
                 <th scope="col">{charts("month")}</th>
@@ -369,7 +347,7 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
                 <tr key={point.date}>
                   <th scope="row">
                     <span className="flex flex-wrap items-center gap-1.5">
-                      {label(point.date, "long")}
+                      {longMonth(point.date)}
                       {point.limited && (
                         <Badge tone="warning">{t("limitedBadge")}</Badge>
                       )}
@@ -384,6 +362,15 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
           </table>
         </TableFrame>
       </Disclosure>
+      {anyLimited && (
+        <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className="mt-0.5 size-2.5 shrink-0 rounded-full border-2 border-[var(--chart-category)] bg-card"
+          />
+          {t("netWorthLimitedNote")}
+        </p>
+      )}
     </>
   );
 }

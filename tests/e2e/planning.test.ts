@@ -34,13 +34,14 @@ it("computes the planning home and its five screens from synced entities, readin
   await page.getByRole("link", { name: "Envelopes", exact: true }).click();
   await ui(page).toHaveURL(/\/envelopes/u);
   await page.locator('a[href="/app/planning/goals"]').click();
-  await heading("Goals and reserve").toBeVisible();
+  await heading("Goals").toBeVisible();
   await page.locator('a[href="/app/planning/projection"]').click();
-  await heading("Projection and scenarios").toBeVisible();
+  await heading("Projection").toBeVisible();
+  await page.getByText("Change date or reserves", { exact: true }).click();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await ui(page).toHaveURL(/until=/u);
   await page.locator('a[href="/app/planning/agenda"]').click();
-  await heading("Agenda and recurrences").toBeVisible();
+  await heading("Calendar").toBeVisible();
   await page.getByRole("link", { name: "Summary", exact: true }).click();
   await heading("Planning").toBeVisible();
 
@@ -57,9 +58,7 @@ describe("goals", () => {
     await page.getByRole("button", { name: "New goal", exact: true }).click();
     await page.getByLabel("Name", { exact: true }).fill("Meta sintética");
     await page.getByLabel("Target amount", { exact: true }).fill("120000");
-    await page
-      .getByRole("button", { name: "Create goal", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Save goal", exact: true }).click();
     await ui(
       page.getByRole("heading", { name: "Meta sintética", exact: true }),
     ).toBeVisible();

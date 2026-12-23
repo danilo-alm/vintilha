@@ -3,18 +3,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
-  CalendarClock,
   Check,
   CircleDot,
   FileDown,
   FileWarning,
   ListChecks,
-  Scale,
   SearchCheck,
   TrendingDown,
-  Wallet,
-  type LucideIcon,
 } from "lucide-react";
+import {
+  AccountsIcon,
+  AgendaIcon,
+  BalanceIcon,
+  type IconComponent,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { IconTile } from "@/components/ui/icon-tile";
@@ -36,14 +38,14 @@ export interface NotificationView {
   href: string;
   read: boolean;
 }
-const icons: Record<NotificationType, LucideIcon> = {
-  "due-soon": CalendarClock,
-  budget: Wallet,
+const icons: Record<NotificationType, IconComponent> = {
+  "due-soon": AgendaIcon,
+  budget: AccountsIcon,
   "projected-shortfall": TrendingDown,
   "suspicious-charge": SearchCheck,
   "review-pending": ListChecks,
   "import-incomplete": FileWarning,
-  "balance-difference": Scale,
+  "balance-difference": BalanceIcon,
   "report-pdf-ready": FileDown,
 };
 const review = "/app/notifications";
@@ -123,6 +125,7 @@ export function NotificationCard({ item }: { item: NotificationView }) {
           )}
           <Link
             href={item.href}
+            title={item.title}
             onClick={() => {
               // Opening counts as reading; navigation does not wait for it.
               if (!item.read)
@@ -141,7 +144,7 @@ export function NotificationCard({ item }: { item: NotificationView }) {
                   .catch(() => undefined);
             }}
             className={cn(
-              "min-w-0 text-[13px] leading-5 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-xl hover:underline",
+              "min-w-0 truncate text-[13px] leading-5 after:absolute after:inset-0 after:rounded-xl hover:underline",
               item.read ? "font-medium" : "font-semibold",
             )}
           >
@@ -151,12 +154,13 @@ export function NotificationCard({ item }: { item: NotificationView }) {
             {item.title}
           </Link>
         </div>
-        <p className="mt-0.5 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+        <p
+          className="mt-0.5 truncate text-xs leading-4 text-muted-foreground"
+          title={item.body}
+        >
           {item.body}
         </p>
-        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-          {item.when}
-        </p>
+        <p className="text-xs leading-4 text-muted-foreground">{item.when}</p>
         <MutationError error={error} reviewHref={review} />
       </div>
       {!item.read && (

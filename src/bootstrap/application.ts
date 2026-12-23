@@ -12,6 +12,9 @@ import { financialServices } from "./financial-services";
 import { objectStorageApplication } from "./storage";
 import { composeOpenFinance } from "./open-finance";
 import { composeMarketData } from "./market-data";
+import { composeLimits } from "./limits";
+import { registrationOpen } from "./runtime-config";
+import { Registration } from "@/modules/access/application/registration";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import { createIdentityAuth } from "@/adapters/identity/better-auth";
 import { BetterAuthAccess } from "@/adapters/identity/access";
@@ -109,43 +112,40 @@ async function composeApplication() {
   };
   const storage = objectStorageApplication();
   const now = () => new Date().toISOString();
+  const accounts = new PostgresAdministration(store);
   return {
     ...services,
     openFinance: finance.service,
     auth,
     access,
+    limits: composeLimits(config.AUTH_SECRET),
     fullExport: new FullExport(access, repositories, now),
-    administration: new Administration(
-      access,
-      new PostgresAdministration(store),
-      {
-        probes: [
-          new DatabaseProbe(identityPool, process.env),
-          new ObjectStorageProbe(storage, process.env),
-          new KeyProviderProbe(
-            encryption,
-            keyProvider,
-            config.INSTALLATION_ID,
-            process.env,
-          ),
-          new JobQueueProbe(identityPool),
-          new ConnectorProbe(finance.connector, process.env),
-          new ConnectorProbe(marketData, process.env),
-          new ConnectorProbe(unavailableConnectors.ai, process.env),
-          new EmailServiceProbe(identityPool),
-        ],
-        facts: {
-          version: packageManifest.version,
-          environment: process.env.NODE_ENV ?? "development",
-          runtime: `Node.js ${process.versions.node}`,
-          startedAt: new Date(
-            Date.now() - process.uptime() * 1000,
-          ).toISOString(),
+    registration: new Registration(accounts, registrationOpen(process.env)),
+    administration: new Administration(access, accounts, {
+      probes: [
+        new DatabaseProbe(identityPool, process.env),
+        new ObjectStorageProbe(storage, process.env),
+        new KeyProviderProbe(
+          encryption,
           keyProvider,
-        },
-        objects: storage,
+          config.INSTALLATION_ID,
+          process.env,
+        ),
+        new JobQueueProbe(identityPool),
+        new ConnectorProbe(finance.connector, process.env),
+        new ConnectorProbe(marketData, process.env),
+        new ConnectorProbe(unavailableConnectors.ai, process.env),
+        new EmailServiceProbe(identityPool),
+      ],
+      facts: {
+        version: packageManifest.version,
+        environment: process.env.NODE_ENV ?? "development",
+        runtime: `Node.js ${process.versions.node}`,
+        startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+        keyProvider,
       },
-    ),
+      objects: storage,
+    }),
     reportFiles: new ReportFiles(
       access,
       new PostgresReportFiles(database),
@@ -181,12 +181,12 @@ async function composeApplication() {
   };
 }
 const runtime = globalThis as typeof globalThis & {
-  vintilhaPersistentApplicationV5?: ReturnType<typeof composeApplication>;
+  vintilhaPersistentApplicationV6?: ReturnType<typeof composeApplication>;
 };
 export function application() {
-  return (runtime.vintilhaPersistentApplicationV5 ??=
+  return (runtime.vintilhaPersistentApplicationV6 ??=
     composeApplication().catch(() => {
-      delete runtime.vintilhaPersistentApplicationV5;
+      delete runtime.vintilhaPersistentApplicationV6;
       throw new Error("Private application unavailable");
     }));
 }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -7,140 +8,101 @@ html {
   scrollbar-gutter: stable;
 }
 
-/* Palette B: approved sRGB tokens. Layout/type/radius remain a scaffold proposal. */
-:root {
-  color-scheme: light;
-  --background: #f8fafc;
-  --card: #ffffff;
-  --foreground: #0f172a;
-  --muted-foreground: #475569;
-  --input: #64748b;
-  --primary: #6d28d9;
-  --action-hover: #5b21b6;
-  --action-pressed: #4c1d95;
-  --primary-foreground: #ffffff;
-  --ring: #6d28d9;
-  --success: #166534;
-  --warning: #92400e;
-  --danger: #b91c1c;
-  --info: #075985;
-  --on-fill: #ffffff;
-  /* Decorative separators, never the sole boundary of a control. */
-  --divider: #e2e8f0;
-  --scrollbar-thumb: #7d899b;
-  --scrollbar-thumb-hover: #64748b;
-  /* D-37: neutral layers, tinted state fills and accents around the approved palette B. */
-  --subtle: #f1f5f9;
-  --skeleton: #e8edf4;
-  --skeleton-highlight: #f6f8fb;
-  --primary-soft: #f3efff;
-  --success-soft: #e8f6ee;
-  --warning-soft: #fdf2e0;
-  --danger-soft: #fdeded;
-  --info-soft: #e5f3fa;
-  --teal: #0f766e;
-  --teal-soft: #e0f5f2;
-  --rose: #be185d;
-  --rose-soft: #fdeaf2;
-  --amber: #b45309;
-  --amber-soft: #fdf2e0;
-  --sky: #0369a1;
-  --sky-soft: #e5f3fa;
-  /* Validated with the dataviz palette script; the 6-8 CVD band relies on legend and table. */
-  --chart-income: #0d9488;
-  --chart-expense: #e0527a;
-  --chart-category: #6d28d9;
-  /* Audit categories on the admin chart: validated together; the 6-8 CVD band relies on legend and table. */
-  --chart-audit-accounts: #6d28d9;
-  --chart-audit-security: #e0527a;
-  --chart-audit-access: #0d9488;
-}
-
-.dark {
-  color-scheme: dark;
-  --background: #0f172a;
-  --card: #1e293b;
-  --foreground: #f8fafc;
-  --muted-foreground: #cbd5e1;
-  --input: #94a3b8;
-  --primary: #c4b5fd;
-  --action-hover: #ddd6fe;
-  --action-pressed: #a78bfa;
-  --primary-foreground: #0f172a;
-  --ring: #c4b5fd;
-  --success: #86efac;
-  --warning: #fcd34d;
-  --danger: #fca5a5;
-  --info: #7dd3fc;
-  --on-fill: #0f172a;
-  --divider: #334155;
-  --scrollbar-thumb: #718198;
-  --scrollbar-thumb-hover: #94a3b8;
-  --subtle: #273449;
-  --skeleton: #2a384e;
-  --skeleton-highlight: #3a4a63;
-  --primary-soft: rgb(196 181 253 / 0.14);
-  --success-soft: rgb(134 239 172 / 0.12);
-  --warning-soft: rgb(252 211 77 / 0.12);
-  --danger-soft: rgb(252 165 165 / 0.13);
-  --info-soft: rgb(125 211 252 / 0.12);
-  --teal: #5eead4;
-  --teal-soft: rgb(94 234 212 / 0.12);
-  --rose: #f9a8d4;
-  --rose-soft: rgb(249 168 212 / 0.12);
-  --amber: #fcd34d;
-  --amber-soft: rgb(252 211 77 / 0.12);
-  --sky: #7dd3fc;
-  --sky-soft: rgb(125 211 252 / 0.12);
-  --chart-income: #14a89a;
-  --chart-expense: #d9446f;
-  --chart-category: #a78bfa;
-  --chart-audit-accounts: #8b5cf6;
-  --chart-audit-security: #d9446f;
-  --chart-audit-access: #14a89a;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-card: var(--card);
   --color-card-foreground: var(--foreground);
-  --color-foreground: var(--foreground);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-input: var(--input);
   --color-border: var(--input);
-  --color-divider: var(--divider);
-  --color-primary: var(--primary);
-  --color-action-hover: var(--action-hover);
-  --color-action-pressed: var(--action-pressed);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-ring: var(--ring);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-danger: var(--danger);
-  --color-info: var(--info);
-  --color-on-fill: var(--on-fill);
-  --color-subtle: var(--subtle);
-  --color-primary-soft: var(--primary-soft);
-  --color-success-soft: var(--success-soft);
-  --color-warning-soft: var(--warning-soft);
-  --color-danger-soft: var(--danger-soft);
-  --color-info-soft: var(--info-soft);
-  --color-teal: var(--teal);
-  --color-teal-soft: var(--teal-soft);
-  --color-rose: var(--rose);
-  --color-rose-soft: var(--rose-soft);
-  --color-amber: var(--amber);
-  --color-amber-soft: var(--amber-soft);
-  --color-sky: var(--sky);
-  --color-sky-soft: var(--sky-soft);
+  --color-on-fill: var(--primary-foreground);
+  --tracking-tight: -0.012em;
   --font-sans:
-    var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    var(--font-plex), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root {
+  /* What the fixed bottom navigation covers; zero where there is none. */
+  --bottom-bar: 0px;
+}
+@media (max-width: 63.999rem) {
+  :root:has([data-bottom-navigation]) {
+    --bottom-bar: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The night surface (see `night` in src/design/tokens.ts): its tokens change with the class, and
+   the text has to take the new ink because color is inherited already resolved. */
+.night,
+.night-narrow {
+  color: var(--foreground);
+}
+/* The navigation marks the current place on its own surface. */
+.night ::selection {
+  background: var(--primary);
+}
+
+/* Rows of a card. The hairline between them stops before the edge of the card, or the lines would
+   draw the frame that the card does not have. It is a background so that it takes no layout. */
+@utility row-line {
+  background-image: linear-gradient(var(--divider), var(--divider));
+  background-position: top center;
+  background-size: calc(100% - 2 * var(--row-inset, 1rem)) 1px;
+  background-repeat: no-repeat;
+  @media (forced-colors: active) {
+    border-top: 1px solid;
+  }
+}
+@utility rows {
+  & > :not(:first-child) {
+    @apply row-line;
+  }
+}
+
+/* More contrast (`data-contrast`, src/lib/contrast.ts): a bar shows where it ends and the focus
+   ring doubles. The colors are tokens. */
+[data-contrast="more"] {
+  [data-track] {
+    box-shadow: 0 0 0 1px var(--outline);
+  }
+  :focus-visible,
+  :has(a:focus-visible) {
+    outline-width: 4px;
+  }
+}
+
+/* The system's colors erase every background: bars keep theirs, because the size is the meaning. */
+@media (forced-colors: active) {
+  [data-track],
+  [data-track] * {
+    forced-color-adjust: none;
+  }
+  [data-track] {
+    border: 1px solid CanvasText;
+  }
+  /* What only a background showed: the shape of a button and the current item of a set. */
+  [data-slot="button"]:not([data-variant="ghost"]) {
+    border: 1px solid;
+  }
+  [aria-current]:not([aria-current="false"]),
+  [aria-selected="true"],
+  [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* An icon follows its text, and the brand shows on whatever the system paints behind it. */
+  svg {
+    color: inherit;
+  }
+  [data-brand] {
+    padding: 0.25rem;
+    border-radius: 0.25rem;
+    background: var(--background);
+    forced-color-adjust: none;
+  }
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    scroll-padding-top: 1.5rem;
+    scroll-padding-top: 4rem;
+    scroll-padding-bottom: calc(var(--bottom-bar) + 1rem);
   }
   body {
     margin: 0;
@@ -149,6 +111,8 @@ html {
     font-family: var(--font-sans);
     font-size: 0.875rem;
     line-height: 1.45;
+    /* `viewport-fit=cover`: in landscape the notch takes from the sides. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     -webkit-font-smoothing: antialiased;
   }
   /* Keep headings and short copy from leaving a single word on the last line. */
@@ -177,8 +141,8 @@ html {
     overflow: auto;
   }
   :focus-visible {
-    outline: 3px solid var(--ring);
-    outline-offset: 4px;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   /* Surfaces and notices take focus only by script, so that a screen reader follows them. Nobody
      can Tab to them, and browsers disagree on when script focus counts as visible (WebKit on any
@@ -269,12 +233,17 @@ html body[data-scroll-locked] {
   }
 }
 
-/* A metric's value shrinks with its tile instead of breaking a number across lines. */
+/* A metric's value shrinks with its tile instead of breaking a number across lines. `data-main`
+   marks the one number the page exists to answer. */
 .metric-card {
   container-type: inline-size;
 }
 .metric-value {
   font-size: clamp(0.875rem, 14cqi, 1.25rem);
+}
+[data-main] > .metric-value {
+  font-size: clamp(1.125rem, 14cqi, 1.75rem);
+  line-height: 2.25rem;
 }
 .metric-value .money {
   white-space: normal;
@@ -282,6 +251,16 @@ html body[data-scroll-locked] {
 }
 .metric-value .money wbr {
   display: inline;
+}
+/* Amounts from a million up (`data-long`, set by Amount) keep their digits together: the type
+   shrinks a step in a tile, and a narrow grid of figures goes from three columns to two. */
+.metric-card:not([data-main]) > .metric-value:has([data-long]) {
+  font-size: clamp(0.875rem, 11.5cqi, 1.25rem);
+}
+@media (max-width: 39.99rem) {
+  [data-slot="stat-grid"].grid-cols-3:has([data-long]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* Two metric tiles do not fit legibly side by side on the narrowest phones. */
 @media (max-width: 22.4rem) {
@@ -291,6 +270,15 @@ html body[data-scroll-locked] {
   .grid-cols-2:has(> .metric-card) > .col-span-2 {
     grid-column: auto;
   }
+}
+
+/* Expected but not yet spent: the color of its part, hatched so that it does not depend on hue. */
+.share-planned {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--card) 0 2px,
+    transparent 2px 5px
+  );
 }
 
 .money {
@@ -317,6 +305,20 @@ html body[data-scroll-locked] {
     #000 calc(100% - 2rem),
     transparent
   );
+}
+
+/* A shade at the lower edge while a list has more below. The cover scrolls with the content and
+   hides it at the end, so no script has to follow the scroll. */
+.more-below {
+  background:
+    linear-gradient(transparent, var(--card) 60%) bottom / 100% 2rem no-repeat
+      local,
+    linear-gradient(
+        transparent,
+        color-mix(in srgb, var(--foreground) 16%, transparent)
+      )
+      bottom / 100% 0.75rem no-repeat scroll,
+    var(--card);
 }
 
 /* Keep module navigation scrollable without showing a scrollbar or chaining
@@ -353,9 +355,8 @@ html body[data-scroll-locked] {
 .data-table thead th {
   background: var(--subtle);
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-size: 0.75rem;
+  font-weight: 500;
   padding: 0.5rem 0.75rem;
   text-align: start;
   white-space: nowrap;
@@ -370,6 +371,13 @@ html body[data-scroll-locked] {
   font-weight: 500;
   text-align: start;
 }
+/* The outer columns line up with the title of the card. */
+.data-table :is(th, td):first-child {
+  padding-inline-start: 1rem;
+}
+.data-table :is(th, td):last-child {
+  padding-inline-end: 1rem;
+}
 @media (max-width: 39.999rem) {
   .data-table thead th,
   .data-table tbody th,
@@ -381,8 +389,14 @@ html body[data-scroll-locked] {
   .page-actions:has(> :nth-child(3)) {
     flex-wrap: nowrap;
   }
+  /* A secondary action that keeps its label may need a second line on the narrowest phones. */
+  .page-actions:has(> [data-keep-label]) {
+    flex-wrap: wrap;
+  }
   .page-actions:has(> :nth-child(3))
-    [data-slot="button"][data-variant="outline"]:has(svg),
+    [data-slot="button"][data-variant="outline"]:has(svg):not(
+      [data-keep-label]
+    ),
   .page-action-compact {
     width: 2.75rem;
     gap: 0;
@@ -541,9 +555,9 @@ html body[data-scroll-locked] {
 
 /* Every modal: dim plus blur the page behind it. */
 .modal-backdrop::backdrop {
-  background: rgb(15 23 42 / 0.4);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--overlay) 45%, transparent);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   animation: overlay-in 200ms ease-out;
 }
 .modal-backdrop[data-state="closing"]::backdrop {
@@ -608,7 +622,7 @@ html body[data-scroll-locked] {
   transition-timing-function: ease-out;
 }
 .motion-popover::backdrop {
-  background: rgb(15 23 42 / 0);
+  background: transparent;
   -webkit-backdrop-filter: blur(0);
   backdrop-filter: blur(0);
   transition:
@@ -619,7 +633,7 @@ html body[data-scroll-locked] {
     display 110ms allow-discrete;
 }
 .motion-popover:popover-open::backdrop {
-  background: rgb(15 23 42 / 0.1);
+  background: color-mix(in srgb, var(--overlay) 12%, transparent);
   -webkit-backdrop-filter: blur(1px);
   backdrop-filter: blur(1px);
   transition-duration: 160ms;
@@ -630,7 +644,7 @@ html body[data-scroll-locked] {
     transform: translateY(3px);
   }
   .motion-popover:popover-open::backdrop {
-    background: rgb(15 23 42 / 0);
+    background: transparent;
     -webkit-backdrop-filter: blur(0);
     backdrop-filter: blur(0);
   }
@@ -675,17 +689,24 @@ details[open] > .motion-disclosure-body {
   animation: meter-grow 500ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Charts reveal when their SVG mounts. Tooltips and legends sit outside this surface. */
-@keyframes chart-reveal {
+/*
+ * Only the marks of a chart fade in, all at once: the axes are whole from the first frame, and no
+ * moment shows a series that seems to end before the last month.
+ */
+@keyframes chart-marks {
   from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
+    opacity: 0;
   }
 }
-.recharts-wrapper > .recharts-surface {
-  animation: chart-reveal 600ms cubic-bezier(0.33, 1, 0.68, 1);
+.recharts-surface
+  :is(
+    .recharts-bar,
+    .recharts-area,
+    .recharts-area-dots,
+    .recharts-line,
+    .recharts-line-dots
+  ) {
+  animation: chart-marks 320ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 /* A wide, slow highlight reads as "loading" without the flashing of a full-element pulse. */
@@ -723,5 +744,40 @@ html[data-navigating] * {
     animation: none;
     width: 100%;
     opacity: 0.6;
+  }
+}
+
+/* Sliding between the pages of an area (`AreaSwipe`): the open page and the neighbour follow the
+   finger through `--swipe`; the strip stays. `translate` does not compete with entrance animations. */
+#main[data-swiping] {
+  position: relative;
+  overflow-x: clip;
+}
+#main[data-swiping] > :not([data-control="area"], [data-swipe-neighbour]) {
+  translate: var(--swipe, 0) 0;
+}
+#main > [data-swipe-neighbour] {
+  position: absolute;
+  inset-inline: 0;
+  padding: 1rem;
+  animation: none;
+  translate: calc(var(--swipe, 0px) + 100%) 0;
+}
+#main > [data-swipe-neighbour="previous"] {
+  translate: calc(var(--swipe, 0px) - 100%) 0;
+}
+/* The neighbour comes in under the strip that is already on the page. */
+[data-swipe-neighbour] [data-skeleton-area] {
+  display: none;
+}
+#main[data-swiping="settling"] > :not([data-control="area"]) {
+  transition: translate 200ms ease-out;
+}
+[data-swiping="settling"] [data-area-mark] {
+  transition: transform 200ms ease-out;
+}
+@media (min-width: 40rem) {
+  #main > [data-swipe-neighbour] {
+    padding-inline: 1.25rem;
   }
 }

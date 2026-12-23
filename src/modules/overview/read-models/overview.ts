@@ -1,12 +1,23 @@
+import { shareOfLargest } from "@/modules/transactions/domain/shares";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { cardOverview as cardOverviewOf } from "@/modules/cards/read-models/cards";
-import { addMonths, daysInMonth } from "@/modules/cards/domain/card";
+import {
+  addMonths,
+  daysInMonth,
+  withCardPart,
+  type monthPurchases,
+} from "@/modules/cards/domain/card";
 import { addDays } from "@/modules/planning/domain/calendar";
-import type {
-  agendaView,
-  budgetsView,
-  goalsView,
+import {
+  budgetShares,
+  byAttention,
+  type agendaView,
+  type budgetsView,
+  type freeToSpendView,
+  type goalsView,
 } from "@/modules/planning/read-models/planning";
+import { previousPeriod } from "@/modules/planning/domain/calendar";
+import { positionShares } from "@/modules/investments/read-models/investments";
 import { Money } from "@/modules/transactions/domain/ledger";
 import type { ledgerQuery } from "@/modules/transactions/read-models/query";
 
@@ -20,18 +31,27 @@ export function monthPeriods(today: string, chosen?: string) {
   const month = chosen ?? today.slice(0, 7);
   const inProgress = month === today.slice(0, 7);
   const lastDay = daysInMonth(month);
-  const untilDay = inProgress ? Number(today.slice(8, 10)) : lastDay;
-  const previous = addMonths(month, -1);
-  const pad = (value: number) => String(value).padStart(2, "0");
+  const period = {
+    from: `${month}-01`,
+    to: inProgress ? today : `${month}-${lastDay}`,
+  };
   return {
     month,
     inProgress,
-    period: { from: `${month}-01`, to: `${month}-${pad(untilDay)}` },
-    reference: {
-      from: `${previous}-01`,
-      to: `${previous}-${pad(Math.min(untilDay, daysInMonth(previous)))}`,
-    },
+    period,
+    reference: previousPeriod(period.from, period.to),
   };
+}
+
+/** One point of the net worth series, with the parts its total adds up. */
+interface NetWorthPoint {
+  date: string;
+  cash: string;
+  investments: string;
+  otherAssets: string;
+  liabilities: string;
+  total: string;
+  limitations: readonly unknown[];
 }
 
 /** Difference to the reference period, and its percentage when the reference is not zero. */
@@ -47,10 +67,7 @@ export function change(now?: string, then?: string) {
 }
 
 /** The month in one place (RF-06). Every number comes from the read model of its own area. */
-export function overviewMonth<
-  Q,
-  P extends { date: string; total: string; limitations: readonly unknown[] },
->(
+export function overviewMonth<Q, P extends NetWorthPoint>(
   parts: ReturnType<typeof monthPeriods> & {
     today: string;
     current: Query;
@@ -60,7 +77,10 @@ export function overviewMonth<
     budgets: ReturnType<typeof budgetsView>;
     goals: ReturnType<typeof goalsView>;
     series: readonly P[];
+    free: ReturnType<typeof freeToSpendView>;
     queue: Q;
+    /** Card purchases of the month; null within an account filter, which no card belongs to. */
+    purchases: ReturnType<typeof monthPurchases> | null;
   },
 ) {
   const {
@@ -76,8 +96,11 @@ export function overviewMonth<
     budgets,
     goals,
     series,
+    free,
     queue,
+    purchases,
   } = parts;
+  const latest = series.at(-1);
   const overall = budgets.items.find(
     ({ budget }) => budget.categoryId === null,
   );
@@ -95,7 +118,12 @@ export function overviewMonth<
       result: change(current.totals?.result, before.totals?.result),
     },
     merchants: current.merchants,
-    categories: current.charts.categories.slice(0, 5),
+    cardPurchases:
+      purchases && new Money(purchases.total).gt(0) ? purchases.total : null,
+    categories: withCardPart(
+      current.charts.categories.slice(0, 5),
+      purchases?.categories,
+    ),
     unconverted: current.unconverted.length,
     invoices: cardOverview.map((item) => ({
       cardId: item.card.id,
@@ -128,31 +156,75 @@ export function overviewMonth<
           name: overall.budget.name,
           limit: overall.result.limit,
           available: overall.result.available,
+          cap: overall.result.cap,
+          exceeded: overall.result.exceeded,
           percent: overall.result.percent,
           state: overall.result.state,
+          realized: overall.result.realized,
+          committed: overall.result.committed,
+          shares: budgetShares(overall.result),
         }
       : null,
+    // Without an overall budget, the category limits closest to their end; never their sum.
+    categoryBudgets: overall
+      ? []
+      : byAttention(budgets)
+          .slice(0, 3)
+          .map(({ budget, result }) => ({
+            id: budget.id,
+            name: budget.name,
+            available: result.available,
+            cap: result.cap,
+            exceeded: result.exceeded,
+            percent: result.percent,
+            state: result.state,
+            shares: budgetShares(result),
+          })),
     goals: goals.items.slice(0, 3).map((item) => ({
       id: item.goal.id,
       name: item.goal.name,
       percent: item.progress.percent,
-      remaining: item.progress.remaining,
+      reserved: item.progress.reserved,
+      target: item.progress.target,
     })),
     netWorth: series.map((point) => ({
       date: point.date,
       total: point.total,
       limited: point.limitations.length > 0,
     })),
+    // Today's position, whatever month is open: cash + investments + goods - debts = total.
+    position: latest
+      ? {
+          cash: latest.cash,
+          investments: latest.investments,
+          goods: latest.otherAssets,
+          debts: latest.liabilities,
+          total: latest.total,
+          date: latest.date,
+          limited: latest.limitations.length > 0,
+          // One scale for both bars, so what is owed can be compared with what is owned.
+          shares: positionShares(latest),
+        }
+      : null,
+    free: inProgress ? free : null,
     review: queue,
   };
 }
+
+const flowShare = (
+  totals: { income: string; expense: string },
+  key: "income" | "expense",
+) =>
+  shareOfLargest([{ amount: totals.income }, { amount: totals.expense }])(
+    totals[key],
+  );
 
 /** The private home: the visible summaries of the month, not whole ledger results. */
 export function overviewPage<
   A extends { id: string },
   L,
   Q,
-  P extends { date: string; total: string; limitations: readonly unknown[] },
+  P extends NetWorthPoint,
 >(parts: {
   accounts: A[];
   labels: L[];
@@ -206,7 +278,15 @@ export function overviewPage<
             result: month.totals.result,
           }
         : null,
+      /** Income and expenses against the larger of the two. */
+      shares: month.totals
+        ? {
+            income: flowShare(month.totals, "income"),
+            expense: flowShare(month.totals, "expense"),
+          }
+        : null,
       comparison: month.comparison,
+      cardPurchases: month.cardPurchases,
       unconverted: month.unconverted,
       invoices: {
         hasCards: month.invoices.length > 0,
@@ -228,21 +308,34 @@ export function overviewPage<
         ? {
             limit: month.budget.limit,
             available: month.budget.available,
+            cap: month.budget.cap,
+            exceeded: month.budget.exceeded,
             percent: month.budget.percent,
             state: month.budget.state,
+            realized: month.budget.realized,
+            committed: month.budget.committed,
+            shares: month.budget.shares,
           }
         : null,
-      goals: month.goals.map(({ id, name, percent }) => ({
+      categoryBudgets: month.categoryBudgets,
+      goals: month.goals.map(({ id, name, percent, reserved, target }) => ({
         id,
         name,
         percent,
+        reserved,
+        target,
       })),
       netWorth: month.netWorth,
-      categories: month.categories.map(({ categoryId, name, amount }) => ({
-        categoryId,
-        name,
-        amount,
-      })),
+      position: month.position,
+      free: month.free,
+      categories: month.categories.map(
+        ({ categoryId, name, amount, onCards }) => ({
+          categoryId,
+          name,
+          amount,
+          onCards,
+        }),
+      ),
       merchants: month.merchants.map(({ name, amount, count }) => ({
         name,
         amount,
@@ -273,18 +366,6 @@ export function overviewPage<
       ),
     },
   };
-}
-
-/** Width of each category bar as a share of the largest one, in percent (graphic scale only). */
-export function shareOfLargest(items: readonly { amount: string }[]) {
-  const largest = items.reduce(
-    (max, item) => (new Money(item.amount).gt(max) ? item.amount : max),
-    "0",
-  );
-  return (amount: string) =>
-    new Money(largest).gt(0)
-      ? new Money(amount).div(largest).times(100).toNumber()
-      : 0;
 }
 
 /**

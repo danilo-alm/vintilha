@@ -116,7 +116,7 @@ export function FileInput({
             </span>
           )}
         </span>
-        <label className="flex min-h-11 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium text-primary transition-colors hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-not-allowed pointer-fine:min-h-8">
+        <label className="flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-2 text-xs font-medium text-primary transition-colors hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-not-allowed pointer-fine:min-h-8">
           {native}
           {t("fileReplace")}
         </label>

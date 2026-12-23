@@ -2,7 +2,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Activity, ChartLine, EyeOff, Tag } from "lucide-react";
+import { withMinusSign } from "@/lib/format-money";
+import { EyeOff, Tag } from "lucide-react";
+import { InvestmentsIcon } from "@/components/icons";
 import {
   Area,
   AreaChart,
@@ -20,6 +22,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { chartMargin, lineAxis, valueAxis } from "@/components/ui/chart-axis";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
@@ -95,12 +98,14 @@ function useMarketFormat() {
       return format.format(Math.round(seconds / 86_400), "day");
     },
     percent: (points: string) =>
-      new Intl.NumberFormat(locale, {
-        style: "percent",
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-        signDisplay: "exceptZero",
-      }).format(Number(points) / 100),
+      withMinusSign(
+        new Intl.NumberFormat(locale, {
+          style: "percent",
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+          signDisplay: "exceptZero",
+        }).format(Number(points) / 100),
+      ),
   };
 }
 
@@ -174,13 +179,7 @@ export function MarketPanel({
     load();
   };
   return (
-    <Panel
-      className={className}
-      icon={Activity}
-      tone="teal"
-      title={t("title")}
-      description={t("help")}
-    >
+    <Panel className={className} title={t("title")} description={t("help")}>
       <div className="@container">
         {state.status === "loading" ? (
           <MarketSkeleton />
@@ -348,7 +347,6 @@ function Change({ points }: { points: string }) {
   );
 }
 
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
 const seriesColor = "var(--chart-category)";
 const chartHeight = "h-44 @2xl:h-56";
 
@@ -376,9 +374,8 @@ function DailyCloses({
   if (history.status !== "found" || !selected)
     return (
       <EmptyState
-        icon={ChartLine}
+        icon={InvestmentsIcon}
         heading="h3"
-        tone="neutral"
         className="gap-1 bg-transparent py-3"
         title={t("historyEmptyTitle")}
         description={
@@ -470,28 +467,18 @@ function DailyCloses({
               <AreaChart
                 data={data}
                 accessibilityLayer={false}
-                margin={{ top: 6, right: 4, left: 0, bottom: 0 }}
+                margin={chartMargin}
               >
                 <CartesianGrid stroke="var(--divider)" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={tickStyle}
-                  tickLine={false}
-                  axisLine={{ stroke: "var(--divider)" }}
-                  minTickGap={28}
-                  interval="preserveEnd"
-                />
+                <XAxis dataKey="label" {...lineAxis} minTickGap={28} />
                 <YAxis
-                  width={52}
+                  {...valueAxis}
                   domain={["auto", "auto"]}
                   tickFormatter={(value: number) =>
                     new Intl.NumberFormat(locale, {
                       maximumFractionDigits: 2,
                     }).format(value)
                   }
-                  tick={tickStyle}
-                  tickLine={false}
-                  axisLine={false}
                 />
                 <Tooltip
                   cursor={{ stroke: "var(--input)" }}
@@ -532,7 +519,7 @@ function DailyCloses({
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 @md:grid-cols-4">
           {stats.map(({ key, label, point }) => (
             <div key={key} className="min-w-0">
-              <dt className="text-[11px] leading-4 text-muted-foreground">
+              <dt className="text-xs leading-4 text-muted-foreground">
                 {label} · {dayShort(point.date)}
               </dt>
               <dd className="text-[13px] leading-5 font-medium">
@@ -660,13 +647,7 @@ export function MarketIneligibleNote({
 }) {
   const t = useTranslations("InvestmentsMarket");
   return (
-    <Panel
-      className={className}
-      icon={Activity}
-      tone="neutral"
-      title={t("title")}
-      description={t("help")}
-    >
+    <Panel className={className} title={t("title")} description={t("help")}>
       <AbsentPrice
         note={
           reason === "not-configured"
@@ -698,7 +679,7 @@ export function RecordMarketQuotesButton() {
       ).filter(([, count]) => count > 0)
     : [];
   return (
-    <span className="inline-flex max-w-full flex-col items-end gap-1.5">
+    <span className="inline-flex max-w-full flex-col items-end gap-1.5 max-[22.4rem]:-me-3 max-[22.4rem]:max-w-none">
       <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-x-1 gap-y-1">
         <span
           role="status"
@@ -715,6 +696,7 @@ export function RecordMarketQuotesButton() {
         <Button
           variant="outline"
           size="sm"
+          className="max-[22.4rem]:px-2 max-[22.4rem]:[&_svg]:hidden"
           disabled={pending}
           aria-busy={pending}
           onClick={async () => {

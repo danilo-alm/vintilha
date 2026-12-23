@@ -91,7 +91,7 @@ export function HelpPopover({
         aria-controls={id}
         popoverTarget={id}
         className={cn(
-          "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-current opacity-75 transition-colors hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current pointer-fine:size-6",
+          "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-current opacity-75 transition-colors hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current pointer-fine:size-6",
           className,
         )}
       >
@@ -126,7 +126,7 @@ export function HelpPopover({
           <button
             type="button"
             aria-label={t("close")}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-subtle hover:text-foreground pointer-fine:size-7"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-subtle hover:text-foreground pointer-fine:size-7"
             onClick={() => close(true)}
           >
             <X aria-hidden="true" className="size-4" />

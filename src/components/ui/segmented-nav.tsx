@@ -1,65 +1,62 @@
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ScrollFade } from "./scroll-fade";
 
-/** Route-level switch. `pills` for two-state filters, `tabs` for sections of an area. */
+/**
+ * Level 2, the view: another way of seeing the same list, or a part of it. It goes in the title
+ * line of the list it changes (`actions` of `Section` or `Panel`), never alone above the page. The
+ * options stay in one line; what does not fit scrolls. The pages of an area use `AreaNav`.
+ */
 export function SegmentedNav({
   label,
   items,
-  variant = "pills",
   className,
   scroll,
+  iconsOnly = false,
 }: {
   label: string;
   items: {
     href: string;
     label: string;
     current: boolean;
-    icon?: LucideIcon;
+    icon?: IconComponent;
   }[];
-  variant?: "pills" | "tabs";
   className?: string;
   scroll?: boolean;
+  /** In a `PeriodBar`: the labels stay for screen readers and show from 26rem of container on. */
+  iconsOnly?: boolean;
 }) {
   return (
-    <nav aria-label={label} className={className}>
-      <ul
-        className={cn(
-          "scroll-fade flex max-w-full overflow-x-auto [scrollbar-width:none]",
-          variant === "pills"
-            ? "w-fit gap-0.5 rounded-lg bg-subtle p-0.5"
-            : "gap-1 border-b border-divider",
-        )}
-      >
+    <nav
+      aria-label={label}
+      data-control="view"
+      className={cn("max-w-full min-w-0", className)}
+    >
+      <ul className="scroll-fade flex w-fit max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-control bg-subtle p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map(({ href, label: name, current, icon: Icon }) => (
           <li key={href} className="shrink-0">
             <Link
               href={href}
               scroll={scroll}
+              title={iconsOnly ? name : undefined}
               aria-current={current ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center gap-1.5 px-3 text-[13px] font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-                variant === "pills"
-                  ? "rounded-md pointer-fine:min-h-7 aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
-                  : "-mb-px border-b-2 border-transparent pointer-fine:min-h-9 aria-[current=page]:border-primary aria-[current=page]:text-primary",
-              )}
+              className="flex min-h-10 items-center justify-center gap-1.5 rounded-control px-3 text-center text-[13px] leading-4 font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-input aria-[current=page]:ring-inset pointer-fine:min-h-8"
             >
-              {Icon && (
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 shrink-0",
-                    variant === "tabs" && "max-sm:hidden",
-                  )}
-                />
+              {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+              {iconsOnly ? (
+                <span className="sr-only @min-[26rem]:not-sr-only">{name}</span>
+              ) : (
+                name
               )}
-              {name}
             </Link>
           </li>
         ))}
       </ul>
-      <ScrollFade selector="ul" />
+      <ScrollFade
+        selector="ul"
+        watch={items.find((item) => item.current)?.href}
+      />
     </nav>
   );
 }

@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { Landmark } from "lucide-react";
+import { AccountsIcon } from "@/components/icons";
 import { privatePage } from "@/entrypoints/application";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -29,7 +29,7 @@ export default async function NewEntry({
       />
       {!list.length ? (
         <EmptyState
-          icon={Landmark}
+          icon={AccountsIcon}
           title={t("needAccount")}
           action={
             <FormDialog title={a("newAccount")} triggerLabel={a("newAccount")}>

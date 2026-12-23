@@ -6,7 +6,8 @@ import {
   ApplicationFailure,
   isApplicationFailure,
 } from "@/modules/access/application/access";
-import { json } from "./http";
+import { requestLimit } from "@/modules/limits/limits";
+import { failureResponse, json } from "./http";
 import { captureCommits } from "@/adapters/postgres/committed-changes";
 import { parseEntityIds, withClientIds } from "@/adapters/postgres/client-ids";
 import { destination } from "@/modules/administration/application/administration";
@@ -61,10 +62,11 @@ export async function privateHttp(
     )
       throw new ApplicationFailure("forbidden");
     app = await application();
-    await app.access.authorize(
+    const { tenantId } = await app.access.authorize(
       cookie,
       mutation ? "accounts:write" : "accounts:read",
     );
+    await app.limits.take(requestLimit(request), tenantId);
     if (!mutation) return await operation(app, cookie);
     const ready = app;
     // Ids a client generated when it ran the same command locally, in the order it used them.
@@ -75,29 +77,19 @@ export async function privateHttp(
     );
     return await withSync(ready, cookie, result, committed);
   } catch (error) {
-    if (isApplicationFailure(error)) {
-      const status = (
-        {
-          invalid: 400,
-          unauthenticated: 401,
-          forbidden: 403,
-          notFound: 404,
-          conflict: 409,
-          capacity: 429,
-          passwordChangeRequired: 403,
-          serviceUnavailable: 503,
-        } as const
-      )[error.code];
-      // A conflict answers with the entity as it is now, so both versions can be shown.
-      if (error.code === "conflict" && error.subject && app) {
-        const current = await app.sync
-          .current(cookie, error.subject)
-          .catch(() => null);
-        return json({ error: error.code, current }, status);
-      }
-      return json({ error: error.code }, status);
+    // A conflict answers with the entity as it is now, so both versions can be shown.
+    if (
+      isApplicationFailure(error) &&
+      error.code === "conflict" &&
+      error.subject &&
+      app
+    ) {
+      const current = await app.sync
+        .current(cookie, error.subject)
+        .catch(() => null);
+      return failureResponse(error, { current });
     }
-    return json({ error: "unavailable" }, 503);
+    return failureResponse(error);
   }
 }
 

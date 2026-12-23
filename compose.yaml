@@ -139,6 +139,9 @@ services:
         required: false
     environment:
       APP_URL: ${APP_URL:-http://localhost:3000}
+      REGISTRATION: ${REGISTRATION:-}
+      REQUEST_LIMITS: ${REQUEST_LIMITS:-}
+      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
       REDIS_URL: redis://redis:6379/0
       # next dev restarts itself near the heap limit, dropping requests. The default (about 2 GB
       # here) is too small to compile every route; development only.

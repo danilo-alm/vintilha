@@ -33,10 +33,10 @@ describe("organization", () => {
       const pt = locale === "pt-BR";
       const copy = {
         newCategory: pt ? "Nova categoria" : "New category",
-        createCategory: pt ? "Criar categoria" : "Create category",
+        createCategory: pt ? "Salvar categoria" : "Save category",
         editCategory: pt ? "Editar categoria" : "Edit category",
         newTag: pt ? "Nova tag" : "New tag",
-        createTag: pt ? "Criar tag" : "Create tag",
+        createTag: pt ? "Salvar tag" : "Save tag",
         editTag: pt ? "Editar tag" : "Edit tag",
         name: pt ? "Nome" : "Name",
         chooseIcon: pt ? "Escolha um ícone" : "Choose an icon",
@@ -134,8 +134,8 @@ describe("organization", () => {
         .click();
       await ui(
         page.getByRole("button", {
+          // The name goes on with the category it belongs to.
           name: `${copy.editCategory}: ${childName}`,
-          exact: true,
         }),
       ).toContainText(categoryName);
       await categoryButton.click();

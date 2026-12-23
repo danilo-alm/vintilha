@@ -24,6 +24,9 @@ services:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
       APP_URL: ${APP_URL:-http://localhost:3000}
+      REGISTRATION: ${REGISTRATION:-}
+      REQUEST_LIMITS: ${REQUEST_LIMITS:-}
+      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
     security_opt:
       - no-new-privileges:true
     cap_drop:

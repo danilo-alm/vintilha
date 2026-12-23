@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "@/lib/notify";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import {
 } from "@/modules/transactions/components/mutation";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export function PaymentForm({
   cardId,
@@ -21,6 +23,7 @@ export function PaymentForm({
   accounts,
   defaultAccountId,
   today,
+  description,
 }: {
   cardId: string;
   cycle: string;
@@ -28,6 +31,8 @@ export function PaymentForm({
   accounts: { id: string; nickname: string }[];
   defaultAccountId: string | null;
   today: string;
+  /** Names the outflow in the ledger, in the person's language. */
+  description: string;
 }) {
   const t = useTranslations("Cards");
   const router = useRouter();
@@ -43,7 +48,6 @@ export function PaymentForm({
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState(outstanding);
   const [invalid, setInvalid] = useState(false);
-  const [saved, setSaved] = useState(false);
   const id = `pay-${cycle}`;
   if (accounts.length === 0)
     return (
@@ -57,13 +61,13 @@ export function PaymentForm({
       className="@container grid gap-3"
       onSubmit={async (event) => {
         event.preventDefault();
-        setSaved(false);
         const normalized = amount.trim().replace(",", ".");
         if (
           !/^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(normalized) ||
           Number(normalized) <= 0
         ) {
           setInvalid(true);
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         setInvalid(false);
@@ -73,11 +77,12 @@ export function PaymentForm({
           accountId,
           date,
           amount: normalized,
+          description,
         });
         if (result) {
           requestId.current = crypto.randomUUID();
-          setSaved(true);
-          dialog?.complete(t("paySaved"));
+          if (dialog) dialog.complete(t("paySaved"));
+          else notify(t("paySaved"));
           router.refresh();
         }
       }}
@@ -103,6 +108,7 @@ export function PaymentForm({
         </Field>
         <Field id={`${id}-amount`} label={t("payAmount")}>
           <MoneyInput
+            currency="BRL"
             value={amount}
             aria-invalid={invalid}
             onValueChange={setAmount}
@@ -126,11 +132,6 @@ export function PaymentForm({
           </p>
         )}
         <MutationError error={error} reviewHref={`/app/cards/${cardId}`} />
-        {saved && (
-          <p role="status" className="text-[13px] font-medium text-success">
-            {t("paySaved")}
-          </p>
-        )}
       </div>
     </form>
   );

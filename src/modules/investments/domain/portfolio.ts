@@ -222,11 +222,29 @@ export interface Holding {
   value: string | null;
   /** Sum of known costs; null unless every open position states its cost. */
   knownCost: string | null;
+  /** Known cost ÷ quantity, to the cent. */
+  averagePrice: string | null;
   unrealized: string | null;
   firstReference: { date: string; price: string | null } | null;
   /** Price change since tracking began, which is not a return and not a gain on cost. */
   priceChange: string | null;
   priceStale: boolean;
+}
+/**
+ * How a new income of an asset starts: like its latest one, otherwise what its class usually pays.
+ */
+export function incomeDefaults(
+  asset: Pick<Asset, "assetClass">,
+  incomes: readonly Pick<Income, "date" | "kind" | "gross" | "accountId">[],
+): Pick<Income, "kind" | "gross" | "accountId"> {
+  const [latest] = [...incomes].sort((a, b) => b.date.localeCompare(a.date));
+  return latest
+    ? { kind: latest.kind, gross: latest.gross, accountId: latest.accountId }
+    : {
+        kind: asset.assetClass === "fii" ? "yield" : "dividend",
+        gross: true,
+        accountId: null,
+      };
 }
 export function holdings(
   assets: Asset[],
@@ -266,6 +284,7 @@ export function holdings(
           : null,
         value: value ? value.toFixed(2) : null,
         knownCost: knownCost ? knownCost.toFixed(2) : null,
+        averagePrice: knownCost ? knownCost.div(quantity).toFixed(2) : null,
         unrealized:
           value && knownCost ? value.minus(knownCost).toFixed(2) : null,
         firstReference: {

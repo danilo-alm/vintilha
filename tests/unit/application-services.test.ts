@@ -874,9 +874,18 @@ describe("month overview", () => {
     const services = {
       ledger: { query },
       balances: {},
-      cards: { overview: async () => [] },
+      cards: {
+        overview: async () => [],
+        purchases: async () => ({
+          total: "0.00",
+          count: 0,
+          incomplete: false,
+          categories: [],
+        }),
+      },
       planning: {
         agenda: async () => ({ items: [] }),
+        freeToSpend: async () => null,
         budgets: async () => ({ items: [] }),
         goals: async () => ({ items: [] }),
       },
@@ -1002,9 +1011,18 @@ describe("month overview", () => {
             },
           ],
         },
-        cards: { overview: async () => [] },
+        cards: {
+          overview: async () => [],
+          purchases: async () => ({
+            total: "0.00",
+            count: 0,
+            incomplete: false,
+            categories: [],
+          }),
+        },
         planning: {
           agenda: async () => ({ items: [] }),
+          freeToSpend: async () => null,
           budgets: async () => ({ items: [] }),
           goals: async () => ({ items: [] }),
         },

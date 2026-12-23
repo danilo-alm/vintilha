@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, fireEvent } from "@testing-library/react";
 import { CardsPageClient } from "@/modules/cards/components/cards-page-client";
 import { EntityStore } from "@/lib/entity-store";
-import { jsonResponse, Providers, renderUi } from "./render";
+import { jsonResponse, Providers, renderUi, serveEntities } from "./render";
 
 const clients: QueryClient[] = [];
 beforeEach(() => {
@@ -88,7 +88,7 @@ const snapshot = (input: RequestInfo | URL) => {
   });
 };
 
-it("shows the collection, keeps month in status filters, and shows the archived empty state", async () => {
+it("shows the collection, keeps the month on the way to the archived ones, and shows the archived empty state", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input) => snapshot(input)),
@@ -106,15 +106,20 @@ it("shows the collection, keeps month in status filters, and shows the archived 
     ).toBeInTheDocument(),
   );
   expect(screen.getAllByText(/125,50/).length).toBeGreaterThan(0);
-  expect(screen.getByRole("link", { name: "Arquivados" })).toHaveAttribute(
-    "href",
-    "/app/cards?month=2026-11&archived=true",
+  fireEvent.click(
+    screen.getByRole("button", { name: "Mais opções de cartões" }),
   );
+  expect(
+    await screen.findByRole("menuitem", { name: "Cartões arquivados" }),
+  ).toHaveAttribute("href", "/app/cards?month=2026-11&archived=true");
   view.rerender(
     <Providers queryClient={client} entityStore={entityStore} locale="pt-BR">
       <CardsPageClient month="2026-11" archived={true} />
     </Providers>,
   );
+  expect(
+    screen.getByRole("heading", { name: "Cartões arquivados", level: 1 }),
+  ).toBeVisible();
   expect(
     screen.getByText("Cartões arquivados aparecem aqui"),
   ).toBeInTheDocument();
@@ -152,4 +157,39 @@ it("shows no financial values when the cards cannot be read, and retries in Engl
     expect(screen.getAllByText(/125\.50/).length).toBeGreaterThan(0),
   );
   expect(reads).toBe(2);
+});
+
+it("starts with the first card alone, with no month of zeros", async () => {
+  serveEntities({});
+  renderUi(<CardsPageClient month="2026-11" archived={false} />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+  });
+  expect(await screen.findByText("Cadastre seu primeiro cartão")).toBeVisible();
+  expect(screen.queryByText("O mês nos cartões")).toBeNull();
+  expect(screen.queryByText(/R\$/u)).toBeNull();
+});
+
+it.each([
+  ["2026-11-20", "Vencida desde 17 de nov."],
+  ["2026-11-12", "a partir de 17 de nov."],
+])("says on %s whether the amount to pay is past due", async (today, text) => {
+  vi.setSystemTime(new Date(`${today}T15:00:00Z`));
+  serveEntities({
+    ...collections,
+    "cards.charges": [
+      {
+        ...(collections["cards.charges"]![0] as object),
+        date: "2026-11-01",
+        firstCycle: "2026-11",
+      },
+    ],
+  });
+  const { container } = renderUi(
+    <CardsPageClient month="2026-11" archived={false} />,
+    { queryClient: makeClient(), entityStore: new EntityStore() },
+  );
+  await waitFor(() =>
+    expect(container.querySelector("[data-anchor]")).toHaveTextContent(text),
+  );
 });

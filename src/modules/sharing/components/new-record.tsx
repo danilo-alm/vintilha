@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, ArrowLeftRight, ChevronRight, Users } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
+import { SharingIcon, TransactionsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FormDialog, useFormDialog } from "@/components/ui/form-dialog";
 import { IconTile } from "@/components/ui/icon-tile";
@@ -70,8 +71,7 @@ function RecordFields({
               className="min-h-16 w-full justify-start gap-3 rounded-xl px-3 py-3 text-start whitespace-normal"
             >
               <IconTile
-                icon={value === "split" ? Users : ArrowLeftRight}
-                tone={value === "split" ? "sky" : "primary"}
+                icon={value === "split" ? SharingIcon : TransactionsIcon}
                 size="sm"
               />
               <span className="min-w-0 flex-1 leading-5">

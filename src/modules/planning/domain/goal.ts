@@ -57,6 +57,12 @@ export interface GoalProgress {
   reserved: string;
   remaining: string | null;
   percent: number | null;
+  /** Emergency reserve: what one month costs, where that came from and how many it already pays. */
+  emergency: {
+    monthlyBase: string;
+    source: "informed" | "average";
+    monthsCovered: string;
+  } | null;
   monthsLeft: number | null;
   /** Suggested monthly contribution to reach the target by the deadline. */
   monthlyNeeded: string | null;
@@ -72,6 +78,8 @@ export function goalProgress(
   shift = 3,
 ): GoalProgress {
   const target = resolveTarget(goal, essentialBase);
+  const monthlyBase =
+    goal.kind === "emergency" ? (goal.essentialMonthly ?? essentialBase) : null;
   const held = reserved(goal);
   const remaining = target ? Money.max(target.minus(held), 0) : null;
   const monthsLeft = goal.deadline ? monthsUntil(today, goal.deadline) : null;
@@ -90,6 +98,18 @@ export function goalProgress(
     percent:
       target && target.gt(0)
         ? Math.min(100, Math.floor(held.div(target).times(100).toNumber()))
+        : null,
+    emergency:
+      monthlyBase && new Money(monthlyBase).gt(0)
+        ? {
+            monthlyBase: new Money(monthlyBase).toFixed(2),
+            source: goal.essentialMonthly ? "informed" : "average",
+            // Rounded down: a reserve never looks longer than it is.
+            monthsCovered: Money.max(held, 0)
+              .div(monthlyBase)
+              .toDecimalPlaces(1, Money.ROUND_DOWN)
+              .toString(),
+          }
         : null,
     monthsLeft,
     monthlyNeeded: monthsLeft ? needed(monthsLeft) : null,
@@ -124,6 +144,11 @@ export function allocations(
       accountId,
       reserved: total.toFixed(2),
       balance,
+      /** Money in the account that no goal holds yet; never negative, null while unknown. */
+      free:
+        balance === null
+          ? null
+          : Money.max(new Money(balance).minus(total), 0).toFixed(2),
       // Without a balance reference there is nothing to compare against: unknown, not fine.
       status:
         balance === null

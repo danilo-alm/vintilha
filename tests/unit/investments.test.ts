@@ -1,3 +1,4 @@
+import { portfolioView } from "@/modules/investments/read-models/investments";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
@@ -22,6 +23,7 @@ import {
   assetKindOf,
   assetKinds,
   holdings,
+  incomeDefaults,
   incomeView,
   normalizeAssetClass,
   netWorth,
@@ -104,8 +106,40 @@ describe("portfolio arithmetic", () => {
     expect(costed[0]).toMatchObject({
       value: "250.00",
       knownCost: "200.00",
+      averagePrice: "20.00",
       unrealized: "50.00",
     });
+    // Accounts share one average; an unknown cost in any of them leaves it unknown.
+    const other = { id: "d-other", accountId: "other-account" };
+    const averageOf = (costTotal: string | null) =>
+      holdings(
+        [asset],
+        [
+          declaration({ quantity: "10", costTotal: "200.00" }),
+          declaration({ ...other, quantity: "5", costTotal }),
+        ],
+        [],
+        "2026-11-02",
+      )[0]!.averagePrice;
+    expect(averageOf("130.00")).toBe("22.00");
+    expect(averageOf(null)).toBeNull();
+  });
+  it("starts a new income like the latest one, else as the class usually pays", () => {
+    const income = (date: string, over = {}) => ({
+      date,
+      kind: "dividend" as const,
+      gross: true,
+      accountId: null,
+      ...over,
+    });
+    expect(
+      incomeDefaults({ assetClass: "fii" }, [
+        income("2026-11-10", { kind: "yield", gross: false, accountId: "a1" }),
+        income("2026-10-10"),
+      ]),
+    ).toEqual({ kind: "yield", gross: false, accountId: "a1" });
+    expect(incomeDefaults({ assetClass: "fii" }, []).kind).toBe("yield");
+    expect(incomeDefaults({ assetClass: "stock" }, []).kind).toBe("dividend");
   });
   it("never values a missing quote as zero and keeps the last dated quote", () => {
     expect(
@@ -1002,5 +1036,37 @@ describe("connected investment applications", () => {
       ),
     ).toBe("review");
     expect(await investments.operations(session)).toHaveLength(0);
+  });
+});
+
+describe("total result", () => {
+  const state = (costTotal: string | null) =>
+    ({
+      assets: [asset],
+      declarations: [declaration({ quantity: "10", costTotal })],
+      quotes: [quote("2026-10-01", "25")],
+      incomes: [
+        {
+          ...income({ date: "2025-12-10", total: "7.00" }),
+          id: "i1",
+          version: 1,
+        },
+        {
+          ...income({ date: "2026-10-10", total: "3.50" }),
+          id: "i2",
+          version: 1,
+        },
+      ],
+      operations: [],
+      events: [],
+      items: [],
+    }) as unknown as Parameters<typeof portfolioView>[0];
+  it("adds appreciation, sales and the income of every year", () => {
+    const view = portfolioView(state("200.00"), "2026-11-02");
+    expect(view.incomeReceived).toBe("3.50");
+    expect(view.totalResult).toBe("60.50");
+  });
+  it("is unknown, not partial, while a cost is missing", () => {
+    expect(portfolioView(state(null), "2026-11-02").totalResult).toBeNull();
   });
 });

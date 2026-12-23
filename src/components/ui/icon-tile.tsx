@@ -1,17 +1,9 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
+/** Color is meaning: a state or the brand. Which area something belongs to is not a tone. */
 export type Tone =
-  | "neutral"
-  | "primary"
-  | "success"
-  | "warning"
-  | "danger"
-  | "info"
-  | "teal"
-  | "rose"
-  | "amber"
-  | "sky";
+  "neutral" | "primary" | "success" | "warning" | "danger" | "info";
 
 export const toneClasses: Record<Tone, string> = {
   neutral: "bg-subtle text-muted-foreground",
@@ -20,20 +12,16 @@ export const toneClasses: Record<Tone, string> = {
   warning: "bg-warning-soft text-warning",
   danger: "bg-danger-soft text-danger",
   info: "bg-info-soft text-info",
-  teal: "bg-teal-soft text-teal",
-  rose: "bg-rose-soft text-rose",
-  amber: "bg-amber-soft text-amber",
-  sky: "bg-sky-soft text-sky",
 };
 
-/** Purposeful icon on a tinted tile. Decorative: the adjacent text carries the meaning. */
+/** Icon of a list item, on a quiet tile. Decorative: the adjacent text carries the meaning. */
 export function IconTile({
   icon: Icon,
   tone = "neutral",
   size = "md",
   className,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone?: Tone;
   size?: "sm" | "md" | "lg";
   className?: string;
@@ -42,15 +30,16 @@ export function IconTile({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center",
-        size === "sm" && "size-7 rounded-md",
-        size === "md" && "size-8 rounded-lg",
-        size === "lg" && "size-11 rounded-xl",
+        "inline-flex shrink-0 items-center justify-center rounded-lg",
+        size === "sm" && "size-7",
+        size === "md" && "size-8",
+        size === "lg" && "size-11",
         toneClasses[tone],
+        tone === "neutral" && "text-foreground",
         className,
       )}
     >
-      <Icon className={size === "lg" ? "size-5" : "size-4"} />
+      <Icon className={size === "lg" ? "size-6" : "size-[18px]"} />
     </span>
   );
 }

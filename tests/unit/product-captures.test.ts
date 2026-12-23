@@ -15,70 +15,37 @@ const dataset = JSON.parse(datasetText);
 
 interface Capture {
   filename: string;
+  screen: string;
+  locale: string;
+  theme: string;
+  size: "wide" | "phone";
+  dpr: number;
   width: number;
   height: number;
+  bytes: number;
+  sha256: string;
 }
-/** A density-1 capture looks blurred on the screens this page is viewed on. */
-const minimumWidth = (filename: string) => {
-  if (filename.endsWith("-1280.webp")) return 1280;
-  if (filename.endsWith("-tablet.webp")) return 1536;
-  if (filename.endsWith("-mobile.webp")) return 1170;
-  return 2560;
-};
-const problems = (
-  capture: Capture,
-  actual: { width?: number; height?: number },
-) => [
-  ...(actual.width === capture.width && actual.height === capture.height
-    ? []
-    : [
-        `${capture.filename}: declared ${capture.width}x${capture.height}, is ${actual.width}x${actual.height}`,
-      ]),
-  ...((actual.width ?? 0) >= minimumWidth(capture.filename)
-    ? []
-    : [
-        `${capture.filename}: ${actual.width}px wide, needs ${minimumWidth(capture.filename)}px`,
-      ]),
-];
+/** Phones show a crop up to 30rem wide; from there on it keeps the width it was captured at. */
+const minimumWidth = { wide: 360 * 2, phone: 480 * 1.9 };
+/** A density-1 image looks blurred on the screens this page is viewed on. */
+const density = { wide: 2, phone: 3 };
 
 describe("landing captures", () => {
-  it("rejects an image with the density that made the old captures blurry", async () => {
-    const old = await sharp({
-      create: {
-        width: 1280,
-        height: 800,
-        channels: 3,
-        background: "#ffffff",
-      },
-    })
-      .webp()
-      .toBuffer();
-    const { width, height } = await sharp(old).metadata();
-    expect(
-      problems(
-        { filename: "accounts-pt-BR-light.webp", width: 1280, height: 800 },
-        { width, height },
-      ),
-    ).toEqual(["accounts-pt-BR-light.webp: 1280px wide, needs 2560px"]);
-    expect(
-      problems(
-        {
-          filename: "accounts-pt-BR-light-mobile.webp",
-          width: 390,
-          height: 844,
-        },
-        { width: 390, height: 844 },
-      ),
-    ).toEqual(["accounts-pt-BR-light-mobile.webp: 390px wide, needs 1170px"]);
-  });
-
   it("has every listed image at the declared high-density pixels", async () => {
-    expect(manifest.captures.length).toBeGreaterThan(0);
-    for (const capture of manifest.captures) {
+    for (const capture of manifest.captures as Capture[]) {
       const file = readFileSync(join(directory, capture.filename));
       const { width, height, format } = await sharp(file).metadata();
       expect(format).toBe("webp");
-      expect(problems(capture, { width, height })).toEqual([]);
+      expect({ width, height }, capture.filename).toEqual({
+        width: capture.width,
+        height: capture.height,
+      });
+      expect(capture.dpr).toBe(density[capture.size]);
+      expect(width, capture.filename).toBeGreaterThanOrEqual(
+        minimumWidth[capture.size],
+      );
+      // A component, not a full page: nobody downloads megabytes to read five answers.
+      expect(file.length, capture.filename).toBeLessThan(120_000);
       expect(file.length).toBe(capture.bytes);
       expect(createHash("sha256").update(file).digest("hex")).toBe(
         capture.sha256,
@@ -92,19 +59,44 @@ describe("landing captures", () => {
     );
   });
 
-  it("covers both languages, both themes and the three screen sizes for every screen", () => {
-    const screens = new Set(
-      manifest.captures.map((capture: { screen: string }) => capture.screen),
-    );
-    expect(screens).toContain("overview-private");
-    expect(screens).not.toContain("organization");
-    for (const screen of screens)
-      for (const locale of ["pt-BR", "en"])
-        for (const theme of ["light", "dark"])
-          for (const suffix of ["", "-1280", "-tablet", "-mobile"])
-            expect(
-              manifest.captures.map((capture: Capture) => capture.filename),
-            ).toContain(`${screen}-${locale}-${theme}${suffix}.webp`);
+  it("covers both languages, both themes and both sizes for every screen of the page", () => {
+    const expected = [
+      "free",
+      "month",
+      "invoices",
+      "budgets",
+      "goals",
+      "net-worth",
+    ]
+      .flatMap((screen) =>
+        ["pt-BR", "en"].flatMap((locale) =>
+          ["light", "dark"].flatMap((theme) =>
+            ["wide", "phone"].map(
+              (size) => `${screen}-${locale}-${theme}-${size}.webp`,
+            ),
+          ),
+        ),
+      )
+      .sort();
+    expect(
+      manifest.captures.map((capture: Capture) => capture.filename).sort(),
+    ).toEqual(expected);
+  });
+
+  it("reserves in the page the exact space of each image, so nothing jumps", () => {
+    const spaces = read("src/components/landing/captures.json");
+    for (const {
+      screen,
+      locale,
+      theme,
+      size,
+      width,
+      height,
+    } of manifest.captures as Capture[])
+      expect(spaces[`${screen}-${locale}-${theme}-${size}`]).toEqual([
+        width,
+        height,
+      ]);
   });
 });
 

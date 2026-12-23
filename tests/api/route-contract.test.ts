@@ -10,6 +10,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { ApplicationFailure } from "@/modules/access/application/access";
+import { RateLimitFailure } from "@/modules/limits/limits";
 import { tokenScopes } from "@/modules/api-tokens/application/tokens";
 import { tokenSession } from "@/adapters/identity/api-tokens";
 import { openApiDocument } from "@/modules/api-tokens/openapi";
@@ -33,9 +34,16 @@ const isAuth = ({ path }: RouteHandler) => path.startsWith("/api/auth/");
 const isMcp = ({ path }: RouteHandler) => path === "/api/mcp";
 const isToken = ({ path }: RouteHandler) => path.startsWith("/api/v1/");
 const isAdmin = ({ path }: RouteHandler) => path.startsWith("/api/admin/");
+/** Open sign-up has no session by nature; `registration.test.ts` covers its origin, limits and input. */
+const isRegistration = ({ path }: RouteHandler) =>
+  path === "/api/access/registration";
 /** Cookie-authenticated: the handlers a browser session reaches. */
 const cookieRoutes = all.filter(
-  (route) => !isAuth(route) && !isMcp(route) && !isToken(route),
+  (route) =>
+    !isAuth(route) &&
+    !isMcp(route) &&
+    !isToken(route) &&
+    !isRegistration(route),
 );
 const tokenRoutes = all.filter(
   (route) => isToken(route) && !isPublicContract(route),
@@ -81,6 +89,7 @@ const validBodies: Record<string, string> = {
   }),
 };
 const participant = {
+  userId: syntheticId,
   role: "participant",
   blocked: false,
   mustChangePassword: false,
@@ -89,7 +98,7 @@ function signedIn(behaviour?: (call: ServiceCall) => unknown) {
   const access = {
     authorize: vi.fn(async () => ({ tenantId: syntheticId })),
     identity: vi.fn(async () => participant),
-    administrator: vi.fn(async () => ({})),
+    administrator: vi.fn(async () => ({ userId: syntheticId })),
     tokenScopes: vi.fn(async () => [...tokenScopes]),
   };
   const fake = fakeApplication(access, behaviour);
@@ -272,6 +281,24 @@ describe("failures never reveal internals", () => {
         expect(response.status).toBe(status);
         expect(await response.json()).toEqual({ error: code });
       }
+    },
+  );
+});
+
+describe("every signed-in request counts toward a limit", () => {
+  it.each(cases([...cookieRoutes, ...tokenRoutes]))(
+    "%s answers 429 with the wait, without reaching a use case",
+    async (name, route) => {
+      const { calls, limits } = signedIn();
+      limits.take.mockRejectedValue(new RateLimitFailure(37));
+      const response = await run(route, {
+        headers: credentials,
+        body: validBodies[name] ?? "{}",
+      });
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("37");
+      expect(await response.json()).toEqual({ error: "rateLimited" });
+      expect(calls).toEqual([]);
     },
   );
 });

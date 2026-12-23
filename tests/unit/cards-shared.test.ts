@@ -14,11 +14,13 @@ import {
 } from "@/modules/cards/domain/card";
 import {
   cardPayments,
+  currentInvoice,
   chargeRefunds,
   invoiceFigures,
   obligationPreview,
   pendingOutstanding,
   refundablePurchases,
+  installmentsLeft,
 } from "@/modules/cards/read-models/cards";
 import {
   isPositive,
@@ -209,6 +211,25 @@ describe("card commands", () => {
 });
 
 describe("card read models and shared rules", () => {
+  it("counts as left to pay every installment outside a fully paid invoice", () => {
+    const items = ["2026-10", "2026-11", "2026-12"].map((cycle) => ({
+      cycle,
+      amount: "33.34",
+    }));
+    const invoices = [
+      { cycle: "2026-10", status: "paid" as const },
+      { cycle: "2026-11", status: "partial" as const },
+    ];
+    expect(installmentsLeft(items, invoices)).toEqual({
+      count: 2,
+      amount: "66.68",
+    });
+    expect(installmentsLeft([items[0]!], invoices)).toEqual({
+      count: 0,
+      amount: "0.00",
+    });
+  });
+
   it("tells the form the same amount problems the command refuses", () => {
     expect(chargeAmountProblem("9.99", { refunded: "10.00" })).toBe(
       "belowRefunded",
@@ -345,5 +366,22 @@ describe("card read models and shared rules", () => {
     expect(isPositive("0.01")).toBe(true);
     expect(isPositive("0.00")).toBe(false);
     expect(isPositive(undefined)).toBe(false);
+  });
+});
+
+describe("the invoice a card is about", () => {
+  const invoice = (status: string, due: string, outstanding: string) =>
+    ({ status, due, outstanding }) as never as Parameters<
+      typeof currentInvoice
+    >[0][number];
+  it("is the first one to pay, then the open one, never a paid one", () => {
+    const open = invoice("open", "2026-12-20", "10.00");
+    const late = invoice("overdue", "2026-10-20", "30.00");
+    const closed = invoice("closed", "2026-11-20", "20.00");
+    const settled = invoice("closed", "2026-09-20", "0.00");
+    const paid = invoice("paid", "2026-08-20", "0.00");
+    expect(currentInvoice([open, closed, late, settled, paid])).toBe(late);
+    expect(currentInvoice([paid, settled, open])).toBe(open);
+    expect(currentInvoice([paid])).toBeNull();
   });
 });

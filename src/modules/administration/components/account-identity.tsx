@@ -31,7 +31,7 @@ export function AccountAvatar({
         muted
           ? "bg-subtle text-muted-foreground"
           : "bg-primary-soft text-primary",
-        size === "sm" && "size-8 text-[11px]",
+        size === "sm" && "size-8 text-xs",
         size === "md" && "size-9 text-xs",
         size === "lg" && "size-14 text-lg",
       )}

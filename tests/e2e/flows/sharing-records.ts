@@ -95,7 +95,7 @@ export async function verifySharingRecords(
     .getByRole("button", { name: "Dividir uma despesa", exact: true })
     .click();
   await dialog
-    .getByRole("button", { name: "Criar divisão", exact: true })
+    .getByRole("button", { name: "Salvar divisão", exact: true })
     .click();
   // The isolated Next dev server compiles mutation routes on first use.
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
@@ -141,7 +141,7 @@ export async function verifySharingRecords(
     .getByLabel("Valor", { exact: true })
     .fill("1234,56");
   await dialog
-    .getByRole("button", { name: "Registrar valor", exact: true })
+    .getByRole("button", { name: "Salvar valor", exact: true })
     .click();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   state = await read();
@@ -216,7 +216,7 @@ export async function verifySharingRecords(
     .getByLabel("Valor", { exact: true })
     .fill("7500");
   await dialog
-    .getByRole("button", { name: "Registrar valor", exact: true })
+    .getByRole("button", { name: "Salvar valor", exact: true })
     .click();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   state = await read();
@@ -298,7 +298,7 @@ export async function verifySharingRecords(
     .getByLabel("Proporção de Participante sintético", { exact: true })
     .fill("2");
   await splitForm
-    .getByRole("button", { name: "Criar divisão", exact: true })
+    .getByRole("button", { name: "Salvar divisão", exact: true })
     .click();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   expect(
@@ -391,7 +391,7 @@ export async function verifySharingRecords(
     await page.goto(`${origin}/app/sharing`);
     await audit("collection");
     const trigger = page.getByRole("button", {
-      name: pt ? "Novo acerto" : "New record",
+      name: pt ? "Novo acerto" : "New settlement",
       exact: true,
     });
     await trigger.click();
@@ -496,7 +496,7 @@ export async function verifySharingRecords(
     await audit("detail-obligation");
     await page
       .getByRole("button", {
-        name: pt ? "Registrar acerto" : "Settle",
+        name: pt ? "Registrar acerto" : "Settle up",
         exact: true,
       })
       .click();

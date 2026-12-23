@@ -18,7 +18,7 @@ export function ExportMovements({ filters }: { filters: Filters }) {
     <div className="relative">
       <Button
         ref={trigger}
-        variant="outline"
+        variant="ghost"
         size="sm"
         disabled={!ready}
         aria-expanded={open}

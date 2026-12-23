@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   PageSkeleton,
@@ -48,8 +49,8 @@ export function ImportsPageSkeleton() {
         title="w-40"
         actions={<SkeletonButton className="w-32" />}
       />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_19rem]">
-        <SkeletonCollectionGrid />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <SkeletonCollectionGrid className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" />
         <Card className="p-4">
           <div className="flex items-center gap-2.5">
             <Skeleton className="size-8 shrink-0 rounded-lg" />
@@ -128,7 +129,7 @@ export function ImportsPageClient({
         description={t("pageDescription")}
         actions={batches.length > 0 ? start : undefined}
       />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <section aria-label={t("listTitle")} className="min-w-0">
           {batches.length === 0 ? (
             <EmptyState
@@ -138,7 +139,13 @@ export function ImportsPageClient({
               action={start}
             />
           ) : (
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul
+              className={cn(
+                "grid gap-3",
+                batches.length > 1 &&
+                  "md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2",
+              )}
+            >
               {batches.map((batch) => (
                 <BatchCard
                   key={batch.id}

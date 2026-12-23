@@ -1,13 +1,12 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
-import { ChartBar, ChartLine, EyeOff } from "lucide-react";
+import { withMinusSign } from "@/lib/format-money";
+import { EyeOff } from "lucide-react";
+import { InvestmentsIcon } from "@/components/icons";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
-  LabelList,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -15,9 +14,10 @@ import {
   YAxis,
 } from "recharts";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
-import { Notice } from "@/components/ui/notice";
+import { chartMargin, lineAxis, valueAxis } from "@/components/ui/chart-axis";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { chartMonth } from "@/lib/chart-month";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ChartFrame } from "@/modules/transactions/components/ledger-charts";
 import {
@@ -26,7 +26,6 @@ import {
 } from "@/modules/transactions/components/money-value";
 
 const seriesColor = "var(--chart-category)";
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
 const tooltipBox =
   "rounded-lg border border-divider bg-card px-2.5 py-1.5 text-xs text-foreground shadow-sm";
 
@@ -43,12 +42,7 @@ const useChartFormat = () => {
   const locale = useLocale();
   return {
     locale,
-    monthShort: (date: string) =>
-      new Intl.DateTimeFormat(locale, {
-        month: "short",
-        year: "2-digit",
-        timeZone: "UTC",
-      }).format(new Date(`${date}T12:00:00Z`)),
+    monthShort: (date: string) => chartMonth(locale, date),
     monthLong: (date: string) =>
       new Intl.DateTimeFormat(locale, {
         month: "short",
@@ -56,10 +50,12 @@ const useChartFormat = () => {
         timeZone: "UTC",
       }).format(new Date(`${date}T12:00:00Z`)),
     tick: (value: number) =>
-      new Intl.NumberFormat(locale, {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(value),
+      withMinusSign(
+        new Intl.NumberFormat(locale, {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(value),
+      ),
   };
 };
 
@@ -77,27 +73,10 @@ function MonthlyLine({ data }: { data: Plot[] }) {
       minWidth={0}
       initialDimension={{ width: 400, height: 224 }}
     >
-      <AreaChart
-        data={data}
-        accessibilityLayer={false}
-        margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-      >
+      <AreaChart data={data} accessibilityLayer={false} margin={chartMargin}>
         <CartesianGrid stroke="var(--divider)" vertical={false} />
-        <XAxis
-          dataKey="label"
-          tick={tickStyle}
-          tickLine={false}
-          axisLine={{ stroke: "var(--divider)" }}
-          minTickGap={12}
-          interval="preserveEnd"
-        />
-        <YAxis
-          width={56}
-          tickFormatter={tick}
-          tick={tickStyle}
-          tickLine={false}
-          axisLine={false}
-        />
+        <XAxis dataKey="label" {...lineAxis} />
+        <YAxis {...valueAxis} tickFormatter={tick} />
         {crossesZero && <ReferenceLine y={0} stroke="var(--input)" />}
         <Tooltip
           cursor={{ stroke: "var(--input)" }}
@@ -214,7 +193,7 @@ export function PortfolioEvolutionChart({
         <HiddenChart />
       ) : !anyKnown ? (
         <ChartFrame
-          icon={ChartLine}
+          icon={InvestmentsIcon}
           title={extras("evolutionEmptyTitle")}
           note={extras("evolutionEmpty")}
           height="h-56"
@@ -259,160 +238,6 @@ export function PortfolioEvolutionChart({
                             ? "coveragePartial"
                             : "coverageFull",
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </Panel>
-  );
-}
-
-export function AllocationChart({
-  items,
-  total,
-  excluded,
-}: {
-  items: { assetClass: string; value: string }[];
-  total: string | null;
-  /** Assets with a position and no quote: they stay out instead of counting as zero. */
-  excluded: number;
-}) {
-  const t = useTranslations("Investments");
-  const extras = useTranslations("InvestmentsExtras");
-  const { hidden } = useFinancialPrivacy();
-  const ready = useHydrated();
-  const { locale } = useChartFormat();
-  const percent = new Intl.NumberFormat(locale, {
-    style: "percent",
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-  // Numbers are for the bar length and the displayed share; amounts stay as exact strings.
-  const shareOf = (value: string) =>
-    total && Number(total) > 0 ? Number(value) / Number(total) : 0;
-  const className = (assetClass: string) => t(`class_${assetClass as "fii"}`);
-  const data = hidden
-    ? []
-    : items.map((item) => ({
-        ...item,
-        label: className(item.assetClass),
-        plot: shareOf(item.value),
-        shareLabel: percent.format(shareOf(item.value)),
-      }));
-  return (
-    <Panel
-      title={extras("allocationTitle")}
-      description={extras("allocationNote")}
-    >
-      {hidden ? (
-        <HiddenChart />
-      ) : items.length === 0 ? (
-        <ChartFrame
-          icon={ChartBar}
-          title={extras("allocationEmptyTitle")}
-          note={extras("allocationEmpty")}
-          height="h-56"
-        />
-      ) : (
-        <>
-          <div
-            className="h-56 min-w-0"
-            aria-hidden="true"
-            data-chart-graphic="allocation"
-          >
-            {!ready ? (
-              <Skeleton className="size-full" />
-            ) : (
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-                minWidth={0}
-                initialDimension={{ width: 400, height: 224 }}
-              >
-                <BarChart
-                  data={data}
-                  layout="vertical"
-                  accessibilityLayer={false}
-                  barCategoryGap="24%"
-                  margin={{ top: 0, right: 48, left: 0, bottom: 0 }}
-                >
-                  <XAxis type="number" hide domain={[0, 1]} />
-                  <YAxis
-                    dataKey="label"
-                    type="category"
-                    width={84}
-                    tick={tickStyle}
-                    tickLine={false}
-                    axisLine={{ stroke: "var(--divider)" }}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "var(--subtle)" }}
-                    content={({ active, payload }) => {
-                      const point = payload?.[0]?.payload as
-                        (typeof data)[number] | undefined;
-                      if (!active || !point) return null;
-                      return (
-                        <div className={tooltipBox}>
-                          <p className="font-medium">{point.label}</p>
-                          <p>
-                            {formatMoney(point.value, locale)} ·{" "}
-                            {point.shareLabel}
-                          </p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Bar
-                    dataKey="plot"
-                    fill={seriesColor}
-                    radius={[0, 4, 4, 0]}
-                    maxBarSize={22}
-                    isAnimationActive={false}
-                  >
-                    <LabelList
-                      dataKey="shareLabel"
-                      position="right"
-                      fill="var(--foreground)"
-                      fontSize={12}
-                    />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-          {excluded > 0 && (
-            <Notice tone="warning" className="mt-2">
-              {extras("allocationPartial", { count: excluded })}
-            </Notice>
-          )}
-          {/* The exact figures stay for assistive technology; the chart carries the visual reading. */}
-          <div className="sr-only">
-            <table className="data-table">
-              <caption className="sr-only">{extras("allocationTitle")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{extras("assetClassColumn")}</th>
-                  <th scope="col" className="num">
-                    {extras("valueColumn")}
-                  </th>
-                  <th scope="col" className="num">
-                    {extras("share")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.assetClass}>
-                    <th scope="row">{className(item.assetClass)}</th>
-                    <td className="num">
-                      <MoneyValue value={item.value} />
-                    </td>
-                    <td className="num">
-                      {percent.format(shareOf(item.value))}
                     </td>
                   </tr>
                 ))}
@@ -470,7 +295,7 @@ export function NetWorthChart({
         <HiddenChart />
       ) : !anyKnown ? (
         <ChartFrame
-          icon={ChartLine}
+          icon={InvestmentsIcon}
           title={extras("netWorthChartEmptyTitle")}
           note={extras("netWorthChartEmpty")}
           height="h-56"

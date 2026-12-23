@@ -14,6 +14,7 @@ export function DeleteSplit({
   id: string;
   kind?: "split" | "obligation";
 }) {
+  const shared = useTranslations("Shared");
   const t = useTranslations("Sharing");
   const router = useRouter();
   const { error, send } = useMutation();
@@ -36,6 +37,7 @@ export function DeleteSplit({
       onConfirm={async () =>
         (await send(`/api/sharing/${id}`, "DELETE", {})) ?? false
       }
+      doneMessage={shared("deleted")}
       onComplete={() => {
         router.push("/app/sharing");
         router.refresh();

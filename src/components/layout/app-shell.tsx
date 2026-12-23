@@ -13,24 +13,30 @@ import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
-  Bell,
-  BookOpenCheck,
+  contrastChoices,
+  contrastIcons,
+  contrastLabels,
+  setContrast,
+  useContrast,
+} from "@/lib/contrast";
+import {
   Eye,
   EyeOff,
   Globe,
   LoaderCircle,
   LogOut,
-  type LucideIcon,
-  Menu,
   Monitor,
   Moon,
+  MoreHorizontal,
   Settings,
   ShieldCheck,
   Sun,
   UserRound,
   X,
 } from "lucide-react";
+import { NotificationsIcon, type IconComponent } from "@/components/icons";
 import { saveLocale } from "@/app/actions";
+import { Toaster } from "@/components/ui/toaster";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import {
@@ -49,8 +55,13 @@ import { NotificationUnreadCountContext } from "@/modules/notifications/componen
 export interface NavigationItem {
   href: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   matchPrefix?: boolean;
+  /**
+   * Short name in the bottom bar of a narrow screen. The main destinations stay in sight there and
+   * the drawer keeps the rest; an area that marks none has only the drawer.
+   */
+  tab?: string;
   /** Sidebar heading. Consecutive items that share it form one group. */
   section?: string;
 }
@@ -66,18 +77,28 @@ function sectionsOf(items: readonly NavigationItem[]) {
 }
 
 const iconButton =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors pointer-fine:min-h-9 pointer-fine:min-w-9 hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-muted-foreground transition-colors pointer-fine:min-h-9 pointer-fine:min-w-9 hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** One destination of the bottom bar: the whole cell is the target. */
+const barItem =
+  "relative flex h-14 flex-col items-center min-w-11 justify-center gap-0.5 px-1 text-xs max-[22.5rem]:px-0 leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:text-primary aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-1 aria-[current=page]:before:-top-px aria-[current=page]:before:h-0.5 aria-[current=page]:before:bg-primary";
 
 /** Child of a Link: swaps its icon for a spinner while that navigation is pending. */
-function NavIcon({ icon: Icon }: { icon: LucideIcon }) {
+function NavIcon({
+  icon: Icon,
+  size = "size-[18px] shrink-0",
+}: {
+  icon: IconComponent;
+  size?: string;
+}) {
   const { pending } = useLinkStatus();
   return pending ? (
     <LoaderCircle
       aria-hidden="true"
-      className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+      className={cn(size, "animate-spin motion-reduce:animate-none")}
     />
   ) : (
-    <Icon aria-hidden="true" className="size-4 shrink-0" />
+    <Icon aria-hidden="true" className={size} />
   );
 }
 
@@ -131,7 +152,7 @@ export function LanguageMenu({ compact = false }: { compact?: boolean } = {}) {
           <span
             aria-hidden="true"
             className={cn(
-              "hidden text-[11px] font-semibold tracking-wide",
+              "hidden text-xs font-medium",
               !compact && "sm:inline",
             )}
           >
@@ -161,9 +182,11 @@ export function LanguageMenu({ compact = false }: { compact?: boolean } = {}) {
   );
 }
 
+/** What the colors look like on this device. It works signed out too, beside the language. */
 export function ThemeMenu() {
   const t = useTranslations("Common");
   const { theme, setTheme } = useTheme();
+  const contrast = useContrast();
   const ready = useHydrated();
   const current = ready ? (theme ?? "system") : "system";
   const Icon = current === "dark" ? Moon : current === "light" ? Sun : Monitor;
@@ -174,33 +197,55 @@ export function ThemeMenu() {
   ] as const;
   return (
     <Dropdown
-      label={t("theme")}
+      label={t("themeAndContrast")}
       disabled={!ready}
       trigger={<Icon aria-hidden="true" className="size-[18px]" />}
     >
       {(close) => (
         <>
-          <MenuLabel>{t("theme")}</MenuLabel>
-          {options.map(({ value, label, icon: Option }) => (
-            <MenuItem
-              key={value}
-              checked={current === value}
-              icon={<Option className="size-4" />}
-              onSelect={() => {
-                setTheme(value);
-                close();
-              }}
-            >
-              {label}
-            </MenuItem>
-          ))}
+          <div role="group" aria-label={t("theme")}>
+            <MenuLabel>{t("theme")}</MenuLabel>
+            {options.map(({ value, label, icon: Option }) => (
+              <MenuItem
+                key={value}
+                checked={current === value}
+                icon={<Option className="size-4" />}
+                onSelect={() => {
+                  setTheme(value);
+                  close();
+                }}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </div>
+          <MenuSeparator />
+          <div role="group" aria-label={t("contrast")}>
+            <MenuLabel>{t("contrast")}</MenuLabel>
+            {contrastChoices.map((value) => {
+              const Option = contrastIcons[value];
+              return (
+                <MenuItem
+                  key={value}
+                  checked={contrast === value}
+                  icon={<Option className="size-4" />}
+                  onSelect={() => {
+                    setContrast(value);
+                    close();
+                  }}
+                >
+                  {t(contrastLabels[value])}
+                </MenuItem>
+              );
+            })}
+          </div>
         </>
       )}
     </Dropdown>
   );
 }
 
-/** What the account menu says. The administrator has no workspace, settings or module catalog. */
+/** What the account menu says. The administrator has no workspace, or settings. */
 export interface AccountMenuContent {
   title: string;
   description: string;
@@ -214,7 +259,7 @@ function AccountMenu({ content }: { content?: AccountMenuContent }) {
   return (
     <Dropdown
       label={bar("accountMenu")}
-      triggerClassName="rounded-full bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary"
+      triggerClassName="rounded-full bg-subtle text-foreground"
       trigger={<UserRound aria-hidden="true" className="size-[18px]" />}
     >
       {(close) => (
@@ -237,13 +282,6 @@ function AccountMenu({ content }: { content?: AccountMenuContent }) {
                 onSelect={close}
               >
                 {bar("settings")}
-              </MenuLink>
-              <MenuLink
-                href="/modules"
-                icon={<BookOpenCheck className="size-4" />}
-                onSelect={close}
-              >
-                {t("catalog")}
               </MenuLink>
               <MenuSeparator />
             </>
@@ -322,11 +360,11 @@ function NotificationsBell({
         active && "bg-primary-soft text-primary",
       )}
     >
-      <Bell aria-hidden="true" className="size-[18px]" />
+      <NotificationsIcon aria-hidden="true" className="size-5" />
       {count !== null && count > 0 && (
         <span
           aria-hidden="true"
-          className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-none font-semibold text-card tabular-nums pointer-fine:end-0 pointer-fine:top-0"
+          className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[0.6875rem] leading-none font-semibold text-card tabular-nums pointer-fine:end-0 pointer-fine:top-0"
         >
           {count > 99 ? "99+" : count}
         </span>
@@ -335,22 +373,28 @@ function NotificationsBell({
   );
 }
 
-/** A modal drawer keeps every module and group reachable on mobile and tablet. */
+/** A modal drawer keeps every module and group reachable on mobile and tablet. Its button sits in
+    the top bar, or ends the bottom bar as "More" when the area has main destinations there. */
 function MobileNavigation({
   items,
   pathname,
   label,
   brand,
+  inBar = false,
 }: {
   items: readonly NavigationItem[];
   pathname: string;
   label: string;
   brand: ReactNode;
+  inBar?: boolean;
 }) {
   const t = useTranslations("Areas");
   // A tap before hydration would be lost; the button stays disabled until then.
   const ready = useHydrated();
   const id = useId();
+  // The bar shows where one is; when that place is only in the drawer, "More" stands for it.
+  const inside =
+    inBar && items.some((item) => !item.tab && isActive(pathname, item));
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
   if (open && !rendered) setRendered(true);
@@ -401,7 +445,9 @@ function MobileNavigation({
       <button
         ref={trigger}
         type="button"
-        aria-label={t("openNavigation")}
+        aria-label={
+          inBar ? `${t("more")}: ${t("openNavigation")}` : t("openNavigation")
+        }
         aria-controls={id}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -418,11 +464,14 @@ function MobileNavigation({
         }
         onClick={() => setOpen(true)}
         className={cn(
-          iconButton,
-          "shrink-0 text-foreground data-[suppress-focus-ring]:focus-visible:outline-none",
+          inBar
+            ? cn(barItem, "w-full", inside && "text-primary")
+            : cn(iconButton, "shrink-0 text-foreground"),
+          "data-[suppress-focus-ring]:focus-visible:outline-none",
         )}
       >
-        <Menu aria-hidden="true" className="size-[19px]" />
+        <MoreHorizontal aria-hidden="true" className="size-[22px]" />
+        {inBar && <span>{t("more")}</span>}
       </button>
       <dialog
         ref={setDialog}
@@ -431,7 +480,7 @@ function MobileNavigation({
         aria-labelledby={`${id}-title`}
         tabIndex={-1}
         data-dialog-initial-focus=""
-        className="modal-backdrop motion-drawer fixed inset-y-0 start-0 m-0 h-dvh max-h-dvh w-[84vw] max-w-[22rem] overflow-hidden border-e border-divider bg-card p-0 text-foreground shadow-2xl lg:hidden"
+        className="night modal-backdrop motion-drawer fixed inset-y-0 start-0 m-0 h-dvh max-h-dvh w-[84vw] max-w-[22rem] overflow-hidden border-e border-divider bg-background p-0 text-foreground lg:hidden"
         onCancel={(event) => {
           event.preventDefault();
           setOpen(false);
@@ -461,10 +510,7 @@ function MobileNavigation({
             </button>
           </header>
           <div className="px-4 pt-4 pb-2">
-            <h2
-              id={`${id}-title`}
-              className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
-            >
+            <h2 id={`${id}-title`} className="text-base font-semibold">
               {t("areas")}
             </h2>
           </div>
@@ -478,7 +524,7 @@ function MobileNavigation({
                   {section.title && (
                     <p
                       id={`${id}-section-${index}`}
-                      className="px-2.5 pb-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                      className="px-2.5 pb-1 text-xs text-muted-foreground"
                     >
                       {section.title}
                     </p>
@@ -498,7 +544,7 @@ function MobileNavigation({
                             aria-current={active ? "page" : undefined}
                             onClick={() => setOpen(false)}
                             className={cn(
-                              "flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                              "flex min-h-11 items-center gap-3 rounded-control px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                               active
                                 ? "bg-primary-soft text-primary"
                                 : "text-muted-foreground hover:bg-subtle hover:text-foreground",
@@ -604,33 +650,41 @@ export function AppShell({
       href={homeHref}
       className="flex min-h-11 items-center gap-2 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
     >
-      <BrandLogo />
+      <BrandLogo night />
     </Link>
   );
+  const tabs = navigation.filter((item) => item.tab);
+  const drawer = (
+    <MobileNavigation
+      items={navigation}
+      pathname={pathname}
+      label={t("navigation")}
+      brand={brand}
+      inBar={tabs.length > 0}
+    />
+  );
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <a
         href="#main"
-        className="fixed start-4 top-4 z-[80] -translate-y-32 rounded-lg bg-primary p-3 text-primary-foreground underline focus:translate-y-0"
+        className="fixed start-4 top-4 z-[80] -translate-y-32 rounded-control bg-primary p-3 text-primary-foreground underline focus:translate-y-0"
       >
         {common("skip")}
       </a>
-      {/* Left menu: the product areas, as before. */}
-      <aside className="hidden border-e border-divider bg-card lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
-        <div className="flex h-12 items-center justify-center px-3">
-          {brand}
-        </div>
+      {/* Left menu: every area, grouped. */}
+      <aside className="night hidden bg-background lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+        <div className="flex h-14 items-center px-3.5">{brand}</div>
         <nav
           aria-label={t("navigation")}
-          className="module-navigation-scroll flex-1 overflow-y-auto px-2 pt-1 pb-4"
+          className="module-navigation-scroll flex-1 overflow-y-auto px-3 pt-1 pb-4"
         >
-          <div className="space-y-3">
+          <div className="space-y-4">
             {sectionsOf(navigation).map((section, index) => (
               <div key={section.title ?? index}>
                 {section.title && (
                   <p
                     id={`nav-section-${index}`}
-                    className="px-2.5 pb-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase"
+                    className="px-2.5 pb-1 text-xs text-muted-foreground"
                   >
                     {section.title}
                   </p>
@@ -650,7 +704,7 @@ export function AppShell({
                           aria-label={item.label}
                           aria-current={active ? "page" : undefined}
                           className={cn(
-                            "flex min-h-11 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-8",
+                            "flex min-h-11 items-center gap-2.5 rounded-control px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-8",
                             active
                               ? "bg-primary-soft text-primary"
                               : "text-muted-foreground hover:bg-subtle hover:text-foreground",
@@ -670,16 +724,11 @@ export function AppShell({
       </aside>
       <div className="min-w-0">
         {/* Top bar: icon controls only. */}
-        <header className="sticky top-0 z-30 border-b border-divider bg-card/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-card/85">
+        <header className="night-narrow sticky top-0 z-30 border-b border-divider bg-background pt-[env(safe-area-inset-top)]">
           <div className="flex h-12 items-center gap-2 px-3 sm:px-5 lg:px-6">
             <div className="flex min-w-0 items-center gap-1 sm:gap-2 lg:hidden">
-              <MobileNavigation
-                items={navigation}
-                pathname={pathname}
-                label={t("navigation")}
-                brand={brand}
-              />
-              <div className="hidden sm:block">{brand}</div>
+              {!tabs.length && drawer}
+              {brand}
             </div>
             <div className="ms-auto flex items-center gap-0.5 sm:gap-1">
               {languageMenu && <LanguageMenu />}
@@ -707,12 +756,36 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className="page-stage mx-auto max-w-[1280px] px-4 pt-4 pb-6 sm:px-5 lg:px-6 lg:pt-5 lg:pb-8"
+          className="page-stage mx-auto max-w-[1280px] px-4 pt-4 pb-[calc(var(--bottom-bar)+1.5rem)] sm:px-5 lg:px-6 lg:pt-5 lg:pb-8"
         >
           <NotificationUnreadCountContext.Provider value={setUnreadCount}>
             {children}
           </NotificationUnreadCountContext.Provider>
         </main>
+        {tabs.length > 0 && (
+          <nav
+            aria-label={t("mainAreas")}
+            data-bottom-navigation=""
+            className="night fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-background px-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+          >
+            <ul className="mx-auto flex h-14 max-w-xl">
+              {tabs.map((item) => (
+                <li key={item.href} className="min-w-0 grow">
+                  <Link
+                    href={item.href}
+                    aria-current={isActive(pathname, item) ? "page" : undefined}
+                    className={barItem}
+                  >
+                    <NavIcon icon={item.icon} size="size-[22px] shrink-0" />
+                    <span className="max-w-full truncate">{item.tab}</span>
+                  </Link>
+                </li>
+              ))}
+              <li className="min-w-0 grow">{drawer}</li>
+            </ul>
+          </nav>
+        )}
+        <Toaster />
       </div>
     </div>
   );

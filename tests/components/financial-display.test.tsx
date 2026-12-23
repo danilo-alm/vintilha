@@ -9,6 +9,7 @@ import {
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { visualPrivacyCookie } from "@/lib/visual-privacy";
+import { Amount } from "@/components/financial/amount";
 import { renderUi } from "./render";
 
 const text = (element: HTMLElement) =>
@@ -105,6 +106,20 @@ describe("MoneyValue", () => {
       });
       expect(container.querySelector(".sr-only")?.textContent).toBeTruthy();
     });
+  });
+});
+
+describe("large amounts", () => {
+  const amount = (value: string, hidden = false) =>
+    renderUi(
+      <Amount value={value} hidden={hidden} hiddenLabel="Valor oculto" />,
+    ).container.querySelector("[data-amount]");
+  it("marks an amount from a million up so its tile can make room", () => {
+    expect(amount("R$ 1.234.567,89")).toHaveAttribute("data-long");
+    expect(amount("R$ 999.999,99")).not.toHaveAttribute("data-long");
+  });
+  it("does not let a hidden amount show how large it is", () => {
+    expect(amount("R$ 1.234.567,89", true)).not.toHaveAttribute("data-long");
   });
 });
 

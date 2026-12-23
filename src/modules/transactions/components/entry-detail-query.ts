@@ -4,6 +4,7 @@ import type { AccountView } from "@/modules/accounts/domain/account";
 import type { AttachmentItem } from "./attachments-panel";
 import type { EntryFormRecord } from "./entry-form";
 import type { Label, EntryDetails, EntryView } from "../domain/ledger";
+import type { ledgerQuery } from "../read-models/query";
 import type { CurrencyCode } from "@/modules/currencies/domain/fx";
 
 export type EntryDetailRecord = EntryFormRecord &
@@ -36,7 +37,7 @@ export type EntryLegDetail = {
 export type EntryDetailQueryResult = {
   entry: EntryDetailRecord;
   accounts: Array<
-    Pick<AccountView, "id" | "nickname" | "institutionId" | "currency">
+    Pick<AccountView, "id" | "nickname" | "institutionId" | "currency" | "type">
   >;
   labels: Array<Pick<Label, "id" | "name" | "type" | "icon" | "parentId">>;
   legs: EntryLegDetail[];
@@ -56,6 +57,12 @@ export type EntryDetailQueryResult = {
     | "amount"
     | "currency"
   > | null;
+  related: {
+    by: "payee" | "category";
+    name: string;
+    month: string | null;
+    result: ReturnType<typeof ledgerQuery>;
+  } | null;
   backHref: string;
 };
 

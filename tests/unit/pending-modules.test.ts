@@ -38,6 +38,7 @@ import {
   dueDate,
   installmentCandidates,
   invoicesOf,
+  monthPurchases,
   monthViews,
   obligationCharges,
   termsImpact,
@@ -1526,5 +1527,50 @@ describe("card bases with financing", () => {
       monthViews([], [], "2026-11", new Set(["x"]), [obligation]).commitments
         .total,
     ).toBe("0.00");
+  });
+});
+
+describe("card purchases of a month", () => {
+  const charge = (id: string, change: Partial<Charge> = {}): Charge => ({
+    id,
+    version: 1,
+    cardId: "c",
+    kind: "purchase",
+    date: "2026-10-05",
+    description: "Compra sintética",
+    merchant: "",
+    amount: "10.10",
+    installments: 1,
+    installmentNumber: null,
+    firstCycle: "2026-11",
+    categoryId: null,
+    refundOf: null,
+    requestId: null,
+    ...change,
+  });
+  it("adds them whole on their date, by category, and says what stayed out", () => {
+    const charges = [
+      charge("a", { categoryId: "food" }),
+      charge("b", { categoryId: "food", amount: "0.20", installments: 3 }),
+      charge("d"),
+      // One installment alone does not tell the purchase's value.
+      charge("e", { installments: 5, installmentNumber: 2, amount: "99.00" }),
+      charge("f", { kind: "fee", amount: "7.00" }),
+      charge("g", { date: "2026-11-01", amount: "50.00" }),
+    ];
+    const purchases = monthPurchases(charges, "2026-10");
+    expect(purchases).toEqual({
+      total: "20.40",
+      count: 3,
+      incomplete: true,
+      categories: [
+        { categoryId: "food", amount: "10.30" },
+        { categoryId: null, amount: "10.10" },
+      ],
+    });
+    // The cards page and the overview give the same figure under the same name.
+    expect(monthViews(charges, [], "2026-10").consumption.total).toBe(
+      purchases.total,
+    );
   });
 });

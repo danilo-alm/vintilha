@@ -42,7 +42,7 @@ describe("focus ring", () => {
     await applyDisplay(context, page, { ...display, width: 390 });
     await page.goto(`${e2e().origin}/app`);
     const trigger = page.getByRole("button", {
-      name: "Open navigation",
+      name: "More: Open navigation",
       exact: true,
     });
     await trigger.click();

@@ -230,6 +230,9 @@ export function createIdentityAuth(
     secret: options.secret,
     database: identityAdapter(store),
     emailAndPassword: { enabled: true, disableSignUp: true },
+    // Every caller goes through the application's own limits, which know the account; the SDK's
+    // would share one counter among everyone when no address is trusted.
+    rateLimit: { enabled: false },
     hooks: {
       before: createAuthMiddleware(async (context) => {
         // Mutate only Better Auth's per-request context. Its after-hooks retain

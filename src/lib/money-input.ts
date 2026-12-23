@@ -18,7 +18,18 @@ export function normalizeMoneyValue(value: string) {
 }
 
 export function formatMoneyInput(value: string, locale: string) {
-  return normalizeMoneyValue(value).replace(".", moneyDecimalSeparator(locale));
+  const match = /^(-?)(\d+)(\.\d+)?$/.exec(normalizeMoneyValue(value));
+  if (!match)
+    return normalizeMoneyValue(value).replace(
+      ".",
+      moneyDecimalSeparator(locale),
+    );
+  const decimal = moneyDecimalSeparator(locale);
+  const integer = match[2]!.replace(
+    /\B(?=(\d{3})+$)/g,
+    decimal === "," ? "." : ",",
+  );
+  return `${match[1]}${integer}${(match[3] ?? "").replace(".", decimal)}`;
 }
 
 /** Digits typed into the control always represent minor units: 399 -> 3.99. */
@@ -36,7 +47,10 @@ export function parseMoneyPaste(
   locale: string,
   allowNegative = false,
 ) {
-  const text = raw.trim().replace(/[^\d.,\-]/g, "");
+  const text = raw
+    .trim()
+    .replace("\u2212", "-")
+    .replace(/[^\d.,\-]/g, "");
   if (!text || /-/.test(text.slice(1))) return null;
   if (text.startsWith("-") && !allowNegative) return null;
   if (!/[.,]/.test(text)) return moneyFromDigits(text, allowNegative);

@@ -5,15 +5,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function Loading() {
   return (
     <PageSkeleton>
-      <div className="flex h-[calc(100dvh-5.5rem)] flex-col">
+      <div className="flex h-[calc(100dvh-5.5rem-var(--bottom-bar))] flex-col">
         <div className="mb-3 shrink-0">
           <SkeletonLine size="2xl" className="w-40" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-10 text-center">
-          <Skeleton className="mb-4 size-12 rounded-2xl" />
+          <Skeleton className="mb-4 size-12 rounded-xl" />
           <SkeletonLine size="xl" className="w-72" />
         </div>
-        <div className="mt-3 shrink-0 rounded-2xl border border-input bg-card p-3 shadow-sm sm:p-4">
+        <div className="mt-3 shrink-0 rounded-xl border border-input bg-card p-3 sm:p-4">
           <div className="min-h-16 py-1">
             <SkeletonLine className="w-1/2" />
           </div>

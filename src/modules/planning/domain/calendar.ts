@@ -80,3 +80,29 @@ export function nextBusinessDay(day: string) {
   while (!isBusinessDay(current)) current = addDays(current, 1);
   return current;
 }
+
+/**
+ * The period a report or indicator is compared with. Starting on the first day of a month, it is the
+ * same number of months before: the same days while the last month runs, whole once it is complete.
+ * Any other period is compared with the same number of days right before it.
+ */
+export function previousPeriod(from: string, to: string) {
+  if (!from.endsWith("-01")) {
+    const end = addDays(from, -1);
+    return { from: addDays(end, -daysBetween(from, to)), to: end };
+  }
+  const index = (value: string) =>
+    Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
+  const months = index(to) - index(from) + 1;
+  const shift = (month: number, day: number) => {
+    const year = Math.floor(month / 12);
+    const number = (month % 12) + 1;
+    const last = daysInMonthOf(year, number);
+    return `${year}-${String(number).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+  };
+  const complete = addDays(to, 1).endsWith("-01");
+  return {
+    from: shift(index(from) - months, 1),
+    to: shift(index(to) - months, complete ? 31 : Number(to.slice(8, 10))),
+  };
+}

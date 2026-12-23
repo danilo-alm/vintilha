@@ -7,9 +7,10 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { Landmark, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CollectionCard } from "@/components/ui/collection-card";
@@ -21,6 +22,8 @@ import { Panel, Section } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { confirmWrite } from "@/lib/confirmed-write";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConnectionsIcon } from "@/components/icons";
 
 const products = ["accounts", "cards", "investments"] as const;
 type Product = (typeof products)[number];
@@ -344,7 +347,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   }
   return (
     <div className="space-y-5">
-      <Notice role="note">{t("sandbox")}</Notice>
+      {view?.configured && <Notice role="note">{t("sandbox")}</Notice>}
       {error && (
         <Notice tone="danger" role="alert">
           {error}
@@ -370,13 +373,27 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
         </p>
       )}
       {view && !view.configured && (
-        <Notice tone="warning">{t("notConfigured")}</Notice>
+        <EmptyState
+          icon={ConnectionsIcon}
+          title={t("notConfiguredTitle")}
+          description={t("notConfigured")}
+          action={
+            <>
+              <Button asChild>
+                <Link href="/app/imports/new">{t("importInstead")}</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href="/app/accounts">{t("backToAccounts")}</Link>
+              </Button>
+            </>
+          }
+        />
       )}
       {view?.configured && (
         <>
           <details
             open={view.connections.length === 0}
-            className="rounded-xl border border-divider bg-card"
+            className="rounded-xl border border-outline bg-card"
           >
             <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {t("newConsent")}
@@ -512,7 +529,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                       .map((product) => t(product))
                       .join(" · ")}
                     badges={
-                      <span className="rounded bg-subtle px-1.5 text-[11px]">
+                      <span className="rounded bg-subtle px-1.5 text-xs">
                         {connectionState(
                           connection.revokePending
                             ? "revocation-pending"
@@ -544,7 +561,6 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                   {current?.institutionName ?? t("consentDetail")}
                 </span>
               }
-              icon={Landmark}
             >
               <div className="space-y-3 text-sm leading-6">
                 <p>{t("duration")}</p>

@@ -1,3 +1,4 @@
+import { starterLocales } from "../domain/starter-labels";
 import { z } from "zod";
 import { kinds, statuses, Money } from "../domain/ledger";
 import { labelIconKeys } from "../domain/label-icon";
@@ -99,6 +100,9 @@ export const labelSchema = z
   })
   .strict()
   .refine((v) => v.type !== "tag" || v.parentId === null);
+export const starterLabelsSchema = z
+  .object({ locale: z.enum(starterLocales) })
+  .strict();
 export const uncategorizedCategory = "uncategorized";
 export const filtersSchema = z
   .object({
@@ -188,6 +192,10 @@ export const removeSchema = z
     version: z.number().int().positive(),
     confirmReconciled: z.boolean().optional(),
   })
+  .strict();
+/** The version the removal was asked with, which is what the person saw. */
+export const restoreSchema = z
+  .object({ version: z.number().int().positive() })
   .strict();
 export const rateSchema = z
   .object({

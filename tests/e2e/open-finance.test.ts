@@ -84,7 +84,7 @@ async function openModule(page: Page, href: string) {
     return;
   }
   await page
-    .getByRole("button", { name: "Open navigation", exact: true })
+    .getByRole("button", { name: "More: Open navigation", exact: true })
     .click();
   await page.locator(`dialog[open] a[href="${href}"]`).click();
 }
@@ -108,7 +108,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       })
       .click();
     await page
-      .getByRole("textbox", { name: "Synthetic CPF", exact: true })
+      .getByRole("textbox", { name: "Test CPF", exact: true })
       .fill("12345678909");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await ui(page.getByText(/Consent created\./u)).toHaveCount(0);
@@ -121,7 +121,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await ui(page.getByText(/Consent created\./u)).toBeVisible();
     await ui(page.locator('input[name="cpf"]')).toHaveValue("");
-    await ui(page.getByText(/fictitious data only/u)).toBeVisible();
+    await ui(page.getByText(/banks and data are fictitious/u)).toBeVisible();
     await ui(
       page.getByRole("combobox", {
         name: /environment|mode|sandbox|production/iu,
@@ -142,9 +142,9 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     const created = await consent(context);
     await preview(page, created.id);
     await ui(
-      page.getByText(/No financial record will be created/u),
+      page.getByText(/Nothing is saved before you confirm/u),
     ).toBeVisible();
-    await ui(page.getByText(/^Last local query:/u)).not.toContainText(
+    await ui(page.getByText(/^Last checked:/u)).not.toContainText(
       "date not provided",
     );
     await ui(
@@ -217,7 +217,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       .getByRole("button", { name: "Confirm import", exact: true })
       .click();
     await ui(
-      page.getByRole("region", { name: "Synchronization result", exact: true }),
+      page.getByRole("region", { name: "Import result", exact: true }),
     ).toBeVisible();
     const first = await accounts(context);
     expect(first).toHaveLength(1);
@@ -275,12 +275,12 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     });
     const created = await consent(context);
     await preview(page, created.id);
-    await destination(page, "CONTA_DEPOSITO_A_VISTA", "Create a local record");
+    await destination(page, "CONTA_DEPOSITO_A_VISTA", "Create new");
     await page
       .getByRole("button", { name: "Confirm import", exact: true })
       .click();
     const summary = page.getByRole("region", {
-      name: "Synchronization result",
+      name: "Import result",
       exact: true,
     });
     await ui(summary).toBeVisible();
@@ -343,7 +343,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     });
     const created = await consent(context, ["cards"]);
     await preview(page, created.id);
-    await destination(page, "Cartão Sintético", "Create a local record");
+    await destination(page, "Cartão Sintético", "Create new");
     const confirm = page.getByRole("button", {
       name: "Confirm import",
       exact: true,
@@ -358,7 +358,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       .fill("22");
     await confirm.click();
     await ui(
-      page.getByRole("region", { name: "Synchronization result", exact: true }),
+      page.getByRole("region", { name: "Import result", exact: true }),
     ).toBeVisible();
     const response = await context.request.get(`${e2e().origin}/api/cards`);
     expect(response.ok()).toBe(true);
@@ -400,7 +400,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       await destination(
         page,
         "Fundo Sintético Open Finance",
-        broker?.nickname ?? "Create a local record",
+        broker?.nickname ?? "Create new",
       );
       await screenshot(page, `tablet-investment-${selection}-preview`);
       await page
@@ -408,7 +408,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         .click();
       await ui(
         page.getByRole("region", {
-          name: "Synchronization result",
+          name: "Import result",
           exact: true,
         }),
       ).toBeVisible();
@@ -477,10 +477,9 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       issues.getByText("Compra sintética Open Finance", { exact: true }),
     ).toBeVisible();
     await ui(
-      issues.getByText(
-        "Possible duplicate of a local record; association or review is needed.",
-        { exact: true },
-      ),
+      issues.getByText("Looks like something you already have; check it.", {
+        exact: true,
+      }),
     ).toBeVisible();
     await destination(page, "CONTA_DEPOSITO_A_VISTA", account.nickname);
     await screenshot(page, "tablet-duplicate-preview");
@@ -488,7 +487,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       .getByRole("button", { name: "Confirm import", exact: true })
       .click();
     const summary = page.getByRole("region", {
-      name: "Synchronization result",
+      name: "Import result",
       exact: true,
     });
     await ui(summary).toBeVisible();

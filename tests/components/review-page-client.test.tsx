@@ -4,7 +4,7 @@ import { ReviewPageClient } from "@/modules/review/components/review-page-client
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
 import { syntheticAccount, syntheticEntries } from "./entities";
-import { renderUi, serveEntities } from "./render";
+import { renderUi, sentBody, serveEntities, stubFetch } from "./render";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -122,4 +122,55 @@ it("shows an error instead of the queue and retries", async () => {
   await waitFor(() =>
     expect(screen.getByText("Compra sem categoria sintética")).toBeVisible(),
   );
+});
+
+it("marks the copy, deletes exactly that one and offers to undo", async () => {
+  const twice = {
+    accountId,
+    amount: "45.90",
+    description: "Farmácia sintética",
+  };
+  const [bank, typed] = syntheticEntries(
+    { ...twice, id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a" },
+    { ...twice, id: "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b" },
+  );
+  bank!.origin.type = "import";
+  serveEntities({
+    ...collections(),
+    "ledger.entries": [bank!, typed!],
+  });
+  renderUi(
+    <ReviewPageClient requestedType="possible-duplicate" skeleton={skeleton} />,
+    { entityStore: new EntityStore(), locale: "pt-BR", toaster: true },
+  );
+  const remove = await screen.findByRole("button", { name: "Apagar cópia" });
+  expect(remove).toHaveAccessibleDescription(/Cópia · Manual/u);
+  expect(screen.getAllByText("Cópia")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Manter ambos" })).toBeVisible();
+  const writes = stubFetch(new Response(JSON.stringify({ id: typed!.id })));
+  fireEvent.click(remove);
+  expect(await screen.findByRole("button", { name: "Desfazer" })).toBeVisible();
+  expect(writes.mock.calls[0]![0]).toBe(`/api/ledger/entries/${typed!.id}`);
+  expect(sentBody(writes)).toEqual({ version: 1 });
+});
+
+it("never offers to delete a charge the bank sent twice", async () => {
+  const entries = syntheticEntries(
+    { accountId, amount: "45.90", description: "Farmácia sintética" },
+    { accountId, amount: "45.90", description: "Farmácia sintética" },
+  );
+  for (const [index, entry] of entries.entries())
+    Object.assign(entry.origin, {
+      type: "import",
+      externalId: `linha-${index}`,
+    });
+  serveEntities({ ...collections(), "ledger.entries": entries });
+  renderUi(
+    <ReviewPageClient requestedType="possible-duplicate" skeleton={skeleton} />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  expect(
+    await screen.findByRole("button", { name: "Manter ambos" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apagar cópia" })).toBeNull();
 });

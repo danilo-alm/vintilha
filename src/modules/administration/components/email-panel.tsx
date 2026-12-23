@@ -8,8 +8,8 @@ import {
   Inbox,
   LoaderCircle,
   RotateCw,
-  type LucideIcon,
 } from "lucide-react";
+import { type IconComponent } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -41,7 +41,7 @@ const verificationLook = {
   notVerified: { icon: CircleAlert, tone: "warning" },
   // Not a reading at all: it must look like neither of the other two.
   unknown: { icon: CircleHelp, tone: "neutral" },
-} satisfies Record<string, { icon: LucideIcon; tone: Tone }>;
+} satisfies Record<string, { icon: IconComponent; tone: Tone }>;
 
 function Verification({ value }: { value: boolean | null }) {
   const t = useTranslations("Administration.emailPanel");
@@ -167,7 +167,7 @@ export function EmailActivityStats({
   );
 }
 
-const stateLook: Record<EmailState, { icon: LucideIcon; tone: Tone }> = {
+const stateLook: Record<EmailState, { icon: IconComponent; tone: Tone }> = {
   queued: { icon: Clock, tone: "neutral" },
   sending: { icon: LoaderCircle, tone: "info" },
   retrying: { icon: RotateCw, tone: "warning" },
@@ -215,7 +215,6 @@ export function EmailHistory({
       {items.length === 0 ? (
         <EmptyState
           icon={Inbox}
-          tone="neutral"
           heading="h3"
           title={t("historyEmptyTitle")}
           description={t("historyEmptyDescription")}

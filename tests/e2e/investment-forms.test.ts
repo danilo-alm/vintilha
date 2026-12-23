@@ -216,9 +216,9 @@ describe("operation form", () => {
     });
     await page.goto(`${e2e().origin}/app/investments/assets/${asset.id}`);
     await page
-      .getByRole("button", { name: "Record operation", exact: true })
+      .getByRole("button", { name: "Record trade", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Record operation" });
+    const dialog = page.getByRole("dialog", { name: "Record trade" });
     const price = dialog.getByRole("textbox", { name: "Unit price (R$)" });
     await ui(price).toHaveValue("41.18");
     await price.fill("41");
@@ -231,11 +231,11 @@ describe("operation form", () => {
       }),
     ).toContainText("39.50, Close): it will be kept.");
     await dialog
-      .getByRole("button", { name: "Record operation", exact: true })
+      .getByRole("button", { name: "Record trade", exact: true })
       .click();
     await ui(
       page.getByText(
-        `Operation saved. The ${shown} quote already existed and was kept.`,
+        `Trade saved. The ${shown} quote already existed and was kept.`,
       ),
     ).toBeVisible();
     const quotes = page.getByRole("region", { name: "Quotes" });
@@ -257,7 +257,7 @@ describe("manual quotes", () => {
     const quotes = page.getByRole("region", { name: "Quotes" });
     await quotes.getByRole("button", { name: "Add quote" }).click();
     const dialog = page.getByRole("dialog", { name: "Add quote" });
-    await dialog.getByRole("combobox", { name: "Nature" }).click();
+    await dialog.getByRole("combobox", { name: "Type" }).click();
     await ui(page.getByRole("option")).toHaveText([
       "Manual",
       "Close",
@@ -292,6 +292,13 @@ describe("asset registration", () => {
       "Unit",
     );
     await expectAccessible(page, "Busca de ativos por código");
+    // Whole inside the dialog, or past its edge by a clear margin: never cut by a few pixels.
+    const past = await list.evaluate(
+      (element) =>
+        element.getBoundingClientRect().bottom -
+        element.closest("dialog")!.getBoundingClientRect().bottom,
+    );
+    expect(past <= -11 || past >= 23, `${past} px from the edge`).toBe(true);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await ui(ticker).toHaveValue("SNTE11");
@@ -304,7 +311,7 @@ describe("asset registration", () => {
     const listed = page.getByRole("checkbox", { name: "Negociado em bolsa" });
     await ui(listed).toBeChecked();
     await expectNoOverflow(page);
-    await dialog.getByRole("button", { name: "Cadastrar ativo" }).click();
+    await dialog.getByRole("button", { name: "Salvar ativo" }).click();
     await ui(
       page.getByRole("link", { name: /^SINTETICA E2E UNT/u }),
     ).toBeVisible();

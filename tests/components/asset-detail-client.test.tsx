@@ -92,3 +92,30 @@ it("shows the error with retry instead of old values", async () => {
     ).toBeVisible(),
   );
 });
+
+it("leads with recording an operation and keeps every other action secondary", async () => {
+  const { assetId, collections } = syntheticPortfolio();
+  serveEntities(collections);
+  renderUi(
+    <AssetDetailClient id={assetId} market={market} skeleton={skeleton} />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  await screen.findByRole("heading", { name: "Ativo sintético" });
+  const primary = screen
+    .getAllByRole("button")
+    .filter((button) => button.classList.contains("bg-primary"));
+  expect(primary.map((button) => button.textContent)).toEqual([
+    "Registrar operação",
+  ]);
+});
+
+it("shows the average price beside the known cost", async () => {
+  const { assetId, collections } = syntheticPortfolio();
+  serveEntities(collections);
+  renderUi(
+    <AssetDetailClient id={assetId} market={market} skeleton={skeleton} />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  const label = await screen.findByText("Preço médio");
+  expect(label.closest("dt")!.parentElement).toHaveTextContent(/123,46/u);
+});

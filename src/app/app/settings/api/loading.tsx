@@ -1,13 +1,13 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonBadge,
-  SkeletonButton,
-  SkeletonHeader,
   SkeletonLine,
+  SkeletonButton,
   SkeletonLink,
-  SkeletonPanel,
+  SkeletonBadge,
   SkeletonTile,
+  SkeletonHeader,
+  SkeletonPanel,
   SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,11 +15,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function Loading() {
   return (
     <PageSkeleton>
+      <SkeletonTwoTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton className="w-32" />}
       />
-      <SkeletonTwoTabs />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           {[0, 1, 2].map((item) => (
@@ -39,7 +39,7 @@ export default function Loading() {
             </Card>
           ))}
         </div>
-        <SkeletonPanel icon>
+        <SkeletonPanel>
           <SkeletonLine className="w-full" />
           <SkeletonLine className="w-2/3" />
           <SkeletonLine className="mt-3 w-1/3" />

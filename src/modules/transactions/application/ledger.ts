@@ -7,6 +7,7 @@ import type { AccountRepository } from "@/modules/accounts/application/accounts"
 import {
   type EntryDetails,
   type LedgerState,
+  type RemovedEntry,
   presentEntry,
   transferCandidates,
 } from "../domain/ledger";
@@ -17,8 +18,10 @@ import {
   editSchema,
   filtersSchema,
   labelSchema,
+  starterLabelsSchema,
   rateSchema,
   removeSchema,
+  restoreSchema,
   ruleSchema,
   transferLinkSchema,
   viewSchema,
@@ -35,6 +38,8 @@ import {
   removeRate,
   removeRule,
   removeView,
+  restoreEntry,
+  addStarterLabels,
   saveLabel,
   saveRate,
   saveRule,
@@ -64,7 +69,9 @@ export interface LedgerRepository {
   // Synchronous mutation of an isolated copy; publish all or nothing. No awaited writes inside.
   changeLedger<T>(
     context: AccessContext,
-    change: (state: LedgerState) => T,
+    change: (state: LedgerState, removed: RemovedEntry | null) => T,
+    /** Also hands `change` the tombstone of this entry, when the tenant has one. */
+    options?: { removedEntryId?: string },
   ): Promise<T>;
 }
 export interface LedgerRuntime {
@@ -100,6 +107,14 @@ export class Ledger {
     const data = parsed.data;
     return this.repository.changeLedger(context, (state) =>
       saveLabel(state, { id, version, data }, this.context()),
+    );
+  }
+  async addStarterLabels(session: string | undefined, input: unknown) {
+    const context = await this.access.authorize(session, "ledger:write");
+    const parsed = starterLabelsSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    return this.repository.changeLedger(context, (state) =>
+      addStarterLabels(state, parsed.data.locale, this.context()),
     );
   }
   private async accountReferences(
@@ -280,6 +295,19 @@ export class Ledger {
     if (!parsed.success) throw new ApplicationFailure("invalid");
     return this.repository.changeLedger(context, (state) =>
       removeEntry(state, { id, ...parsed.data }),
+    );
+  }
+  /** Undo of `remove`. The tombstone is looked up inside the tenant, so a foreign id is not found. */
+  async restore(session: string | undefined, id: string, input: unknown) {
+    const context = await this.access.authorize(session, "ledger:write");
+    const parsed = restoreSchema.safeParse(input);
+    if (!parsed.success || !z.uuid().safeParse(id).success)
+      throw new ApplicationFailure("invalid");
+    return this.repository.changeLedger(
+      context,
+      (state, removed) =>
+        restoreEntry(state, { id, version: parsed.data.version }, removed),
+      { removedEntryId: id },
     );
   }
   async get(session: string | undefined, id: string) {

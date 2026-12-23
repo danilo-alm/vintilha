@@ -1,8 +1,10 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
-import { Link2, Scale, ShieldCheck, Sparkles, Unlink } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ShieldCheck, Sparkles } from "lucide-react";
+import { BalanceIcon } from "@/components/icons";
 import {
   isCategorized,
   type EntryView,
@@ -11,7 +13,10 @@ import type { CurrencyCode } from "@/modules/currencies/domain/fx";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { formatDay } from "@/modules/transactions/components/entry-list";
+import {
+  EntryList,
+  formatDay,
+} from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { EntryDelete } from "@/modules/transactions/components/entry-delete";
 import { LabelDisplay } from "@/modules/transactions/components/label-icon";
@@ -21,55 +26,27 @@ import {
   TransferLinkAction,
   TransferUnlinkAction,
 } from "@/modules/transactions/components/transfer-link";
+import { daysInMonth } from "@/lib/calendar-date";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, inset } from "@/components/ui/card";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel } from "@/components/ui/panel";
+import { Panel, Section } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import {
-  PageSkeleton,
-  SkeletonButton,
-  SkeletonEntryList,
-  SkeletonHeader,
-  SkeletonLine,
-} from "@/components/ui/page-skeleton";
+import { EntryDetailSkeleton } from "./entry-detail-skeleton";
 import { useEntryDetail } from "./entry-detail-query";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 const tone = {
   income: "success",
-  expense: "rose",
-  transfer: "sky",
+  expense: "neutral",
+  transfer: "neutral",
   adjustment: "warning",
   reimbursement: "neutral",
 } as const;
-
-function EntryDetailSkeleton() {
-  return (
-    <PageSkeleton>
-      <SkeletonLine size="xs" className="mb-1 w-28" />
-      <SkeletonHeader
-        title="w-64"
-        actions={
-          <>
-            <SkeletonButton className="w-20" />
-            <SkeletonButton className="w-20" />
-          </>
-        }
-      />
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="rounded-xl border border-divider p-4">
-          <SkeletonLine size="xl" className="w-48" />
-          <SkeletonLine className="mt-2 w-1/3" />
-          <SkeletonLine className="mt-5 w-full" />
-        </div>
-        <SkeletonEntryList count={4} />
-      </div>
-    </PageSkeleton>
-  );
-}
 
 export function EntryDetailClient({
   id,
@@ -83,6 +60,7 @@ export function EntryDetailClient({
   const x = useTranslations("LedgerExtras");
   const accountT = useTranslations("AccountFlow");
   const locale = useLocale();
+  const format = useFormatter();
   const missing = query.data?.missing === true;
   if (query.error || missing) {
     return (
@@ -118,6 +96,7 @@ export function EntryDetailClient({
     files,
     match,
     other,
+    related,
     backHref,
   } = query.data.page;
   const back = backQuery;
@@ -185,6 +164,18 @@ export function EntryDetailClient({
     match && other && (entry.id === match.outflowId ? entry : other);
   const inflow =
     match && other && (entry.id === match.inflowId ? entry : other);
+
+  const relatedQuery = related && new URLSearchParams();
+  if (relatedQuery && related.by === "payee")
+    relatedQuery.set("q", related.name.slice(0, 160));
+  else if (relatedQuery && related.by === "account")
+    relatedQuery.set("accountId", entry.accountId);
+  else if (relatedQuery && entry.categoryId && related?.month) {
+    relatedQuery.set("categoryId", entry.categoryId);
+    relatedQuery.set("from", `${related.month}-01`);
+    const [year, month] = related.month.split("-").map(Number);
+    relatedQuery.set("to", `${related.month}-${daysInMonth(year!, month!)}`);
+  }
 
   return (
     <>
@@ -254,10 +245,10 @@ export function EntryDetailClient({
           </FormDialog>
         </Notice>
       )}
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
         <Card className="min-w-0 p-4">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={tone[entry.kind]}>{t(entry.kind)}</Badge>
+            <Badge tone={tone[entry.kind]}>{t(`kindOne_${entry.kind}`)}</Badge>
             {moved && (
               <Badge>
                 {x(entry.direction === "out" ? "directionOut" : "directionIn")}
@@ -283,16 +274,16 @@ export function EntryDetailClient({
               className="whitespace-normal!"
             />
           </p>
-          <p className="break-words text-[13px] text-muted-foreground">
-            {entry.description}
-          </p>
           {moved && (
             <p className="mt-1 flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-              <Scale aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+              <BalanceIcon
+                aria-hidden="true"
+                className="mt-px size-3.5 shrink-0"
+              />
               {x("kindNote")}
             </p>
           )}
-          <ul className="mt-3 divide-y divide-divider rounded-lg border border-divider">
+          <ul className={cn(inset, "rows mt-3 [--row-inset:0.75rem]")}>
             {entryLegs.map((leg) => {
               const account = list.find((a) => a.id === leg.accountId);
               const institution = account
@@ -310,6 +301,7 @@ export function EntryDetailClient({
                         accent={institution?.accent}
                         secondaryAccent={institution?.secondaryAccent}
                         logo={institution?.logo}
+                        icon={accountIcon(account)}
                       />
                       <span className="min-w-0">
                         <Link
@@ -407,7 +399,7 @@ export function EntryDetailClient({
               >
                 {x("splitInto", { count: entry.splits!.length })}
               </h2>
-              <ul className="mt-1 divide-y divide-divider rounded-lg border border-divider">
+              <ul className={cn(inset, "rows mt-1 [--row-inset:0.75rem]")}>
                 {entry.splits!.map((part) => {
                   const label = labels.find(
                     (item) => item.id === part.categoryId,
@@ -444,15 +436,13 @@ export function EntryDetailClient({
             </section>
           )}
         </Card>
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3 lg:row-span-2">
           {outflow && inflow && match && (
             <Panel
               title={x("transferHypothesis")}
               description={x("transferHypothesisNote")}
-              icon={Link2}
-              tone="sky"
             >
-              <ul className="divide-y divide-divider rounded-lg border border-divider">
+              <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
                 {endRow(
                   outflow,
                   x("transferOutEnd"),
@@ -486,11 +476,9 @@ export function EntryDetailClient({
             <Panel
               title={x("transferMerged")}
               description={x("transferMergedNote")}
-              icon={Unlink}
-              tone="sky"
               actions={<TransferUnlinkAction id={entry.id} />}
             >
-              <ul className="divide-y divide-divider rounded-lg border border-divider">
+              <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
                 {endRow(
                   {
                     id: entry.id,
@@ -516,6 +504,38 @@ export function EntryDetailClient({
             }))}
           />
         </div>
+        {related && relatedQuery && (
+          <Section
+            className="min-w-0 max-lg:mt-2 lg:mt-1"
+            title={
+              related.by === "payee"
+                ? x("relatedPayee", { name: related.name })
+                : related.by === "account"
+                  ? x("relatedAccount", { name: related.name })
+                  : x("relatedCategory", {
+                      name: related.name,
+                      month: format.dateTime(
+                        new Date(`${related.month}-15T12:00:00Z`),
+                        { month: "long", timeZone: "UTC" },
+                      ),
+                    })
+            }
+            actions={
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/app/transactions?${relatedQuery}`}>
+                  {x("relatedAll")}
+                </Link>
+              </Button>
+            }
+          >
+            <EntryList
+              result={related.result}
+              accounts={list}
+              labels={labels}
+              returnQuery=""
+            />
+          </Section>
+        )}
       </div>
     </>
   );

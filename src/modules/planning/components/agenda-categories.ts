@@ -1,12 +1,12 @@
+import { CalendarCheck } from "lucide-react";
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  CalendarCheck,
-  CreditCard,
-  Flag,
-  Landmark,
-  type LucideIcon,
-} from "lucide-react";
+  AccountsIcon,
+  CardsIcon,
+  ExpenseIcon,
+  GoalIcon,
+  IncomeIcon,
+  type IconComponent,
+} from "@/components/icons";
 import type { Tone } from "@/components/ui/icon-tile";
 import type { AgendaItem } from "../application/planning";
 
@@ -22,14 +22,18 @@ export const agendaCategories = [
 export type AgendaCategory = (typeof agendaCategories)[number];
 export const agendaStyle: Record<
   AgendaCategory,
-  { icon: LucideIcon; tone: Tone; text: string }
+  { icon: IconComponent; tone: Tone; text: string }
 > = {
-  income: { icon: ArrowDownLeft, tone: "success", text: "text-success" },
-  expense: { icon: ArrowUpRight, tone: "rose", text: "text-rose" },
-  invoice: { icon: CreditCard, tone: "primary", text: "text-primary" },
-  closing: { icon: CalendarCheck, tone: "amber", text: "text-amber" },
-  goal: { icon: Flag, tone: "teal", text: "text-teal" },
-  debit: { icon: Landmark, tone: "neutral", text: "text-muted-foreground" },
+  income: { icon: IncomeIcon, tone: "success", text: "text-success" },
+  expense: { icon: ExpenseIcon, tone: "neutral", text: "text-foreground" },
+  invoice: { icon: CardsIcon, tone: "neutral", text: "text-data" },
+  closing: {
+    icon: CalendarCheck,
+    tone: "neutral",
+    text: "text-muted-foreground",
+  },
+  goal: { icon: GoalIcon, tone: "neutral", text: "text-info" },
+  debit: { icon: AccountsIcon, tone: "neutral", text: "text-muted-foreground" },
 };
 export function agendaCategory(
   item: Pick<AgendaItem, "type" | "kind">,

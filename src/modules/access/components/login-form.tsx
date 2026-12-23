@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { LoaderCircle } from "lucide-react";
 import { useHydrated } from "@/lib/use-hydrated";
-import { clearPrivateQueryCache } from "@/lib/private-query-client";
+import { enterApplication, minutesToWait, postAccess } from "./access-request";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { accessField } from "./access-field";
 
 export function LoginForm() {
   const t = useTranslations("IdentityFlow"),
@@ -16,7 +17,8 @@ export function LoginForm() {
     [recovery, setRecovery] = useState(false),
     [pending, setPending] = useState(false),
     [redirecting, setRedirecting] = useState(false),
-    [failed, setFailed] = useState(false);
+    [failed, setFailed] = useState<"wrong" | "unavailable" | null>(null),
+    [waitMinutes, setWaitMinutes] = useState<number | null>(null);
   const alert = useRef<HTMLParagraphElement>(null),
     lock = useRef(false);
   // After the commit that shows it: focusing from the submit handler could run first.
@@ -32,25 +34,28 @@ export function LoginForm() {
         if (lock.current) return;
         lock.current = true;
         setPending(true);
-        setFailed(false);
+        setFailed(null);
+        setWaitMinutes(null);
         const data = new FormData(event.currentTarget);
         try {
-          const response = await fetch(
+          const response = await postAccess(
             `/api/auth/${challenge ? (recovery ? "two-factor/verify-backup-code" : "two-factor/verify-totp") : "sign-in/email"}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(
-                challenge
-                  ? { code: data.get("code") }
-                  : {
-                      email: data.get("email"),
-                      password: data.get("password"),
-                    },
-              ),
-            },
+            challenge
+              ? { code: data.get("code") }
+              : { email: data.get("email"), password: data.get("password") },
           );
-          if (!response.ok) throw new Error();
+          setWaitMinutes(minutesToWait(response));
+          if (!response.ok) {
+            // The same answer for an unknown address and a wrong password.
+            setFailed(
+              response.status >= 400 && response.status < 500
+                ? "wrong"
+                : "unavailable",
+            );
+            lock.current = false;
+            setPending(false);
+            return;
+          }
           const result = await response.json();
           if (result.twoFactorRedirect) {
             setChallenge(true);
@@ -61,14 +66,10 @@ export function LoginForm() {
           // Stay busy until the browser leaves this page: re-enabling the form here made it look
           // like nothing happened while the server prepared the first screen, inviting a second try.
           setRedirecting(true);
-          clearPrivateQueryCache();
-          // A full navigation discards state from the previous identity.
-          window.location.assign(
-            new URL("/access", window.location.origin).href,
-          );
+          enterApplication();
           return;
         } catch {
-          setFailed(true);
+          setFailed("unavailable");
         }
         lock.current = false;
         setPending(false);
@@ -84,6 +85,7 @@ export function LoginForm() {
         {challenge ? (
           <Field id="code" label={t(recovery ? "recoveryCode" : "code")}>
             <Input
+              className={accessField}
               autoFocus
 
               name="code"
@@ -97,6 +99,7 @@ export function LoginForm() {
           <>
             <Field id="email" label={t("email")}>
               <Input
+                className={accessField}
                 name="email"
                 type="email"
                 maxLength={254}
@@ -106,8 +109,8 @@ export function LoginForm() {
             </Field>
             <Field id="password" label={t("password")}>
               <PasswordInput
+                className={accessField}
                 maxLength={128}
-
                 name="password"
                 required
                 autoComplete="current-password"
@@ -122,13 +125,21 @@ export function LoginForm() {
             tabIndex={-1}
             className="text-sm text-danger"
           >
-            {t("failure")}
+            {waitMinutes === null
+              ? t(
+                  failed === "unavailable"
+                    ? "failure"
+                    : challenge
+                      ? "wrongCode"
+                      : "wrongLogin",
+                )
+              : t("tooMany", { minutes: waitMinutes })}
           </p>
         )}
         <Button
           type="submit"
           aria-busy={pending}
-          className="min-h-12 w-full text-[0.9375rem] pointer-fine:min-h-11"
+          className="min-h-12 w-full text-base pointer-fine:min-h-12"
         >
           {pending && (
             <LoaderCircle

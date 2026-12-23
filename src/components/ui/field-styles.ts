@@ -21,7 +21,7 @@ export const fieldInner =
 
 /** An icon button inside a field: fills the height and keeps the target sizes. */
 export const fieldAdornmentButton =
-  "flex w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed pointer-fine:w-9 [&_svg]:size-4";
+  "flex w-11 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed pointer-fine:w-9 [&_svg]:size-4";
 
 export const fieldLabel = "text-[13px] leading-5 font-medium";
 export const fieldHint = "mt-1 text-xs leading-4 text-muted-foreground";
@@ -33,7 +33,7 @@ export const fieldPanel =
 
 /** Footer action of a field panel, the same as the MultiSelect actions. */
 export const fieldPanelAction =
-  "min-h-11 flex-1 rounded-md px-2 text-center text-xs font-medium text-primary transition-colors pointer-fine:min-h-8 hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-60 disabled:hover:bg-transparent";
+  "min-h-11 flex-1 rounded-control px-2 text-center text-xs font-medium text-primary transition-colors pointer-fine:min-h-8 hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-60 disabled:hover:bg-transparent";
 
 /** A tinted box for choices that hide their native control. */
 export const choiceIndicator =

@@ -1,9 +1,6 @@
+import { shareOfLargest } from "@/modules/transactions/domain/shares";
 import { describe, expect, it } from "vitest";
-import {
-  change,
-  monthPeriods,
-  shareOfLargest,
-} from "@/modules/overview/read-models/overview";
+import { change, monthPeriods } from "@/modules/overview/read-models/overview";
 
 describe("overview read models", () => {
   it("compares a month in progress with the same days of the previous one", () => {

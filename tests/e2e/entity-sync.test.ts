@@ -44,9 +44,7 @@ describe("entity sync in the browser", () => {
       .getByRole("button", { name: "New transaction", exact: true })
       .click();
     await page.getByLabel("Amount (BRL)", { exact: true }).fill("123,45");
-    await page
-      .getByLabel("Source account date", { exact: true })
-      .fill(todayInBrazil());
+    await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
     await page
       .getByLabel("Description", { exact: true })
       .fill("Compra de sincronização");

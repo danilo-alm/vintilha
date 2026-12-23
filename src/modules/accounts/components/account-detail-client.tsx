@@ -1,27 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeftRight, ListFilter } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { TransactionsIcon } from "@/components/icons";
+import { useTranslations } from "next-intl";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { useRecordDay } from "@/lib/use-day-month";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  PageSkeleton,
-  SkeletonButton,
-  SkeletonEntryList,
-  SkeletonHeader,
-  SkeletonLine,
-  SkeletonSegmented,
-} from "@/components/ui/page-skeleton";
+import { AccountDetailSkeleton } from "./account-detail-skeleton";
 import { Section } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
-import { Stat, StatGrid } from "@/components/ui/stat";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { ArchiveButton } from "./archive-button";
 import { AccountForm } from "./account-form";
@@ -38,54 +31,7 @@ import {
   accountViewFilter,
   type AccountView as HistoryView,
 } from "@/modules/transactions/presentation/account-history";
-
-function AccountDetailSkeleton() {
-  return (
-    <PageSkeleton>
-      <SkeletonLine size="xs" className="mb-1 w-20" />
-      <SkeletonHeader
-        title="w-48"
-        actions={
-          <>
-            <SkeletonButton className="w-24" />
-            <SkeletonButton className="w-20" />
-          </>
-        }
-      />
-      <div className="grid items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
-        <div className="space-y-3">
-          <Card className="p-4">
-            <SkeletonLine size="xs" className="w-16" />
-            <SkeletonLine size="2xl" className="mt-1 w-44" />
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {[0, 1, 2].map((item) => (
-                <div key={item}>
-                  <SkeletonLine size="xs" className="w-16" />
-                  <SkeletonLine className="mt-1 w-20" />
-                </div>
-              ))}
-            </div>
-          </Card>
-          <Card className="p-4">
-            <SkeletonLine className="w-32" />
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              {[0, 1].map((item) => (
-                <div key={item}>
-                  <SkeletonLine size="xs" className="w-16" />
-                  <SkeletonLine className="mt-1 w-20" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-        <Card className="p-4">
-          <SkeletonSegmented widths={["w-8", "w-14", "w-14", "w-20", "w-16"]} />
-          <SkeletonEntryList count={5} />
-        </Card>
-      </div>
-    </PageSkeleton>
-  );
-}
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 export function AccountDetailClient({
   id,
@@ -99,7 +45,7 @@ export function AccountDetailClient({
   const b = useTranslations("Balances");
   const extras = useTranslations("AccountsExtras");
   const ledgerT = useTranslations("LedgerFlow");
-  const format = useFormatter();
+  const recordDay = useRecordDay();
   const missing = query.data?.missing === true;
   if (query.error || missing) {
     return (
@@ -136,19 +82,24 @@ export function AccountDetailClient({
     accounts,
     labels,
     openReconciliationId,
+    hasMovements,
     today,
   } = query.data.page;
-  const day = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    });
   const filter = accountViewFilter(view);
   const historyQuery = accountHistoryQuery(id, view);
   const allQuery = new URLSearchParams({ accountId: id, ...filter }).toString();
   const activeAccounts = accounts.filter((item) => !item.archived);
-  const newEntry = !account.archived ? (
-    <FormDialog title={ledgerT("new")} triggerLabel={ledgerT("new")} size="lg">
+  const { reference } = summary;
+  // Each state of the account has one primary action, in the header, and no action appears twice.
+  // Without a balance that is informing it; the first movement is then offered by the empty history.
+  const newEntry = (variant?: "soft" | "outline") => (
+    <FormDialog
+      title={ledgerT("new")}
+      triggerLabel={ledgerT("new")}
+      triggerShort={variant === "outline" ? ledgerT("entryShort") : undefined}
+      triggerVariant={variant}
+      size="lg"
+    >
       <EntryForm
         accounts={activeAccounts}
         labels={labels}
@@ -156,7 +107,33 @@ export function AccountDetailClient({
         returnQuery={historyQuery}
       />
     </FormDialog>
-  ) : undefined;
+  );
+  const openingBalance = (
+    <FormDialog
+      title={b(reference ? "formRevise" : "formNew")}
+      triggerLabel={b(reference ? "formRevise" : "formNew")}
+      triggerShort={!reference && hasMovements ? b("setReference") : undefined}
+      triggerVariant={reference ? "soft" : "default"}
+      triggerSize={reference ? "sm" : "default"}
+      triggerIcon={reference ? "pencil" : hasMovements ? "none" : "plus"}
+    >
+      <BalanceReferenceForm
+        accountId={id}
+        reference={
+          reference
+            ? {
+                version: reference.version,
+                date: reference.date,
+                amount: reference.amount,
+                note: reference.note,
+              }
+            : null
+        }
+        today={today || todayInBrazil()}
+        currency={account.currency}
+      />
+    </FormDialog>
+  );
   const institution = findInstitution(account.institutionId);
   const foreign = account.currency !== presentationCurrency;
 
@@ -171,16 +148,18 @@ export function AccountDetailClient({
         meta={
           <>
             {
-              <span className="flex min-w-0 items-start gap-1.5">
+              <span className="flex max-w-full min-w-0 items-center gap-1.5">
                 <InstitutionMark
                   size="xs"
                   accent={institution?.accent}
                   secondaryAccent={institution?.secondaryAccent}
                   logo={institution?.logo}
+                  icon={accountIcon(account)}
                 />
-                <span className="min-w-0 text-[13px] text-muted-foreground">
-                  {institution?.name ?? t("noInstitution")} · {t(account.type)}{" "}
-                  · {account.currency}
+                <span className="min-w-0 truncate text-[13px] text-muted-foreground">
+                  {institution && `${institution.name} · `}
+                  {t(account.type)}
+                  {foreign && ` · ${account.currency}`}
                   {account.maskedIdentifier &&
                     ` · ${extras("identifierShort", { value: account.maskedIdentifier })}`}
                 </span>
@@ -192,108 +171,91 @@ export function AccountDetailClient({
           </>
         }
         actions={
-          <>
-            {newEntry}
-            <FormDialog
-              title={t("edit")}
-              triggerLabel={t("edit")}
-              triggerIcon="pencil"
-              triggerVariant="outline"
-              triggerSize="sm"
-            >
-              <AccountForm account={account} basePath="/app" apiPath="/api" />
-            </FormDialog>
-          </>
+          account.archived ? (
+            <ArchiveButton account={account} />
+          ) : (
+            <>
+              {reference ? newEntry() : openingBalance}
+              {!reference && hasMovements && newEntry("outline")}
+              <FormDialog
+                title={t("edit")}
+                triggerLabel={t("edit")}
+                triggerIcon="pencil"
+                triggerVariant="outline"
+              >
+                <AccountForm account={account} basePath="/app" apiPath="/api" />
+              </FormDialog>
+            </>
+          )
         }
       />
       <div className="grid items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <div className="min-w-0 space-y-3 xl:sticky xl:top-16">
-          <Card className="p-4" aria-labelledby="balance-heading" role="group">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2
-                  id="balance-heading"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  {b("title")}
-                </h2>
-                <p
-                  className={
-                    summary.balance !== null
-                      ? "mt-1 text-3xl leading-9 font-semibold tracking-tight [overflow-wrap:anywhere]"
-                      : "mt-1 text-2xl leading-8 font-medium text-muted-foreground [overflow-wrap:anywhere]"
-                  }
-                >
-                  <MoneyValue
-                    className="whitespace-normal!"
-                    value={summary.balance}
-                    currency={account.currency}
-                    tone="auto"
-                  />
-                </p>
-                {foreign && summary.presentation && (
-                  <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                    {extras("presentationLabel")}:{" "}
-                    <MoneyValue
-                      className="whitespace-normal!"
-                      value={summary.presentation}
-                    />
-                  </p>
-                )}
-                {summary.balance && summary.reference && (
-                  <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                    {b("referenceOn", { date: day(summary.reference.date) })}:{" "}
-                    <MoneyValue
-                      className="whitespace-normal!"
-                      value={summary.reference.amount}
-                      currency={account.currency}
-                    />
-                  </p>
-                )}
-                {!summary.balance && (
-                  <Notice className="mt-2" title={b("setReference")}>
-                    {b("unavailableNote")}
-                  </Notice>
-                )}
-              </div>
-              <FormDialog
-                title={b(summary.reference ? "formRevise" : "formNew")}
-                triggerLabel={b(summary.reference ? "formRevise" : "formNew")}
-                triggerVariant="soft"
-                triggerSize="sm"
-                triggerIcon={summary.reference ? "pencil" : "plus"}
-              >
-                <BalanceReferenceForm
-                  accountId={id}
-                  reference={
-                    summary.reference
-                      ? {
-                          version: summary.reference.version,
-                          date: summary.reference.date,
-                          amount: summary.reference.amount,
-                          note: summary.reference.note,
-                        }
-                      : null
-                  }
-                  today={today || todayInBrazil()}
-                  currency={account.currency}
-                />
-              </FormDialog>
-            </div>
-            <StatGrid className="mt-4 grid-cols-2 border-t border-divider pt-3 md:grid-cols-3 xl:grid-cols-1">
-              <Stat label={b("counted")}>{summary.movementsCounted}</Stat>
-              <Stat label={b("pending")}>
-                {summary.pendingCount} ·{" "}
+          <Anchor>
+            <AnchorFigure
+              label={b("title")}
+              help={reference ? undefined : b("unavailableNote")}
+              value={
                 <MoneyValue
-                  className="whitespace-normal!"
-                  value={summary.pendingAmount}
+                  value={summary.balance}
                   currency={account.currency}
                 />
-              </Stat>
-              {summary.latestMovement && (
-                <Stat label={b("latest")}>{day(summary.latestMovement)}</Stat>
-              )}
-            </StatGrid>
+              }
+              aside={
+                foreign &&
+                summary.presentation && (
+                  <>
+                    ≈ <MoneyValue value={summary.presentation} />
+                  </>
+                )
+              }
+            >
+              <Breakdown
+                className="mt-2"
+                items={[
+                  ...(summary.reference
+                    ? [
+                        {
+                          key: "reference",
+                          label: b("referenceShort", {
+                            date: recordDay(summary.reference.date),
+                          }),
+                          value: (
+                            <MoneyValue
+                              value={summary.reference.amount}
+                              currency={account.currency}
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
+                  {
+                    key: "counted",
+                    label: b("countedShort"),
+                    value: summary.movementsCounted,
+                  },
+                  ...(summary.pendingCount > 0
+                    ? [
+                        {
+                          key: "pending",
+                          label: b("pendingShort", {
+                            count: summary.pendingCount,
+                          }),
+                          value: (
+                            <MoneyValue
+                              value={summary.pendingAmount}
+                              currency={account.currency}
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </AnchorFigure>
+            {reference && !account.archived && (
+              <div className="mt-2">{openingBalance}</div>
+            )}
             {foreign && summary.balance && !summary.presentation && (
               <Notice
                 tone="warning"
@@ -316,11 +278,14 @@ export function AccountDetailClient({
                 {b("beforeNote")}
               </Notice>
             )}
-          </Card>
+          </Anchor>
           <StatementComparison
             accountId={id}
             summary={summary}
             openReconciliationId={openReconciliationId ?? undefined}
+            canReconcile={
+              (hasMovements || !!openReconciliationId) && !account.archived
+            }
           />
         </div>
         <div className="min-w-0">
@@ -328,34 +293,21 @@ export function AccountDetailClient({
             className="mt-2 xl:mt-0"
             title={t("movementHistory")}
             actions={
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/app/transactions?${allQuery}`}>
-                  <ListFilter aria-hidden="true" />
-                  {t("viewAllMovements")}
-                </Link>
-              </Button>
+              <SegmentedNav
+                label={t("movementFilter")}
+                scroll={false}
+                items={(
+                  ["all", "income", "expense", "transfer", "pending"] as const
+                ).map((item) => ({
+                  href: `/app/accounts/${id}?view=${item}`,
+                  label: t(`view_${item}`),
+                  current: view === item,
+                }))}
+              />
             }
           >
-            <SegmentedNav
-              className="mb-3"
-              label={t("movementFilter")}
-              scroll={false}
-              items={(
-                ["all", "income", "expense", "transfer", "pending"] as const
-              ).map((item) => ({
-                href: `/app/accounts/${id}?view=${item}`,
-                label: t(`view_${item}`),
-                current: view === item,
-              }))}
-            />
             {result.entries.length ? (
               <>
-                <p className="mb-2 text-xs text-muted-foreground">
-                  {t("movementCount", {
-                    shown: Math.min(20, entryCount),
-                    total: entryCount,
-                  })}
-                </p>
                 <EntryList
                   result={result}
                   accounts={accounts}
@@ -363,10 +315,24 @@ export function AccountDetailClient({
                   contextAccountId={id}
                   returnQuery={historyQuery}
                 />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+                  <p className="text-xs text-muted-foreground">
+                    {t("movementCount", {
+                      shown: Math.min(20, entryCount),
+                      total: entryCount,
+                    })}
+                  </p>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={`/app/transactions?${allQuery}`}>
+                      <TransactionsIcon aria-hidden="true" />
+                      {t("viewAllMovements")}
+                    </Link>
+                  </Button>
+                </div>
               </>
             ) : (
               <EmptyState
-                icon={ArrowLeftRight}
+                icon={TransactionsIcon}
                 title={t(
                   view === "all" ? "movementsEmpty" : "filteredMovementsEmpty",
                 )}
@@ -379,7 +345,7 @@ export function AccountDetailClient({
                 )}
                 action={
                   view === "all" ? (
-                    newEntry
+                    !reference && !account.archived && newEntry("soft")
                   ) : (
                     <Button asChild variant="soft">
                       <Link
@@ -396,12 +362,14 @@ export function AccountDetailClient({
           </Section>
         </div>
       </div>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-divider pt-3">
-        <p className="max-w-3xl min-w-0 flex-1 basis-64 text-xs leading-4 text-muted-foreground">
-          {t("archiveNote")}
-        </p>
-        <ArchiveButton account={account} basePath="/app" apiPath="/api" />
-      </div>
+      {!account.archived && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-divider pt-3">
+          <p className="max-w-3xl min-w-0 flex-1 basis-64 text-xs leading-4 text-muted-foreground">
+            {t("archiveNote")}
+          </p>
+          <ArchiveButton account={account} />
+        </div>
+      )}
     </>
   );
 }

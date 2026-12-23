@@ -3,18 +3,17 @@ import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { cn } from "@/lib/utils";
 
 const fills = {
-  primary: "bg-primary",
+  data: "bg-data",
   success: "bg-success",
   warning: "bg-warning",
   danger: "bg-danger",
-  teal: "bg-teal",
 } as const;
 
 /** Proportion bar. Width is presentation only; a proportion reveals values, so privacy hides it. */
 export function Meter({
   value,
   label,
-  tone = "primary",
+  tone = "data",
   className,
 }: {
   value: number;
@@ -29,19 +28,20 @@ export function Meter({
   return (
     <div
       role="progressbar"
+      data-track=""
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={hidden ? undefined : Math.round(percent)}
       className={cn(
-        "h-1.5 w-full overflow-hidden rounded-full bg-subtle",
+        "h-1.5 w-full overflow-hidden rounded-full bg-track",
         className,
       )}
     >
-      {!hidden && (
+      {!hidden && percent > 0 && (
         <div
           className={cn(
-            "motion-meter h-full rounded-full transition-[width] duration-500",
+            "motion-meter h-full min-w-1 rounded-full transition-[width] duration-500",
             fills[tone],
           )}
           style={{ width: `${percent}%` }}

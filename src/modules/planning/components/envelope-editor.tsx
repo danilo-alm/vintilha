@@ -2,12 +2,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  Archive,
-  ArrowLeftRight,
-  MoreHorizontal,
-  PencilLine,
-} from "lucide-react";
+import { Archive, MoreHorizontal, PencilLine } from "lucide-react";
+import { TransactionsIcon } from "@/components/icons";
 import { ActionButton } from "@/components/forms/action-button";
 import { ResourceForm, normalizeMoney } from "@/components/forms/resource-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -181,7 +177,7 @@ export function EnvelopeActions({
           <>
             {others.length > 0 && (
               <MenuItem
-                icon={<ArrowLeftRight className="size-4" />}
+                icon={<TransactionsIcon className="size-4" />}
                 onSelect={() => open("move", close)}
               >
                 {x("envelopeMove")}

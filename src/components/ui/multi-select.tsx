@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
 import { Check, ChevronDown, Search } from "lucide-react";
@@ -46,6 +47,8 @@ export function MultiSelect({
   value,
   defaultValue = emptyValues,
   onChange,
+  onCommit,
+  compact,
   name,
   form,
   placeholder,
@@ -62,6 +65,13 @@ export function MultiSelect({
   value?: readonly string[];
   defaultValue?: readonly string[];
   onChange?: (values: string[]) => void;
+  /** Called once when the panel closes with a different choice, for a filter with no submit. */
+  onCommit?: (values: string[]) => void;
+  /**
+   * Without a frame, for the title line of what it filters: `short` replaces the summary when there
+   * is little room and nothing is chosen, and the icon stands alone in the narrowest blocks.
+   */
+  compact?: { icon: ReactNode; short: string };
   name?: string;
   form?: string;
   placeholder?: string;
@@ -81,6 +91,7 @@ export function MultiSelect({
   const [localValue, setLocalValue] = useState(defaultValue);
   const [query, setQuery] = useState("");
   const selected = value ?? localValue;
+  const openedWith = useRef("");
 
   useEffect(() => {
     const owner = form
@@ -192,35 +203,70 @@ export function MultiSelect({
         align={align}
         disabled={disabled}
         onOpenChange={(open) => {
-          if (!open) setQuery("");
+          if (open) openedWith.current = selected.join();
+          else {
+            setQuery("");
+            if (selected.join() !== openedWith.current)
+              onCommit?.([...selected]);
+          }
         }}
         triggerClassName={cn(
-          fieldControl,
-          "group justify-between gap-2 px-3 py-1.5 text-start font-normal hover:bg-card focus-visible:outline-none aria-expanded:border-primary aria-expanded:ring-2 aria-expanded:ring-primary/20",
+          compact
+            ? "group w-full justify-end gap-1 px-1.5 text-[13px] text-foreground"
+            : fieldControl,
+          !compact &&
+            "group justify-between gap-2 px-3 py-1.5 text-start font-normal hover:bg-card focus-visible:outline-none aria-expanded:border-primary aria-expanded:ring-2 aria-expanded:ring-primary/20",
         )}
-        panelClassName="w-full min-w-64 p-0"
+        panelClassName={cn("min-w-64 p-0", compact ? "w-72" : "w-full")}
         trigger={
-          <>
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              {single?.icon && (
-                <span aria-hidden="true" className="shrink-0">
-                  {single.icon}
-                </span>
-              )}
+          compact ? (
+            <>
               <span
-                className={cn(
-                  "truncate",
-                  selected.length === 0 && "text-muted-foreground",
-                )}
+                aria-hidden="true"
+                className="relative shrink-0 text-muted-foreground [&_svg]:size-4"
               >
+                {compact.icon}
+                {selected.length > 0 && (
+                  <span className="absolute -end-1 -top-1 size-2 rounded-full bg-primary @min-[19rem]:hidden" />
+                )}
+              </span>
+              <span className="hidden min-w-0 truncate @min-[19rem]:block @min-[30rem]:hidden">
+                {selected.length === 0 ? compact.short : summary}
+              </span>
+              <span className="hidden min-w-0 truncate @min-[30rem]:block">
                 {summary}
               </span>
-            </span>
-            <ChevronDown
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180"
-            />
-          </>
+              <ChevronDown
+                aria-hidden="true"
+                className="hidden size-3.5 shrink-0 text-muted-foreground @min-[19rem]:block"
+              />
+            </>
+          ) : (
+            <>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                {single?.icon && (
+                  <span aria-hidden="true" className="shrink-0">
+                    {single.icon}
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    "truncate",
+                    // "All of them" is an answer; only a missing one reads as a placeholder.
+                    selected.length === 0 &&
+                      !allLabel &&
+                      "text-muted-foreground",
+                  )}
+                >
+                  {summary}
+                </span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180"
+              />
+            </>
+          )
         }
       >
         {() => (

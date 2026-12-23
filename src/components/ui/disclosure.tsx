@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ChevronRight, type LucideIcon } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,7 +17,7 @@ export function Disclosure({
   children,
 }: {
   summary: ReactNode;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   open?: boolean;
   variant?: "inline" | "card";
   meta?: ReactNode;
@@ -28,8 +29,7 @@ export function Disclosure({
       open={open}
       className={cn(
         "min-w-0",
-        variant === "card" &&
-          "rounded-xl border border-divider bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04)]",
+        variant === "card" && "rounded-xl border border-outline bg-card",
         className,
       )}
     >
@@ -38,7 +38,7 @@ export function Disclosure({
           "flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium select-none pointer-fine:min-h-8 [&::-webkit-details-marker]:hidden",
           variant === "card"
             ? "rounded-xl px-4 py-2 text-sm hover:bg-subtle"
-            : "w-fit text-[13px] text-primary hover:underline",
+            : "-ms-1 w-fit text-[13px] text-primary hover:underline",
         )}
       >
         <ChevronRight
@@ -54,7 +54,7 @@ export function Disclosure({
       <div
         className={cn(
           "motion-disclosure-body",
-          variant === "card" ? "border-t border-divider p-4" : "pt-1",
+          variant === "card" ? "px-4 pt-1 pb-4" : "pt-1",
         )}
       >
         {children}

@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "@/lib/notify";
 import { MoneyInput } from "@/components/ui/money-input";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 /** D-28: the informed balance is the one immediately before the movements of its date. */
 export function BalanceReferenceForm({
@@ -40,7 +42,6 @@ export function BalanceReferenceForm({
   const dialog = useFormDialog();
   const { pending, error, send } = useMutation();
   const ready = useHydrated();
-  const [saved, setSaved] = useState(false);
   const [date, setDate] = useState(reference?.date ?? today);
   const [amount, setAmount] = useState(reference?.amount ?? "");
   const [note, setNote] = useState(reference?.note ?? "");
@@ -51,10 +52,10 @@ export function BalanceReferenceForm({
       className="space-y-3.5"
       onSubmit={async (event) => {
         event.preventDefault();
-        setSaved(false);
         const normalized = amount.trim().replace(/\s/g, "").replace(",", ".");
         if (!/^-?\d{1,12}(\.\d{1,2})?$/.test(normalized)) {
           setInvalidAmount(true);
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         setInvalidAmount(false);
@@ -65,8 +66,8 @@ export function BalanceReferenceForm({
           note,
         });
         if (result) {
-          setSaved(true);
-          dialog?.complete(t("saved"));
+          if (dialog) dialog.complete(t("saved"));
+          else notify(t("saved"));
           router.refresh();
         }
       }}
@@ -103,6 +104,7 @@ export function BalanceReferenceForm({
           error={invalidAmount && t("amountError")}
         >
           <MoneyInput
+            currency={currency}
             allowNegative
             required
             value={amount}
@@ -129,12 +131,6 @@ export function BalanceReferenceForm({
         </div>
       </fieldset>
       <MutationError error={error} reviewHref={`/app/accounts/${accountId}`} />
-      {/* In a dialog, the page announces the confirmation once. */}
-      {saved && !dialog && (
-        <p role="status" className="text-[13px] font-medium text-success">
-          {t("saved")}
-        </p>
-      )}
     </form>
   );
 }

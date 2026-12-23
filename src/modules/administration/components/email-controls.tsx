@@ -87,10 +87,8 @@ export function EmailActivityPanel({
             {t("activityHelp", { days: emailHistoryRetentionDays })}
           </HelpPopover>
         </div>
-        <div className="flex-1 border-t border-divider px-4 py-3.5">
-          {children}
-        </div>
-        <div className="divide-y divide-divider border-t border-divider">
+        <div className="row-line flex-1 px-4 py-3.5">{children}</div>
+        <div className="rows row-line">
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
             <Badge tone={paused ? "warning" : "neutral"}>
               {paused ? (

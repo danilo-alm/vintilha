@@ -107,6 +107,8 @@ export interface ScheduledItem {
   amount: string;
   /** True when the installment comes from an informed plan, false for an isolated record. */
   planned: boolean;
+  /** Day of the charge; absent when the item has no day of its own, such as a financed balance. */
+  date?: string;
 }
 export interface CardPayment {
   cardId: string;
@@ -201,12 +203,14 @@ export function schedule(
     | "installments"
     | "installmentNumber"
     | "firstCycle"
-  >,
+  > &
+    Partial<Pick<Charge, "date">>,
 ): ScheduledItem[] {
   const common = {
     chargeId: charge.id,
     kind: charge.kind,
     description: charge.description,
+    ...(charge.date ? { date: charge.date } : {}),
   };
   if (charge.kind === "refund")
     return [
@@ -390,6 +394,54 @@ export interface MonthViews {
   /** The three bases answer different questions and are never added together. */
   separateBases: true;
 }
+/** Card purchases dated in a period, whole and by category; installments known alone stay out. */
+export function periodPurchases(
+  charges: readonly Charge[],
+  { from, to }: { from: string; to: string },
+) {
+  const all = charges.filter(
+    (c) => c.kind === "purchase" && c.date >= from && c.date <= to,
+  );
+  const full = all.filter((c) => c.installmentNumber === null);
+  const byCategory = new Map<string | null, InstanceType<typeof Money>>();
+  for (const { categoryId, amount } of full)
+    byCategory.set(
+      categoryId,
+      (byCategory.get(categoryId) ?? new Money(0)).plus(amount),
+    );
+  return {
+    total: full.reduce((sum, c) => sum.plus(c.amount), new Money(0)).toFixed(2),
+    count: full.length,
+    incomplete: all.length !== full.length,
+    categories: [...byCategory].map(([categoryId, amount]) => ({
+      categoryId,
+      amount: amount.toFixed(2),
+    })),
+  };
+}
+export const monthPurchases = (charges: readonly Charge[], month: string) =>
+  periodPurchases(charges, {
+    from: `${month}-01`,
+    to: `${month}-${daysInMonth(month)}`,
+  });
+/**
+ * Expenses by category count only what left the accounts: what the cards add goes beside each one,
+ * and is null when there is nothing to add.
+ */
+export const withCardPart = <T extends { categoryId: string | null }>(
+  categories: readonly T[],
+  purchases:
+    readonly { categoryId: string | null; amount: string }[] | undefined,
+): (T & { onCards: string | null })[] =>
+  categories.map((item) => {
+    const amount = purchases?.find(
+      ({ categoryId }) => categoryId === item.categoryId,
+    )?.amount;
+    return {
+      ...item,
+      onCards: amount && new Money(amount).gt(0) ? amount : null,
+    };
+  });
 export function monthViews(
   charges: Charge[],
   payments: CardPayment[],
@@ -398,10 +450,7 @@ export function monthViews(
   obligations: readonly Obligation[] = [],
 ): MonthViews {
   const own = charges.filter((c) => !cardIds || cardIds.has(c.cardId));
-  const purchases = own.filter(
-    (c) => c.kind === "purchase" && c.date.startsWith(month),
-  );
-  const full = purchases.filter((c) => c.installmentNumber === null);
+  const { total, count, incomplete } = monthPurchases(own, month);
   // Financing is an obligation of the cycle (RF-05): with it, this base matches the invoices.
   const commitments = [
     ...own.flatMap(schedule),
@@ -414,11 +463,7 @@ export function monthViews(
     values.reduce((total, v) => total.plus(v), new Money(0)).toFixed(2);
   return {
     month,
-    consumption: {
-      total: sum(full.map((c) => c.amount)),
-      count: full.length,
-      incomplete: purchases.length !== full.length,
-    },
+    consumption: { total, count, incomplete },
     commitments: {
       total: sum(commitments.map((item) => item.amount)),
       count: commitments.length,

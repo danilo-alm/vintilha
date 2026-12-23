@@ -18,6 +18,7 @@ export function RateDelete({
   /** Names which rate this is, for the button's accessible name. */
   label: string;
 }) {
+  const shared = useTranslations("Shared");
   const t = useTranslations("Exchange");
   const router = useRouter();
   const { error, send } = useMutation();
@@ -48,6 +49,7 @@ export function RateDelete({
         onConfirm={async () =>
           (await send(`/api/ledger/rates/${id}`, "DELETE", {})) ?? false
         }
+        doneMessage={shared("deleted")}
         onComplete={() => router.refresh()}
       />
     </>

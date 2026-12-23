@@ -1,10 +1,10 @@
 import {
   PageSkeleton,
-  SkeletonBadge,
-  SkeletonButton,
-  SkeletonHeader,
-  SkeletonIdentityMeta,
   SkeletonLine,
+  SkeletonButton,
+  SkeletonBadge,
+  SkeletonIdentityMeta,
+  SkeletonHeader,
   SkeletonMetric,
   SkeletonPanel,
   SkeletonRows,
@@ -32,7 +32,7 @@ export default function Loading() {
         <SkeletonMetric />
       </div>
       <SkeletonLine size="xs" className="mb-3 w-2/3 max-w-xl" />
-      <SkeletonPanel flush icon>
+      <SkeletonPanel flush>
         <SkeletonRows count={8} />
       </SkeletonPanel>
     </PageSkeleton>

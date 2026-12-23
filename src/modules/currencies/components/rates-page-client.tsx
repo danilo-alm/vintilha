@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { TransactionsIcon } from "@/components/icons";
 import { useRates } from "@/lib/entity-selectors";
 import { Badge } from "@/components/ui/badge";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -23,6 +23,7 @@ import {
   presentationCurrency,
   type FxRate,
 } from "@/modules/currencies/domain/fx";
+import { useRecordDay } from "@/lib/use-day-month";
 import { formatDay } from "@/modules/transactions/components/entry-list";
 
 const visibleRates = 6;
@@ -37,6 +38,7 @@ export function RatesPageClient({
 }) {
   const t = useTranslations("Exchange");
   const locale = useLocale();
+  const recordDay = useRecordDay();
   const query = useRates();
   const today = todayInBrazil();
   if (query.error)
@@ -72,17 +74,17 @@ export function RatesPageClient({
         rates.some((rate) => rate.currency === code)),
   );
   const row = (rate: FxRate, latest: boolean) => (
-    <li
-      key={rate.id}
-      className="flex min-w-0 items-center gap-2 border-b border-divider px-4 py-2 last:border-b-0"
-    >
+    <li key={rate.id} className="flex min-w-0 items-center gap-2 px-4 py-2">
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 text-sm leading-5 font-semibold tabular-nums">
           {formatRate(rate.rate, locale)}
           {latest && <Badge tone="primary">{t("latest")}</Badge>}
         </p>
-        <p className="text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
-          {formatDay(rate.date, locale)} · {rate.source}
+        <p
+          className="truncate text-xs leading-4 text-muted-foreground"
+          title={rate.source}
+        >
+          {recordDay(rate.date)} · {rate.source}
         </p>
       </div>
       <RateDelete
@@ -117,7 +119,7 @@ export function RatesPageClient({
       />
       {shown.length === 0 ? (
         <EmptyState
-          icon={ArrowLeftRight}
+          icon={TransactionsIcon}
           title={t("emptyTitle")}
           description={t("emptyNote")}
         />
@@ -133,7 +135,7 @@ export function RatesPageClient({
               <Panel
                 key={code}
                 flush={own.length > 0}
-                title={`${code} · ${currencyName(code, locale)}`}
+                title={currencyName(code, locale)}
                 description={
                   holders.length > 0
                     ? t("usedBy", {
@@ -160,20 +162,20 @@ export function RatesPageClient({
                   </Notice>
                 ) : (
                   <>
-                    <p className="border-b border-divider px-4 py-1.5 text-xs leading-4 text-muted-foreground">
+                    <p className="px-4 pb-1.5 text-xs leading-4 text-muted-foreground">
                       {t("perUnit", { currency: code })}
                     </p>
-                    <ul>
+                    <ul className="rows">
                       {own
                         .slice(0, visibleRates)
                         .map((rate, index) => row(rate, index === 0))}
                     </ul>
                     {older.length > 0 && (
                       <Disclosure
-                        className="border-t border-divider px-4 py-1"
+                        className="row-line px-4 py-1"
                         summary={t("olderRates", { count: older.length })}
                       >
-                        <ul className="-mx-4">
+                        <ul className="rows -mx-4">
                           {older.map((rate) => row(rate, false))}
                         </ul>
                       </Disclosure>

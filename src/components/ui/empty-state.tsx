@@ -1,19 +1,19 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { IconTile, type Tone } from "./icon-tile";
 
 /** Styled zero-data placeholder: says what will appear here and offers the next step. */
 export function EmptyState({
   icon,
-  tone = "primary",
+  tone,
   title,
   description,
   action,
   heading: Heading = "h2",
   className,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone?: Tone;
   title: string;
   description?: string;
@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-2 rounded-xl border border-dashed border-divider bg-card px-4 py-7 text-center",
+        "flex flex-col items-center gap-2 rounded-xl border border-outline bg-card px-4 py-7 text-center",
         className,
       )}
     >

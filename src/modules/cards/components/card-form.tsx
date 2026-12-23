@@ -19,6 +19,7 @@ import { cardBrands, currentCycle, type Card } from "../domain/card";
 import { TermsReview, useTermsPreview } from "./terms-review";
 import { Input } from "@/components/ui/input";
 import { Field as FormField } from "@/components/ui/field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 const validDay = (value: string) =>
   /^\d{1,2}$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 31;
@@ -88,7 +89,10 @@ export function CardForm({
           daysChanged && !preview.invoices && "preview",
         ].filter(Boolean) as string[];
         setInvalid(problems);
-        if (problems.length) return;
+        if (problems.length) {
+          focusFirstInvalid(event.currentTarget);
+          return;
+        }
         const details = {
           nickname: nickname.trim(),
           institutionId: institutionId || null,
@@ -244,6 +248,7 @@ export function CardForm({
           error={t("limitError")}
         >
           <MoneyInput
+            currency="BRL"
             id="card-limit"
             value={limit}
             onValueChange={setLimit}

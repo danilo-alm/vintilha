@@ -7,7 +7,10 @@ import {
   placeAccount,
 } from "@/modules/accounts/commands/accounts";
 import { accountsPage } from "@/modules/accounts/read-models/accounts-page";
-import type { AccountDetails } from "@/modules/accounts/domain/account";
+import type {
+  AccountDetails,
+  AccountType,
+} from "@/modules/accounts/domain/account";
 import { setBalanceReference } from "@/modules/balances/commands/set-reference";
 import {
   compareStatement,
@@ -296,8 +299,20 @@ describe("balance read models", () => {
 describe("accounts collection read model", () => {
   const account = (
     id: string,
-    extra: Partial<{ archived: boolean; favorite: boolean; sortOrder: number }>,
-  ) => ({ id, archived: false, favorite: false, sortOrder: 0, ...extra });
+    extra: Partial<{
+      type: AccountType;
+      archived: boolean;
+      favorite: boolean;
+      sortOrder: number;
+    }>,
+  ) => ({
+    id,
+    type: "checking" as AccountType,
+    archived: false,
+    favorite: false,
+    sortOrder: 0,
+    ...extra,
+  });
   const balance = (
     accountId: string,
     balance: string | null,
@@ -323,6 +338,24 @@ describe("accounts collection read model", () => {
     expect(page.total).toBe("0.30");
     expect(page.missing).toBe(0);
     expect(page.hasConverted).toBe(false);
+  });
+
+  it("splits the total by kind of account, and only when there is more than cash", () => {
+    const parts = (type: AccountType, amount: string) =>
+      accountsPage(
+        [account(a, {}), account(b, { type })],
+        [balance(a, "100.10", "100.10"), balance(b, amount, amount)],
+        { archived: false },
+      ).parts;
+    expect(parts("savings", "20.20")).toEqual([]);
+    expect(parts("investment", "20.20")).toMatchObject([
+      { key: "cash", amount: "100.10" },
+      { key: "investment", amount: "20.20" },
+    ]);
+    expect(parts("liability", "-20.20")).toMatchObject([
+      { key: "cash", amount: "100.10" },
+      { key: "liability", amount: "-20.20" },
+    ]);
   });
 
   it("leaves foreign accounts without a rate out of the total, never as zero", () => {
@@ -361,5 +394,43 @@ describe("accounts collection read model", () => {
       { archived: false },
     );
     expect(page.list.map((item) => item.id)).toEqual([b, c, a]);
+  });
+
+  it("gives each account its share of the positive balances, largest first", () => {
+    const page = accountsPage(
+      [account(a, {}), account(b, {}), account(c, {})],
+      [
+        balance(a, "25.00", "25.00"),
+        balance(b, "75.00", "75.00"),
+        // A negative balance is no part of a whole; its value stays written on the card.
+        balance(c, "-40.00", "-40.00"),
+      ],
+      { archived: false },
+    );
+    expect(page.composition).toEqual([
+      { id: b, share: 75 },
+      { id: a, share: 25 },
+    ]);
+  });
+
+  it("sizes the parts of the total, and gives a debt its value but no share", () => {
+    const page = accountsPage(
+      [
+        account(a, {}),
+        account(b, { type: "investment" }),
+        account(c, { type: "liability" }),
+      ],
+      [
+        balance(a, "75.00", "75.00"),
+        balance(b, "25.00", "25.00"),
+        balance(c, "-40.00", "-40.00"),
+      ],
+      { archived: false },
+    );
+    expect(page.parts).toEqual([
+      { key: "cash", amount: "75.00", share: 75 },
+      { key: "investment", amount: "25.00", share: 25 },
+      { key: "liability", amount: "-40.00", share: 0 },
+    ]);
   });
 });

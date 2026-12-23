@@ -1,8 +1,7 @@
 "use client";
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Check } from "lucide-react";
+import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
@@ -17,11 +16,9 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
   const router = useRouter();
   const ready = useHydrated();
   const { pending, error, send } = useMutation();
-  const [saved, setSaved] = useState(false);
   return (
     <form
       className="space-y-3"
-      onChange={() => setSaved(false)}
       onSubmit={async (event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -29,7 +26,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
           name: String(data.get("name") ?? "").trim(),
         });
         if (result) {
-          setSaved(true);
+          notify(t("nameSaved"));
           router.refresh();
         }
       }}
@@ -61,17 +58,6 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
         >
           {t("saveName")}
         </Button>
-        <p
-          role="status"
-          className="flex items-center gap-1 text-xs text-success"
-        >
-          {saved && (
-            <>
-              <Check aria-hidden="true" className="size-3.5" />
-              {t("nameSaved")}
-            </>
-          )}
-        </p>
       </div>
     </form>
   );

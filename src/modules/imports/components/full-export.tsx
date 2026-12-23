@@ -27,7 +27,7 @@ async function download() {
 export function FullExport() {
   const t = useTranslations("Imports");
   return (
-    <Panel title={t("exportTitle")} icon={Download}>
+    <Panel title={t("exportTitle")}>
       <p className="text-[13px] leading-5 text-muted-foreground">
         {t("exportNote")}
       </p>

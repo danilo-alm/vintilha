@@ -29,9 +29,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Inter
+## IBM Plex Sans
 
-A fonte [Inter](https://github.com/rsms/inter) é baixada no build por `next/font` e servida pela própria aplicação. Copyright the Inter Project Authors, SIL Open Font License 1.1.
+A fonte [IBM Plex Sans](https://github.com/IBM/plex) é baixada no build por `next/font` e servida pela própria aplicação. Copyright IBM Corp., SIL Open Font License 1.1.
 
 ## Marcas de instituições financeiras
 

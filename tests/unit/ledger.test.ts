@@ -4,9 +4,11 @@ import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
 import {
+  evidenceOf,
   legs,
   Money,
   summarize,
+  transferBoundaryOf,
   type EntryDetails,
 } from "@/modules/transactions/domain/ledger";
 import {
@@ -116,6 +118,7 @@ describe("RF-02 decimal domain and RF-03 linked legs", () => {
       result: "-0.10",
       transferIn: "0.00",
       transferOut: "0.00",
+      cardPayment: "0.00",
       cashMovement: "-0.10",
     });
   });
@@ -124,7 +127,7 @@ describe("RF-02 decimal domain and RF-03 linked legs", () => {
       "R$999,999,999,999,999.99",
     );
     expect(formatMoney("-1234.56", "pt-BR").replace(/\s/g, " ")).toBe(
-      "-R$ 1.234,56",
+      "\u2212R$ 1.234,56",
     );
     expect(summarize([])).toBeNull();
   });
@@ -186,6 +189,7 @@ describe("RF-01/02/03 authorized use cases and synthetic adapter contract", () =
       result: "0.00",
       transferIn: "100.00",
       transferOut: "100.00",
+      cardPayment: "0.00",
       cashMovement: "0.00",
     });
     expect(all.transferBoundary).toBe(0);
@@ -277,6 +281,40 @@ describe("RF-01/02/03 authorized use cases and synthetic adapter contract", () =
     expect(await ledger.get(b, other.id)).not.toHaveProperty("tenantId");
     expect((await ledger.query(a)).totals?.expense).toBe("10.20");
   });
+  it("undoes a removal once, for the tenant that removed it and with the version it removed", async () => {
+    const { ledger, create, a, b } = await setup();
+    const entry = await create();
+    const code = (value: string) => ({ code: value });
+    await ledger.remove(a, entry.id, { version: 1 });
+    // The other tenant learns nothing and changes nothing.
+    await expect(
+      ledger.restore(b, entry.id, { version: 1 }),
+    ).rejects.toMatchObject(code("notFound"));
+    await expect(
+      ledger.restore(a, entry.id, { version: 2 }),
+    ).rejects.toMatchObject(code("conflict"));
+    for (const body of [{}, { version: 0 }, { version: 1, tenantId: "x" }])
+      await expect(ledger.restore(a, entry.id, body)).rejects.toMatchObject(
+        code("invalid"),
+      );
+    await expect(
+      ledger.restore(undefined, entry.id, { version: 1 }),
+    ).rejects.toMatchObject(code("unauthenticated"));
+    const [first, again] = await Promise.all([
+      ledger.restore(a, entry.id, { version: 1 }),
+      ledger.restore(a, entry.id, { version: 1 }),
+    ]);
+    expect(first).toEqual({ ...entry, version: 3 });
+    expect(again).toEqual(first);
+    expect((await ledger.query(a)).entries).toHaveLength(1);
+    expect((await ledger.query(b)).entries).toEqual([]);
+    // Removed again, it can be undone again, and the first request is now a stale one.
+    await ledger.remove(a, entry.id, { version: 3 });
+    await expect(
+      ledger.restore(a, entry.id, { version: 1 }),
+    ).rejects.toMatchObject(code("conflict"));
+    expect((await ledger.restore(a, entry.id, { version: 3 })).version).toBe(5);
+  });
   it("requires valid sessions and capabilities for every operation", async () => {
     const { workspace, ledger, input, a } = await setup();
     for (const token of [undefined, "forged"]) {
@@ -322,6 +360,9 @@ describe("RF-01/02/03 authorized use cases and synthetic adapter contract", () =
     await expect(readOnly.update(a, "unknown", {})).rejects.toMatchObject({
       code: "forbidden",
     });
+    await expect(
+      readOnly.restore(a, randomUUID(), { version: 1 }),
+    ).rejects.toMatchObject({ code: "forbidden" });
   });
   it("adapter rejects forged/copied, cross-capability, expired and revoked contexts", async () => {
     let time = 0;
@@ -787,5 +828,31 @@ describe("RF-02 validation, dates and organization", () => {
     expect(rows.find((row) => row.description === "'-Sintético")?.notes).toBe(
       "'=Exemplo()",
     );
+  });
+});
+
+describe("card payments apart from own transfers", () => {
+  it("keeps an invoice payment out of transfers, consumption and the boundary notice", () => {
+    const entry = {
+      id: "e1",
+      kind: "expense",
+      amount: "3636.76",
+      currency: "BRL",
+      accountId: "a1",
+      date: "2026-12-08",
+      status: "posted",
+      cardPayment: { cardId: "c1", cycle: "2026-11" },
+    } as never;
+    const { known } = evidenceOf(entry, () => true, []);
+    expect(summarize(known)).toEqual({
+      income: "0.00",
+      expense: "0.00",
+      result: "0.00",
+      transferIn: "0.00",
+      transferOut: "0.00",
+      cardPayment: "3636.76",
+      cashMovement: "-3636.76",
+    });
+    expect(transferBoundaryOf(known)).toBe(0);
   });
 });

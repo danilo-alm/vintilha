@@ -1,25 +1,24 @@
 "use client";
 
+import { useId } from "react";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  ArrowLeftRight,
-  ChevronRight,
-  Copy,
-  FileWarning,
-  Repeat,
-} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { ChevronRight, Copy, FileWarning, Repeat } from "lucide-react";
+import { TransactionsIcon } from "@/components/icons";
 import { InstitutionMark } from "@/components/financial/institution-identity";
-import { Card } from "@/components/ui/card";
+import { Card, inset } from "@/components/ui/card";
+import { useRecordDay } from "@/lib/use-day-month";
 import { CollectionCard } from "@/components/ui/collection-card";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import { findInstitution } from "@/modules/institutions/catalog";
-import { formatDay } from "@/modules/transactions/components/entry-list";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { ReviewItem } from "../application/review";
-import { DismissButton, TransferActions } from "./review-actions";
+import { DuplicateActions, TransferActions } from "./review-actions";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 type Accounts = Map<string, AccountView>;
 type ReviewEntry = ReviewItem["entries"][number];
@@ -33,7 +32,7 @@ export function UncategorizedCard({
   accounts: Accounts;
 }) {
   const t = useTranslations("Review");
-  const locale = useLocale();
+  const recordDay = useRecordDay();
   const entry = item.entries[0];
   if (!entry) return null;
   const account = accounts.get(entry.accountId);
@@ -44,23 +43,22 @@ export function UncategorizedCard({
         id={`review-${entry.id}`}
         href={`/app/transactions/${entry.id}`}
         title={entry.description || entry.payee || t("noDescription")}
-        subtitle={[
-          formatDay(entry.date, locale),
-          account?.nickname,
-          t(entry.kind === "income" ? "kindIncome" : "kindExpense"),
-        ]
+        subtitle={[recordDay(entry.date), account?.nickname]
           .filter(Boolean)
           .join(" · ")}
         accent={institution?.accent}
         secondaryAccent={institution?.secondaryAccent}
         logo={institution?.logo}
+        icon={accountIcon(account)}
         primary={
-          <p className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
-            <MoneyValue
-              value={entry.amount}
-              currency={entry.currency}
-              className="whitespace-normal!"
-            />
+          <p className="text-base leading-6 font-semibold tracking-tight">
+            <span aria-hidden="true">
+              {entry.kind === "income" ? "+" : "\u2212"}
+            </span>
+            <span className="sr-only">
+              {t(entry.kind === "income" ? "kindIncome" : "kindExpense")}{" "}
+            </span>
+            <MoneyValue value={entry.amount} currency={entry.currency} />
           </p>
         }
       />
@@ -72,30 +70,35 @@ function TransferEnd({
   label,
   entry,
   account,
-  locale,
 }: {
   label: string;
   entry: ReviewEntry;
   account?: AccountView;
-  locale: string;
 }) {
+  const recordDay = useRecordDay();
   const institution = findInstitution(account?.institutionId ?? null);
+  const name = account?.nickname ?? label;
+  const detail = [label, recordDay(entry.date), entry.description]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="flex min-w-0 items-start gap-2.5 rounded-lg bg-subtle/60 px-3 py-2">
+    <div className="flex min-w-0 items-center gap-2.5 rounded-lg bg-subtle/60 px-3 py-2">
       <InstitutionMark
         size="sm"
         accent={institution?.accent}
         secondaryAccent={institution?.secondaryAccent}
         logo={institution?.logo}
+        icon={accountIcon(account)}
       />
       <div className="min-w-0 flex-1">
-        <p className="text-xs leading-4 text-muted-foreground">{label}</p>
-        <p className="text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
-          {account?.nickname ?? label}
+        <p className="truncate text-[13px] leading-5 font-medium" title={name}>
+          {name}
         </p>
-        <p className="text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
-          {formatDay(entry.date, locale)}
-          {entry.description && ` · ${entry.description}`}
+        <p
+          className="truncate text-xs leading-4 text-muted-foreground"
+          title={detail}
+        >
+          {detail}
         </p>
       </div>
     </div>
@@ -110,21 +113,16 @@ export function TransferCard({
   accounts: Accounts;
 }) {
   const t = useTranslations("Review");
-  const locale = useLocale();
   const [outflow, inflow] = item.entries;
   if (!outflow || !inflow) return null;
   return (
     <li className="min-w-0">
       <Card className="flex h-full min-w-0 flex-col gap-3 p-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <IconTile icon={ArrowLeftRight} tone="sky" />
+          <IconTile icon={TransactionsIcon} />
           <div className="min-w-0 flex-1">
-            <p className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
-              <MoneyValue
-                value={outflow.amount}
-                currency={outflow.currency}
-                className="whitespace-normal!"
-              />
+            <p className="text-base leading-6 font-semibold tracking-tight">
+              <MoneyValue value={outflow.amount} currency={outflow.currency} />
             </p>
             <p className="text-xs leading-4 text-muted-foreground">
               {t("transferApart", { days: Number(item.detail.daysApart ?? 0) })}
@@ -136,13 +134,11 @@ export function TransferCard({
             label={t("transferFrom")}
             entry={outflow}
             account={accounts.get(outflow.accountId)}
-            locale={locale}
           />
           <TransferEnd
             label={t("transferTo")}
             entry={inflow}
             account={accounts.get(inflow.accountId)}
-            locale={locale}
           />
         </div>
         <div className="mt-auto">
@@ -168,20 +164,26 @@ export function DuplicateCard({
   origins: Map<string, "manual" | "import" | "reconciliation">;
 }) {
   const t = useTranslations("Review");
-  const locale = useLocale();
+  const recordDay = useRecordDay();
   const merchant = item.detail.hypothesis === "merchant";
+  const copy = item.entries.find((entry) => entry.id === item.detail.copyId);
+  const copyRow = useId();
   return (
     <li className="min-w-0">
       <Card className="flex h-full min-w-0 flex-col gap-3 p-3.5">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <IconTile icon={Copy} tone={merchant ? "amber" : "rose"} />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <IconTile icon={Copy} />
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm leading-5 font-semibold">
+            <h3 className="flex items-center gap-1 text-sm leading-5 font-semibold">
               {t(merchant ? "duplicateMerchant" : "duplicateIngestion")}
+              <HelpPopover
+                label={t(merchant ? "duplicateMerchant" : "duplicateIngestion")}
+              >
+                {t(
+                  merchant ? "duplicateMerchantNote" : "duplicateIngestionNote",
+                )}
+              </HelpPopover>
             </h3>
-            <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-              {t(merchant ? "duplicateMerchantNote" : "duplicateIngestionNote")}
-            </p>
           </div>
         </div>
         {merchant && (
@@ -189,7 +191,7 @@ export function DuplicateCard({
             {t("duplicateMerchantWarning")}
           </Notice>
         )}
-        <ul className="divide-y divide-divider overflow-hidden rounded-lg border border-divider">
+        <ul className={cn(inset, "rows overflow-hidden [--row-inset:0.75rem]")}>
           {item.entries.map((entry) => {
             const origin = origins.get(entry.id);
             const account = accounts.get(entry.accountId);
@@ -199,25 +201,36 @@ export function DuplicateCard({
                   href={`/app/transactions/${entry.id}`}
                   className="group flex min-h-11 min-w-0 items-center gap-2 px-3 py-2 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+                  <span
+                    id={entry === copy ? copyRow : undefined}
+                    className="min-w-0 flex-1"
+                  >
+                    <span className="block truncate text-[13px] leading-5 font-medium">
                       {entry.description || entry.payee || t("noDescription")}
                     </span>
-                    <span className="block text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+                    <span className="block truncate text-xs leading-4 text-muted-foreground">
+                      {entry === copy && (
+                        <>
+                          <strong className="font-semibold text-danger">
+                            {t("duplicateCopy")}
+                          </strong>
+                          {" · "}
+                        </>
+                      )}
                       {[
-                        formatDay(entry.date, locale),
-                        account?.nickname,
+                        // The origin first: it is what tells a repeated entry apart.
                         origin && t(`origin_${origin}`),
+                        recordDay(entry.date),
+                        account?.nickname,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
                   </span>
-                  <span className="max-w-[45%] shrink-0 text-end text-[13px] font-semibold [overflow-wrap:anywhere]">
+                  <span className="shrink-0 text-end text-[13px] font-semibold">
                     <MoneyValue
                       value={entry.amount}
                       currency={entry.currency}
-                      className="whitespace-normal!"
                     />
                   </span>
                   <ChevronRight
@@ -229,14 +242,13 @@ export function DuplicateCard({
             );
           })}
         </ul>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="min-w-0 flex-1 basis-40 text-xs leading-4 text-muted-foreground">
-            {t("duplicateOpenHint")}
-          </p>
-          <DismissButton
+        <div className="mt-auto">
+          <DuplicateActions
             itemKey={item.key}
             signature={item.signature}
-            label={t("duplicateKeep", { count: item.entries.length })}
+            count={item.entries.length}
+            copy={copy ?? null}
+            describedBy={copyRow}
           />
         </div>
       </Card>
@@ -255,11 +267,11 @@ export function BalanceDifferenceCard({
   openReconciliations: Map<string, string>;
 }) {
   const t = useTranslations("Review");
-  const locale = useLocale();
+  const recordDay = useRecordDay();
   const accountId = String(item.detail.accountId);
   const account = accounts.get(accountId);
   const institution = findInstitution(account?.institutionId ?? null);
-  const date = formatDay(String(item.detail.date), locale);
+  const date = recordDay(String(item.detail.date));
   const difference = item.detail.difference;
   const beforeReference = difference === null;
   const open = openReconciliations.get(accountId);
@@ -279,12 +291,12 @@ export function BalanceDifferenceCard({
         accent={institution?.accent}
         secondaryAccent={institution?.secondaryAccent}
         logo={institution?.logo}
+        icon={accountIcon(account)}
         primary={
           beforeReference ? (
             <p className="text-sm leading-5 font-medium">
               {t("beforeReference", {
                 count: Number(item.detail.movements ?? 0),
-                date,
               })}
             </p>
           ) : (
@@ -292,17 +304,16 @@ export function BalanceDifferenceCard({
               <p className="text-xs text-muted-foreground">
                 {t("differenceOn", { date })}
               </p>
-              <p className="mt-0.5 text-xl leading-7 font-semibold tracking-tight text-warning [overflow-wrap:anywhere]">
+              <p className="mt-0.5 text-xl leading-7 font-semibold tracking-tight text-warning">
                 <MoneyValue
                   value={String(difference)}
                   currency={account?.currency}
-                  className="whitespace-normal!"
                 />
               </p>
             </>
           )
         }
-        footer={t(beforeReference ? "beforeReferenceStep" : "differenceStep")}
+        footer={beforeReference && t("beforeReferenceStep", { date })}
       />
     </li>
   );
@@ -321,11 +332,6 @@ export function ImportCard({ item }: { item: ReviewItem }) {
           count: Number(item.detail.rejected ?? 0),
         })}
         mark={<IconTile icon={FileWarning} tone="warning" />}
-        primary={
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {t("importStep")}
-          </p>
-        }
       />
     </li>
   );
@@ -342,16 +348,12 @@ export function RecurrenceCard({ item }: { item: ReviewItem }) {
         subtitle={t("recurrenceCount", {
           count: Number(item.detail.count ?? 0),
         })}
-        mark={<IconTile icon={Repeat} tone="primary" />}
+        mark={<IconTile icon={Repeat} />}
         primary={
-          <p className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
-            <MoneyValue
-              value={String(item.detail.amount)}
-              className="whitespace-normal!"
-            />
+          <p className="text-base leading-6 font-semibold tracking-tight">
+            <MoneyValue value={String(item.detail.amount)} />
           </p>
         }
-        footer={t("recurrenceStep")}
       />
     </li>
   );

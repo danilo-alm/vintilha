@@ -1,21 +1,15 @@
 "use client";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import {
-  KeyRound,
-  LayoutDashboard,
-  Mail,
-  PlugZap,
-  ScrollText,
-  ServerCog,
-  UsersRound,
-} from "lucide-react";
+import { KeyRound, Mail, ScrollText, ServerCog } from "lucide-react";
+import { ConnectionsIcon, OverviewIcon, SharingIcon } from "@/components/icons";
 import { FinancialPrivacyProvider } from "@/components/financial/privacy-provider";
 import { AppShell } from "@/components/layout/app-shell";
 
 /** The platform area: its own navigation and no financial module, so no link leads into one. */
 export function AdminShell({ children }: { children: ReactNode }) {
   const t = useTranslations("Administration");
+  const areas = useTranslations("Areas");
   const people = t("sectionPeople"),
     platform = t("sectionPlatform"),
     records = t("sectionRecords");
@@ -31,24 +25,31 @@ export function AdminShell({ children }: { children: ReactNode }) {
         links: false,
       }}
       navigation={[
-        { href: "/admin", label: t("overview"), icon: LayoutDashboard },
+        {
+          href: "/admin",
+          label: t("overview"),
+          tab: areas("overview"),
+          icon: OverviewIcon,
+        },
         {
           href: "/admin/users",
           label: t("users"),
-          icon: UsersRound,
+          tab: t("users"),
+          icon: SharingIcon,
           matchPrefix: true,
           section: people,
         },
         {
           href: "/admin/security",
           label: t("security"),
+          tab: t("security"),
           icon: KeyRound,
           section: people,
         },
         {
           href: "/admin/integrations",
           label: t("integrations"),
-          icon: PlugZap,
+          icon: ConnectionsIcon,
           section: platform,
         },
         {
@@ -66,6 +67,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {
           href: "/admin/audit",
           label: t("audit"),
+          tab: t("audit"),
           icon: ScrollText,
           section: records,
         },

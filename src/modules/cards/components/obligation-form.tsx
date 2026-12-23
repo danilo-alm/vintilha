@@ -21,6 +21,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { MonthField } from "@/components/ui/date-field";
 import { RadioCard } from "@/components/ui/radio";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 type ObligationType = (typeof obligationTypes)[number];
 
@@ -89,7 +90,10 @@ export function ObligationForm({
           !validFirst && "first",
         ].filter(Boolean) as string[];
         setProblems(bad);
-        if (bad.length) return;
+        if (bad.length) {
+          focusFirstInvalid(event.currentTarget);
+          return;
+        }
         const result = await send(`/api/cards/${cardId}/obligations`, "POST", {
           requestId: requestId.current,
           type,
@@ -151,6 +155,7 @@ export function ObligationForm({
             }
           >
             <MoneyInput
+              currency="BRL"
               value={financed}
               aria-invalid={has("financed")}
               onValueChange={setFinanced}
@@ -178,6 +183,7 @@ export function ObligationForm({
             }
           >
             <MoneyInput
+              currency="BRL"
               value={installment}
               aria-invalid={has("installment")}
               onValueChange={setInstallment}
@@ -209,7 +215,7 @@ export function ObligationForm({
         <section
           aria-labelledby={`${id}-summary`}
           aria-live="polite"
-          className="rounded-lg border border-divider bg-subtle/40 p-3"
+          className="rounded-lg border border-outline bg-subtle/60 p-3"
         >
           <h3
             id={`${id}-summary`}

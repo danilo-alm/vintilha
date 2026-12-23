@@ -11,7 +11,6 @@ export default async function NotFound() {
       <h1 className="sr-only">{t("notAvailable")}</h1>
       <EmptyState
         icon={SearchX}
-        tone="neutral"
         heading="p"
         title={t("notAvailable")}
         description={t("notAvailableNote")}

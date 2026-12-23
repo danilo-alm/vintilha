@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { Scale } from "lucide-react";
+import { BalanceIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { BalanceSummary } from "../domain/balance";
@@ -18,15 +19,18 @@ export function StatementComparison({
   accountId,
   summary,
   openReconciliationId,
+  canReconcile = true,
 }: {
   accountId: string;
   summary: Pick<BalanceSummary, "statement" | "currency">;
   openReconciliationId?: string;
+  /** False without movements to check, or while the account is archived. */
+  canReconcile?: boolean;
 }) {
   const t = useTranslations("AccountsExtras");
   const format = useFormatter();
   const { statement, currency } = summary;
-  const action = (
+  const action = canReconcile && (
     <Button asChild variant="soft" size="sm">
       <Link
         href={
@@ -35,17 +39,21 @@ export function StatementComparison({
             : `/app/reconciliation?accountId=${accountId}`
         }
       >
-        <Scale aria-hidden="true" />
+        <BalanceIcon aria-hidden="true" />
         {t(openReconciliationId ? "continueReconcile" : "reconcile")}
       </Link>
     </Button>
   );
+  if (!statement && !canReconcile) return null;
   if (!statement)
     return (
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <p className="min-w-0 flex-1 basis-44 text-xs leading-4 text-muted-foreground">
-          {t("statementEmpty")}
-        </p>
+        <h2 className="flex items-center gap-1 text-sm leading-5 font-semibold">
+          {t("statementShort")}
+          <HelpPopover label={t("statementShort")}>
+            {t("statementEmpty")}
+          </HelpPopover>
+        </h2>
         {action}
       </Card>
     );
@@ -113,7 +121,7 @@ export function StatementComparison({
           </p>
         )}
       </div>
-      <div className="mt-3 flex justify-end">{action}</div>
+      {action && <div className="mt-3 flex justify-end">{action}</div>}
     </Card>
   );
 }

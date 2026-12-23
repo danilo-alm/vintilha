@@ -1,5 +1,5 @@
 -- Proof with synthetic data only. Roles are provisioned outside web/worker.
--- Physical column classification and exposure: docs/fundacao-persistente.md.
+-- Physical column classification and exposure: docs/seguranca-multitenant.md.
 CREATE SCHEMA vintilha AUTHORIZATION vintilha_migrator;
 REVOKE ALL ON SCHEMA vintilha FROM PUBLIC;
 GRANT USAGE ON SCHEMA vintilha TO vintilha_web, vintilha_worker;

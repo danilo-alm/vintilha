@@ -1,4 +1,5 @@
 "use client";
+import { inset } from "@/components/ui/card";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -272,6 +273,7 @@ export function SplitForm({
                   </div>
                   {method === "amount" ? (
                     <MoneyInput
+                      currency="BRL"
                       value={row.value}
                       aria-label={t("valueOf", {
                         name: label(row) || String(index),
@@ -387,7 +389,7 @@ export function SplitForm({
           />
         </Field>
         {entries.length > 0 && (
-          <details className="group rounded-lg border border-divider px-3">
+          <details className={cn(inset, "group px-3")}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-fine:min-h-9 [&::-webkit-details-marker]:hidden">
               <ChevronRight
                 aria-hidden="true"

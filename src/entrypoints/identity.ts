@@ -7,7 +7,8 @@ import {
   isApplicationFailure,
 } from "@/modules/access/application/access";
 import { destination } from "@/modules/administration/application/administration";
-import { json } from "./http";
+import { requestLimit } from "@/modules/limits/limits";
+import { failureResponse } from "./http";
 
 export async function identityPage(administrator = false) {
   const app = await application();
@@ -25,25 +26,6 @@ export async function identityPage(administrator = false) {
   )
     redirect(destination(account));
   return { ...app, account, cookie };
-}
-export function failureResponse(error: unknown) {
-  if (isApplicationFailure(error))
-    return json(
-      { error: error.code },
-      (
-        {
-          invalid: 400,
-          unauthenticated: 401,
-          forbidden: 403,
-          passwordChangeRequired: 403,
-          serviceUnavailable: 503,
-          notFound: 404,
-          conflict: 409,
-          capacity: 429,
-        } as const
-      )[error.code],
-    );
-  return json({ error: "unavailable" }, 503);
 }
 export async function identityHttp(
   request: Request,
@@ -63,8 +45,10 @@ export async function identityHttp(
       throw new ApplicationFailure("forbidden");
     const app = await application(),
       cookie = request.headers.get("cookie") ?? undefined;
-    if (admin) await app.access.administrator(cookie);
-    else await app.access.identity(cookie);
+    const { userId } = admin
+      ? await app.access.administrator(cookie)
+      : await app.access.identity(cookie);
+    await app.limits.take(requestLimit(request), userId);
     return await operation(app, cookie);
   } catch (error) {
     return failureResponse(error);

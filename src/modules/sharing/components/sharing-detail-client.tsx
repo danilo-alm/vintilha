@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { ArrowLeftRight, Link2, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -96,8 +95,8 @@ export function SharingDetailClient({
         </StatGrid>
       </Card>
       <div className="grid items-start gap-3 lg:grid-cols-2">
-        <Panel flush icon={Users} tone="sky" title={t("shares")}>
-          <ul className="divide-y divide-divider">
+        <Panel flush title={t("shares")}>
+          <ul className="rows">
             {expense.people.map((person) => {
               const pending = iPaid
                 ? openFor(person)
@@ -140,7 +139,7 @@ export function SharingDetailClient({
         </Panel>
         <div className="min-w-0 space-y-3">
           {expense.entryId && (
-            <Panel icon={Link2} tone="primary" title={t("linkedEntry")}>
+            <Panel title={t("linkedEntry")}>
               <Link
                 href={`/app/transactions/${expense.entryId}`}
                 className={linkClass}
@@ -151,8 +150,6 @@ export function SharingDetailClient({
           )}
           <Panel
             flush={expense.settlements.length > 0}
-            icon={ArrowLeftRight}
-            tone="success"
             title={t("settlements")}
           >
             {expense.settlements.length === 0 ? (
@@ -161,7 +158,7 @@ export function SharingDetailClient({
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-divider">
+                <ul className="rows">
                   {expense.settlements.map((settlement) => (
                     <li key={settlement.id} className="px-4 py-2.5">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -184,7 +181,7 @@ export function SharingDetailClient({
                     </li>
                   ))}
                 </ul>
-                <div className="border-t border-divider p-3">
+                <div className="row-line p-3">
                   <Notice role="note">{t("cannotDelete")}</Notice>
                 </div>
               </>

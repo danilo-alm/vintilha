@@ -9,8 +9,12 @@ import type { Balances } from "@/modules/balances/application/balances";
 import type { Cards } from "@/modules/cards/application/cards";
 import type { Investments } from "@/modules/investments/application/investments";
 import type { Planning } from "@/modules/planning/application/planning";
-import { addDays } from "@/modules/planning/domain/calendar";
-import { addMonths, daysInMonth } from "@/modules/cards/domain/card";
+import { addDays, previousPeriod } from "@/modules/planning/domain/calendar";
+import {
+  addMonths,
+  daysInMonth,
+  withCardPart,
+} from "@/modules/cards/domain/card";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import { day } from "@/modules/transactions/contracts/validation";
 
@@ -18,6 +22,7 @@ import {
   reportTypes,
   type ReportCell,
   type ReportDocument,
+  type ReportSection,
   type ReportsState,
 } from "../domain/state";
 export {
@@ -117,8 +122,97 @@ export class Reports {
     if (query.transferBoundary) limitations.push("transferBoundary");
     const name = (id: string) =>
       allAccounts.find((account) => account.id === id)?.nickname ?? "";
+    // Expenses here are only what left the accounts. What the cards add goes beside each category,
+    // including those bought only on a card. Cards belong to no account: a selection leaves them out.
+    const categorySection = async (): Promise<ReportSection> => {
+      const spent = query.charts.categories;
+      const purchases = limitations.includes("accountsExcluded")
+        ? []
+        : (await cards.purchasesBetween(session, { from, to })).categories;
+      const seen = new Set(spent.map((item) => item.categoryId));
+      const cardOnly = purchases.filter(
+        ({ categoryId, amount }) =>
+          !seen.has(categoryId) && !/^-?0+(\.0+)?$/.test(amount),
+      );
+      const names = new Map(
+        cardOnly.length
+          ? (await ledger.labels(session)).map(({ id, name }) => [id, name])
+          : [],
+      );
+      const items = withCardPart(
+        [
+          ...spent.map(({ categoryId, name, amount }) => ({
+            categoryId,
+            name,
+            amount,
+          })),
+          ...cardOnly.map(({ categoryId }) => ({
+            categoryId,
+            name: categoryId ? (names.get(categoryId) ?? null) : null,
+            amount: "0.00",
+          })),
+        ],
+        purchases,
+      );
+      const hasCards = items.some((item) => item.onCards !== null);
+      return {
+        key: "categories",
+        columns: ["category", "amount", ...(hasCards ? ["onCards"] : [])],
+        rows: items.map((item) => [
+          text(item.name),
+          money(item.amount),
+          ...(hasCards ? [money(item.onCards ?? "0.00")] : []),
+        ]),
+      };
+    };
+    const budgetSection = async (): Promise<ReportSection> => ({
+      key: "budgets",
+      columns: ["budget", "limit", "realized", "committed", "available"],
+      rows: (
+        await planning.budgets(session, { month: to.slice(0, 7) })
+      ).items.map(({ budget, result }) => [
+        text(budget.name),
+        money(result.limit),
+        money(result.realized),
+        money(result.committed),
+        money(result.available),
+      ]),
+    });
+    // Three bases, never added together: each column answers its own question.
+    const cardSection = async (): Promise<ReportSection> => {
+      const months: string[] = [];
+      for (
+        let cycle = from.slice(0, 7);
+        cycle <= to.slice(0, 7);
+        cycle = addMonths(cycle, 1)
+      )
+        months.push(cycle);
+      const views = await Promise.all(
+        months.map((cycle) => cards.views(session, { month: cycle })),
+      );
+      return {
+        key: "bases",
+        columns: ["month", "consumption", "commitments", "cashPaid"],
+        rows: views.map((view) => [
+          { kind: "text", value: view.month },
+          money(view.consumption.total),
+          money(view.commitments.total),
+          money(view.cash.total),
+        ]),
+      };
+    };
     switch (type) {
-      case "summary":
+      case "summary": {
+        const before = await ledger.query(session, {
+          ...previousPeriod(from, to),
+          accountIds,
+        });
+        // Budgets and cards cover the whole space, so they stay out of an account selection.
+        const whole = limitations.includes("accountsExcluded")
+          ? []
+          : (await Promise.all([budgetSection(), cardSection()])).filter(
+              ({ key, rows }) => (key === "budgets" ? rows.length > 0 : true),
+            );
         return {
           ...base,
           basis: "cash",
@@ -126,17 +220,23 @@ export class Reports {
           sections: [
             {
               key: "totals",
-              columns: ["metric", "amount"],
+              columns: ["metric", "amount", "previousAmount"],
               rows: (
                 [
-                  ["income", query.totals?.income],
-                  ["expense", query.totals?.expense],
-                  ["result", query.totals?.result],
-                  ["transferIn", query.totals?.transferIn],
-                  ["transferOut", query.totals?.transferOut],
+                  "income",
+                  "expense",
+                  "result",
+                  "transferIn",
+                  "transferOut",
+                  "cardPayment",
                 ] as const
-              ).map(([metric, value]) => [text(metric), money(value ?? null)]),
+              ).map((metric) => [
+                text(metric),
+                money(query.totals?.[metric] ?? null),
+                money(before.totals?.[metric] ?? null),
+              ]),
             },
+            await categorySection(),
             {
               key: "merchants",
               columns: ["merchant", "count", "amount"],
@@ -146,23 +246,16 @@ export class Reports {
                 money(item.amount),
               ]),
             },
+            ...whole,
           ],
         };
+      }
       case "categories":
         return {
           ...base,
           basis: "cash",
           limitations,
-          sections: [
-            {
-              key: "categories",
-              columns: ["category", "amount"],
-              rows: query.charts.categories.map((item) => [
-                text(item.name),
-                money(item.amount),
-              ]),
-            },
-          ],
+          sections: [await categorySection()],
         };
       case "cash-flow":
         return {
@@ -198,65 +291,20 @@ export class Reports {
             },
           ],
         };
-      case "card-bases": {
-        // Three bases, never added together: each section answers its own question.
-        const months: string[] = [];
-        for (
-          let cycle = from.slice(0, 7);
-          cycle <= to.slice(0, 7);
-          cycle = addMonths(cycle, 1)
-        )
-          months.push(cycle);
-        const views = await Promise.all(
-          months.map((cycle) => cards.views(session, { month: cycle })),
-        );
+      case "card-bases":
         return {
           ...base,
           basis: "card-bases",
           limitations,
-          sections: [
-            {
-              key: "bases",
-              columns: ["month", "consumption", "commitments", "cashPaid"],
-              rows: views.map((view) => [
-                { kind: "text", value: view.month },
-                money(view.consumption.total),
-                money(view.commitments.total),
-                money(view.cash.total),
-              ]),
-            },
-          ],
+          sections: [await cardSection()],
         };
-      }
-      case "budgets": {
-        const budgets = await planning.budgets(session, {
-          month: from.slice(0, 7),
-        });
+      case "budgets":
         return {
           ...base,
           basis: "budget",
           limitations,
-          sections: [
-            {
-              key: "budgets",
-              columns: [
-                "budget",
-                "limit",
-                "realized",
-                "committed",
-                "available",
-              ],
-              rows: budgets.items.map(({ budget, result }) => [
-                text(budget.name),
-                money(result.limit),
-                money(result.realized),
-                money(result.committed),
-                money(result.available),
-              ]),
-            },
-          ],
+          sections: [await budgetSection()],
         };
-      }
       case "net-worth": {
         const current = await investments.netWorth(session);
         const series = await investments.netWorthSeries(session, 12);

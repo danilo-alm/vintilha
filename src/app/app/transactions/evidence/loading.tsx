@@ -1,8 +1,8 @@
 import {
   PageSkeleton,
+  SkeletonLine,
   SkeletonBadge,
   SkeletonHeader,
-  SkeletonLine,
   SkeletonMetric,
   SkeletonRows,
 } from "@/components/ui/page-skeleton";
@@ -24,7 +24,7 @@ export default function Loading() {
       </div>
       <SkeletonRows
         count={8}
-        className="overflow-hidden rounded-xl border border-divider bg-card"
+        className="overflow-hidden rounded-xl border border-outline bg-card"
       />
     </PageSkeleton>
   );

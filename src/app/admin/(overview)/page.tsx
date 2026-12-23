@@ -1,18 +1,7 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import {
-  Activity,
-  ArrowRight,
-  CircleAlert,
-  KeyRound,
-  LogIn,
-  PlugZap,
-  ScrollText,
-  ShieldCheck,
-  ShieldOff,
-  UserPlus,
-  UsersRound,
-} from "lucide-react";
+import { ArrowRight, CircleAlert, KeyRound, ShieldOff } from "lucide-react";
+import { SharingIcon } from "@/components/icons";
 import { MetricCard } from "@/components/financial/metric-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconTile } from "@/components/ui/icon-tile";
@@ -82,8 +71,7 @@ export default async function AdminOverview() {
           flush
           className="mb-3"
           title={t("attention")}
-          icon={CircleAlert}
-          tone="warning"
+          mark={{ icon: CircleAlert, tone: "warning" }}
         >
           <ul className="grid divide-y divide-divider md:grid-cols-2 md:divide-y-0">
             {attention.map((item) => (
@@ -109,22 +97,16 @@ export default async function AdminOverview() {
           label={t("participants")}
           value={format.number(data.participants)}
           detail={t("createdRecently", { count: data.createdLast30Days })}
-          icon={UsersRound}
-          tone="primary"
         />
         <MetricCard
           label={t("activeSessions")}
           value={format.number(data.activeSessions)}
           detail={t("activeSessionsHint")}
-          icon={Activity}
-          tone="sky"
         />
         <MetricCard
           label={t("signIns")}
           value={format.number(data.signInsLast7Days)}
           detail={t("signInsHint")}
-          icon={LogIn}
-          tone="teal"
         />
         <MetricCard
           label={t("mfaAdoption")}
@@ -133,8 +115,6 @@ export default async function AdminOverview() {
             y: format.number(data.participants),
           })}
           detail={t("mfaHint")}
-          icon={ShieldCheck}
-          tone="amber"
         />
       </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
@@ -142,16 +122,12 @@ export default async function AdminOverview() {
           className="lg:col-span-2"
           title={t("activity")}
           description={t("activityHint")}
-          icon={Activity}
-          tone="primary"
         >
           <ActivityChart activity={data.activity} />
         </Panel>
         <Panel
           flush
           title={t("integrations")}
-          icon={PlugZap}
-          tone="teal"
           actions={
             <Link href="/admin/integrations" className={panelLink}>
               {t("seeDetails")}
@@ -159,7 +135,7 @@ export default async function AdminOverview() {
             </Link>
           }
         >
-          <ul className="divide-y divide-divider">
+          <ul className="rows">
             {platform.services.map((service) => (
               <li
                 key={service.id}
@@ -181,8 +157,6 @@ export default async function AdminOverview() {
           className="lg:col-span-2"
           title={t("recentEvents")}
           description={t("auditHint")}
-          icon={ScrollText}
-          tone="neutral"
           actions={
             <Link href="/admin/audit" className={panelLink}>
               {t("seeAudit")}
@@ -198,8 +172,6 @@ export default async function AdminOverview() {
         <Panel
           flush
           title={t("recentAccounts")}
-          icon={UserPlus}
-          tone="primary"
           actions={
             <Link href="/admin/users" className={panelLink}>
               {t("seeAll")}
@@ -210,14 +182,14 @@ export default async function AdminOverview() {
           {accounts.length === 0 ? (
             <div className="p-3">
               <EmptyState
-                icon={UsersRound}
+                icon={SharingIcon}
                 heading="p"
                 title={t("empty")}
                 className="border-0 py-4"
               />
             </div>
           ) : (
-            <ul className="divide-y divide-divider">
+            <ul className="rows">
               {accounts.slice(0, 5).map((person) => (
                 <li key={person.userId}>
                   <PersonRow

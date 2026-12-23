@@ -31,6 +31,7 @@ import {
   goalsOf,
   goalsPage,
   planningSummaryPage,
+  freeToSpendOf,
   projectionOf,
   projectionPage,
   type PlanningSources,
@@ -380,6 +381,9 @@ export class Planning {
   }
   async projection(session: string | undefined, input: unknown = {}) {
     return projectionOf(await this.sources(session), input);
+  }
+  async freeToSpend(session: string | undefined) {
+    return freeToSpendOf(await this.sources(session));
   }
   async scenarios(session: string | undefined) {
     return scenariosView(await this.state(session));

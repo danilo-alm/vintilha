@@ -1,3 +1,4 @@
+import { starterLabels, type StarterLocale } from "../domain/starter-labels";
 import type { z } from "zod";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import type { FxRate } from "@/modules/currencies/domain/fx";
@@ -21,10 +22,15 @@ import {
   type EntrySplit,
   type Label,
   type LedgerState,
+  type RemovedEntry,
   type Rule,
   type SavedView,
 } from "../domain/ledger";
-import { defaultLabelIcon } from "../domain/label-icon";
+import {
+  categoryIconsInUse,
+  defaultLabelIcon,
+  suggestedLabelIcon,
+} from "../domain/label-icon";
 
 /** Entries a tenant can hold while every read still loads them; imports need real history. */
 export const entryCapacity = 20000;
@@ -126,12 +132,40 @@ export function saveLabel(
     throw new ApplicationFailure("capacity");
   const label: Label = {
     ...data,
-    icon: data.icon ?? previous?.icon ?? defaultLabelIcon(data.type),
+    icon:
+      data.icon ??
+      previous?.icon ??
+      (data.type === "category"
+        ? suggestedLabelIcon(data.name, categoryIconsInUse(state.labels))
+        : null) ??
+      defaultLabelIcon(data.type),
     id: id ?? context.newId(),
     version: (previous?.version ?? 0) + 1,
   };
   state.labels = [...state.labels.filter((item) => item.id !== id), label];
   return label;
+}
+
+/** Adds the ready-made categories the person does not have yet; repeating it adds nothing. */
+export function addStarterLabels(
+  state: LedgerState,
+  locale: StarterLocale,
+  context: Context,
+): Label[] {
+  const taken = new Set(
+    state.labels
+      .filter((label) => label.type === "category")
+      .map((label) => label.name.toLowerCase()),
+  );
+  return starterLabels(locale)
+    .filter(({ name }) => !taken.has(name.toLowerCase()))
+    .map(({ name, icon }) =>
+      saveLabel(
+        state,
+        { data: { name, icon, type: "category", parentId: null } },
+        context,
+      ),
+    );
 }
 
 /** Removes a label, moving its records, children and rules to the replacement (or to none). */
@@ -408,6 +442,77 @@ export function removeEntry(
   state.entries = state.entries.filter((item) => item.id !== id);
   state.attachments = state.attachments.filter((item) => item.entryId !== id);
   return { id };
+}
+
+/**
+ * Undoes `removeEntry`: the same record comes back with its parts, tags, transfer ends, origin and
+ * the attachments that left with it. What other modules point at by id (occurrence, split, income)
+ * was never erased, so it answers again. `version` is the one that was removed; the removal took the
+ * next, so the entry returns two ahead. A repeated request answers the entry already restored.
+ * Nothing comes back by halves: whatever took its place meanwhile makes it a conflict.
+ */
+export function restoreEntry(
+  state: LedgerState,
+  input: { id: string; version: number },
+  removed: RemovedEntry | null,
+) {
+  const { id, version } = input;
+  const conflict = () => new ApplicationFailure("conflict", entrySubject(id));
+  const live = state.entries.find((item) => item.id === id);
+  if (live) {
+    if (live.version !== version + 2) throw conflict();
+    return presentEntry(live);
+  }
+  if (!removed) throw new ApplicationFailure("notFound");
+  const entry = structuredClone(removed.entry);
+  if (entry.version !== version) throw conflict();
+  if (state.entries.length >= entryCapacity)
+    throw new ApplicationFailure("capacity");
+  try {
+    checkReferences(state, entry);
+  } catch {
+    throw conflict();
+  }
+  const sources = (item: Entry) =>
+    [item.origin.externalId, item.mergedEnd?.origin.externalId].filter(
+      (source) => !!source,
+    );
+  const own = new Set(sources(entry));
+  if (state.entries.some((item) => sources(item).some((s) => own.has(s))))
+    throw conflict();
+  const removedAt = Date.parse(removed.removedAt);
+  const payment = entry.cardPayment;
+  if (
+    payment &&
+    state.entries.some(
+      (item) =>
+        item.cardPayment?.cardId === payment.cardId &&
+        item.cardPayment.cycle === payment.cycle &&
+        Date.parse(item.origin.recordedAt) >= removedAt,
+    )
+  )
+    throw conflict();
+  // Another adjustment already covers the difference this one recorded.
+  const adjusted =
+    entry.origin.type === "reconciliation" &&
+    state.reconciliations.find((item) => item.id === entry.origin.batchId);
+  if (adjusted && adjusted.adjustmentEntryId !== id) throw conflict();
+  const conferred = state.reconciliations.some(
+    (item) =>
+      item.id === entry.reconciliationId &&
+      item.status === "closed" &&
+      item.entryIds.includes(id),
+  );
+  if (entry.reconciliationId && !conferred) entry.reconciliationId = null;
+  entry.version = version + 2;
+  // The batch change that touched it last can still be undone.
+  for (const batch of state.batches)
+    for (const item of batch.items)
+      if (item.entryId === id && item.versionAfter === version)
+        item.versionAfter = entry.version;
+  state.entries.push(entry);
+  state.attachments.push(...structuredClone(removed.attachments));
+  return presentEntry(entry);
 }
 
 // ---- batch editing ----

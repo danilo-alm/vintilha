@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AgendaPageClient } from "@/modules/planning/components/agenda-page-client";
 import { BudgetsPageClient } from "@/modules/planning/components/budgets-page-client";
 import { EnvelopesPageClient } from "@/modules/planning/components/envelopes-page-client";
 import { GoalsPageClient } from "@/modules/planning/components/goals-page-client";
+import { ScenarioBuilder } from "@/modules/planning/components/scenario-builder";
 import { ProjectionPageClient } from "@/modules/planning/components/projection-page-client";
 import { EntityStore } from "@/lib/entity-store";
-import { navigation, renderUi, serveEntities } from "./render";
+import { syntheticAccount, syntheticReference } from "./entities";
+import {
+  jsonResponse,
+  navigation,
+  renderUi,
+  sentBody,
+  serveEntities,
+  stubFetch,
+} from "./render";
 
 const clients: QueryClient[] = [];
 beforeEach(() => {
@@ -50,7 +59,7 @@ const cases = [
   {
     section: "agenda",
     view: <AgendaPageClient input={{}} skeleton={skeleton} />,
-    heading: "Agenda and recurrences",
+    heading: "Calendar",
   },
   {
     section: "budgets",
@@ -65,12 +74,12 @@ const cases = [
   {
     section: "goals",
     view: <GoalsPageClient skeleton={skeleton} />,
-    heading: "Goals and reserve",
+    heading: "Goals",
   },
   {
     section: "projection",
     view: <ProjectionPageClient input={{}} skeleton={skeleton} />,
-    heading: "Projection and scenarios",
+    heading: "Projection",
   },
 ] as const;
 
@@ -104,7 +113,7 @@ it("navigates projection filters in the client and computes them without new rea
   await waitFor(() =>
     expect(
       screen.getByRole("heading", {
-        name: "Projection and scenarios",
+        name: "Projection",
         level: 1,
       }),
     ).toBeVisible(),
@@ -124,7 +133,7 @@ it("navigates projection filters in the client and computes them without new rea
     { queryClient: client, entityStore, locale: "en" },
   );
   expect(
-    screen.getByRole("heading", { name: "Projection and scenarios", level: 1 }),
+    screen.getByRole("heading", { name: "Projection", level: 1 }),
   ).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(reads);
 });
@@ -176,6 +185,71 @@ it("shows a budget over its limit and hides its values in privacy mode", async (
   expect(document.body.textContent).not.toMatch(/734,56|500,00/u);
 });
 
+it("groups the limits by whether they were passed, counting each group", async () => {
+  const id = (digit: string) => budget.id.replace(/c/gu, digit);
+  const label = (digit: string, name: string) => ({
+    id: id(digit),
+    version: 1,
+    type: "category",
+    name,
+    parentId: null,
+    icon: null,
+  });
+  const limit = (digit: string, name: string, value: string) => ({
+    ...budget,
+    id: id(digit).replace(/^0/u, "1"),
+    name,
+    categoryId: id(digit),
+    limit: value,
+  });
+  const expected = (digit: string, amount: string) => ({
+    id: id(digit).replace(/^0/u, "2"),
+    version: 1,
+    name: `Prevista ${digit}`,
+    kind: "expense",
+    amount,
+    amountType: "fixed",
+    unit: "month",
+    interval: 1,
+    startDate: "2026-11-16",
+    endDate: null,
+    accountId: budget.id,
+    categoryId: id(digit),
+    active: true,
+    exceptions: [],
+    links: [],
+  });
+  serveEntities({
+    "ledger.labels": [
+      label("a", "Lazer"),
+      label("b", "Mercado"),
+      label("e", "Casa"),
+    ],
+    "planning.budgets": [
+      limit("a", "Lazer", "100.00"),
+      limit("b", "Mercado", "100.00"),
+      limit("e", "Casa", "100.00"),
+    ],
+    "planning.recurrences": [expected("a", "150.00"), expected("b", "90.00")],
+  });
+  renderUi(<BudgetsPageClient input={{}} skeleton={skeleton} />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  const over = await screen.findByRole("region", { name: "Acima do limite 1" });
+  const inside = screen.getByRole("region", { name: "Dentro do limite 2" });
+  const names = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole("heading", { level: 4 })
+      .map((heading) => heading.textContent);
+  expect(names(over)).toEqual(["Lazer"]);
+  expect(names(inside)).toEqual(["Mercado", "Casa"]);
+  // The heading already says it; only what is close to the limit keeps a badge.
+  expect(within(over).getAllByText("Acima do limite")).toHaveLength(1);
+  expect(within(inside).getAllByText("Atenção")).toHaveLength(1);
+});
+
 it("shows an error with retry instead of a stale planning page", async () => {
   let fail = true;
   serveEntities({ "planning.budgets": [budget] }, () => fail);
@@ -198,4 +272,83 @@ it("shows an error with retry instead of a stale planning page", async () => {
     ).toBeVisible(),
   );
   expect(screen.getAllByText("Limite sintético")[0]).toBeVisible();
+});
+
+it("says how many months an emergency reserve covers and what is still free in its account", async () => {
+  const accountId = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
+  serveEntities({
+    "accounts.accounts": [syntheticAccount(accountId, "Conta sintética")],
+    "balances.references": [syntheticReference(accountId, "5000.00")],
+    "planning.goals": [
+      {
+        id: "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f",
+        version: 1,
+        kind: "emergency",
+        name: "Reserva sintética",
+        target: null,
+        deadline: null,
+        priority: 1,
+        accountId,
+        categoryId: null,
+        emergencyMonths: 6,
+        essentialCategoryIds: [],
+        essentialMonthly: "2000.00",
+        status: "active",
+        contributions: [
+          { id: "c1", date: "2026-11-01", amount: "3000.00", note: "" },
+        ],
+      },
+    ],
+  });
+  renderUi(<GoalsPageClient skeleton={skeleton} />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  expect(await screen.findByText("Cobre 1,5 mês")).toBeVisible();
+  // The rule behind the figure opens on demand.
+  fireEvent.click(screen.getAllByText("Detalhes")[0]!);
+  expect(
+    screen.getByText(/O alvo são 6 meses da base mensal que você informou/u),
+  ).toHaveTextContent(/2\.000,00/u);
+  expect(
+    screen.getAllByText(/Conta sintética, fora das metas/iu)[0]!.closest("div"),
+  ).toHaveTextContent(/2\.000,00/u);
+});
+
+it("names what is missing in a simulation and shows months in words", async () => {
+  const point = { net: "0.00", balance: "100.00" };
+  const spy = stubFetch(
+    jsonResponse({
+      months: ["2026-12"],
+      baseline: [point],
+      scenario: [{ net: "-50.00", balance: "-50.00" }],
+      comparison: {
+        endBalanceDifference: "-150.00",
+        totalNetDifference: "-50.00",
+        baselineDeficits: [],
+        scenarioDeficits: ["2026-12"],
+      },
+      premises: { startBalanceKnown: true },
+    }),
+  );
+  renderUi(<ScenarioBuilder categories={[]} month="2026-12" />, {
+    queryClient: makeClient(),
+    locale: "pt-BR",
+  });
+  const simulate = screen.getByRole("button", { name: "Simular" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(simulate);
+  expect(screen.getByText("Informe um valor diferente de zero.")).toBeVisible();
+  expect(spy).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("textbox", { name: /^Valor/u }), {
+    target: { value: "50,00" },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(simulate);
+  expect(
+    await screen.findByRole("rowheader", { name: "dez. de 2026" }),
+  ).toBeVisible();
+  expect(screen.getByText("Saldo negativo em: dez. de 2026")).toBeVisible();
+  expect(sentBody(spy).draft.adjustments[0].amount).toBe("50.00");
 });

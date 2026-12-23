@@ -1,12 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  KeyRound,
-  ShieldAlert,
-  UserRoundCog,
-  type LucideIcon,
-} from "lucide-react";
+import { KeyRound, ShieldAlert, UserRoundCog } from "lucide-react";
+import { type IconComponent } from "@/components/icons";
 import { IconTile, type Tone } from "@/components/ui/icon-tile";
 import {
   auditCategory,
@@ -16,11 +12,11 @@ import {
 
 export const categoryLook: Record<
   AuditCategory,
-  { icon: LucideIcon; tone: Tone }
+  { icon: IconComponent; tone: Tone }
 > = {
-  accounts: { icon: UserRoundCog, tone: "primary" },
-  security: { icon: ShieldAlert, tone: "rose" },
-  access: { icon: KeyRound, tone: "teal" },
+  accounts: { icon: UserRoundCog, tone: "neutral" },
+  security: { icon: ShieldAlert, tone: "warning" },
+  access: { icon: KeyRound, tone: "neutral" },
 };
 
 /** A person in a sentence. A deleted account keeps only its identifier, as the trail does. */
@@ -147,7 +143,7 @@ export function AuditTimeline({
   const format = useFormatter();
   if (!grouped)
     return (
-      <ol className="divide-y divide-divider">
+      <ol className="rows">
         {events.map((event) => (
           <EventRow
             key={event.id}
@@ -169,13 +165,13 @@ export function AuditTimeline({
     days.set(day, [...(days.get(day) ?? []), event]);
   }
   return (
-    <div className="divide-y divide-divider">
+    <div className="rows">
       {[...days].map(([day, items]) => (
         <section key={day} aria-label={day}>
           <h2 className="bg-subtle/50 px-4 py-1.5 text-xs leading-4 font-semibold text-muted-foreground first-letter:uppercase">
             {day}
           </h2>
-          <ol className="divide-y divide-divider">
+          <ol className="rows">
             {items.map((event) => (
               <EventRow
                 key={event.id}

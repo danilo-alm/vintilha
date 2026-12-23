@@ -119,7 +119,7 @@ describe("market data on the asset page", () => {
     await page.goto(`${e2e().origin}/app/investments/assets/${asset.id}`);
     const market = page.getByRole("region", { name: "Market price" });
     await ui(
-      market.getByText(/^Could not check the price: the provider is down/u),
+      market.getByText(/^Could not check the price: the price source is down/u),
     ).toBeVisible();
     await ui(page.getByRole("button", { name: "Add quote" })).toBeEnabled();
   });
@@ -146,7 +146,7 @@ describe("market data on the asset page", () => {
       return {
         title: top("h1"),
         market: region("Market price")?.getBoundingClientRect().top ?? -1,
-        position: region("Your position")?.getBoundingClientRect().top ?? -1,
+        position: region("Market value")?.getBoundingClientRect().top ?? -1,
       };
     });
     expect(order.title).toBeLessThan(order.market);
@@ -236,11 +236,13 @@ describe("market data on the asset page", () => {
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    const position = page.getByRole("region", { name: "Sua posição" });
-    await ui(position.getByText(/9\.876\.543\.210\.123,00/u)).toBeVisible();
+    const position = page.getByRole("region", { name: "Valor de mercado" });
+    await ui(
+      position.getByText(/9\.876\.543\.210\.123,00/u).first(),
+    ).toBeVisible();
     expect(
       await position
-        .locator("dd")
+        .locator("dd, [data-anchor-value]")
         .evaluateAll((values) =>
           values.every((value) => value.scrollWidth <= value.clientWidth),
         ),

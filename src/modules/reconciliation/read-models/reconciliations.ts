@@ -173,6 +173,7 @@ export function reconciliationDetailPage(
       nickname: account.nickname,
       currency: account.currency,
       institutionId: account.institutionId,
+      type: account.type,
     },
     accounts: accounts.map(
       ({

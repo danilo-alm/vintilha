@@ -26,6 +26,8 @@
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
+    "tokens": "tsx scripts/build-tokens.mts",
+    "capture:landing": "node --import tsx scripts/capture-product.mts",
     "check:messages": "node scripts/check-messages.mjs",
     "check:runtime": "node --experimental-strip-types scripts/check-runtime-config.mjs",
     "prod:migrate": "node scripts/production-migrate.mjs",

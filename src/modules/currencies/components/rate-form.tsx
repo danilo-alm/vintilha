@@ -16,6 +16,7 @@ import { currencyLabel } from "./format";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 /** BRL for one unit of the currency. Informing the same currency and date replaces the rate. */
 export function RateForm({
@@ -51,10 +52,12 @@ export function RateForm({
           /^0(\.0*)?$/.test(normalized)
         ) {
           setInvalid("rate");
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         if (!source.trim()) {
           setInvalid("source");
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         setInvalid(null);
@@ -109,12 +112,12 @@ export function RateForm({
           error={invalid === "rate" && t("rateError")}
         >
           <Input
+            currency="BRL"
             inputMode="decimal"
             autoComplete="off"
             required
             value={rate}
             aria-invalid={invalid === "rate"}
-
             onChange={(event) => setRate(event.target.value)}
           />
         </Field>
@@ -131,7 +134,6 @@ export function RateForm({
             maxLength={120}
             value={source}
             aria-invalid={invalid === "source"}
-
             onChange={(event) => setSource(event.target.value)}
           />
         </Field>

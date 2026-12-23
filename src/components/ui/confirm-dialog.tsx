@@ -9,6 +9,7 @@ import { Button } from "./button";
 import { DialogSurface } from "./form-dialog";
 import { FormDialogContext } from "./form-dialog-context";
 import { Notice } from "./notice";
+import { notify } from "@/lib/notify";
 
 /**
  * Confirms a destructive or sensitive action, on the same surface as FormDialog: trapped focus,
@@ -34,6 +35,7 @@ export function ConfirmDialog<Result = void>({
   variant = "default",
   onConfirm,
   onComplete,
+  doneMessage,
   pending: externalPending = false,
   error: externalError,
   confirmDisabled = false,
@@ -61,6 +63,8 @@ export function ConfirmDialog<Result = void>({
     | { error: string }
     | Promise<Result | false | { error: string }>;
   onComplete?: (result: Result) => void;
+  /** Confirms the outcome in the application's toast, which survives leaving the page. */
+  doneMessage?: string;
   /** Extra loading state on top of the time `onConfirm` takes. */
   pending?: boolean;
   /** Takes precedence over the built-in failure messages. */
@@ -125,6 +129,7 @@ export function ConfirmDialog<Result = void>({
       setLocalError((result as { error: string }).error);
     } else {
       change(false);
+      if (doneMessage) notify(doneMessage);
       onComplete?.(result as Result);
     }
   }

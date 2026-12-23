@@ -419,7 +419,7 @@ describe("OperationForm", () => {
       },
     });
   });
-  it("announces in the dialog whether the day's quote was recorded or kept", async () => {
+  it("announces after the dialog whether the day's quote was recorded or kept", async () => {
     route({
       [operationsUrl]: () =>
         savedOperation({
@@ -438,6 +438,7 @@ describe("OperationForm", () => {
           marketEnabled={false}
         />
       </FormDialog>,
+      { toaster: true },
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Abrir" }));
@@ -480,6 +481,20 @@ const assetsUrl = "/api/investments/assets";
 const tickersUrl = "/api/investments/tickers";
 
 describe("AssetForm", () => {
+  it("opens the suggestions outside the scroll area of the dialog, whose edge would cut them", async () => {
+    route({ [tickersUrl]: () => tickers() });
+    renderUi(
+      <FormDialog title="Novo ativo" triggerLabel="Abrir">
+        <AssetForm />
+      </FormDialog>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    await user.type(tickerField(), "sint");
+    const list = await screen.findByRole("listbox");
+    expect(list.parentElement).toBe(screen.getByRole("dialog"));
+    expect(tickerField()).toHaveAttribute("aria-controls", list.id);
+  });
   it("sends the ticker search only from the ticker field and lets other assets keep a code outside the exchange", async () => {
     const spy = route({
       [tickersUrl]: () => tickers(),
@@ -498,7 +513,7 @@ describe("AssetForm", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Negociado em bolsa" }),
     );
-    await user.click(screen.getByRole("button", { name: "Cadastrar ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(calls(spy, tickersUrl).map(([url]) => url)).toEqual([
       `${tickersUrl}?q=sint3`,
@@ -557,7 +572,7 @@ describe("AssetForm", () => {
     expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
       "Unit",
     );
-    await user.click(screen.getByRole("button", { name: "Cadastrar ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(bodyOf(spy, assetsUrl)).toEqual({
       name: "SINTETICA UNT",
@@ -654,7 +669,7 @@ describe("AssetForm", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Negociado em bolsa" }),
     );
-    await user.click(screen.getByRole("button", { name: "Cadastrar ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(bodyOf(spy, assetsUrl)).toEqual({
       name: "Sintética",
@@ -690,7 +705,7 @@ describe("AssetForm", () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: "Nome" }), "Sintética");
     await user.type(tickerField(), "empresa sintetica");
-    await user.click(screen.getByRole("button", { name: "Cadastrar ativo" }));
+    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
     expect(tickerField()).toHaveFocus();
     expect(tickerField()).toHaveAccessibleDescription(
       "Use um código de 3 a 12 letras e números, ou escolha uma sugestão.",
@@ -795,7 +810,7 @@ describe("QuoteForm", () => {
   it("offers only the natures a person can state for a new quote", async () => {
     renderUi(<QuoteForm assetId={assetId} today={today} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("combobox", { name: "Natureza" }));
+    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
       "Manual",
@@ -809,7 +824,7 @@ describe("QuoteForm", () => {
     });
     renderUi(<QuoteForm assetId={assetId} today={today} quote={quote()} />);
     const user = userEvent.setup();
-    expect(screen.getByRole("group", { name: "Natureza" })).toHaveTextContent(
+    expect(screen.getByRole("group", { name: "Tipo" })).toHaveTextContent(
       "Atrasada",
     );
     expect(screen.getByRole("group", { name: "Fonte" })).toHaveTextContent(
@@ -817,7 +832,7 @@ describe("QuoteForm", () => {
     );
     expect(document.body.textContent).not.toMatch(/brapi/iu);
     expect(
-      screen.queryByRole("combobox", { name: "Natureza" }),
+      screen.queryByRole("combobox", { name: "Tipo" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
     await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
@@ -841,9 +856,9 @@ describe("QuoteForm", () => {
     const price = screen.getByRole("textbox", { name: "Preço unitário (R$)" });
     await user.clear(price);
     await user.type(price, "40");
-    expect(
-      screen.getByRole("combobox", { name: "Natureza" }),
-    ).toHaveTextContent("Manual");
+    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
+      "Manual",
+    );
     expect(
       screen.getByRole("textbox", { name: "Fonte (opcional)" }),
     ).toHaveValue("");
@@ -865,7 +880,7 @@ describe("QuoteForm", () => {
     });
     const user = userEvent.setup();
     expect(screen.getByRole("group", { name: "Source" })).toHaveTextContent(
-      "Operation",
+      "Trade",
     );
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
@@ -886,8 +901,8 @@ describe("QuoteForm", () => {
     expect(screen.getByRole("group", { name: "Fonte" })).toHaveTextContent(
       "Mercado (atrasado)",
     );
-    expect(
-      screen.getByRole("combobox", { name: "Natureza" }),
-    ).toHaveTextContent("Fechamento");
+    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
+      "Fechamento",
+    );
   });
 });

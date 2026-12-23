@@ -1,7 +1,9 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { areaList, areaScroller, areaStrip } from "./area-strip";
 import { Card } from "./card";
+import { PeriodBar } from "./period-bar";
 import { Skeleton } from "./skeleton";
 
 /**
@@ -68,7 +70,7 @@ export function SkeletonButton({
   return (
     <Skeleton
       className={cn(
-        "h-11 shrink-0 rounded-lg",
+        "h-11 shrink-0 rounded-control",
         size === "md" ? "pointer-fine:h-9" : "pointer-fine:h-8",
         className,
       )}
@@ -107,7 +109,7 @@ export function SkeletonTile({
         "shrink-0",
         size === "sm" && "size-7 rounded-md",
         size === "md" && "size-8 rounded-lg",
-        size === "lg" && "size-11 rounded-xl",
+        size === "lg" && "size-11 rounded-lg",
         className,
       )}
     />
@@ -152,7 +154,7 @@ export function SkeletonHeader({
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 basis-72">
+        <div className="min-w-0 flex-[1_1_auto] sm:flex-1 sm:basis-72">
           <SkeletonLine size="2xl" className={title} />
           {meta && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -173,36 +175,19 @@ export function SkeletonHeader({
 /** Same frame as `SegmentedNav`. `widths` holds one label width per item. */
 export function SkeletonSegmented({
   widths,
-  variant = "pills",
-  icons = false,
   className,
 }: {
   widths: string[];
-  variant?: "pills" | "tabs";
-  icons?: boolean;
   className?: string;
 }) {
   return (
-    <div className={className}>
-      <div
-        className={cn(
-          "flex max-w-full overflow-hidden",
-          variant === "pills"
-            ? "w-fit gap-0.5 rounded-lg bg-subtle p-0.5"
-            : "gap-1 border-b border-divider",
-        )}
-      >
+    <div className={cn("max-w-full min-w-0", className)}>
+      <div className="flex w-fit max-w-full gap-0.5 overflow-hidden rounded-control bg-subtle p-0.5">
         {widths.map((width, index) => (
           <div
             key={index}
-            className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3",
-              variant === "pills"
-                ? "pointer-fine:min-h-7"
-                : "pointer-fine:min-h-9",
-            )}
+            className="flex min-h-10 shrink-0 items-center px-3 pointer-fine:min-h-8"
           >
-            {icons && <Skeleton className="size-4 shrink-0" />}
             <Skeleton className={cn("h-3", width)} />
           </div>
         ))}
@@ -211,18 +196,59 @@ export function SkeletonSegmented({
   );
 }
 
+/** Same frame as `FilterNav`. `widths` holds one chip width per item, after the filter icon. */
+export function SkeletonFilters({
+  widths,
+  className,
+}: {
+  widths: string[];
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-1.5 overflow-hidden", className)}>
+      <Skeleton className="me-0.5 size-4 shrink-0" />
+      {widths.map((width, index) => (
+        <SkeletonButton key={index} size="sm" className={width} />
+      ))}
+    </div>
+  );
+}
+
+/** Same frame as `AreaNav`, at the top of the page. */
+export function SkeletonAreaNav({ widths }: { widths: string[] }) {
+  return (
+    <div data-skeleton-area="" className={areaStrip}>
+      <div className={areaScroller}>
+        <div className={areaList}>
+          {widths.map((width, index) => (
+            <div
+              key={index}
+              className="flex min-h-11 min-w-0 items-center justify-center px-1 lg:shrink-0 lg:px-3 pointer-fine:lg:min-h-9"
+            >
+              <Skeleton className={cn("h-3 max-w-full", width)} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Same frame as `MonthSwitcher`: the arrows' place, and the month between them. */
 export function SkeletonMonthSwitcher() {
-  const arrow = "size-11 shrink-0 pointer-fine:size-8";
+  const arrow = "size-11 shrink-0 pointer-fine:size-9";
   return (
-    <div className="inline-flex max-w-full items-center rounded-lg border border-divider bg-card">
+    <div className="inline-flex max-w-full items-center">
       <span className={arrow} />
-      <div className="flex w-32 min-w-0 flex-1 justify-center px-1 sm:min-w-36">
-        <Skeleton className="h-3 w-24" />
-      </div>
+      <Skeleton className="mx-1 h-3 w-28" />
       <span className={arrow} />
     </div>
   );
+}
+
+/** Same frame as `PeriodBar`. */
+export function SkeletonPeriodBar({ children }: { children?: ReactNode }) {
+  return <PeriodBar period={<SkeletonMonthSwitcher />}>{children}</PeriodBar>;
 }
 
 /** Same frame as `MetricCard`. The highlighted variant stays neutral here: nothing is known yet. */
@@ -236,15 +262,96 @@ export function SkeletonMetric({
   className?: string;
 }) {
   return (
-    <Card className={cn("flex min-w-0 flex-col gap-1.5 p-3.5", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <SkeletonLine size="xs" className="w-20" />
-        <SkeletonTile size="sm" />
-      </div>
+    <Card className={cn("flex min-w-0 flex-col gap-1 p-4", className)}>
+      <SkeletonLine className="w-20" />
       <SkeletonLine size="xl" className="w-3/4" />
       {detail && <SkeletonLine size="xs" className="w-1/2" />}
       {link && <SkeletonLink className="mt-auto w-16" />}
     </Card>
+  );
+}
+
+/** Same night block as `Anchor`: the figure, its bar and the parts written under it. */
+export function SkeletonAnchor({
+  figures = 1,
+  lines = 3,
+  period = false,
+  className,
+}: {
+  figures?: 1 | 2;
+  /** How many parts under the bar; one count per figure when they differ. */
+  lines?: number | readonly number[];
+  /** `true` for the month alone; or what stands on its right. */
+  period?: boolean | ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "night min-w-0 rounded-xl border border-outline bg-card",
+        className,
+      )}
+    >
+      {period && (
+        <SkeletonPeriodBar>{period !== true && period}</SkeletonPeriodBar>
+      )}
+      <div
+        className={cn(
+          "p-4 sm:p-5",
+          period && "pt-3 sm:pt-4",
+          figures === 2 && "grid gap-x-12 gap-y-6 lg:grid-cols-2",
+        )}
+      >
+        {times(figures).map((figure) => (
+          <div
+            key={figure}
+            className="min-w-0 not-first:border-divider max-lg:not-first:border-t max-lg:not-first:pt-6"
+          >
+            <div className="flex h-6 items-center">
+              <Skeleton className="h-3 w-24" />
+            </div>
+            <div className="flex h-11 items-center">
+              <Skeleton className="h-8 w-52 max-w-full" />
+            </div>
+            <Skeleton className="mt-2 h-2.5 w-full rounded-sm" />
+            <div className="mt-2">
+              {times(
+                typeof lines === "number" ? lines : (lines[figure] ?? 0),
+              ).map((line) => (
+                <div
+                  key={line}
+                  className="flex min-h-11 items-center justify-between gap-3 pointer-fine:min-h-8"
+                >
+                  <SkeletonLine className={pick(metaWidths, line)} />
+                  <SkeletonLine className="w-20 shrink-0" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Same frame as `Sum`: the lines, the rule and the total. */
+export function SkeletonSum({ lines }: { lines: number }) {
+  return (
+    <>
+      {times(lines).map((item) => (
+        <div
+          key={item}
+          className="flex min-h-11 items-center justify-between gap-3 pointer-fine:min-h-9"
+        >
+          <SkeletonLine className={cn("ms-5", pick(metaWidths, item))} />
+          <SkeletonLine className="w-24 shrink-0" />
+        </div>
+      ))}
+      <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-divider pt-2.5">
+        <SkeletonLine className="ms-5 w-20" />
+        <SkeletonLine size="3xl" className="w-40 shrink-0" />
+      </div>
+    </>
   );
 }
 
@@ -274,7 +381,7 @@ export function SkeletonStats({
   );
 }
 
-/** Same frame as `CollectionCard`: stripe, identity, primary reading and optional footer. */
+/** Same frame as `CollectionCard`: identity, primary reading and optional footer. */
 export function SkeletonCollectionCard({
   badge = false,
   footer = false,
@@ -286,8 +393,7 @@ export function SkeletonCollectionCard({
 }) {
   return (
     <Card className="flex h-full min-w-0 flex-col overflow-hidden">
-      <Skeleton className="h-1 shrink-0 rounded-none" />
-      <div className="flex flex-1 flex-col gap-3 p-3.5">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex min-w-0 items-start gap-2.5">
           <Skeleton className="size-9 shrink-0 rounded-lg" />
           <div className="min-w-0 flex-1">
@@ -307,7 +413,7 @@ export function SkeletonCollectionCard({
           )}
         </div>
         {footer && (
-          <div className="mt-auto min-w-0 border-t border-divider pt-2">
+          <div className="mt-auto min-w-0">
             <SkeletonLine size="xs" className="w-1/2" />
           </div>
         )}
@@ -337,14 +443,12 @@ export function SkeletonCollectionGrid({
 /** Same frame as `Panel`. */
 export function SkeletonPanel({
   title = "w-32",
-  icon = false,
   flush = false,
   actions,
   className,
   children,
 }: {
   title?: string;
-  icon?: boolean;
   flush?: boolean;
   actions?: ReactNode;
   className?: string;
@@ -353,9 +457,8 @@ export function SkeletonPanel({
   return (
     <div className={cn("min-w-0", className)}>
       <Card className="h-full overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-3">
-          <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
-            {icon && <SkeletonTile size="sm" />}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-2">
+          <div className="flex min-h-6 min-w-0 flex-1 basis-auto items-center">
             <SkeletonLine className={title} />
           </div>
           {actions && (
@@ -363,9 +466,7 @@ export function SkeletonPanel({
           )}
         </div>
         {children !== undefined && (
-          <div className={flush ? "border-t border-divider" : "px-4 pb-4"}>
-            {children}
-          </div>
+          <div className={flush ? undefined : "px-4 pb-4"}>{children}</div>
         )}
       </Card>
     </div>
@@ -387,7 +488,7 @@ export function SkeletonSection({
   return (
     <div className={cn("min-w-0", className)}>
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-48">
+        <div className="min-w-0 flex-[1_1_auto]">
           <SkeletonLine className={title} />
         </div>
         {actions && (
@@ -419,7 +520,7 @@ export function SkeletonRows({
   className?: string;
 }) {
   return (
-    <div className={cn("divide-y divide-divider", className)}>
+    <div className={cn("rows", className)}>
       {times(count).map((item) => (
         <div
           key={item}
@@ -449,27 +550,30 @@ export function SkeletonRows({
 /** Same frame and grid as `EntryList`, including where the amount sits on narrow screens. */
 export function SkeletonEntryList({ count = 8 }: { count?: number }) {
   return (
-    <div className="divide-y divide-divider overflow-hidden rounded-xl border border-divider bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+    <Card className="rows overflow-hidden sm:[--row-inset:1rem]">
       {times(count).map((item) => (
         <div
           key={item}
-          className="grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_fit-content(50%)] items-start gap-x-3 gap-y-1 px-3 py-3 sm:grid-cols-[2rem_minmax(0,1fr)_fit-content(40%)_1rem] sm:px-4"
+          className="flex min-w-0 items-start gap-x-2 px-3 py-2.5 sm:gap-x-3 sm:px-4"
         >
-          <div className="row-span-2">
-            <SkeletonTile />
-          </div>
-          <div className="col-span-2 min-w-0 sm:col-span-1">
-            <SkeletonLine className={pick(titleWidths, item)} />
-          </div>
-          <div className="col-start-2 min-w-0">
-            <SkeletonLine size="xs" className={pick(metaWidths, item)} />
-          </div>
-          <div className="col-start-3 row-start-2 min-w-0 sm:row-span-2 sm:row-start-1">
-            <SkeletonLine className="ms-auto w-20" />
+          <SkeletonTile />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-x-3">
+              <div className="min-w-0 flex-1">
+                <SkeletonLine className={pick(titleWidths, item)} />
+              </div>
+              <SkeletonLine className="w-20 shrink-0" />
+            </div>
+            <div className="flex items-center justify-between gap-x-3">
+              <div className="min-w-0 flex-1">
+                <SkeletonLine className={pick(metaWidths, item)} />
+              </div>
+              <SkeletonLine className="w-12 shrink-0" />
+            </div>
           </div>
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 
@@ -626,23 +730,10 @@ const planningTabs = ["w-16", "w-16", "w-14", "w-12", "w-16"];
 
 /** `PlanningTabs`, the same on every planning page. */
 export function SkeletonPlanningTabs() {
-  return (
-    <SkeletonSegmented
-      className="mb-4"
-      variant="tabs"
-      icons
-      widths={planningTabs}
-    />
-  );
+  return <SkeletonAreaNav widths={planningTabs} />;
 }
 
 /** The two tabs of notifications and of settings. */
 export function SkeletonTwoTabs() {
-  return (
-    <SkeletonSegmented
-      className="mb-4"
-      variant="tabs"
-      widths={["w-20", "w-20"]}
-    />
-  );
+  return <SkeletonAreaNav widths={["w-14", "w-20"]} />;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { inset } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { HelpPopover } from "@/components/ui/help-popover";
 import {
   createContext,
@@ -108,7 +110,7 @@ export function BatchSelection({
         <div
           role="toolbar"
           aria-label={x("batchToolbar")}
-          className="sticky bottom-20 z-20 mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-divider bg-card p-2 ps-3.5 shadow-lg shadow-black/10 lg:bottom-4"
+          className="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-divider bg-card p-2 ps-3.5"
         >
           <p
             aria-live="polite"
@@ -202,7 +204,7 @@ export function SelectableLeading({
   if (!selection?.selecting) return children;
   const checked = selection.chosen.has(id);
   return (
-    <label className="relative z-10 -m-1.5 flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-subtle">
+    <label className="relative z-10 -m-1.5 flex size-11 cursor-pointer items-center justify-center rounded-control hover:bg-subtle">
       <span className="sr-only">{x("batchSelectRow", { name: label })}</span>
       <Checkbox
         checked={checked}
@@ -375,7 +377,7 @@ function BatchForm({
           </div>
         </dl>
         {changed.length > 0 ? (
-          <ul className="divide-y divide-divider rounded-lg border border-divider">
+          <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
             {changed.map((item) => {
               const rows: { label: string; from: string; to: string }[] = [];
               if (item.before.categoryId !== item.after.categoryId)
@@ -386,7 +388,7 @@ function BatchForm({
                 });
               if (item.before.tagIds.join() !== item.after.tagIds.join()) {
                 const names = (list: string[]) =>
-                  list.map(nameOf).join(", ") || t("none");
+                  list.map(nameOf).join(", ") || x("ruleNoTags");
                 rows.push({
                   label: t("tags"),
                   from: names(item.before.tagIds),
@@ -571,7 +573,7 @@ function BatchForm({
               {
                 value: clear,
                 label: t("uncategorized"),
-                icon: <LabelIcon icon="other" />,
+                icon: <LabelIcon icon="uncategorized" />,
               },
               ...labels
                 .filter((label) => label.type === "category")
@@ -631,7 +633,6 @@ function BatchForm({
             maxLength={120}
             autoComplete="off"
             placeholder={x("batchKeep")}
-
             value={payee}
             onChange={(event) => setPayee(event.currentTarget.value)}
           />

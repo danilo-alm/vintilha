@@ -132,7 +132,6 @@ export default async function AdminAudit({
       {page.events.length === 0 ? (
         <EmptyState
           icon={ScrollText}
-          tone="neutral"
           title={t(filtered ? "auditNoMatches" : "auditEmpty")}
           action={
             cursor || filtered ? (

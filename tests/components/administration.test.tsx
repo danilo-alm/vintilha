@@ -113,6 +113,7 @@ describe("AccessForm", () => {
       <FormDialog title="Senha" triggerLabel="Abrir">
         <AccessForm userId={person} />
       </FormDialog>,
+      { toaster: true },
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Abrir" }));

@@ -2,7 +2,9 @@
 import { filtersQuery } from "@/modules/transactions/presentation/filters-query";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { ChartBar, EyeOff, type LucideIcon } from "lucide-react";
+import { withMinusSign } from "@/lib/format-money";
+import { EyeOff } from "lucide-react";
+import { ResultIcon, type IconComponent } from "@/components/icons";
 import {
   Bar,
   BarChart,
@@ -13,11 +15,18 @@ import {
   YAxis,
 } from "recharts";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
+import {
+  bandAxis,
+  chartMargin,
+  chartTick,
+  valueAxis,
+} from "@/components/ui/chart-axis";
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table-frame";
+import { chartMonth } from "@/lib/chart-month";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type {
@@ -39,7 +48,7 @@ export function ChartFrame({
   note,
   height,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   note?: string;
   height: string;
@@ -53,13 +62,13 @@ export function ChartFrame({
             className="flex-1 border-t border-dashed border-divider"
           />
         ))}
-        <div className="flex items-center gap-2 border-t border-input pt-1 text-[11px] text-muted-foreground tabular-nums">
+        <div className="flex items-center gap-2 border-t border-input pt-1 text-xs text-muted-foreground tabular-nums">
           0
         </div>
       </div>
       <div className="absolute inset-0 flex items-center justify-center px-4 pb-5">
         <div className="flex flex-col items-center gap-1.5 rounded-lg bg-card px-3 py-2 text-center">
-          <IconTile icon={icon} tone="neutral" />
+          <IconTile icon={icon} />
           <p className="text-[13px] font-medium">{title}</p>
           {note && (
             <p className="max-w-xs text-xs leading-4 text-muted-foreground">
@@ -72,7 +81,7 @@ export function ChartFrame({
   );
 }
 
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
+const nameOf = { income: "income", expense: "expenseTotal" } as const;
 
 export function LedgerCharts({
   data,
@@ -122,7 +131,7 @@ export function LedgerCharts({
     ? []
     : data.monthly.map((point) => ({
         ...point,
-        label: monthName(point.month),
+        label: chartMonth(locale, point.month),
         incomePlot: Number(point.income),
         expensePlot: Number(point.expense),
       }));
@@ -134,14 +143,16 @@ export function LedgerCharts({
         plot: Number(point.amount),
       }));
   const tick = (value: number) =>
-    new Intl.NumberFormat(locale, {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(value);
+    withMinusSign(
+      new Intl.NumberFormat(locale, {
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }).format(value),
+    );
   const tooltipStyle = {
     background: "var(--card)",
     border: "1px solid var(--divider)",
-    borderRadius: 8,
+    borderRadius: "var(--radius-lg)",
     color: "var(--foreground)",
     fontSize: 12,
   };
@@ -174,7 +185,7 @@ export function LedgerCharts({
                   aria-hidden="true"
                   className="size-2.5 rounded-sm bg-[var(--chart-expense)]"
                 />
-                {flow("expense")}
+                {flow("expenseTotal")}
               </li>
             </ul>
           )
@@ -184,7 +195,7 @@ export function LedgerCharts({
           hiddenView
         ) : !data.monthly.length ? (
           <ChartFrame
-            icon={ChartBar}
+            icon={ResultIcon}
             title={t("noMonthlyTitle")}
             note={t("noMonthlyData")}
             height="h-56"
@@ -210,22 +221,11 @@ export function LedgerCharts({
                     accessibilityLayer={false}
                     barCategoryGap="28%"
                     barGap={2}
-                    margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
+                    margin={chartMargin}
                   >
                     <CartesianGrid stroke="var(--divider)" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={tickStyle}
-                      tickLine={false}
-                      axisLine={{ stroke: "var(--divider)" }}
-                    />
-                    <YAxis
-                      width={52}
-                      tickFormatter={tick}
-                      tick={tickStyle}
-                      tickLine={false}
-                      axisLine={false}
-                    />
+                    <XAxis dataKey="label" {...bandAxis} />
+                    <YAxis {...valueAxis} tickFormatter={tick} />
                     <Tooltip
                       contentStyle={tooltipStyle}
                       cursor={{ fill: "var(--subtle)" }}
@@ -233,7 +233,10 @@ export function LedgerCharts({
                         const point = item.payload as MonthlyMovements;
                         const key =
                           item.dataKey === "incomePlot" ? "income" : "expense";
-                        return [formatMoney(point[key], locale), flow(key)];
+                        return [
+                          formatMoney(point[key], locale),
+                          flow(nameOf[key]),
+                        ];
                       }}
                     />
                     <Bar
@@ -246,7 +249,7 @@ export function LedgerCharts({
                     />
                     <Bar
                       dataKey="expensePlot"
-                      name={flow("expense")}
+                      name={flow("expenseTotal")}
                       fill="var(--chart-expense)"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={36}
@@ -270,7 +273,7 @@ export function LedgerCharts({
                         {flow("income")}
                       </th>
                       <th scope="col" className="num">
-                        {flow("expense")}
+                        {flow("expenseTotal")}
                       </th>
                     </tr>
                   </thead>
@@ -288,7 +291,7 @@ export function LedgerCharts({
                                 href={monthHref(point.month, kind)}
                                 aria-label={t("openMonth", {
                                   month: monthName(point.month),
-                                  kind: flow(kind),
+                                  kind: flow(nameOf[kind]),
                                 })}
                               >
                                 <MoneyValue value={point[kind]} />
@@ -312,7 +315,7 @@ export function LedgerCharts({
           hiddenView
         ) : !data.categories.length ? (
           <ChartFrame
-            icon={ChartBar}
+            icon={ResultIcon}
             title={t("noExpenseTitle")}
             note={t("noExpenseData")}
             height="h-56"
@@ -338,26 +341,25 @@ export function LedgerCharts({
                     layout="vertical"
                     accessibilityLayer={false}
                     barCategoryGap="24%"
-                    margin={{ top: 0, right: 12, left: 0, bottom: 0 }}
+                    margin={{ top: 0, right: 24, left: 0, bottom: 0 }}
                   >
                     <CartesianGrid stroke="var(--divider)" horizontal={false} />
                     <XAxis
+                      {...bandAxis}
+                      axisLine={false}
                       type="number"
                       tickFormatter={tick}
-                      tick={tickStyle}
-                      tickLine={false}
-                      axisLine={false}
                     />
                     <YAxis
                       dataKey="label"
                       type="category"
-                      width={92}
+                      width={100}
+                      tick={chartTick}
+                      tickLine={false}
+                      axisLine={{ stroke: "var(--divider)" }}
                       tickFormatter={(value: string) =>
                         value.length > 14 ? `${value.slice(0, 13)}…` : value
                       }
-                      tick={tickStyle}
-                      tickLine={false}
-                      axisLine={{ stroke: "var(--divider)" }}
                     />
                     <Tooltip
                       contentStyle={tooltipStyle}
@@ -367,7 +369,7 @@ export function LedgerCharts({
                           (item.payload as CategoryExpense).amount,
                           locale,
                         ),
-                        flow("expense"),
+                        flow("expenseTotal"),
                       ]}
                     />
                     <Bar

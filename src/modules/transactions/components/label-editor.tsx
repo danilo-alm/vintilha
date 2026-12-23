@@ -10,7 +10,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import type { Label } from "../domain/ledger";
 import {
+  categoryIconsInUse,
   defaultLabelIcon,
+  suggestedLabelIcon,
   type LabelIconKey,
   type LabelType,
 } from "../domain/label-icon";
@@ -50,9 +52,25 @@ export function LabelEditor({
   const close = () => setAfterExit(() => onClose);
   useExitAnimation(dialog, closing, () => afterExit?.());
   const [name, setName] = useState(label?.name ?? "");
-  const [icon, setIcon] = useState<LabelIconKey>(
-    label?.icon ?? defaultLabelIcon(type),
+  const [chosenIcon, setIcon] = useState<LabelIconKey | null>(
+    label ? (label.icon ?? defaultLabelIcon(type)) : null,
   );
+  // Until the person picks one, a new category follows its name.
+  const icon =
+    chosenIcon ??
+    (type === "category"
+      ? suggestedLabelIcon(name, categoryIconsInUse(labels))
+      : null) ??
+    defaultLabelIcon(type);
+  const sameIcon =
+    type === "category" && icon !== defaultLabelIcon(type)
+      ? labels.find(
+          (item) =>
+            item.type === "category" &&
+            item.id !== label?.id &&
+            item.icon === icon,
+        )
+      : undefined;
   const [parentId, setParentId] = useState(label?.parentId ?? "");
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const title = t(
@@ -160,7 +178,7 @@ export function LabelEditor({
                   aria-haspopup="dialog"
                   aria-expanded={iconPickerOpen}
                   onClick={() => setIconPickerOpen(true)}
-                  className="flex size-11 items-center justify-center rounded-lg border border-input bg-primary-soft text-primary transition-colors hover:border-primary"
+                  className="flex size-11 items-center justify-center rounded-control border border-input bg-primary-soft text-primary transition-colors hover:border-primary"
                 >
                   <LabelIcon icon={icon} className="size-5" />
                 </button>
@@ -220,7 +238,7 @@ export function LabelEditor({
               </p>
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
-                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${type === "tag" ? "bg-sky-soft text-sky" : "bg-primary-soft text-primary"}`}
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-foreground`}
                 >
                   <LabelIcon icon={icon} />
                 </span>
@@ -229,6 +247,11 @@ export function LabelEditor({
                     t(type === "tag" ? "untitledTag" : "untitledCategory")}
                 </span>
               </div>
+              {sameIcon && (
+                <p className="mt-2.5 text-xs leading-4 text-muted-foreground">
+                  {t("iconInUse", { name: sameIcon.name })}
+                </p>
+              )}
             </div>
           </fieldset>
           {label && (

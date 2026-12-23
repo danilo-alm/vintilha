@@ -1,13 +1,11 @@
 import { useTranslations } from "next-intl";
-import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { AreaNav } from "@/components/ui/area-nav";
 
 export function SettingsTabs({ current }: { current: "general" | "api" }) {
   const t = useTranslations("Settings");
   return (
-    <SegmentedNav
+    <AreaNav
       label={t("title")}
-      variant="tabs"
-      className="mb-4"
       items={[
         {
           href: "/app/settings",

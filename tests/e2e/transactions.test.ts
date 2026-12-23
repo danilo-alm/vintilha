@@ -33,16 +33,15 @@ it("keeps the movement cards in place while filters and institution menu open", 
   await page.goto(`${e2e().origin}/app/transactions`);
 
   // The open select makes the background inert; keep measuring its layout through the DOM.
-  const summary = page.locator('section[aria-label="Known movements"]');
+  const summary = page.locator('section[aria-label="Transactions summary"]');
   await ui(summary).toBeVisible();
 
   const captureFrames = (count: number) =>
     summary.evaluate(async (region, frameCount) => {
       const header = document.querySelector("header");
       const main = document.querySelector("#main");
-      const grid = region.querySelector("div.grid");
-      const card = region.querySelector('[data-slot="card"]');
-      if (!header || !main || !grid || !card)
+      const card = region.querySelector("[data-anchor]");
+      if (!header || !main || !card)
         throw new Error("Transaction summary layout was not rendered");
 
       const measure = () => {
@@ -54,7 +53,7 @@ it("keeps the movement cards in place while filters and institution menu open", 
           header: box(header),
           main: box(main),
           card: box(card),
-          columns: getComputedStyle(grid)
+          columns: getComputedStyle(card)
             .gridTemplateColumns.trim()
             .split(/\s+/u).length,
         };
@@ -81,9 +80,8 @@ it("keeps the movement cards in place while filters and institution menu open", 
     }
   };
 
-  const filters = page.locator("form details");
-  await filters.locator("summary").click();
-  await ui(filters).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "More filters" }).click();
+  await ui(page.locator("#ledger-filters")).toBeVisible();
   expectStable(await captureFrames(24));
 
   await page.getByRole("combobox", { name: "Institution" }).click();
@@ -102,9 +100,7 @@ describe("creating from a filtered list", () => {
       .getByRole("button", { name: "New transaction", exact: true })
       .click();
     await page.getByLabel("Amount (BRL)", { exact: true }).fill("25,50");
-    await page
-      .getByLabel("Source account date", { exact: true })
-      .fill(todayInBrazil());
+    await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
     await page
       .getByLabel("Description", { exact: true })
       .fill("Movimento modal sintético");
@@ -237,9 +233,7 @@ it("reads entities once, never a projection route, and shows a saved movement an
     .getByRole("button", { name: "New transaction", exact: true })
     .click();
   await page.getByLabel("Amount (BRL)", { exact: true }).fill("40,00");
-  await page
-    .getByLabel("Source account date", { exact: true })
-    .fill(todayInBrazil());
+  await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
   await page
     .getByLabel("Description", { exact: true })
     .fill("Movimento cache confirmado com descrição longa");
@@ -450,6 +444,46 @@ describe("cached movement lists after organization writes", () => {
     await page.goBack();
     await ui(page.getByRole("button", { name: "Save view" })).toBeVisible();
     await ui(page.getByRole("link", { name })).toHaveCount(0);
+    await context.close();
+  });
+
+  it("deletes a movement and brings it back with its receipt through Undo", async () => {
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context);
+    const entry = await seedEntry(context, account.id);
+    const upload = await context.request.post(
+      `${e2e().origin}/api/ledger/entries/${entry.id}/attachments`,
+      {
+        headers: { Origin: e2e().origin },
+        multipart: {
+          file: {
+            name: "synthetic-receipt.pdf",
+            mimeType: "application/pdf",
+            buffer: Buffer.from("%PDF-1.4\n% synthetic receipt\n%%EOF\n"),
+          },
+        },
+      },
+    );
+    expect(upload.ok(), await upload.text()).toBe(true);
+    await applyDisplay(context, page, english);
+    await page.goto(`${e2e().origin}/app/transactions/${entry.id}`);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Delete this transaction?" })
+      .getByRole("button", { name: "Delete transaction" })
+      .click();
+    await page.waitForURL(/\/app\/transactions(\?|$)/u);
+    const row = page.locator(`a[href*="/app/transactions/${entry.id}"]`);
+    await ui(page.getByText("Transaction deleted.")).toBeVisible();
+    await ui(row).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await ui(page.getByText("Transaction restored.")).toBeVisible();
+    await ui(row.first()).toBeVisible();
+    // A fresh read, not what the browser still remembered.
+    await page.goto(`${e2e().origin}/app/transactions/${entry.id}`);
+    await ui(
+      page.getByRole("button", { name: "Download synthetic-receipt.pdf" }),
+    ).toBeVisible();
     await context.close();
   });
 

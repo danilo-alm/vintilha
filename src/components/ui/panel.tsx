@@ -1,16 +1,20 @@
 import { useId, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Card } from "./card";
 import { HelpPopover } from "./help-popover";
-import { IconTile, type Tone } from "./icon-tile";
+
+/** The title is enough to find a card; a mark beside it only says that something needs attention. */
+const markTones = {
+  warning: "text-warning",
+  danger: "text-danger",
+} as const;
 
 /** Titled card. `flush` lets lists and tables touch the card edges. */
 export function Panel({
   title,
   description,
-  icon,
-  tone = "neutral",
+  mark,
   actions,
   flush = false,
   heading: Heading = "h2",
@@ -18,9 +22,8 @@ export function Panel({
   children,
 }: {
   title: ReactNode;
-  description?: string;
-  icon?: LucideIcon;
-  tone?: Tone;
+  description?: ReactNode;
+  mark?: { icon: IconComponent; tone: keyof typeof markTones };
   actions?: ReactNode;
   flush?: boolean;
   heading?: "h2" | "h3";
@@ -31,13 +34,18 @@ export function Panel({
   return (
     <section aria-labelledby={id} className={cn("min-w-0", className)}>
       <Card className="h-full overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-3">
-          <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
-            {icon && <IconTile icon={icon} tone={tone} size="sm" />}
-            <div className="flex min-w-0 items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-2">
+          <div className="flex min-w-0 flex-1 basis-auto items-center gap-2.5">
+            {mark && (
+              <mark.icon
+                aria-hidden="true"
+                className={cn("size-[18px] shrink-0", markTones[mark.tone])}
+              />
+            )}
+            <div className="flex min-h-6 min-w-0 items-center gap-1">
               <Heading
                 id={id}
-                className="min-w-0 text-sm leading-5 font-semibold"
+                className="min-w-0 text-base leading-6 font-semibold"
               >
                 {title}
               </Heading>
@@ -51,15 +59,13 @@ export function Panel({
             </div>
           </div>
           {actions && (
-            <div className="flex flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
+            <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
               {actions}
             </div>
           )}
         </div>
         {children !== undefined && (
-          <div className={flush ? "border-t border-divider" : "px-4 pb-4"}>
-            {children}
-          </div>
+          <div className={flush ? undefined : "px-4 pb-4"}>{children}</div>
         )}
       </Card>
     </section>
@@ -75,7 +81,7 @@ export function Section({
   children,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
   className?: string;
   children?: ReactNode;
@@ -84,8 +90,8 @@ export function Section({
   return (
     <section aria-labelledby={id} className={cn("mt-6 min-w-0", className)}>
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-1 basis-48 items-center gap-1">
-          <h2 id={id} className="min-w-0 text-[15px] leading-5 font-semibold">
+        <div className="flex min-w-0 flex-[1_1_auto] items-center gap-1">
+          <h2 id={id} className="min-w-0 text-base leading-6 font-semibold">
             {title}
           </h2>
           {description && (
@@ -93,7 +99,7 @@ export function Section({
           )}
         </div>
         {actions && (
-          <div className="flex flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
             {actions}
           </div>
         )}

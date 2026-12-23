@@ -66,7 +66,7 @@ export function ObligationList({
                       ),
                     })}
               </p>
-              <StatGrid className="mt-2.5 grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
+              <StatGrid className="mt-2.5 flex flex-wrap gap-x-5">
                 <Stat label={t("summaryFinanced")}>
                   <MoneyValue
                     className="whitespace-normal!"

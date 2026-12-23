@@ -1,33 +1,31 @@
 "use client";
 
+import { GoalAmount } from "./goal-amount";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
-import {
-  ArrowRight,
-  BellRing,
-  CalendarDays,
-  PiggyBank,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
-import { MetricCard } from "@/components/financial/metric-card";
+import { useTranslations } from "next-intl";
+import { ArrowRight } from "lucide-react";
+import { Anchor, AnchorFigure } from "@/components/financial/anchor";
+import { Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { usePlanningSummary } from "@/lib/entity-selectors";
+import { useDayMonth } from "@/lib/use-day-month";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { BudgetBar, BudgetLeftShort } from "./budget-bar";
+import { FreeFigure } from "./free-figure";
 import { PlanningHomeSkeleton } from "./planning-home-skeleton";
 import { PlanningTabs } from "./planning-tabs";
 
 export function PlanningHomeClient() {
   const t = useTranslations("Planning");
-  const format = useFormatter();
+  const day = useDayMonth();
   const query = usePlanningSummary();
   if (query.error)
     return (
       <>
-        <PageHeader title={t("title")} description={t("intro")} />
         <PlanningTabs current="" />
+        <PageHeader title={t("title")} description={t("intro")} />
         <Notice tone="danger" role="alert">
           {t("loadError")}{" "}
           <button
@@ -42,17 +40,11 @@ export function PlanningHomeClient() {
     );
   if (!query.data) return <PlanningHomeSkeleton />;
 
-  const { budgets, agenda, goals, projection } = query.data;
-  const day = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    });
-  const alerts = budgets.alerts;
-  const consolidated = projection;
-  const open = (href: string) => (
+  const { budgets, agenda, goals, free } = query.data;
+  const open = (href: string, label: string) => (
     <Link
       href={href}
+      aria-label={`${t("open")}: ${label}`}
       className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline pointer-fine:min-h-6"
     >
       {t("open")}
@@ -61,62 +53,41 @@ export function PlanningHomeClient() {
   );
   return (
     <>
-      <PageHeader title={t("title")} description={t("intro")} />
       <PlanningTabs current="" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard
-          primary={consolidated?.projected != null}
-          tone="warning"
-          className="col-span-2 lg:col-span-1"
-          label={t("projectedLabel")}
-          value={<MoneyValue value={consolidated?.projected ?? null} />}
-          description={
-            consolidated?.projected != null && projection
-              ? t("projectedUntil", { date: day(projection.until) })
-              : t("projectionLimited")
-          }
-          icon={TrendingUp}
-          href="/app/planning/projection"
-          linkLabel={t("open")}
-          linkAriaLabel={`${t("open")}: ${t("tab_projection")}`}
-        />
-        <MetricCard
-          label={t("reservedTotal")}
-          value={<MoneyValue value={goals.totalReserved} tone="auto" />}
-          icon={PiggyBank}
-          tone="teal"
-          description={t("goalsSummary", { count: goals.count })}
-        />
-        <MetricCard
-          label={t("tab_budgets")}
-          value={budgets.count}
-          icon={Wallet}
-          tone="primary"
-          description={t("activeBudgets")}
-        />
-        <MetricCard
-          className="col-span-2 lg:col-span-1"
-          label={t("alertsLabel")}
-          value={alerts}
-          icon={BellRing}
-          tone={alerts > 0 ? "warning" : "neutral"}
-          description={t("alertsNote")}
-        />
-      </div>
-      <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+      <PageHeader title={t("title")} description={t("intro")} />
+      <Anchor>
+        {free ? (
+          <FreeFigure free={free} />
+        ) : (
+          <AnchorFigure
+            label={t("freeLabel")}
+            value={<MoneyValue value={null} tone="auto" />}
+            help={t("freeNote")}
+          >
+            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+              {t("freeMissing")}{" "}
+              <Link
+                href="/app/accounts"
+                className="font-medium text-primary hover:underline"
+              >
+                {t("openAccounts")}
+              </Link>
+            </p>
+          </AnchorFigure>
+        )}
+      </Anchor>
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
         <Panel
           flush={agenda.length > 0}
-          icon={CalendarDays}
-          tone="sky"
-          title={t("tab_agenda")}
-          actions={open("/app/planning/agenda")}
+          title={t("nav_agenda")}
+          actions={open("/app/planning/agenda", t("nav_agenda"))}
         >
           {agenda.length === 0 ? (
             <p className="text-[13px] text-muted-foreground">
               {t("agendaEmpty")}
             </p>
           ) : (
-            <ul className="divide-y divide-divider">
+            <ul className="rows">
               {agenda.map((item) => (
                 <li
                   key={`${item.type}-${item.refId}-${item.date}`}
@@ -128,14 +99,21 @@ export function PlanningHomeClient() {
                     </span>
                     <span className="block text-xs leading-4 text-muted-foreground">
                       {day(item.effectiveDate)}
+                      {/* A bill or an income is told by its sign; the rest needs its name. */}
+                      {item.type !== "occurrence" &&
+                        ` · ${t(`type_${item.type}`)}`}
                     </span>
                   </span>
-                  {item.amount && (
+                  {/* The invoice is owed on its due date: repeating it here would read as two bills. */}
+                  {item.amount && item.type !== "invoice-closing" && (
                     <span
                       className={
-                        item.kind === "income" ? "text-success" : undefined
+                        item.kind === "income"
+                          ? "font-medium text-success"
+                          : "font-medium"
                       }
                     >
+                      {item.kind === "income" && "+"}
                       <MoneyValue value={item.amount} />
                     </span>
                   )}
@@ -145,29 +123,60 @@ export function PlanningHomeClient() {
           )}
         </Panel>
         <Panel
-          flush={budgets.count > 0}
-          icon={Wallet}
-          tone="primary"
           title={t("tab_budgets")}
-          actions={open("/app/planning/budgets")}
+          actions={open("/app/planning/budgets", t("tab_budgets"))}
         >
-          {budgets.count === 0 ? (
+          {budgets.items.length === 0 ? (
             <p className="text-[13px] text-muted-foreground">
               {t("noBudgets")}
             </p>
           ) : (
-            <ul className="divide-y divide-divider">
-              {budgets.items.map(({ id, name, available, state }) => (
-                <li
-                  key={id}
-                  className="flex items-center justify-between gap-3 px-4 py-2 text-[13px]"
-                >
-                  <span className="min-w-0 truncate font-medium">{name}</span>
-                  <span
-                    className={state === "over" ? "text-danger" : undefined}
-                  >
-                    <MoneyValue value={available} tone="auto" />
-                  </span>
+            <ul className="space-y-3">
+              {budgets.items.map((item) => (
+                <li key={item.id}>
+                  <p className="flex items-baseline justify-between gap-3 text-[13px] leading-5">
+                    <span className="min-w-0 truncate font-medium">
+                      {item.name}
+                    </span>
+                    <BudgetLeftShort result={item} />
+                  </p>
+                  <BudgetBar {...item} className="mt-1" size="sm" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel
+          title={t("nav_goals")}
+          actions={open("/app/planning/goals", t("nav_goals"))}
+        >
+          {goals.items.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">{t("noGoals")}</p>
+          ) : (
+            <ul className="space-y-3">
+              {goals.items.map((goal) => (
+                <li key={goal.id}>
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] leading-5">
+                    <span
+                      className="max-w-full truncate font-medium"
+                      title={goal.name}
+                    >
+                      {goal.name}
+                    </span>
+                    <span className="whitespace-nowrap">
+                      <GoalAmount
+                        reserved={goal.reserved}
+                        target={goal.target}
+                        className="font-medium"
+                      />
+                    </span>
+                  </p>
+                  <Meter
+                    className="mt-1"
+                    value={goal.percent ?? 0}
+                    tone={goal.percent === 100 ? "success" : "data"}
+                    label={t("goalProgress", { name: goal.name })}
+                  />
                 </li>
               ))}
             </ul>

@@ -53,10 +53,18 @@ export function RecurrenceEditor({
       label: t("amountType"),
       type: "select",
       options: [
-        { value: "fixed", label: t("fixed") },
-        { value: "estimated", label: t("estimated") },
+        { value: "fixed", label: t("amountSame") },
+        { value: "estimated", label: t("amountVaries") },
       ],
       hint: t("amountTypeHint"),
+    },
+    {
+      name: "interval",
+      label: t("interval"),
+      type: "integer",
+      min: 1,
+      max: 365,
+      hint: t("intervalHint"),
     },
     {
       name: "unit",
@@ -66,14 +74,6 @@ export function RecurrenceEditor({
         value: u,
         label: t(`unit_${u}`),
       })),
-    },
-    {
-      name: "interval",
-      label: t("interval"),
-      type: "integer",
-      min: 1,
-      max: 365,
-      hint: t("intervalHint"),
     },
     {
       name: "startDate",

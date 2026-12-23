@@ -20,8 +20,8 @@ export default async function NotificationPreferencesPage() {
   );
   return (
     <>
-      <PageHeader title={t("title")} description={t("intro")} />
       <NotificationTabs current="preferences" />
+      <PageHeader title={t("title")} description={t("intro")} />
       <Notice role="note" className="mb-3">
         {t("onlyInApp")}
       </Notice>

@@ -5,6 +5,7 @@ import {
   linkTransfer,
   removeEntry,
   removeLabel,
+  restoreEntry,
   saveRate,
   undoBatch,
   unlinkTransfer,
@@ -16,6 +17,7 @@ import {
   entryToRecord,
   type EntryDetails,
   type LedgerState,
+  type RemovedEntry,
 } from "@/modules/transactions/domain/ledger";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 
@@ -169,6 +171,162 @@ describe("ledger entry commands", () => {
       id: entry.id,
     });
     expect(draft.entries).toEqual([]);
+  });
+});
+
+describe("restoring a removed entry", () => {
+  const removedAt = "2026-11-12T10:00:05.000Z";
+  const attachment = (entryId: string) => ({
+    id: context.newId(),
+    version: 1,
+    entryId,
+    fileName: "recibo-sintetico.pdf",
+    contentType: "application/pdf",
+    size: 10,
+    objectKey: "chave-sintetica",
+    recordedAt: context.now,
+  });
+  /** Removes as the storage does: what left is what the tombstone keeps. */
+  const remove = (draft: LedgerState, id: string): RemovedEntry => {
+    const entry = structuredClone(draft.entries.find((e) => e.id === id)!);
+    const attachments = draft.attachments.filter((a) => a.entryId === id);
+    removeEntry(draft, { id, version: entry.version, confirmReconciled: true });
+    return { entry, attachments, removedAt };
+  };
+  const conflict = expect.objectContaining({ code: "conflict" });
+
+  it("brings back the same record with its attachments, two versions ahead, and only once", () => {
+    const draft = state();
+    const { id } = insert(draft);
+    draft.attachments.push(attachment(id));
+    const before = structuredClone(draft);
+    const removed = remove(draft, id);
+    const restored = restoreEntry(draft, { id, version: 1 }, removed);
+    expect(restored.version).toBe(3);
+    expect(draft).toEqual({
+      ...before,
+      entries: [{ ...before.entries[0]!, version: 3 }],
+    });
+    expect(restoreEntry(draft, { id, version: 1 }, removed)).toEqual(restored);
+    expect(draft.entries).toHaveLength(1);
+    expect(draft.attachments).toHaveLength(1);
+    // Edited since: a late repetition does not answer for another version.
+    updateEntry(draft, { id, version: 3, details: details() }, context);
+    expect(() => restoreEntry(draft, { id, version: 1 }, removed)).toThrowError(
+      conflict,
+    );
+  });
+
+  it("refuses another version and an entry the tenant never removed", () => {
+    const draft = state();
+    const { id } = insert(draft);
+    const removed = remove(draft, id);
+    expect(() => restoreEntry(draft, { id, version: 2 }, removed)).toThrowError(
+      conflict,
+    );
+    expect(() => restoreEntry(draft, { id, version: 1 }, null)).toThrowError(
+      expect.objectContaining({ code: "notFound" }),
+    );
+    expect(draft.entries).toEqual([]);
+  });
+
+  it("does not come back without its category", () => {
+    const draft = state();
+    const categoryId = context.newId();
+    draft.labels.push({
+      id: categoryId,
+      name: "Casa sintética",
+      type: "category",
+      icon: "home",
+      parentId: null,
+      version: 1,
+    });
+    const { id } = insert(draft, { categoryId });
+    const removed = remove(draft, id);
+    draft.labels = [];
+    expect(() => restoreEntry(draft, { id, version: 1 }, removed)).toThrowError(
+      conflict,
+    );
+  });
+
+  it("does not come back when its place was taken: source, invoice payment or adjustment", () => {
+    const imported = state();
+    const { id } = insert(imported);
+    imported.entries[0]!.origin.externalId = "linha-sintetica";
+    const line = remove(imported, id);
+    insert(imported);
+    imported.entries[0]!.origin.externalId = "linha-sintetica";
+    expect(() => restoreEntry(imported, { id, version: 1 }, line)).toThrowError(
+      conflict,
+    );
+
+    const cardPayment = { cardId: other, cycle: "2026-11" };
+    const paid = state();
+    const first = insert(paid, { cardPayment }).id;
+    const payment = remove(paid, first);
+    insert(paid, { cardPayment });
+    paid.entries[0]!.origin.recordedAt = "2026-11-12T10:00:06.000Z";
+    expect(() =>
+      restoreEntry(paid, { id: first, version: 1 }, payment),
+    ).toThrowError(conflict);
+
+    const adjusted = state();
+    const adjustment = insert(adjusted).id;
+    Object.assign(adjusted.entries[0]!.origin, {
+      type: "reconciliation",
+      batchId: other,
+    });
+    const difference = remove(adjusted, adjustment);
+    adjusted.reconciliations.push({
+      id: other,
+      adjustmentEntryId: account,
+    } as never);
+    expect(() =>
+      restoreEntry(adjusted, { id: adjustment, version: 1 }, difference),
+    ).toThrowError(conflict);
+  });
+
+  it("stays conferred only while the conciliation that conferred it is closed", () => {
+    for (const status of ["closed", "open"]) {
+      const draft = state();
+      const { id } = insert(draft);
+      draft.entries[0]!.reconciliationId = other;
+      const removed = remove(draft, id);
+      draft.reconciliations.push({
+        id: other,
+        status,
+        entryIds: status === "closed" ? [id] : [],
+      } as never);
+      expect(
+        restoreEntry(draft, { id, version: 1 }, removed).reconciliationId,
+      ).toBe(status === "closed" ? other : null);
+    }
+  });
+
+  it("keeps the batch change that touched it undoable", () => {
+    const draft = state();
+    const { id } = insert(draft);
+    draft.batches.push({
+      id: other,
+      version: 1,
+      recordedAt: context.now,
+      undoneAt: null,
+      items: [
+        {
+          entryId: id,
+          versionAfter: 1,
+          before: {
+            categoryId: null,
+            tagIds: [],
+            payee: "Antes",
+            status: "posted",
+          },
+        },
+      ],
+    });
+    restoreEntry(draft, { id, version: 1 }, remove(draft, id));
+    undoBatch(draft, { batchId: other }, context);
+    expect(draft.entries[0]!.payee).toBe("Antes");
   });
 });
 

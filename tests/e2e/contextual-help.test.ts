@@ -35,9 +35,7 @@ describe("contextual help (D-42)", () => {
       const pt = locale === "pt-BR";
       await page.goto(`${origin}/app/planning/goals`);
       const pageHelp = page.getByRole("button", {
-        name: pt
-          ? "Ajuda sobre Metas e reserva"
-          : "Help about Goals and reserve",
+        name: pt ? "Ajuda sobre Metas" : "Help about Goals",
         exact: true,
       });
       await pageHelp.click();
@@ -52,7 +50,7 @@ describe("contextual help (D-42)", () => {
         name: pt ? "Ajuda sobre Tipo" : "Help about Type",
         exact: true,
       });
-      const explanation = dialog.getByText(pt ? "Provisão:" : "Provision:", {
+      const explanation = dialog.getByText(pt ? "Provisão:" : "Yearly bill:", {
         exact: false,
       });
       await ui(explanation).not.toBeVisible();
@@ -77,6 +75,12 @@ describe("contextual help (D-42)", () => {
       await ui(explanation).toBeVisible();
       await ui(help).toHaveAttribute("aria-expanded", "true");
       const popup = dialog.locator("[popover]:popover-open");
+      // Contrast and position are those of the settled help, not of its fade.
+      await popup.evaluate((element) =>
+        Promise.allSettled(
+          element.getAnimations().map((animation) => animation.finished),
+        ),
+      );
       const bounds = await popup.boundingBox();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.y).toBeGreaterThanOrEqual(0);
@@ -119,7 +123,7 @@ describe("contextual help (D-42)", () => {
         .fill("");
       await dialog
         .getByRole("button", {
-          name: pt ? "Criar meta" : "Create goal",
+          name: pt ? "Salvar meta" : "Save goal",
           exact: true,
         })
         .click();

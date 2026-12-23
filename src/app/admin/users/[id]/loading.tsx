@@ -16,18 +16,18 @@ export default function Loading() {
       />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid min-w-0 gap-3">
-          <SkeletonPanel icon>
+          <SkeletonPanel>
             <SkeletonStats count={6} className="grid-cols-2 sm:grid-cols-3" />
           </SkeletonPanel>
-          <SkeletonPanel icon flush>
+          <SkeletonPanel flush>
             <SkeletonRows dense count={5} />
           </SkeletonPanel>
         </div>
         <div className="grid min-w-0 gap-3">
-          <SkeletonPanel icon flush>
+          <SkeletonPanel flush>
             <SkeletonRows dense count={3} />
           </SkeletonPanel>
-          <SkeletonPanel icon flush>
+          <SkeletonPanel flush>
             <SkeletonRows dense count={1} />
           </SkeletonPanel>
         </div>

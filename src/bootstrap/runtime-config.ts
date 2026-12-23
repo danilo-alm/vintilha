@@ -1,5 +1,8 @@
 /** Process boundaries only. No connection, provisioning or implicit local defaults. */
-import { privateRuntimeAllowed } from "./private-runtime";
+import {
+  isProductionHomologation,
+  privateRuntimeAllowed,
+} from "./private-runtime";
 
 export type ProcessKind = "web" | "worker" | "migrations" | "maintenance";
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -165,6 +168,34 @@ export function marketCacheUrl(env: Environment) {
   } catch {
     return { url: null, invalid: true as const };
   }
+}
+
+/**
+ * Off in development unless asked for, so tests and seeds are not slowed down. A production build
+ * always has limits; only the synthetic homologation stack may switch them off.
+ */
+export function requestLimitsEnabled(env: Environment) {
+  const choice = env.REQUEST_LIMITS?.trim();
+  if (env.NODE_ENV !== "production") return choice === "on";
+  return !(choice === "off" && isProductionHomologation(env));
+}
+/** Anyone may sign up. Real production opens it only on an explicit word, like a shop its door. */
+export function registrationOpen(env: Environment) {
+  const choice = env.REGISTRATION?.trim();
+  return privateRuntimeAllowed(env) ? choice !== "closed" : choice === "open";
+}
+/**
+ * The header in which the proxy in front writes the caller's address. Unset, no address is trusted:
+ * a client can send any X-Forwarded-For it likes.
+ */
+export function clientAddress(
+  request: Request,
+  env: Environment = process.env,
+) {
+  const header = env.CLIENT_ADDRESS_HEADER?.trim();
+  if (!header || !/^[A-Za-z0-9-]+$/u.test(header)) return null;
+  // The proxy appends, so only the last value is its own.
+  return request.headers.get(header)?.split(",").at(-1)?.trim() || null;
 }
 
 /** The public ticker catalog endpoint has no token; only its worker receives this address. */

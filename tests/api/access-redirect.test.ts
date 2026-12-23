@@ -1,3 +1,4 @@
+import { noLimits } from "@/modules/limits/limits";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { compose, identity } = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ const request = (cookie: string | undefined = "synthetic-session=abc") =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  compose.mockResolvedValue({ access: { identity } });
+  compose.mockResolvedValue({ limits: noLimits, access: { identity } });
 });
 
 describe("the post-login handoff", () => {

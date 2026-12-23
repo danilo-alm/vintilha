@@ -3,6 +3,7 @@ const { compose } = vi.hoisted(() => ({ compose: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/bootstrap/application", () => ({ application: compose }));
 vi.mock("next-intl/server", () => ({ getLocale: async () => "pt-BR" }));
+import { noLimits } from "@/modules/limits/limits";
 import { GET, POST } from "@/app/api/reports/versions/[id]/pdf/route";
 import { GET as status } from "@/app/api/reports/versions/[id]/pdf/status/route";
 import { ApplicationFailure } from "@/modules/access/application/access";
@@ -29,6 +30,7 @@ function fixture() {
     })),
   };
   compose.mockResolvedValue({
+    limits: noLimits,
     access: { authorize: vi.fn(async () => ({})) },
     reportFiles: files,
   });

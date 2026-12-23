@@ -2,17 +2,11 @@
 
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { RefreshCw, Upload } from "lucide-react";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
+import { HelpPopover } from "@/components/ui/help-popover";
+import { useRecordDay } from "@/lib/use-day-month";
 import type { ReactNode } from "react";
-import {
-  ArrowLeftRight,
-  HandCoins,
-  Layers,
-  RefreshCw,
-  Split,
-  Tag,
-  Upload,
-  Wallet,
-} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -21,7 +15,6 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
-import { Stat, StatGrid } from "@/components/ui/stat";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { ActionButton } from "@/components/forms/action-button";
 import {
@@ -44,6 +37,18 @@ import {
 } from "@/modules/investments/components/format-decimal";
 import { DecimalValue } from "@/modules/investments/components/values";
 import { useAssetDetail } from "@/lib/entity-selectors";
+import { incomeDefaults } from "@/modules/investments/domain/portfolio";
+
+const isZero = (value: string) => /^-?0+(\.0+)?$/.test(value);
+
+function Labelled({ label, help }: { label: string; help: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1">
+      {label}
+      <HelpPopover label={label}>{help}</HelpPopover>
+    </span>
+  );
+}
 
 export function AssetDetailClient({
   id,
@@ -56,6 +61,7 @@ export function AssetDetailClient({
   market: { configured: boolean; source: string };
 }) {
   const t = useTranslations("Investments");
+  const recordDay = useRecordDay();
   const extras = useTranslations("InvestmentsExtras");
   const marketT = useTranslations("InvestmentsMarket");
   const locale = useLocale();
@@ -121,9 +127,7 @@ export function AssetDetailClient({
     <li key={op.id} className="px-4 py-2.5 text-[13px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-medium">
-          <Badge tone={op.type === "buy" ? "teal" : "amber"}>
-            {extras(`op_${op.type}`)}
-          </Badge>
+          <Badge>{extras(`op_${op.type}`)}</Badge>
           <DecimalValue value={op.quantity} />
           <span aria-hidden="true" className="text-muted-foreground">
             ×
@@ -141,9 +145,14 @@ export function AssetDetailClient({
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <p className="min-w-0 text-xs leading-4 text-muted-foreground">
-          {day(op.date)} · {nameOf(op.accountId)} · {extras("costsLabel")}{" "}
-          <MoneyValue value={op.costs} />
+        <p className="max-w-full min-w-0 truncate text-xs leading-4 text-muted-foreground">
+          {recordDay(op.date)} · {nameOf(op.accountId)}
+          {!isZero(op.costs) && (
+            <>
+              {` · ${extras("costsLabel")} `}
+              <MoneyValue value={op.costs} />
+            </>
+          )}
         </p>
         <div className="-me-2 ms-auto flex items-center gap-0.5">
           <FormDialog
@@ -181,8 +190,8 @@ export function AssetDetailClient({
       key={q.id}
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2 text-[13px]"
     >
-      <span className="min-w-0 wrap-anywhere">
-        {day(q.date)}
+      <span className="max-w-full min-w-0 truncate">
+        {recordDay(q.date)}
         <span className="text-xs text-muted-foreground">
           {" "}
           · {t(`nature_${q.nature}`)}
@@ -212,8 +221,6 @@ export function AssetDetailClient({
   const quotesPanel = (
     <Panel
       flush={view.quotes.length > 0}
-      icon={Tag}
-      tone="teal"
       title={t("quotes")}
       description={crypto ? extras("cryptoNote") : t("quotesNote")}
       actions={
@@ -246,17 +253,17 @@ export function AssetDetailClient({
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-divider">
+          <ul className="rows">
             {view.quotes.slice(0, visibleQuotes).map(quoteRow)}
           </ul>
           {view.quotes.length > visibleQuotes && (
             <Disclosure
-              className="border-t border-divider px-4 py-1"
+              className="row-line px-4 py-1"
               summary={extras("showAllQuotes", {
                 count: view.quotes.length - visibleQuotes,
               })}
             >
-              <ul className="-mx-4 divide-y divide-divider">
+              <ul className="-mx-4 rows">
                 {view.quotes.slice(visibleQuotes).map(quoteRow)}
               </ul>
             </Disclosure>
@@ -272,14 +279,31 @@ export function AssetDetailClient({
         title={asset.name}
         meta={
           <>
-            <Badge tone="primary">{asset.ticker ?? t("noTicker")}</Badge>
+            {asset.ticker && <Badge>{asset.ticker}</Badge>}
             <Badge>{t(`class_${asset.assetClass}`)}</Badge>
-            <Badge>{t(asset.listed ? "listedYes" : "listedNo")}</Badge>
-            <span className="text-xs text-muted-foreground">BRL</span>
           </>
         }
         actions={
           <>
+            <FormDialog
+              title={extras("addOperation")}
+              triggerLabel={extras("addOperation")}
+              description={
+                brokers.length === 0 ? undefined : extras("operationFormNote")
+              }
+            >
+              {brokers.length === 0 ? (
+                <Notice>{t("needBroker")}</Notice>
+              ) : (
+                <OperationForm
+                  assetId={asset.id}
+                  accounts={brokers}
+                  today={today}
+                  quotes={quoteDays}
+                  marketEnabled={marketEnabled}
+                />
+              )}
+            </FormDialog>
             <FormDialog
               title={t("editAsset")}
               triggerLabel={t("editAsset")}
@@ -311,83 +335,108 @@ export function AssetDetailClient({
       )}
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
-          <Panel
-            icon={Wallet}
-            tone="primary"
-            title={extras("currentPosition")}
-            description={`${extras("currentPositionNote")} ${extras("declarationRule")}`}
-          >
-            {/* Let long values take extra width instead of colliding with the adjacent stat. */}
-            <StatGrid className="flex flex-wrap items-start gap-3 [&>div]:w-max [&>div]:max-w-full [&>div]:min-w-[min(100%,max(8rem,calc((100%_-_1.5rem)/3)))] [&>div]:grow [&_.money]:wrap-anywhere [&_.money]:whitespace-normal">
-              <Stat label={t("marketValue")} emphasis={Boolean(holding?.value)}>
-                <MoneyValue value={holding?.value ?? null} />
-              </Stat>
-              <Stat
-                label={t("quantity")}
-                hint={
-                  !holding
-                    ? extras("quantityMissing")
-                    : extras("quantityAccounts", {
-                        count: holding.accounts.length,
-                      })
-                }
-              >
-                <DecimalValue value={holding?.quantity ?? "0"} />
-              </Stat>
-              <Stat
-                label={t("lastPrice")}
-                hint={
-                  holding?.price ? (
-                    <>
-                      {day(holding.price.date)}
-                      {holding.priceStale ? ` · ${t("stale")}` : ""}
-                      {holding.priceChange !== null && (
-                        <span className="block">
-                          {extras("priceChangeSince", {
-                            date: day(holding.firstReference!.date),
-                          })}{" "}
-                          <MoneyValue value={holding.priceChange} />
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    extras("priceMissing")
-                  )
-                }
-              >
-                <MoneyValue value={holding?.price?.value ?? null} />
-              </Stat>
-              <Stat
-                label={t("knownCost")}
-                hint={
-                  holding && holding.knownCost === null
-                    ? extras("costMissing")
-                    : undefined
-                }
-              >
-                <MoneyValue value={holding?.knownCost ?? null} />
-              </Stat>
-              <Stat
-                label={t("unrealized")}
-                hint={
-                  holding && holding.unrealized === null
-                    ? extras("unrealizedMissing")
-                    : undefined
-                }
-              >
-                <MoneyValue value={holding?.unrealized ?? null} tone="auto" />
-              </Stat>
-              <Stat
-                label={extras("realized")}
-                hint={
-                  realized === null
-                    ? extras("realizedMissing")
-                    : extras("realizedHint")
-                }
-              >
-                <MoneyValue value={realized} tone="auto" />
-              </Stat>
-            </StatGrid>
+          <Anchor>
+            <AnchorFigure
+              label={t("marketValue")}
+              value={<MoneyValue value={holding?.value ?? null} />}
+              aside={
+                holding &&
+                holding.unrealized !== null && (
+                  <>
+                    <MoneyValue value={holding.unrealized} tone="auto" />{" "}
+                    {extras("onCost")}
+                  </>
+                )
+              }
+              help={`${extras("currentPositionNote")} ${extras("declarationRule")}${holding && holding.unrealized === null ? ` ${extras("unrealizedMissing")}` : ""}`}
+            >
+              <Breakdown
+                className="mt-2"
+                items={[
+                  {
+                    key: "quantity",
+                    label: (
+                      <Labelled
+                        label={t("quantity")}
+                        help={
+                          !holding
+                            ? extras("quantityMissing")
+                            : extras("quantityAccounts", {
+                                count: holding.accounts.length,
+                              })
+                        }
+                      />
+                    ),
+                    value: <DecimalValue value={holding?.quantity ?? "0"} />,
+                  },
+                  {
+                    key: "lastPrice",
+                    label: (
+                      <Labelled
+                        label={t("lastPrice")}
+                        help={
+                          holding?.price ? (
+                            <>
+                              {day(holding.price.date)}
+                              {holding.priceStale ? ` · ${t("stale")}` : ""}
+                              {holding.priceChange !== null && (
+                                <span className="block">
+                                  {extras("priceChangeSince", {
+                                    date: day(holding.firstReference!.date),
+                                  })}{" "}
+                                  <MoneyValue value={holding.priceChange} />
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            extras("priceMissing")
+                          )
+                        }
+                      />
+                    ),
+                    value: <MoneyValue value={holding?.price?.value ?? null} />,
+                  },
+                  {
+                    key: "knownCost",
+                    label: (
+                      <Labelled
+                        label={t("knownCost")}
+                        help={
+                          holding && holding.knownCost === null
+                            ? extras("costMissing")
+                            : undefined
+                        }
+                      />
+                    ),
+                    value: <MoneyValue value={holding?.knownCost ?? null} />,
+                  },
+                  {
+                    key: "averagePrice",
+                    label: (
+                      <Labelled
+                        label={t("averagePrice")}
+                        help={t("averagePriceHint")}
+                      />
+                    ),
+                    value: <MoneyValue value={holding?.averagePrice ?? null} />,
+                  },
+                  {
+                    key: "realized",
+                    label: (
+                      <Labelled
+                        label={extras("realized")}
+                        help={
+                          realized === null
+                            ? extras("realizedMissing")
+                            : extras("realizedHint")
+                        }
+                      />
+                    ),
+                    value: <MoneyValue value={realized} />,
+                  },
+                ]}
+              />
+            </AnchorFigure>
             {holding && holding.accounts.length > 1 && (
               <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 {holding.accounts.map((a) => (
@@ -397,44 +446,18 @@ export function AssetDetailClient({
                 ))}
               </ul>
             )}
-          </Panel>
+          </Anchor>
           <Panel
             flush={operations.length > 0}
-            icon={ArrowLeftRight}
-            tone="primary"
             title={extras("operations")}
             description={extras("operationsNote")}
             actions={
-              <>
-                <Button asChild variant="ghost" size="sm">
-                  <Link href="/app/imports/new?target=operations">
-                    <Upload aria-hidden="true" />
-                    {extras("importOperations")}
-                  </Link>
-                </Button>
-                <FormDialog
-                  title={extras("addOperation")}
-                  triggerLabel={extras("addOperation")}
-                  triggerVariant="soft"
-                  description={
-                    brokers.length === 0
-                      ? undefined
-                      : extras("operationFormNote")
-                  }
-                >
-                  {brokers.length === 0 ? (
-                    <Notice>{t("needBroker")}</Notice>
-                  ) : (
-                    <OperationForm
-                      assetId={asset.id}
-                      accounts={brokers}
-                      today={today}
-                      quotes={quoteDays}
-                      marketEnabled={marketEnabled}
-                    />
-                  )}
-                </FormDialog>
-              </>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/app/imports/new?target=operations">
+                  <Upload aria-hidden="true" />
+                  {extras("importOperations")}
+                </Link>
+              </Button>
             }
           >
             {operations.length === 0 ? (
@@ -443,17 +466,17 @@ export function AssetDetailClient({
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-divider">
+                <ul className="rows">
                   {operations.slice(0, visibleOperations).map(operationRow)}
                 </ul>
                 {operations.length > visibleOperations && (
                   <Disclosure
-                    className="border-t border-divider px-4 py-1"
+                    className="row-line px-4 py-1"
                     summary={extras("showAllOperations", {
                       count: operations.length - visibleOperations,
                     })}
                   >
-                    <ul className="-mx-4 divide-y divide-divider">
+                    <ul className="-mx-4 rows">
                       {operations.slice(visibleOperations).map(operationRow)}
                     </ul>
                   </Disclosure>
@@ -463,8 +486,6 @@ export function AssetDetailClient({
           </Panel>
           <Panel
             flush={view.declarations.length > 0}
-            icon={Layers}
-            tone="primary"
             title={t("positions")}
             description={t("positionsNote")}
             actions={
@@ -490,7 +511,7 @@ export function AssetDetailClient({
                 {t("noPositions")}
               </p>
             ) : (
-              <ul className="divide-y divide-divider">
+              <ul className="rows">
                 {view.declarations.map((d) => (
                   <li key={d.id} className="px-4 py-2.5 text-[13px]">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -548,8 +569,6 @@ export function AssetDetailClient({
           {quotesPanel}
           <Panel
             flush={events.length > 0}
-            icon={Split}
-            tone="sky"
             title={extras("events")}
             description={extras("eventsNote")}
             actions={
@@ -568,7 +587,7 @@ export function AssetDetailClient({
                 {extras("noEvents")}
               </p>
             ) : (
-              <ul className="divide-y divide-divider">
+              <ul className="rows">
                 {events.map((event) => (
                   <li
                     key={event.id}
@@ -576,9 +595,7 @@ export function AssetDetailClient({
                   >
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-medium">
-                        <Badge tone="sky">
-                          {extras(`event_${event.type}`)}
-                        </Badge>
+                        <Badge>{extras(`event_${event.type}`)}</Badge>
                         {extras(eventEffectKey(event.factorFrom), {
                           from: formatDecimal(event.factorFrom, locale),
                           to: formatDecimal(event.factorTo, locale),
@@ -606,8 +623,6 @@ export function AssetDetailClient({
           </Panel>
           <Panel
             flush={view.incomes.length > 0}
-            icon={HandCoins}
-            tone="amber"
             title={t("incomes")}
             description={t("incomesNote")}
             actions={
@@ -621,6 +636,10 @@ export function AssetDetailClient({
                   assetId={asset.id}
                   accounts={brokers}
                   today={today}
+                  defaults={incomeDefaults(
+                    asset,
+                    view.incomes.map(({ income }) => income),
+                  )}
                 />
               </FormDialog>
             }
@@ -630,7 +649,7 @@ export function AssetDetailClient({
                 {t("noIncomes")}
               </p>
             ) : (
-              <ul className="divide-y divide-divider">
+              <ul className="rows">
                 {view.incomes.map(
                   ({
                     income,

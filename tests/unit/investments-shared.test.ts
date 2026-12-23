@@ -20,7 +20,13 @@ import {
   netWorthDates,
   netWorthScreen,
   portfolioView,
+  positionShares,
 } from "@/modules/investments/read-models/investments";
+import {
+  invoicesOf,
+  type Card,
+  type Charge,
+} from "@/modules/cards/domain/card";
 import { sameDecimal } from "@/modules/transactions/read-models/amounts";
 
 let counter = 0;
@@ -323,6 +329,59 @@ describe("investment screens", () => {
   });
 });
 
+describe("card debt in net worth", () => {
+  const card = {
+    id: "33333333-3333-4333-8333-333333333333",
+    closingDay: 28,
+    dueDay: 8,
+  } as Card;
+  const charge = (id: string, date: string, amount: string, cycle: string) =>
+    ({
+      id,
+      cardId: card.id,
+      kind: "purchase",
+      date,
+      description: "Compra sintética",
+      merchant: "",
+      amount,
+      installments: 1,
+      installmentNumber: null,
+      firstCycle: cycle,
+      categoryId: null,
+      refundOf: null,
+    }) as unknown as Charge;
+  const screenOn = (today: string, charges: Charge[]) =>
+    netWorthScreen({
+      state: empty(),
+      accounts: [],
+      summaries: [],
+      cards: [{ invoices: invoicesOf(card, charges, [], today, []) }],
+      balancesByDate: new Map(),
+      today,
+    });
+
+  it("shows one net worth: today's figure is the last point of the series", () => {
+    const { view, series } = screenOn("2026-12-22", [
+      charge("a", "2026-12-05", "3312.63", "2026-12"),
+      charge("b", "2026-11-10", "100.00", "2026-11"),
+    ]);
+    expect(view.cardDebt).toBe("3412.63");
+    expect(view.result.total).toBe("-3412.63");
+    expect(series.at(-1)!.total).toBe(view.result.total);
+  });
+
+  it("counts an open invoice only from the purchase date on", () => {
+    const { series } = screenOn("2026-12-22", [
+      charge("a", "2026-12-05", "50.00", "2026-12"),
+      charge("b", "2026-11-29", "20.00", "2026-12"),
+    ]);
+    const on = (date: string) => series.find((p) => p.date === date)!.total;
+    expect(on("2026-10-31")).toBe("0.00");
+    expect(on("2026-11-30")).toBe("-20.00");
+    expect(on("2026-12-22")).toBe("-70.00");
+  });
+});
+
 describe("asset screen", () => {
   it("suggests up to three unlinked credits of the income's account within a week", () => {
     const { state, asset } = withAsset();
@@ -399,5 +458,18 @@ describe("asset screen", () => {
         "33333333-3333-4333-8333-333333333333",
       ),
     ).toThrow(expect.objectContaining({ code: "notFound" }));
+  });
+});
+
+describe("net worth shares", () => {
+  it("splits what is owned and sizes the debt against it, not as one more part", () => {
+    expect(
+      positionShares({
+        cash: "50.00",
+        investments: "30.00",
+        otherAssets: "20.00",
+        liabilities: "25.00",
+      }),
+    ).toEqual({ cash: 50, investments: 30, goods: 20, debts: 25 });
   });
 });

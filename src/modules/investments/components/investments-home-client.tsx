@@ -6,27 +6,15 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useInvestmentsHome } from "@/lib/entity-selectors";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { AssetForm } from "@/modules/investments/components/investment-forms";
-import {
-  AllocationChart,
-  PortfolioEvolutionChart,
-} from "@/modules/investments/components/investment-charts";
-import {
-  DecimalValue,
-  PercentValue,
-} from "@/modules/investments/components/values";
+import { PortfolioEvolutionChart } from "@/modules/investments/components/investment-charts";
+import { PercentValue } from "@/modules/investments/components/values";
 import { RecordMarketQuotesButton } from "@/modules/investments/components/market-panel";
-import {
-  CircleDollarSign,
-  HandCoins,
-  LineChart,
-  RefreshCw,
-  Scale,
-  Timer,
-  TrendingUp,
-  Upload,
-  Waypoints,
-} from "lucide-react";
-import { MetricCard } from "@/components/financial/metric-card";
+import { RefreshCw, Upload } from "lucide-react";
+import { BalanceIcon, InvestmentsIcon } from "@/components/icons";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
+import { ShareBar, stepFill } from "@/components/financial/share-bar";
+import { HelpPopover } from "@/components/ui/help-popover";
+import { Masked } from "@/components/ui/meter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,7 +23,6 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, Section } from "@/components/ui/panel";
 import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
-import { TableFrame } from "@/components/ui/table-frame";
 
 export function InvestmentsHomeClient({
   skeleton,
@@ -52,6 +39,11 @@ export function InvestmentsHomeClient({
     format.dateTime(new Date(`${value}T12:00:00Z`), {
       dateStyle: "medium",
       timeZone: "UTC",
+    });
+  const percent = (share: number) =>
+    format.number(share / 100, {
+      style: "percent",
+      maximumFractionDigits: share < 1 ? 1 : 0,
     });
   const query = useInvestmentsHome();
   if (query.error)
@@ -107,7 +99,7 @@ export function InvestmentsHomeClient({
           <>
             <Button asChild variant="outline">
               <Link href="/app/investments/net-worth">
-                <Scale aria-hidden="true" />
+                <BalanceIcon aria-hidden="true" />
                 {t("netWorthLink")}
               </Link>
             </Button>
@@ -128,79 +120,135 @@ export function InvestmentsHomeClient({
         }
       />
       <section aria-label={t("portfolio")}>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            primary
-            className="col-span-2 lg:col-span-1"
+        <Anchor>
+          <AnchorFigure
             label={t("marketValue")}
             value={<MoneyValue value={view.total} />}
-            icon={LineChart}
-          />
-          <MetricCard
-            label={t("unrealized")}
-            value={<MoneyValue value={view.unrealized} tone="auto" />}
-            icon={TrendingUp}
-            tone="teal"
-          />
-          <MetricCard
-            label={extras("realized")}
-            value={<MoneyValue value={view.realized} tone="auto" />}
-            detail={
-              view.realized === null ? extras("realizedMissing") : undefined
+            aside={
+              view.unrealized !== null && (
+                <>
+                  <MoneyValue value={view.unrealized} tone="auto" />{" "}
+                  {extras("onCost")}
+                </>
+              )
             }
-            icon={CircleDollarSign}
-            tone="sky"
-          />
-          <MetricCard
-            className="col-span-2 lg:col-span-1"
-            label={t("incomeYear", { year: view.date.slice(0, 4) })}
-            value={<MoneyValue value={view.incomeReceived} tone="auto" />}
-            icon={HandCoins}
-            tone="amber"
-          />
-        </div>
+            help={t("unrealizedExplain")}
+          >
+            {view.allocation.length > 0 && (
+              <div className="grid items-center gap-x-8 gap-y-2 lg:grid-cols-2">
+                <ShareBar
+                  className="mt-3 lg:mt-0"
+                  size="lg"
+                  parts={view.allocation.map((item, index) => ({
+                    key: item.assetClass,
+                    share: item.share,
+                    fill: stepFill(index),
+                  }))}
+                />
+                <Breakdown
+                  items={view.allocation.map((item, index) => ({
+                    key: item.assetClass,
+                    label: (
+                      <>
+                        {t(`class_${item.assetClass as "fii"}`)}{" "}
+                        <span className="text-muted-foreground tabular-nums">
+                          <Masked>{percent(item.share)}</Masked>
+                        </span>
+                      </>
+                    ),
+                    value: <MoneyValue value={item.value} />,
+                    fill: stepFill(index),
+                  }))}
+                />
+              </div>
+            )}
+          </AnchorFigure>
+        </Anchor>
         {view.partial && (
           <Notice tone="warning" className="mt-2">
             {t("partialNote", { count: view.withoutPriceCount })}
           </Notice>
         )}
       </section>
-      <section aria-label={extras("performance")} className="mt-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard
-            label={extras("twr")}
-            value={<PercentValue value={performance.twr} tone="auto" />}
-            description={extras("twrExplain")}
-            detail={twrDetail}
-            icon={Timer}
-            tone="primary"
-          />
-          <MetricCard
-            label={extras("xirr")}
-            value={<PercentValue value={performance.xirr} tone="auto" />}
-            description={extras("xirrExplain")}
-            detail={xirrDetail}
-            icon={Waypoints}
-            tone="primary"
-          />
-        </div>
-        <p className="mt-2 text-xs leading-4 text-muted-foreground">
-          {extras("performanceScope")}
-        </p>
-      </section>
-      <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+      <div className="mt-3 grid gap-3 lg:grid-cols-[7fr_5fr]">
         <PortfolioEvolutionChart points={series} />
-        <AllocationChart
-          items={view.allocation}
-          total={view.total}
-          excluded={view.withoutPriceCount}
-        />
+        <Panel
+          title={extras("totalResult")}
+          description={extras("totalResultExplain")}
+        >
+          <p className="text-2xl leading-8 font-semibold tracking-[-0.01em]">
+            <MoneyValue value={view.totalResult} tone="auto" />
+          </p>
+          {view.totalResult === null && (
+            <p className="text-xs leading-4 text-muted-foreground">
+              {extras("totalResultMissing")}
+            </p>
+          )}
+          <dl className="mt-3 divide-y divide-divider border-t border-divider text-[13px] leading-5">
+            {(
+              [
+                [
+                  "realized",
+                  extras("realizedSales"),
+                  view.realized === null
+                    ? extras("realizedMissing")
+                    : extras("realizedHint"),
+                  <MoneyValue
+                    key="realized"
+                    value={view.realized}
+                    tone="auto"
+                  />,
+                ],
+                [
+                  "income",
+                  extras("incomeIn", { year: view.date.slice(0, 4) }),
+                  undefined,
+                  <MoneyValue
+                    key="income"
+                    value={view.incomeReceived}
+                    tone="auto"
+                  />,
+                ],
+                [
+                  "twr",
+                  extras("twr"),
+                  `${extras("twrExplain")} ${twrDetail}`,
+                  <PercentValue
+                    key="twr"
+                    value={performance.twr}
+                    tone="auto"
+                  />,
+                ],
+                [
+                  "xirr",
+                  extras("xirr"),
+                  `${extras("xirrExplain")} ${xirrDetail}`,
+                  <PercentValue
+                    key="xirr"
+                    value={performance.xirr}
+                    tone="auto"
+                  />,
+                ],
+              ] as const
+            ).map(([key, label, help, value]) => (
+              <div
+                key={key}
+                className="flex min-h-9 items-center justify-between gap-3 py-1"
+              >
+                <dt className="flex items-center gap-1">
+                  {label}
+                  {help && <HelpPopover label={label}>{help}</HelpPopover>}
+                </dt>
+                <dd className="font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
       </div>
       {view.holdings.length === 0 ? (
         <EmptyState
           className="mt-3"
-          icon={LineChart}
-          tone="teal"
+          icon={InvestmentsIcon}
           heading="p"
           title={t("emptyTitle")}
           description={t("empty")}
@@ -223,80 +271,62 @@ export function InvestmentsHomeClient({
             )
           }
         >
-          <TableFrame label={t("portfolio")}>
-            <table className="data-table data-table-stack sm:min-w-[46rem]">
-              <caption className="sr-only">{t("portfolio")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("asset")}</th>
-                  <th scope="col" className="num">
-                    {t("quantity")}
-                  </th>
-                  <th scope="col" className="num">
-                    {t("lastPrice")}
-                  </th>
-                  <th scope="col" className="num">
-                    {t("marketValue")}
-                  </th>
-                  <th scope="col" className="num">
-                    {t("knownCost")}
-                  </th>
-                  <th scope="col" className="num">
-                    {t("unrealized")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.holdings.map((h) => (
-                  <tr key={h.assetId}>
-                    <th scope="row">
-                      <Link
-                        className="inline-flex min-h-11 items-center font-medium text-primary hover:underline pointer-fine:min-h-0"
-                        href={`/app/investments/assets/${h.assetId}`}
-                      >
-                        {asset(h.assetId).name}
-                      </Link>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {asset(h.assetId).ticker ?? t("noTicker")} ·{" "}
-                        {t(`class_${asset(h.assetId).assetClass}`)}
+          <ul className="rows">
+            {view.holdings.map((h) => {
+              const { name, ticker, assetClass } = asset(h.assetId);
+              return (
+                <li
+                  key={h.assetId}
+                  className="relative px-4 py-2.5 text-[13px] leading-5 transition-colors hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <Link
+                      href={`/app/investments/assets/${h.assetId}`}
+                      title={name}
+                      className="min-w-0 truncate font-medium after:absolute after:inset-0 focus-visible:outline-none"
+                    >
+                      {name}
+                    </Link>
+                    {h.value === null ? (
+                      <Badge tone="warning">{t("noPrice")}</Badge>
+                    ) : (
+                      <MoneyValue value={h.value} className="font-semibold" />
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-xs">
+                    <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                      <span className="truncate">
+                        {ticker ?? t(`class_${assetClass}`)}
                       </span>
-                    </th>
-                    <td className="num" data-label={t("quantity")}>
-                      <DecimalValue value={h.quantity} />
-                    </td>
-                    <td className="num" data-label={t("lastPrice")}>
-                      <div>
-                        <MoneyValue value={h.price?.value ?? null} />
-                        {h.price ? (
-                          <span className="block text-xs text-muted-foreground">
-                            {day(h.price.date)} ·{" "}
-                            {t(`nature_${h.price.nature as "close"}`)}
-                            {h.priceStale ? ` · ${t("stale")}` : ""}
-                          </span>
-                        ) : (
-                          <Link
-                            href={`/app/investments/assets/${h.assetId}`}
-                            className="mt-0.5 inline-flex min-h-11 items-center pointer-fine:min-h-6"
-                          >
-                            <Badge tone="warning">{t("noPrice")}</Badge>
-                          </Link>
-                        )}
-                      </div>
-                    </td>
-                    <td className="num" data-label={t("marketValue")}>
-                      <MoneyValue value={h.value} />
-                    </td>
-                    <td className="num" data-label={t("knownCost")}>
-                      <MoneyValue value={h.knownCost} />
-                    </td>
-                    <td className="num" data-label={t("unrealized")}>
-                      <MoneyValue value={h.unrealized} tone="auto" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableFrame>
+                      {h.price && h.priceStale && (
+                        <Badge tone="warning">{t("stale")}</Badge>
+                      )}
+                    </span>
+                    {h.unrealized !== null && (
+                      <span className="shrink-0">
+                        <MoneyValue value={h.unrealized} tone="auto" />{" "}
+                        <span className="text-muted-foreground max-[22.4rem]:sr-only">
+                          {extras("onCost")}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  {h.share !== null && (
+                    <div className="mt-1 flex items-center gap-2.5 text-xs text-muted-foreground">
+                      <ShareBar
+                        size="sm"
+                        parts={[{ key: h.assetId, share: h.share, fill: "2" }]}
+                      />
+                      <span className="w-9 shrink-0 text-end tabular-nums">
+                        <span className="sr-only">{extras("weight")}: </span>
+                        <Masked>{percent(h.share)}</Masked>
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </Panel>
       )}
       {unheld.length > 0 && (
@@ -305,7 +335,7 @@ export function InvestmentsHomeClient({
             {unheld.map((a) => (
               <li key={a.id} className="min-w-0 max-w-full">
                 <Link
-                  className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-lg border border-divider bg-card px-2.5 text-[13px] font-medium hover:bg-subtle pointer-fine:min-h-8"
+                  className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-control border border-divider bg-card px-2.5 text-[13px] font-medium hover:bg-subtle pointer-fine:min-h-8"
                   href={`/app/investments/assets/${a.id}`}
                 >
                   <span className="min-w-0 truncate">{a.name}</span>

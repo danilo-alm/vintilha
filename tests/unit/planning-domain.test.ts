@@ -331,7 +331,13 @@ describe("budgets", () => {
         }),
       );
     expect(month("799.00").state).toBe("alert");
-    expect(month("999.01").state).toBe("over");
+    expect(month("999.01")).toMatchObject({
+      state: "over",
+      available: "-0.01",
+      cap: "1000.00",
+      exceeded: "0.01",
+    });
+    expect(month("999.00").exceeded).toBeNull();
     expect(month("100.00").state).toBe("ok");
   });
   it("carries unused balance only when asked and never carries a deficit", () => {
@@ -451,6 +457,30 @@ describe("goals and reserves", () => {
       ).target,
     ).toBe("9000.00");
   });
+  it("says how many months of essentials the reserve covers, rounding down", () => {
+    const emergency = goal({
+      kind: "emergency",
+      target: null,
+      emergencyMonths: 6,
+      deadline: null,
+    });
+    // 200 ÷ 105 = 1.904…
+    expect(goalProgress(emergency, "2026-11-15", "105.00").emergency).toEqual({
+      monthlyBase: "105.00",
+      source: "average",
+      monthsCovered: "1.9",
+    });
+    expect(
+      goalProgress(
+        { ...emergency, essentialMonthly: "100.00" },
+        "2026-11-15",
+        "105.00",
+      ).emergency,
+    ).toMatchObject({ source: "informed", monthsCovered: "2" });
+    // Unknown spending is never zero months, and other goals do not cover months.
+    expect(goalProgress(emergency, "2026-11-15", null).emergency).toBeNull();
+    expect(goalProgress(goal(), "2026-11-15", "105.00").emergency).toBeNull();
+  });
   it("releases the reserve when completed and flags over-allocation of one balance", () => {
     expect(reserved(goal({ status: "completed" })).toFixed(2)).toBe("0.00");
     const goals = [
@@ -476,9 +506,16 @@ describe("goals and reserves", () => {
         accountId: "a1",
         reserved: "700.00",
         balance: "600.00",
+        free: "0.00",
         status: "over",
       },
-      { accountId: "a2", reserved: "200.00", balance: null, status: "unknown" },
+      {
+        accountId: "a2",
+        reserved: "200.00",
+        balance: null,
+        free: null,
+        status: "unknown",
+      },
     ]);
   });
 });

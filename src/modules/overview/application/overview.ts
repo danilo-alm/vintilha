@@ -86,7 +86,11 @@ export class Overview {
       session,
       plan.netWorthMonths,
     );
+    const free = await planning.freeToSpend(session);
     const queue = await review.counts(session);
+    const purchases = parsed.data.accountIds
+      ? null
+      : await cards.purchases(session, plan.month);
     const { month, inProgress, period, reference } = plan;
     return overviewMonth({
       month,
@@ -101,7 +105,9 @@ export class Overview {
       budgets,
       goals,
       series,
+      free,
       queue,
+      purchases,
     });
   }
 }

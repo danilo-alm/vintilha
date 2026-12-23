@@ -1,6 +1,12 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { EntityStore } from "@/lib/entity-store";
 import { AccountsPageClient } from "@/modules/accounts/components/accounts-page-client";
 import { TransactionsPageClient } from "@/modules/transactions/components/transactions-page-client";
@@ -234,6 +240,28 @@ it("filters the synced movements on the client and reads nothing again on rerend
   expect(fetchMock.mock.calls.length).toBe(reads);
 });
 
+it("shortens the main action on a phone and keeps its full name, with the search sent by the keyboard", async () => {
+  navigation.searchParams = new URLSearchParams();
+  ledgerFetch();
+  renderUi(<TransactionsPageClient />, {
+    locale: "en",
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+  });
+  const action = await screen.findByRole("button", { name: "New transaction" });
+  expect(
+    action.querySelector("[aria-hidden=true].sm\\:hidden"),
+  ).toHaveTextContent(/^New$/u);
+  expect(screen.getByPlaceholderText("Search transactions")).toHaveAttribute(
+    "enterkeyhint",
+    "search",
+  );
+  expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute(
+    "type",
+    "submit",
+  );
+});
+
 it("submits filters through client navigation and answers them without new reads", async () => {
   navigation.searchParams = new URLSearchParams();
   const { fetchMock } = ledgerFetch();
@@ -276,4 +304,88 @@ it("submits filters through client navigation and answers them without new reads
   );
   expect(screen.getByPlaceholderText("Search transactions")).toHaveValue("");
   expect(fetchMock.mock.calls.length).toBe(reads);
+});
+
+describe("before the first transaction", () => {
+  const show = (accounts: unknown[]) => {
+    navigation.searchParams = new URLSearchParams();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        jsonResponse({
+          cursor: 1,
+          collections: Object.fromEntries(
+            new URL(String(input), "http://vintilha.test").searchParams
+              .get("collections")!
+              .split(",")
+              .map((name) => [
+                name,
+                name === "accounts.accounts" ? accounts : [],
+              ]),
+          ),
+        }),
+      ),
+    );
+    renderUi(<TransactionsPageClient />, {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+    });
+  };
+  it.each([
+    ["Crie uma conta para começar a registrar", [], "Nova conta"],
+    ["Registre seu primeiro lançamento", [accountRecord], "Novo lançamento"],
+  ])(
+    "%s: one matching action, no zeros, search or export",
+    async (title, accounts, action) => {
+      show(accounts);
+      expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+      expect(screen.getAllByRole("button", { name: action })).toHaveLength(1);
+      expect(screen.queryByText(/R\$/u)).toBeNull();
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Exportar/u })).toBeNull();
+    },
+  );
+  it("keeps the search when it is the filters that match nothing", async () => {
+    show([accountRecord]);
+    await screen.findByRole("heading", { name: /primeiro lançamento/u });
+    cleanup();
+    navigation.searchParams = new URLSearchParams("q=nada");
+    renderUi(<TransactionsPageClient />, {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+    });
+    expect(
+      await screen.findByText("Nenhum lançamento com estes filtros"),
+    ).toBeVisible();
+    expect(screen.getByPlaceholderText("Buscar lançamentos")).toBeVisible();
+  });
+});
+
+it.each([
+  ["", "Resultado · todo o período"],
+  ["from=2026-10-01&to=2026-10-31", /^Resultado · 1\s?–\s?31 de out\.$/u],
+  ["from=2025-10-01", "Resultado · desde 01/10/2025"],
+  ["to=2026-10-31", "Resultado · até 31 de out."],
+])("says which period the result covers with %s", async (query, name) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-11T15:00:00Z"));
+  try {
+    navigation.searchParams = new URLSearchParams(query);
+    ledgerFetch();
+    renderUi(<TransactionsPageClient />, {
+      locale: "pt-BR",
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name:
+          typeof name === "string"
+            ? (text) => text.replace(/\s/gu, " ") === name
+            : name,
+      }),
+    ).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });

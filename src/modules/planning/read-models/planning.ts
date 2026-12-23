@@ -1,5 +1,7 @@
 import type { z } from "zod";
+import { cascade, sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
+import type { AccountType } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import {
   addMonths,
@@ -25,6 +27,7 @@ import {
   envelopeMonth,
   toAssign,
   type BudgetFacts,
+  type BudgetState,
 } from "../domain/budget";
 import {
   addDays,
@@ -42,7 +45,9 @@ import {
 import {
   cashSeries,
   compareSeries,
+  freeToSpend,
   projectCash,
+  type AccountProjection,
   type Adjustment,
   type DueInvoice,
   type PendingMovement,
@@ -386,22 +391,11 @@ export interface ProjectionSources {
   today: string;
 }
 
-/** Cash projection until the next income (or a chosen date), from what is already known. */
-export function projectionView(
-  sources: ProjectionSources,
-  query: z.infer<typeof projectionQuerySchema>,
-) {
-  const { live: state, ledger, cards, summaries, today } = sources;
-  const accounts = sources.accounts.filter((a) => !a.archived);
-  const horizon = addDays(today, 366);
-  const all = allOccurrences(state, today, horizon);
-  const nextIncome = all.find(
-    (o) =>
-      o.kind === "income" && o.status === "expected" && o.effectiveDate > today,
-  );
-  const until = query.until ?? nextIncome?.effectiveDate ?? addDays(today, 30);
-  if (until < today || daysBetween(today, until) > 366)
-    throw new ApplicationFailure("invalid");
+/** Unpaid invoices and pending movements, in the presentation currency. */
+function dueMovements({
+  ledger,
+  cards,
+}: Pick<ProjectionSources, "ledger" | "cards">) {
   const invoices: DueInvoice[] = cards.flatMap(({ card, invoices: list }) =>
     list
       .filter((i) => i.items.length > 0 && new Money(i.outstanding).gt(0))
@@ -428,6 +422,101 @@ export function projectionView(
           : [{ accountId: leg.accountId, date: leg.date, amount }];
       }),
     );
+  return { invoices, pending };
+}
+const reservationsOf = (state: PlanningState) =>
+  state.goals.map((g) => ({
+    accountId: g.accountId,
+    amount: reserved(g).toFixed(2),
+  }));
+
+/** Accounts people pay daily expenses from; savings and investments are not free to spend. */
+const dailyAccounts: ReadonlySet<AccountType> = new Set([
+  "checking",
+  "payment",
+  "cash",
+]);
+/** An income further than this is no reference for the days ahead. */
+const incomeHorizon = 45;
+
+export function freeToSpendView(
+  sources: Omit<ProjectionSources, "accounts"> & {
+    accounts: readonly {
+      id: string;
+      nickname: string;
+      type: AccountType;
+      archived: boolean;
+    }[];
+  },
+) {
+  const { live, summaries, today } = sources;
+  const horizon = addDays(today, incomeHorizon);
+  const occurrences = allOccurrences(live, today, horizon);
+  const hasIncome = occurrences.some(
+    (o) =>
+      o.kind === "income" && o.status === "expected" && o.effectiveDate > today,
+  );
+  const free = freeToSpend({
+    today,
+    withoutIncome: hasIncome ? horizon : addDays(today, 30),
+    accounts: sources.accounts
+      .filter((a) => !a.archived && dailyAccounts.has(a.type))
+      .map((a) => ({
+        id: a.id,
+        name: a.nickname,
+        balance:
+          summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
+      })),
+    occurrences,
+    ...dueMovements(sources),
+    reservations: reservationsOf(live),
+  });
+  return (
+    free && {
+      ...free,
+      /** The balance split into what is already committed and what is left. */
+      shares: sharesOf(
+        {
+          invoices: free.invoices,
+          bills: free.bills,
+          reserved: free.reserved,
+          amount: free.amount,
+        },
+        free.balance,
+      ),
+    }
+  );
+}
+
+/** What changes a balance until the date, signed; what is zero is no step at all. */
+export const projectionSteps = (row: AccountProjection) =>
+  (["incomes", "expenses", "invoices", "pending", "reserved"] as const)
+    .map((key) => ({
+      key,
+      amount:
+        key === "incomes" || key === "pending"
+          ? row[key]
+          : new Money(row[key]).negated().toFixed(2),
+    }))
+    .filter((step) => !new Money(step.amount).isZero());
+
+/** Cash projection until the next income (or a chosen date), from what is already known. */
+export function projectionView(
+  sources: ProjectionSources,
+  query: z.infer<typeof projectionQuerySchema>,
+) {
+  const { live: state, summaries, today } = sources;
+  const accounts = sources.accounts.filter((a) => !a.archived);
+  const horizon = addDays(today, 366);
+  const all = allOccurrences(state, today, horizon);
+  const nextIncome = all.find(
+    (o) =>
+      o.kind === "income" && o.status === "expected" && o.effectiveDate > today,
+  );
+  const until = query.until ?? nextIncome?.effectiveDate ?? addDays(today, 30);
+  if (until < today || daysBetween(today, until) > 366)
+    throw new ApplicationFailure("invalid");
+  const { invoices, pending } = dueMovements(sources);
   const result = projectCash({
     today,
     until,
@@ -441,10 +530,7 @@ export function projectionView(
     occurrences: all,
     invoices,
     pending,
-    reservations: state.goals.map((g) => ({
-      accountId: g.accountId,
-      amount: reserved(g).toFixed(2),
-    })),
+    reservations: reservationsOf(state),
     deductReservations: query.deductReservations !== "false",
   });
   return {
@@ -452,7 +538,22 @@ export function projectionView(
     automaticUntil: !query.until,
     nextIncome: nextIncome?.effectiveDate ?? null,
     deductReservations: query.deductReservations !== "false",
-    projection: result,
+    projection: {
+      ...result,
+      accounts: result.accounts.map((row) => ({
+        ...row,
+        steps: projectionSteps(row),
+      })),
+    },
+    steps: projectionSteps(result.consolidated),
+    /** The path from today's balance to the projected one; none without a known balance. */
+    path:
+      result.consolidated.balance === null
+        ? null
+        : cascade(
+            result.consolidated.balance,
+            projectionSteps(result.consolidated),
+          ),
   };
 }
 
@@ -533,9 +634,11 @@ export function planningSummary(views: {
   goals: ReturnType<typeof goalsView>;
   budgets: ReturnType<typeof budgetsView>;
   agenda: ReturnType<typeof agendaView>;
+  free: ReturnType<typeof freeToSpendView>;
 }) {
-  const { projection, goals, budgets, agenda } = views;
+  const { projection, goals, budgets, agenda, free } = views;
   return {
+    free,
     projection: projection
       ? {
           projected: projection.projection.consolidated.projected,
@@ -544,17 +647,29 @@ export function planningSummary(views: {
       : null,
     goals: {
       totalReserved: goals.totalReserved,
-      count: goals.items.length,
+      items: goals.items.slice(0, 5).map(({ goal, progress }) => ({
+        id: goal.id,
+        name: goal.name,
+        percent: progress.percent,
+        reserved: progress.reserved,
+        target: progress.target,
+      })),
     },
     budgets: {
       count: budgets.items.length,
       alerts: budgets.items.filter((item) => item.result.state !== "ok").length,
-      items: budgets.items.slice(0, 5).map(({ budget, result }) => ({
-        id: budget.id,
-        name: budget.name,
-        available: result.available,
-        state: result.state,
-      })),
+      items: byAttention(budgets)
+        .slice(0, 5)
+        .map(({ budget, result }) => ({
+          id: budget.id,
+          name: budget.name,
+          available: result.available,
+          cap: result.cap,
+          exceeded: result.exceeded,
+          percent: result.percent,
+          state: result.state,
+          shares: budgetShares(result),
+        })),
     },
     agenda: agenda.items.slice(0, 5).map((item) => ({
       type: item.type,
@@ -572,6 +687,14 @@ export function planningSummary(views: {
 export function budgetsPageView(view: ReturnType<typeof budgetsView>) {
   return {
     ...view,
+    items: byAttention(view).map((item) => ({
+      ...item,
+      shares: budgetShares(item.result),
+    })),
+    alerts: {
+      over: view.items.filter((item) => item.result.state === "over").length,
+      alert: view.items.filter((item) => item.result.state === "alert").length,
+    },
     categories: view.categories.map(({ id, name }) => ({ id, name })),
     archived: view.archived.map(({ id, version, name }) => ({
       id,
@@ -633,12 +756,51 @@ export function goalsPageView(
         progress,
       })),
       archived: view.archived.map(withoutContributions),
-      allocations: view.allocations,
+      allocations: view.allocations.map((item) => ({
+        ...item,
+        share: sharesOf({ reserved: item.reserved }, item.balance ?? undefined)
+          .reserved,
+      })),
+      totalReserved: view.totalReserved,
     },
     accounts,
     categories,
   };
 }
+
+/** Sizes of the budget bar: spent, expected and what is left of the limit plus its carry-over. */
+export const budgetShares = (
+  result: Pick<
+    ReturnType<typeof budgetMonth>,
+    "realized" | "committed" | "available" | "projected"
+  >,
+) =>
+  sharesOf(
+    { realized: result.realized, committed: result.committed },
+    new Money(result.available).plus(result.projected).toFixed(2),
+  );
+
+const severity = { over: 0, alert: 1, ok: 2 } as const;
+/** What needs attention first; among equals, the one closest to its limit. */
+export const byAttention = (
+  view: Pick<ReturnType<typeof budgetsView>, "items">,
+) =>
+  [...view.items].sort(
+    (a, b) =>
+      severity[a.result.state] - severity[b.result.state] ||
+      b.result.percent - a.result.percent,
+  );
+
+/** The limits in the two groups of the list, in the order received; a group with none is left out. */
+export const budgetGroups = <T extends { result: { state: BudgetState } }>(
+  items: readonly T[],
+) => {
+  const past = (item: T) => item.result.state === "over";
+  return [
+    { key: "over" as const, items: items.filter(past) },
+    { key: "within" as const, items: items.filter((item) => !past(item)) },
+  ].filter((group) => group.items.length > 0);
+};
 
 /** Totals of the envelopes of a month, and whether more was assigned than there was to assign. */
 export function envelopesTotals(
@@ -664,8 +826,11 @@ export function envelopesTotals(
  */
 export function envelopeProgress(result: ReturnType<typeof envelopeMonth>) {
   const base = new Money(result.carry).plus(result.assigned);
+  const available = new Money(result.available);
   return {
-    over: new Money(result.available).isNegative(),
+    over: available.isNegative(),
+    /** How far past what it had, without a sign; null within it. */
+    exceeded: available.isNegative() ? available.abs().toFixed(2) : null,
     percent: base.gt(0)
       ? Number(new Money(result.spent).div(base).times(100).toFixed(0))
       : new Money(result.spent).gt(0)

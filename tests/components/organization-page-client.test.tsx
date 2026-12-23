@@ -4,7 +4,13 @@ import { OrganizationPageClient } from "@/modules/transactions/components/organi
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
 import { syntheticAccount, syntheticEntries } from "./entities";
-import { renderUi, serveEntities } from "./render";
+import {
+  jsonResponse,
+  renderUi,
+  sentBody,
+  serveEntities,
+  stubFetch,
+} from "./render";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,6 +51,8 @@ it("lists categories from the synced entities with how many records use them", a
     expect(screen.getByText("Mercado sintético")).toBeVisible(),
   );
   expect(document.body.textContent).toMatch(/2 transactions|2 records/u);
+  // Being a main category is the rule, so only a subcategory says what it is.
+  expect(screen.queryByText(/Main category/iu)).toBeNull();
   expect(
     fetch.mock.calls.every(([input]) =>
       String(input).startsWith("/api/sync/snapshot"),
@@ -69,4 +77,49 @@ it("retries a failed read", async () => {
   await waitFor(() =>
     expect(screen.getByText("Mercado sintético")).toBeVisible(),
   );
+});
+
+it("offers ready-made categories to someone who has none, in their language", async () => {
+  serveEntities({ ...collections, "ledger.labels": [], "ledger.entries": [] });
+  renderUi(<OrganizationPageClient skeleton={skeleton} />, {
+    entityStore: new EntityStore(),
+    locale: "en",
+    toaster: true,
+  });
+  const button = await screen.findByRole("button", {
+    name: en.LedgerExtras.starterAdd,
+  });
+  const spy = stubFetch(jsonResponse({ labels: [] }, 201));
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(screen.getByText(en.LedgerExtras.starterAdded)).toBeVisible(),
+  );
+  expect(spy.mock.calls[0]![0]).toBe("/api/ledger/labels/starter");
+  expect(sentBody(spy)).toEqual({ locale: "en" });
+});
+
+it("gives a new category the icon of its name, until one is chosen, and tells when it repeats", async () => {
+  serveEntities(collections);
+  renderUi(<OrganizationPageClient skeleton={skeleton} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "Nova categoria" }))[0]!,
+  );
+  const name = screen.getByLabelText("Nome");
+  const icon = () =>
+    screen.getByRole("button", { name: /^Escolha um ícone:/u });
+  fireEvent.change(name, { target: { value: "Salário" } });
+  expect(icon()).toHaveAccessibleName(/Trabalho$/u);
+  expect(screen.queryByText(/já usa este ícone/u)).toBeNull();
+  fireEvent.change(name, { target: { value: "Restaurantes" } });
+  expect(icon()).toHaveAccessibleName(/Alimentação$/u);
+  expect(
+    screen.getByText("Mercado sintético já usa este ícone."),
+  ).toBeVisible();
+  fireEvent.click(icon());
+  fireEvent.click(screen.getByRole("button", { name: "Presentes" }));
+  fireEvent.change(name, { target: { value: "Mercado" } });
+  expect(icon()).toHaveAccessibleName(/Presentes$/u);
 });

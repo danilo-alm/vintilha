@@ -91,7 +91,11 @@ export function fakeApplication(
   behaviour: (call: ServiceCall) => unknown = () => ({}),
 ) {
   const calls: ServiceCall[] = [];
-  const app = new Proxy({ access } as Record<string, unknown>, {
+  const limits = {
+    take: vi.fn(async () => {}),
+    clear: vi.fn(async () => {}),
+  };
+  const app = new Proxy({ access, limits } as Record<string, unknown>, {
     get(target, service) {
       if (typeof service !== "string" || service === "then") return undefined;
       if (service in target) return target[service];
@@ -111,7 +115,7 @@ export function fakeApplication(
       );
     },
   });
-  return { app, calls };
+  return { app, calls, limits };
 }
 export const deny = (code: ApplicationFailure["code"]) =>
   vi.fn(async () => {

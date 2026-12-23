@@ -173,9 +173,9 @@ function PdfAction({
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
+    <div className="flex min-w-0 flex-col items-start gap-1 self-start">
       {status === "ready" ? (
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline">
           <a href={`${baseUrl}?locale=${locale}`} download>
             <FileDown aria-hidden="true" />
             {t("downloadPdf")}
@@ -184,7 +184,6 @@ function PdfAction({
       ) : (
         <Button
           variant="outline"
-          size="sm"
           disabled={!hydrated || watching || pending}
           aria-busy={watching || pending}
           onClick={prepare}

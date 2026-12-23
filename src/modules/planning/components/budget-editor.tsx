@@ -7,6 +7,7 @@ import {
 } from "@/components/forms/resource-form";
 import { ActionButton } from "@/components/forms/action-button";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { StarterCategories } from "@/modules/transactions/components/starter-categories";
 import type { Budget } from "../domain/budget";
 
 /** Create form, contextual editing and archive/restore actions for one budget. */
@@ -112,7 +113,7 @@ export function BudgetEditor({
     />
   );
   return budget ? (
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
       <FormDialog
         title={`${t("edit")}: ${budget.name}`}
         triggerLabel={t("edit")}
@@ -131,6 +132,9 @@ export function BudgetEditor({
       />
     </div>
   ) : (
-    form
+    <div className="space-y-4">
+      {categories.length === 0 && <StarterCategories />}
+      {form}
+    </div>
   );
 }

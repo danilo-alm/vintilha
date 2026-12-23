@@ -1,12 +1,13 @@
 import {
   PageSkeleton,
-  SkeletonBadge,
-  SkeletonButton,
-  SkeletonHeader,
   SkeletonLine,
+  SkeletonButton,
+  SkeletonBadge,
+  SkeletonHeader,
+  SkeletonAnchor,
+  SkeletonStats,
   SkeletonPanel,
   SkeletonRows,
-  SkeletonStats,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -32,7 +33,7 @@ export default function Loading() {
         }
       />
       {/* Market hero: price column beside the chart, as in `MarketPanel`. */}
-      <SkeletonPanel className="mb-3" icon>
+      <SkeletonPanel className="mb-3">
         <div className="@container">
           <div className="grid gap-x-6 gap-y-4 @2xl:grid-cols-[minmax(14rem,18rem)_minmax(0,1fr)]">
             <div className="min-w-0">
@@ -57,27 +58,22 @@ export default function Loading() {
       </SkeletonPanel>
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
-          <SkeletonPanel icon>
-            <SkeletonStats
-              count={6}
-              className="grid-cols-2 items-start sm:grid-cols-3"
-            />
-          </SkeletonPanel>
-          <SkeletonPanel flush icon actions={add}>
+          <SkeletonAnchor lines={5} />
+          <SkeletonPanel flush actions={add}>
             <SkeletonRows count={5} />
           </SkeletonPanel>
-          <SkeletonPanel flush icon actions={add}>
+          <SkeletonPanel flush actions={add}>
             <SkeletonRows count={2} />
           </SkeletonPanel>
         </div>
         <div className="min-w-0 space-y-3">
-          <SkeletonPanel flush icon actions={add}>
+          <SkeletonPanel flush actions={add}>
             <SkeletonRows count={2} />
           </SkeletonPanel>
-          <SkeletonPanel flush icon actions={add}>
+          <SkeletonPanel flush actions={add}>
             <SkeletonRows dense count={3} />
           </SkeletonPanel>
-          <SkeletonPanel flush icon actions={add}>
+          <SkeletonPanel flush actions={add}>
             <SkeletonRows count={2} />
           </SkeletonPanel>
         </div>

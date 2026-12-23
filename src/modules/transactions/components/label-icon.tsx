@@ -1,54 +1,61 @@
 import {
-  Baby,
-  Banknote,
-  BriefcaseBusiness,
-  CarFront,
-  Clapperboard,
-  Gift,
-  GraduationCap,
-  HeartPulse,
-  House,
-  Lightbulb,
-  PawPrint,
-  Plane,
-  Receipt,
-  Shirt,
-  ShoppingBag,
-  Shapes,
-  Tag,
-  Utensils,
-  type LucideIcon,
-} from "lucide-react";
+  HousingIcon,
+  GroceriesIcon,
+  FoodIcon,
+  TransportIcon,
+  ShoppingIcon,
+  HealthIcon,
+  EducationIcon,
+  UtilitiesIcon,
+  LeisureIcon,
+  TravelIcon,
+  WorkIcon,
+  ExtrasIcon,
+  FamilyIcon,
+  PetsIcon,
+  SubscriptionsIcon,
+  GiftsIcon,
+  ClothingIcon,
+  TaxesIcon,
+  OrganizationIcon,
+  CategoriesIcon,
+  UncategorizedIcon,
+  type IconComponent,
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { Label } from "../domain/ledger";
 import { defaultLabelIcon, type LabelIconKey } from "../domain/label-icon";
 
-const icons: Record<LabelIconKey, LucideIcon> = {
-  home: House,
-  food: Utensils,
-  transport: CarFront,
-  shopping: ShoppingBag,
-  health: HeartPulse,
-  education: GraduationCap,
-  utilities: Lightbulb,
-  leisure: Clapperboard,
-  travel: Plane,
-  work: BriefcaseBusiness,
-  family: Baby,
-  pets: PawPrint,
-  services: Receipt,
-  gifts: Gift,
-  clothing: Shirt,
-  finance: Banknote,
-  tag: Tag,
-  other: Shapes,
+/** "uncategorized" is only a state: it is not a choice in the icon picker. */
+const icons: Record<LabelIconKey | "uncategorized", IconComponent> = {
+  home: HousingIcon,
+  groceries: GroceriesIcon,
+  food: FoodIcon,
+  transport: TransportIcon,
+  shopping: ShoppingIcon,
+  health: HealthIcon,
+  education: EducationIcon,
+  utilities: UtilitiesIcon,
+  leisure: LeisureIcon,
+  travel: TravelIcon,
+  work: WorkIcon,
+  extras: ExtrasIcon,
+  family: FamilyIcon,
+  pets: PetsIcon,
+  services: SubscriptionsIcon,
+  gifts: GiftsIcon,
+  clothing: ClothingIcon,
+  finance: TaxesIcon,
+  tag: OrganizationIcon,
+  other: CategoriesIcon,
+  uncategorized: UncategorizedIcon,
 };
 
 export function LabelIcon({
   icon,
   className,
 }: {
-  icon: LabelIconKey;
+  icon: LabelIconKey | "uncategorized";
   className?: string;
 }) {
   const Icon = icons[icon];

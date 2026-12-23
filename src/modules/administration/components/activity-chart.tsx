@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { bandAxis, chartMargin, valueAxis } from "@/components/ui/chart-axis";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table-frame";
@@ -16,11 +17,10 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { auditCategories } from "../domain/audit";
 import type { AdministrationOverview } from "../application/administration";
 
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 11 };
 const tooltipStyle = {
   background: "var(--card)",
   border: "1px solid var(--divider)",
-  borderRadius: 8,
+  borderRadius: "var(--radius-lg)",
   color: "var(--foreground)",
   fontSize: 12,
 };
@@ -85,24 +85,16 @@ export function ActivityChart({
               data={activity}
               accessibilityLayer={false}
               barCategoryGap="24%"
-              margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
+              margin={chartMargin}
             >
               <CartesianGrid stroke="var(--divider)" vertical={false} />
               <XAxis
+                {...bandAxis}
                 dataKey="day"
                 tickFormatter={label}
-                tick={tickStyle}
-                tickLine={false}
-                axisLine={{ stroke: "var(--divider)" }}
                 minTickGap={24}
               />
-              <YAxis
-                width={28}
-                allowDecimals={false}
-                tick={tickStyle}
-                tickLine={false}
-                axisLine={false}
-              />
+              <YAxis {...valueAxis} width={28} allowDecimals={false} />
               <Tooltip
                 contentStyle={tooltipStyle}
                 cursor={{ fill: "var(--subtle)" }}

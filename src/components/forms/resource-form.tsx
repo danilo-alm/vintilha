@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { notify } from "@/lib/notify";
 import { useHydrated } from "@/lib/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -33,7 +34,13 @@ export type Field = {
     }
   | { type: "money" | "signed-money" }
   /** Exact decimal with its own scale, such as quantities (8 places) or unit prices (6). */
-  | { type: "decimal"; places: number; positive?: boolean }
+  | {
+      type: "decimal";
+      places: number;
+      positive?: boolean;
+      /** ISO code when the decimal is an amount of money, such as a unit price. */
+      currency?: string;
+    }
   | { type: "integer"; min?: number; max?: number }
   | { type: "select"; options: { value: string; label: string }[] }
   | { type: "multi"; options: { value: string; label: string }[] }
@@ -99,7 +106,6 @@ export function ResourceForm({
   const ready = useHydrated();
   const [values, setValues] = useState<Values>(initial);
   const [bad, setBad] = useState<string[]>([]);
-  const [saved, setSaved] = useState(false);
   const requestId = useRef(crypto.randomUUID());
   const set = (name: string, value: string | boolean) =>
     setValues((current) => ({ ...current, [name]: value }));
@@ -112,7 +118,6 @@ export function ResourceForm({
         className="mt-2 grid gap-3.5 @md:grid-cols-2"
         onSubmit={async (event) => {
           event.preventDefault();
-          setSaved(false);
           const problems = visible.filter((field) => {
             const raw = values[field.name];
             if (field.type === "checkbox" || field.type === "static")
@@ -165,9 +170,9 @@ export function ResourceForm({
           );
           if (!result) return;
           if (idempotent) requestId.current = crypto.randomUUID();
-          setSaved(true);
           if (resetOnSuccess) setValues(initial);
-          dialog?.complete(savedLabel);
+          if (dialog) dialog.complete(savedLabel);
+          else notify(savedLabel);
           if (redirectTo && !dialog?.preserveRoute)
             router.push(redirectTo(result));
           router.refresh();
@@ -276,12 +281,16 @@ export function ResourceForm({
                     ) : field.type === "money" ||
                       field.type === "signed-money" ? (
                       <MoneyInput
+                        currency="BRL"
                         allowNegative={field.type === "signed-money"}
                         value={String(raw ?? "")}
                         onValueChange={(value) => set(field.name, value)}
                       />
                     ) : (
                       <Input
+                        currency={
+                          field.type === "decimal" ? field.currency : undefined
+                        }
                         inputMode={
                           field.type === "decimal" || field.type === "integer"
                             ? "decimal"
@@ -315,12 +324,6 @@ export function ResourceForm({
             reviewHref={reviewHref}
             message={error ? failureMessage?.(error, values) : null}
           />
-          {/* Inside a dialog the confirmation lives beside its trigger, or it is announced twice. */}
-          {saved && !dialog && (
-            <p role="status" className="text-[13px] font-medium text-success">
-              {savedLabel}
-            </p>
-          )}
         </div>
       </form>
     </div>

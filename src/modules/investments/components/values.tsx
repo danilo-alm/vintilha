@@ -1,5 +1,6 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
+import { withMinusSign } from "@/lib/format-money";
 import { Amount } from "@/components/financial/amount";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,7 @@ export function PercentValue({
     );
   return (
     <Amount
-      value={format.format(Number(value))}
+      value={withMinusSign(format.format(Number(value)))}
       hidden={hidden}
       hiddenLabel={t("hiddenValue")}
       className={cn(

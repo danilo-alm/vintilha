@@ -14,6 +14,7 @@ import type { Filters } from "../contracts/validation";
 import { MutationError, useMutation } from "./mutation";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export interface SavedViewLink {
   id: string;
@@ -38,7 +39,10 @@ function SaveViewForm({ filters }: { filters: Filters }) {
           new FormData(event.currentTarget).get("name") ?? "",
         ).trim();
         setInvalid(!name);
-        if (!name) return;
+        if (!name) {
+          focusFirstInvalid(event.currentTarget);
+          return;
+        }
         if (await send("/api/ledger/views", "POST", { name, filters })) {
           dialog?.complete();
           router.refresh();
@@ -90,6 +94,7 @@ export function SavedViews({
   const x = useTranslations("LedgerExtras");
   const router = useRouter();
   const { send, error } = useMutation();
+  const done = useTranslations("Shared");
   const [removing, setRemoving] = useState<SavedViewLink | null>(null);
   return (
     <>
@@ -97,7 +102,7 @@ export function SavedViews({
         <span
           key={view.id}
           className={cn(
-            "inline-flex max-w-full min-w-0 items-center rounded-lg border",
+            "inline-flex max-w-full min-w-0 items-center rounded-control border",
             view.active
               ? "border-primary/40 bg-primary-soft text-primary"
               : "border-divider bg-card text-foreground",
@@ -107,7 +112,7 @@ export function SavedViews({
             href={view.href}
             aria-current={view.active ? "true" : undefined}
             title={view.name}
-            className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-s-lg ps-2.5 pe-1 text-[13px] font-medium hover:underline pointer-fine:min-h-8"
+            className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-s-control ps-2.5 pe-1 text-[13px] font-medium hover:underline pointer-fine:min-h-8"
           >
             <Bookmark aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="max-w-48 truncate">{view.name}</span>
@@ -115,7 +120,7 @@ export function SavedViews({
           <button
             type="button"
             aria-label={x("viewDelete", { name: view.name })}
-            className="flex size-11 shrink-0 items-center justify-center rounded-e-lg text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground pointer-fine:size-8"
+            className="flex size-11 shrink-0 items-center justify-center rounded-e-control text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground pointer-fine:size-8"
             onClick={() => setRemoving(view)}
           >
             <X aria-hidden="true" className="size-3.5" />
@@ -146,6 +151,7 @@ export function SavedViews({
             (await send(`/api/ledger/views/${removing.id}`, "DELETE", {})) ??
             false
           }
+          doneMessage={done("deleted")}
           onComplete={() => router.refresh()}
         />
       )}

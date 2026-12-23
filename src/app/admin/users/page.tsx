@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { SearchX, UsersRound } from "lucide-react";
+import { SearchX } from "lucide-react";
+import { SharingIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CollectionCard } from "@/components/ui/collection-card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -81,7 +82,7 @@ export default async function AdminUsers({
       )}
       {users.length === 0 ? (
         <EmptyState
-          icon={UsersRound}
+          icon={SharingIcon}
           title={t("empty")}
           description={t("emptyHint")}
           action={newAccount}
@@ -109,7 +110,6 @@ export default async function AdminUsers({
           {shown.length === 0 ? (
             <EmptyState
               icon={SearchX}
-              tone="neutral"
               title={t("noMatches")}
               action={
                 <Button asChild variant="outline">
@@ -125,11 +125,7 @@ export default async function AdminUsers({
                   id={`account-${person.userId}`}
                   href={`/admin/users/${person.userId}`}
                   title={person.name}
-                  subtitle={
-                    <span className="line-clamp-2 break-all">
-                      {person.email}
-                    </span>
-                  }
+                  subtitle={<span title={person.email}>{person.email}</span>}
                   accent={
                     person.blocked
                       ? "var(--danger)"

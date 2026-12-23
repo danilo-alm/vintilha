@@ -2,22 +2,23 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  ArrowLeftRight,
-  Bot,
-  CalendarClock,
-  CheckCheck,
-  CreditCard,
-  FileChartColumn,
-  Handshake,
-  Inbox,
-  Landmark,
-  LayoutDashboard,
-  LineChart,
-  ListFilter,
-  PlugZap,
-  Tags,
-} from "lucide-react";
+  AccountsIcon,
+  AssistantIcon,
+  CardsIcon,
+  ConnectionsIcon,
+  ImportsIcon,
+  InvestmentsIcon,
+  OrganizationIcon,
+  OverviewIcon,
+  PlanningIcon,
+  ReconciliationIcon,
+  ReportsIcon,
+  ReviewIcon,
+  SharingIcon,
+  TransactionsIcon,
+} from "@/components/icons";
 import { AppShell } from "./app-shell";
+import { useServiceOffered } from "@/lib/service-availability";
 
 export function PersistentWorkspaceShell({
   children,
@@ -28,6 +29,9 @@ export function PersistentWorkspaceShell({
   unread: number | null;
 }) {
   const a = useTranslations("Areas");
+  // A destination that cannot work yet takes no room; its address still explains itself.
+  const assistant = useServiceOffered("ai"),
+    connections = useServiceOffered("open-finance");
   const daily = a("section_daily"),
     plans = a("section_plans"),
     analysis = a("section_analysis"),
@@ -41,99 +45,111 @@ export function PersistentWorkspaceShell({
         {
           href: "/app",
           label: a("overview"),
-          icon: LayoutDashboard,
+          tab: a("overview"),
+          icon: OverviewIcon,
         },
         {
           href: "/app/accounts",
           label: a("accounts"),
-          icon: Landmark,
+          icon: AccountsIcon,
           matchPrefix: true,
           section: daily,
         },
         {
           href: "/app/transactions",
           label: a("transactions"),
-          icon: ListFilter,
+          tab: a("transactions"),
+          icon: TransactionsIcon,
           matchPrefix: true,
           section: daily,
         },
         {
           href: "/app/cards",
           label: a("cards"),
-          icon: CreditCard,
+          tab: a("cards"),
+          icon: CardsIcon,
           matchPrefix: true,
           section: daily,
         },
         {
           href: "/app/review",
           label: a("review"),
-          icon: Inbox,
+          icon: ReviewIcon,
           matchPrefix: true,
           section: daily,
         },
         {
           href: "/app/reconciliation",
           label: a("reconciliation"),
-          icon: CheckCheck,
+          icon: ReconciliationIcon,
           matchPrefix: true,
           section: daily,
         },
         {
           href: "/app/planning",
           label: a("planning"),
-          icon: CalendarClock,
+          tab: a("planning"),
+          icon: PlanningIcon,
           matchPrefix: true,
           section: plans,
         },
         {
           href: "/app/investments",
           label: a("investments"),
-          icon: LineChart,
+          icon: InvestmentsIcon,
           matchPrefix: true,
           section: plans,
         },
         {
           href: "/app/sharing",
           label: a("sharing"),
-          icon: Handshake,
+          icon: SharingIcon,
           matchPrefix: true,
           section: plans,
         },
         {
           href: "/app/reports",
           label: a("reports"),
-          icon: FileChartColumn,
+          icon: ReportsIcon,
           matchPrefix: true,
           section: analysis,
         },
-        {
-          href: "/app/assistant",
-          label: a("assistant"),
-          icon: Bot,
-          matchPrefix: true,
-          section: analysis,
-        },
+        ...(assistant
+          ? [
+              {
+                href: "/app/assistant",
+                label: a("assistant"),
+                icon: AssistantIcon,
+                matchPrefix: true,
+                section: analysis,
+              },
+            ]
+          : []),
         {
           href: "/app/organization",
           label: a("organization"),
-          icon: Tags,
+          icon: OrganizationIcon,
           matchPrefix: true,
           section: data,
         },
         {
           href: "/app/imports",
           label: a("imports"),
-          icon: ArrowLeftRight,
+          icon: ImportsIcon,
           matchPrefix: true,
           section: data,
         },
-        {
-          href: "/app/connections",
-          label: a("connections"),
-          icon: PlugZap,
-          matchPrefix: true,
-          section: data,
-        },
+        ...(connections
+          ? [
+              {
+                href: "/app/connections",
+                label: a("connections"),
+                icon: ConnectionsIcon,
+                matchPrefix: true,
+                section: data,
+              },
+            ]
+          : []),
       ]}
     >
       {children}

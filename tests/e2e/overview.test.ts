@@ -30,7 +30,7 @@ it("computes the overview from synced entities across areas and months, reading 
   const reads = watchEntityReads(page);
   await page.goto(`${origin}/app`);
   await ui(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
 
   await page.locator('aside nav a[href="/app/accounts"]').click();
@@ -42,13 +42,13 @@ it("computes the overview from synced entities across areas and months, reading 
   ).toBeVisible();
   await page.locator('aside nav a[href="/app"]').click();
   await ui(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
 
   await page.locator('a[href^="/app?month="]').first().click();
   await ui(page).toHaveURL(/month=/u);
   await ui(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
   // Another month is computed in the tab: no projection read, each collection loaded once.
   expect(reads.projection).toEqual([]);
@@ -75,21 +75,19 @@ it("changes the account filter without discarding the unfiltered overview", asyn
       documents += 1;
   });
   await page.goto(`${origin}/app`);
-  await ui(page.getByRole("form", { name: "Accounts analyzed" })).toBeVisible();
-  const filter = page.getByRole("form", { name: "Accounts analyzed" });
-  await filter.getByRole("button", { name: /Accounts analyzed:/u }).click();
+  const filter = page.getByRole("button", { name: /^Accounts shown/u });
+  await filter.click();
   await page
-    .getByRole("menu", { name: "Accounts analyzed" })
+    .getByRole("menu", { name: "Accounts shown" })
     .getByRole("menuitemcheckbox", {
       name: "Conta filtro sintética",
       exact: true,
     })
     .click();
   await page.keyboard.press("Escape");
-  await filter.getByRole("button", { name: "Apply filters" }).click();
   await ui(page).toHaveURL(new RegExp(`accountIds=${account.id}`, "u"));
   await page.locator('aside nav a[href="/app"]').click();
-  await ui(page.getByRole("form", { name: "Accounts analyzed" })).toBeVisible();
+  await ui(filter).toContainText("All accounts");
   expect(documents).toBe(1);
   expect(reads.projection).toEqual([]);
   const asked = reads.asked.flatMap((list) => list.split(","));

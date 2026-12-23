@@ -1,6 +1,7 @@
+import { Card } from "@/components/ui/card";
 import Link from "next/link";
 import { getTranslations, getLocale } from "next-intl/server";
-import { ListChecks, SearchX } from "lucide-react";
+import { SearchX } from "lucide-react";
 import { privatePage } from "@/entrypoints/application";
 import { MetricCard } from "@/components/financial/metric-card";
 import { Badge } from "@/components/ui/badge";
@@ -48,25 +49,33 @@ export default async function EvidencePage({
     if (isApplicationFailure(error)) return invalid;
     throw error;
   }
+  const name = metric === "expense" ? "expenseTotal" : (metric as Metric);
   const evidence = result.breakdown[metric as Metric];
   const list = await accounts.list(cookie);
+  const from = query.get("from");
+  const to = query.get("to");
   return (
     <>
       <PageHeader
         back={{ href: back, label: t("back") }}
-        title={t(metric as Metric)}
+        title={t(name)}
         description={`${t("coverage")} ${t("basis")}`}
         meta={
           <>
             <Badge tone="primary">{t("evidenceBadge")}</Badge>
             <span className="text-xs text-muted-foreground">
-              {query.get("from") ?? t("allDates")} —{" "}
-              {query.get("to") ?? t("allDates")} ·{" "}
+              {!from && !to
+                ? t("allDates")
+                : [from, to]
+                    .map((day) =>
+                      day ? formatDay(day, locale) : t("allDates"),
+                    )
+                    .join(" – ")}
+              {" · "}
               {list
                 .filter((a) => result.accountIds.includes(a.id))
                 .map((a) => a.nickname)
                 .join(", ")}{" "}
-              · BRL
             </span>
           </>
         }
@@ -75,11 +84,10 @@ export default async function EvidencePage({
         <MetricCard
           primary
           className="col-span-2 md:col-span-1"
-          label={t(metric as Metric)}
+          label={t(name)}
           value={
             <MoneyValue value={result.totals?.[metric as Metric] ?? null} />
           }
-          icon={ListChecks}
         />
       </div>
       {evidence.length === 0 ? (
@@ -90,41 +98,43 @@ export default async function EvidencePage({
           description={t("empty")}
         />
       ) : (
-        <ul className="divide-y divide-divider overflow-hidden rounded-xl border border-divider bg-card">
-          {evidence.map((leg) => (
-            <li
-              key={`${leg.entryId}:${leg.accountId}`}
-              className="relative flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-subtle"
-            >
-              <div className="min-w-0">
-                <Link
-                  className="break-words text-[13px] leading-5 font-medium after:absolute after:inset-0 focus-visible:underline"
-                  href={`/app/transactions/${leg.entryId}?${query}`}
-                >
-                  {
-                    result.entries.find((e) => e.id === leg.entryId)
-                      ?.description
-                  }
-                </Link>
-                <p className="break-words text-xs leading-4 text-muted-foreground">
-                  {list.find((a) => a.id === leg.accountId)?.nickname} ·{" "}
-                  {formatDay(leg.date, locale)}
-                </p>
-              </div>
-              <span className="shrink-0 text-end text-[13px] font-semibold">
-                <MoneyValue value={leg.amount} />
-                {leg.currency && leg.currency !== "BRL" && (
-                  <span className="block text-xs leading-4 font-normal text-muted-foreground">
-                    <MoneyValue
-                      value={leg.originalAmount ?? null}
-                      currency={leg.currency}
-                    />
-                  </span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Card className="overflow-hidden">
+          <ul className="rows">
+            {evidence.map((leg) => (
+              <li
+                key={`${leg.entryId}:${leg.accountId}`}
+                className="relative flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-subtle/60"
+              >
+                <div className="min-w-0">
+                  <Link
+                    className="break-words text-[13px] leading-5 font-medium after:absolute after:inset-0 focus-visible:underline"
+                    href={`/app/transactions/${leg.entryId}?${query}`}
+                  >
+                    {
+                      result.entries.find((e) => e.id === leg.entryId)
+                        ?.description
+                    }
+                  </Link>
+                  <p className="break-words text-xs leading-4 text-muted-foreground">
+                    {list.find((a) => a.id === leg.accountId)?.nickname} ·{" "}
+                    {formatDay(leg.date, locale)}
+                  </p>
+                </div>
+                <span className="shrink-0 text-end text-[13px] font-semibold">
+                  <MoneyValue value={leg.amount} />
+                  {leg.currency && leg.currency !== "BRL" && (
+                    <span className="block text-xs leading-4 font-normal text-muted-foreground">
+                      <MoneyValue
+                        value={leg.originalAmount ?? null}
+                        currency={leg.currency}
+                      />
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
     </>
   );

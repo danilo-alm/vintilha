@@ -19,6 +19,8 @@ import {
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { accountIcon } from "@/modules/accounts/components/account-type-icon";
 
 /** Starts a conference of one account and period against the balance the bank shows. */
 export function StartReconciliationForm({
@@ -60,11 +62,13 @@ export function StartReconciliationForm({
         event.preventDefault();
         if (!from || !to || from > to) {
           setInvalid("period");
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         const normalized = balance.trim().replace(/\s/g, "").replace(",", ".");
         if (!/^-?(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(normalized)) {
           setInvalid("balance");
+          focusFirstInvalid(event.currentTarget);
           return;
         }
         setInvalid(null);
@@ -101,6 +105,7 @@ export function StartReconciliationForm({
                     accent={institution?.accent}
                     secondaryAccent={institution?.secondaryAccent}
                     logo={institution?.logo}
+                    icon={accountIcon(item)}
                   />
                 ),
               };
@@ -155,6 +160,7 @@ export function StartReconciliationForm({
           error={invalid === "balance" && t("balanceError")}
         >
           <MoneyInput
+            currency={account?.currency ?? "BRL"}
             allowNegative
             autoComplete="off"
             required

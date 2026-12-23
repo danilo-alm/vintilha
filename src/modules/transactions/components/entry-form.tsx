@@ -3,9 +3,11 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Split } from "lucide-react";
+import { todayInBrazil } from "@/lib/brazil-date";
+import { useOpeningDates } from "@/lib/entity-selectors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,7 @@ import { normalizeAmount, splitBalance } from "../read-models/split-balance";
 import { defaultLabelIcon } from "../domain/label-icon";
 import { Textarea } from "@/components/ui/textarea";
 import { MutationError, useMutation } from "./mutation";
+import { StarterCategories } from "./starter-categories";
 import { LabelIcon } from "./label-icon";
 import { SplitEditor, type SplitPart } from "./split-editor";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -80,6 +83,7 @@ export function EntryForm({
 }) {
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
+  const format = useFormatter();
   const router = useRouter();
   const dialog = useFormDialog();
   const ready = useHydrated();
@@ -136,7 +140,7 @@ export function EntryForm({
             accounts[0]?.id ??
             "",
           destinationAccountId: null,
-          date: "",
+          date: todayInBrazil(),
           destinationDate: null,
           description: "",
           payee: "",
@@ -155,6 +159,11 @@ export function EntryForm({
     control: formControl,
     name: "destinationAccountId",
   });
+  const date = useWatch({ control: formControl, name: "date" });
+  const destinationDate = useWatch({
+    control: formControl,
+    name: "destinationDate",
+  });
   const effectiveAccountId = fixedAccountId ?? accountId;
   // The currency belongs to the account, not to the form.
   const currency =
@@ -168,13 +177,25 @@ export function EntryForm({
     kind === "transfer" &&
     !!destinationCurrency &&
     destinationCurrency !== currency;
+  // A movement before the opening balance enters the history but never the balance (D-28).
+  const openingDates = useOpeningDates();
+  const beforeOpening = [
+    [effectiveAccountId, date] as const,
+    ...(kind === "transfer" ? [[destinationId, destinationDate] as const] : []),
+  ].flatMap(([id, day]) => {
+    const opening = id ? openingDates.get(id) : undefined;
+    const nickname = accounts.find((account) => account.id === id)?.nickname;
+    return id && day && opening && nickname && day < opening
+      ? [{ id, nickname, opening }]
+      : [];
+  });
   const directed = kind === "adjustment" || kind === "reimbursement";
   const categorized = kind === "income" || kind === "expense";
   const categoryOptions: SelectOption[] = [
     {
       value: "",
       label: t("uncategorized"),
-      icon: <LabelIcon icon="other" />,
+      icon: <LabelIcon icon="uncategorized" />,
     },
     ...labels
       .filter((l) => l.type === "category")
@@ -205,7 +226,7 @@ export function EntryForm({
           <HelpPopover label={t(name)}>{x("kindNote")}</HelpPopover>
         ) : undefined
       }
-      error={errors[name] && t("fieldError")}
+      error={errors[name] && x(`error_${name}`)}
     >
       {content}
     </Field>
@@ -313,7 +334,7 @@ export function EntryForm({
               "kind",
               select(
                 "kind",
-                kinds.map((k) => ({ value: k, label: t(k) })),
+                kinds.map((k) => ({ value: k, label: t(`kindOne_${k}`) })),
                 !!entry,
               ),
             )}
@@ -359,7 +380,11 @@ export function EntryForm({
               />,
               x("amountIn", { currency }),
             )}
-            {field("date", <DateField {...register("date")} />)}
+            {field(
+              "date",
+              <DateField {...register("date")} />,
+              t(kind === "transfer" ? "transferDate" : "date"),
+            )}
             {field(
               "accountId",
               select(
@@ -373,6 +398,7 @@ export function EntryForm({
                 ],
                 !!fixedAccountId,
               ),
+              kind === "transfer" ? t("accountId") : x("account"),
             )}
             {kind === "transfer" && (
               <>
@@ -413,6 +439,28 @@ export function EntryForm({
               </>
             )}
           </div>
+          {beforeOpening.map(({ id, nickname, opening }) => (
+            <Notice key={id} tone="warning" role="status">
+              {x("beforeOpening", {
+                account: nickname,
+                date: format.dateTime(new Date(`${opening}T12:00:00Z`), {
+                  dateStyle: "medium",
+                  timeZone: "UTC",
+                }),
+              })}
+            </Notice>
+          ))}
+          {!entry && kind === "expense" && !fixedAccountId && (
+            <p className="text-xs leading-4 text-muted-foreground">
+              {x("cardPurchaseHint")}{" "}
+              <Link
+                href="/app/cards"
+                className="font-medium text-primary hover:underline"
+              >
+                {x("cardPurchaseLink")}
+              </Link>
+            </p>
+          )}
           {field(
             "description",
             <Input
@@ -438,6 +486,11 @@ export function EntryForm({
             ) : (
               <div className="min-w-0">
                 {field("categoryId", select("categoryId", categoryOptions))}
+                {categoryOptions.length === 1 && (
+                  <div className="mt-2">
+                    <StarterCategories />
+                  </div>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"

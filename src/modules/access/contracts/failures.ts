@@ -11,6 +11,8 @@ export type FailureCode =
   | "invalid"
   | "conflict"
   | "capacity"
+  /** Too many requests in a short time; the same request works after a wait. */
+  | "rateLimited"
   | "passwordChangeRequired"
   /** A feature that depends on an external provider with no active adapter. */
   | "serviceUnavailable";

@@ -2,6 +2,7 @@ import {
   ApplicationFailure,
   isApplicationFailure,
 } from "@/modules/access/contracts/failures";
+import type { AccountType } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { allCardInvoices } from "@/modules/cards/read-models/cards";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
@@ -18,6 +19,7 @@ import {
   budgetsView,
   envelopesPageView,
   envelopesView,
+  freeToSpendView,
   goalsPageView,
   goalsView,
   liveState,
@@ -40,6 +42,7 @@ export interface PlanningSources {
   accounts: readonly {
     id: string;
     nickname: string;
+    type: AccountType;
     currency: string;
     archived: boolean;
   }[];
@@ -138,6 +141,23 @@ export function projectionOf(
   );
 }
 
+/** What is left to spend before the next income. */
+export function freeToSpendOf(
+  sources: Needs<
+    "state" | "ledger" | "accounts" | "summaries" | "invoices" | "today"
+  >,
+) {
+  const { state, ledger, accounts, summaries, invoices, today } = sources;
+  return freeToSpendView({
+    live: liveState(state, ledger.entries),
+    ledger,
+    cards: invoices.cards,
+    accounts,
+    summaries,
+    today,
+  });
+}
+
 /** Only the values and rows shown on the planning home; detail remains in each area. */
 export function planningSummaryPage(sources: PlanningSources) {
   let projection: ReturnType<typeof projectionOf> | undefined;
@@ -155,6 +175,7 @@ export function planningSummaryPage(sources: PlanningSources) {
     goals: goalsOf(sources),
     budgets: budgetsOf(sources),
     agenda: agendaOf(sources),
+    free: freeToSpendOf(sources),
   });
 }
 

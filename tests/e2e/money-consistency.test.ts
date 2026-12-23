@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import type { BrowserContext } from "@playwright/test";
+import { expect, it } from "vitest";
+import { todayInBrazil } from "@/lib/brazil-date";
+import { suggestCycle } from "@/modules/cards/domain/card";
+import {
+  api,
+  applyDisplay,
+  e2e,
+  setupBrowser,
+  signedIn,
+  ui,
+} from "./support/harness";
+import { seedAccount, seedBalance } from "./support/seed";
+
+setupBrowser();
+const english = { locale: "en", theme: "light", width: 1440 } as const;
+
+/** 1,500.50 in the account and one open invoice of 100.00. */
+async function seedOpenInvoice(context: BrowserContext) {
+  const { post } = api(context);
+  const today = todayInBrazil();
+  const account = await seedAccount(context);
+  await seedBalance(context, account.id);
+  const terms = { closingDay: 28, dueDay: 5 };
+  const { card } = await post(
+    "/api/cards",
+    {
+      nickname: "Cartão sintético",
+      institutionId: null,
+      last4: null,
+      product: "",
+      ...terms,
+      creditLimit: null,
+      payAccountId: account.id,
+      currency: "BRL",
+    },
+    201,
+  );
+  const cycle = suggestCycle(terms, today);
+  await post(
+    `/api/cards/${card.id}/charges`,
+    {
+      requestId: randomUUID(),
+      details: {
+        kind: "purchase",
+        date: today,
+        description: "Compra sintética",
+        merchant: "Loja",
+        amount: "100.00",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: cycle,
+        categoryId: null,
+        refundOf: null,
+      },
+    },
+    201,
+  );
+  return { account, card: card as { id: string }, cycle, today };
+}
+
+it("shows the same net worth on the overview and on its own page with an open invoice", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  await seedOpenInvoice(context);
+  await applyDisplay(context, page, english);
+  await page.goto(`${origin}/app`);
+  await ui(page.getByText(/1,400\.50/u).first()).toBeVisible();
+  await page.getByRole("link", { name: "Open net worth", exact: true }).click();
+  const total = page.getByRole("region", { name: "Net worth", exact: true });
+  await ui(total.getByText(/1,400\.50/u).first()).toBeVisible();
+});
+
+it("keeps an invoice payment apart from expenses and transfers", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  const { account, card, cycle, today } = await seedOpenInvoice(context);
+  await api(context).post(
+    `/api/cards/${card.id}/payments`,
+    {
+      requestId: randomUUID(),
+      cycle,
+      accountId: account.id,
+      date: today,
+      amount: "100.00",
+    },
+    201,
+  );
+  await applyDisplay(context, page, english);
+  await page.goto(`${origin}/app/transactions`);
+  const summary = page.getByRole("region", { name: "Transactions summary" });
+  const paid = summary
+    .locator("dl > div")
+    .filter({ hasText: "Card bill payments" });
+  await ui(paid).toContainText("100.00");
+  // Paying the card is no transfer, and what did not happen takes no line.
+  await ui(summary.getByText("Transfers sent")).toHaveCount(0);
+  await ui(page.getByText("Statement", { exact: true })).toBeVisible();
+  await paid.getByRole("link").click();
+  await ui(page).toHaveURL(/metric=cardPayment/u);
+  await ui(page.getByText("100.00").first()).toBeVisible();
+});
+
+it("tells the invoice closing from its due date on the planning summary", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  await seedOpenInvoice(context);
+  await applyDisplay(context, page, english);
+  await page.goto(`${origin}/app/planning`);
+  await ui(page.getByText(/· closing$/u)).toBeVisible();
+  const due = page.getByRole("listitem").filter({ hasText: /· due/u });
+  await ui(due).toContainText("100.00");
+  expect(
+    await page.getByRole("listitem").filter({ hasText: "100.00" }).count(),
+  ).toBe(1);
+});
+
+it("records today's movement by default and lets a complete date be typed over", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  const account = await seedAccount(context);
+  await seedBalance(context, account.id);
+  await applyDisplay(context, page, english);
+  await page.goto(`${origin}/app/transactions`);
+  await page
+    .getByRole("button", { name: "New transaction", exact: true })
+    .click();
+  const [year, month, day] = todayInBrazil().split("-");
+  const date = page.getByLabel("Date", { exact: true });
+  // Home and End do not move the caret in a text field on every system.
+  const caretAt = (position: number) =>
+    date.evaluate((element, at) => {
+      (element as HTMLInputElement).focus();
+      (element as HTMLInputElement).setSelectionRange(at, at);
+    }, position);
+  await ui(date).toHaveValue(`${month}/${day}/${year}`);
+  await caretAt(10);
+  await date.pressSequentially("01152020");
+  await ui(date).toHaveValue("01/15/2020");
+  await ui(page.getByText(/does not change the balance/u)).toBeVisible();
+  await caretAt(0);
+  await date.pressSequentially("7");
+  await ui(date).toHaveValue("07/15/2020");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save transaction", exact: true })
+    .click();
+  await ui(page.getByText("Enter an amount greater than zero.")).toBeVisible();
+  await ui(page.getByText("Write a description.")).toBeVisible();
+});
