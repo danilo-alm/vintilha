@@ -22,12 +22,14 @@ import {
   UncategorizedIcon,
   type IconComponent,
 } from "@/components/icons";
+import { catalogIcons } from "@/components/icons/catalog";
 import { cn } from "@/lib/utils";
 import type { Label } from "../domain/ledger";
 import { defaultLabelIcon, type LabelIconKey } from "../domain/label-icon";
 
 /** "uncategorized" is only a state: it is not a choice in the icon picker. */
 const icons: Record<LabelIconKey | "uncategorized", IconComponent> = {
+  ...catalogIcons,
   home: HousingIcon,
   groceries: GroceriesIcon,
   food: FoodIcon,

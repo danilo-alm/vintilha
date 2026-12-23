@@ -23,8 +23,8 @@ A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por as
 - Registrar receitas, despesas, transferências, ajustes e reembolsos, preservando sua natureza.
 - Guardar valor, moeda, descrição original, nome legível do favorecido, datas relevantes, conta/cartão, categoria, tags, notas, status e origem.
 - Categorias e subcategorias editáveis, com possibilidade de reorganizar sem apagar o histórico. Tags atendem recortes como viagem, casa e trabalho.
-- Cada categoria, subcategoria e tag tem um ícone do catálogo Lucide local, selecionável na organização; o identificador é validado e a interface preserva o nome textual junto ao símbolo.
-- Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [design da interface](redesign-interface.md).
+- Cada categoria, subcategoria e tag tem um ícone do catálogo local (família própria e Tabler Icons), selecionável na organização; o identificador é validado e a interface preserva o nome textual junto ao símbolo.
+- Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones, em grupos e com busca em português e inglês, abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [design da interface](redesign-interface.md).
 - Dividir um lançamento entre categorias, pessoas ou projetos sem alterar o total original. Evitar erro no ajuste dos centavos.
 - Buscar por texto e combinar filtros de data, conta, instituição, cartão, categoria, valor, status, tag e origem; salvar visões úteis.
 - Oferecer edição em lote com prévia dos itens afetados e opção de desfazer quando aplicável.

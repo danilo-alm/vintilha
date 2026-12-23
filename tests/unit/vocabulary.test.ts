@@ -71,11 +71,24 @@ describe("the icon a category name suggests", () => {
     expect(suggestedLabelIcon("Zzz")).toBeNull();
   });
   it("prefers a fitting icon no other category uses, and never one that does not fit", () => {
-    expect(suggestedLabelIcon("Padaria")).toBe("groceries");
-    expect(suggestedLabelIcon("Padaria", new Set(["groceries"]))).toBe("food");
-    expect(suggestedLabelIcon("Padaria", new Set(["groceries", "food"]))).toBe(
-      "groceries",
-    );
+    expect(suggestedLabelIcon("Padaria")).toBe("bread");
+    expect(suggestedLabelIcon("Padaria", new Set(["bread"]))).toBe("groceries");
+    expect(
+      suggestedLabelIcon("Padaria", new Set(["bread", "groceries", "food"])),
+    ).toBe("bread");
+  });
+  it.each([
+    ["Academia", "dumbbell"],
+    ["Farmácia", "pill"],
+    ["Plano de saúde", "health"],
+    ["Seguro do carro", "shield"],
+    ["Conta de luz", "bolt"],
+    ["Bebê", "baby-carriage"],
+    ["Gasolina", "gas-station"],
+    ["Coffee", "coffee"],
+    ["Home bills", "utilities"],
+  ])("draws the thing itself when the name says it: %s", (name, icon) => {
+    expect(suggestedLabelIcon(name)).toBe(icon);
   });
 });
 
