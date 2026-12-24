@@ -168,6 +168,14 @@ it("takes the confirmation away by the way it came, without moving the page", as
 it("unrolls a disclosure without cutting what it holds afterwards", async () => {
   await open("/app/reports", 1440);
   const details = page.locator("main details").first();
+  // Opened before React takes the page over, it would no longer match what the server sent.
+  await ui
+    .poll(() =>
+      details.evaluate((element) =>
+        Object.keys(element).some((key) => key.startsWith("__reactProps")),
+      ),
+    )
+    .toBe(true);
   await details.locator("summary").first().click();
   await ui(details).toHaveAttribute("open", "");
   await ui

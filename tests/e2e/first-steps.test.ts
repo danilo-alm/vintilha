@@ -49,6 +49,8 @@ describe("first steps", () => {
     // Someone already signed in has nothing to do here.
     await page.goto(`${e2e().origin}/register`);
     await ui(page).toHaveURL(/\/app$/u);
+    // The open app would answer the lost session with its own navigation, over the next one.
+    await page.goto("about:blank");
     await context.clearCookies({ name: /session/u });
     await page.goto(`${e2e().origin}/register`);
     await fill();
