@@ -107,8 +107,8 @@ describe("signing in and signing up", () => {
       await ui(panel).toBeVisible();
       await ui(panel).toContainText(text);
     }
-    // The limit is on the page itself; how the data is protected is a link away.
-    await ui(panel).toContainText("O servidor lê os valores");
+    // How the data is protected is a link away, without technical limits here.
+    await ui(panel).not.toContainText(/servidor/iu);
     await panel.getByRole("link", { name: /protegemos/u }).click();
     await ui(page).toHaveURL(/#duvidas$/u);
     await ui(page.locator("#doubts-title")).toBeInViewport();

@@ -125,7 +125,6 @@
     "registerSignIn": "Sua conta foi criada, mas a entrada falhou. Use “Entrar” com o mesmo e-mail e senha.",
     "title": "Entrar no Vintilha",
     "closedRegistration": "O cadastro está fechado no momento.",
-    "trustLimit": "O servidor lê os valores para calcular os totais, portanto quem o controla poderia ter acesso a eles.",
     "trustMore": "Como protegemos seus dados",
     "email": "E-mail",
     "password": "Senha",

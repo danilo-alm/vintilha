@@ -125,7 +125,6 @@
     "registerSignIn": "Your account was created, but signing in failed. Use “Sign in” with the same email and password.",
     "title": "Sign in to Vintilha",
     "closedRegistration": "Sign-up is closed at the moment.",
-    "trustLimit": "The server reads the amounts to calculate the totals, so whoever controls it could gain access to them.",
     "trustMore": "How we protect your data",
     "email": "Email",
     "password": "Password",

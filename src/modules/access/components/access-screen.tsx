@@ -86,8 +86,7 @@ export function AccessScreen({
                   </ol>
                 </>
               )}
-              <p className="mt-8 text-sm leading-5 text-muted-foreground">
-                {t("trustLimit")}{" "}
+              <p className="mt-8 text-sm leading-5">
                 <Link
                   href="/#duvidas"
                   className="font-medium text-primary underline underline-offset-2"

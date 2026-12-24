@@ -29,7 +29,7 @@ O desenho de celular em volta das telas tem cantos próprios (`landing.module.cs
 - Não há oferta: nada de “grátis”, preço, período de teste, garantia, desconto, número de usuários, depoimento, certificação ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
 - A seção de preço não existe na página enquanto não houver preço, nem como “em breve”. Quando houver, entra antes de Dúvidas, com a âncora `#preco`.
 - Termos de uso, política de privacidade, contato e recuperação de senha só ganham link quando existirem.
-- Segurança é um detalhe da página: diz o que é feito, em uma linha e em uma resposta, sem limite técnico nem promessa (D-68). Os limites precisam estar na política de privacidade antes de dados reais ([critérios](entrega-e-aceite.md#antes-de-publicar-e-vender)); até lá, o cadastro e o login dizem que o servidor lê os valores.
+- Segurança é um detalhe da landing, do cadastro e do login: a landing diz o que é feito, em uma linha e em uma resposta, sem limite técnico nem promessa (D-68). Os limites precisam estar na política de privacidade antes de dados reais ([critérios](entrega-e-aceite.md#antes-de-publicar-e-vender)). O cadastro e o login só levam a essa resposta, em “Como protegemos seus dados”.
 
 ## O que é oferecido a cada visitante
 
