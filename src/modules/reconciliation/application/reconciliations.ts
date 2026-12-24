@@ -1,3 +1,9 @@
+import {
+  adjustReconciliationNeeds,
+  closeReconciliationNeeds,
+  reconciliationNeeds,
+  reopenReconciliationNeeds,
+} from "@/modules/transactions/commands/needs";
 import { adjustSchema, startSchema, versioned } from "../contracts/validation";
 import {
   adjustmentPreview,
@@ -93,8 +99,10 @@ export class Reconciliations implements StatementReader {
     );
     if (!(await this.accounts.find(accountContext, parsed.data.accountId)))
       throw new ApplicationFailure("notFound");
-    return this.ledger.changeLedger(context, (state) =>
-      startReconciliation(state, parsed.data, this.context()),
+    return this.ledger.changeLedger(
+      context,
+      (state) => startReconciliation(state, parsed.data, this.context()),
+      { needs: reconciliationNeeds() },
     );
   }
   /** What the adjustment would do. Nothing is written; the user reads this before confirming. */
@@ -121,19 +129,22 @@ export class Reconciliations implements StatementReader {
     const detail = await this.get(session, id);
     const account = await this.accounts.find(accountContext, detail.accountId);
     if (!account) throw new ApplicationFailure("notFound");
-    return this.ledger.changeLedger(context, (state) =>
-      adjustReconciliation(
-        state,
-        {
-          id,
-          version: parsed.data.version,
-          justification: parsed.data.justification,
-          preview,
-          currency: account.currency,
-          tenantId: context.tenantId,
-        },
-        this.context(),
-      ),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        adjustReconciliation(
+          state,
+          {
+            id,
+            version: parsed.data.version,
+            justification: parsed.data.justification,
+            preview,
+            currency: account.currency,
+            tenantId: context.tenantId,
+          },
+          this.context(),
+        ),
+      { needs: adjustReconciliationNeeds() },
     );
   }
   /** Only closes with zero difference and no pending movement; records become protected. */
@@ -144,30 +155,38 @@ export class Reconciliations implements StatementReader {
     const detail = await this.get(session, id);
     if (!detail.canClose) throw new ApplicationFailure("conflict");
     // Rechecked under the tenant lock: a concurrent edit may have changed the picture.
-    return this.ledger.changeLedger(context, (state) =>
-      closeReconciliation(
-        state,
-        {
-          id,
-          version: parsed.data.version,
-          seenIds: detail.movements.map((entry) => entry.id),
-        },
-        this.context(),
-      ),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        closeReconciliation(
+          state,
+          {
+            id,
+            version: parsed.data.version,
+            seenIds: detail.movements.map((entry) => entry.id),
+          },
+          this.context(),
+        ),
+      { needs: closeReconciliationNeeds({ id }) },
     );
   }
   async reopen(session: string | undefined, id: string, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = versioned.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.ledger.changeLedger(context, (state) =>
-      reopenReconciliation(state, { id, version: parsed.data.version }),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        reopenReconciliation(state, { id, version: parsed.data.version }),
+      { needs: reopenReconciliationNeeds({ id }) },
     );
   }
   async remove(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.ledger.changeLedger(context, (state) =>
-      removeReconciliation(state, { id }),
+    return this.ledger.changeLedger(
+      context,
+      (state) => removeReconciliation(state, { id }),
+      { needs: reconciliationNeeds() },
     );
   }
 }

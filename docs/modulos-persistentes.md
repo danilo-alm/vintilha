@@ -22,6 +22,15 @@ Cada módulo tem repositório em `src/adapters/postgres`. Lançamentos, saldos, 
 
 O filtro por período do ledger roda em SQL (`readLedger(contexto, {from, to})`) e só decifra as linhas retornadas. Algumas telas ainda carregam o módulo inteiro: avalie paginação antes de ampliar os limites.
 
+### Carga parcial na escrita
+
+Toda escrita pega a trava da pessoa e do módulo. Depois disso, o que é aberto depende do comando:
+
+- **Com declaração** (`LedgerNeeds`, em `transactions/commands/needs.ts`): `PostgresLedger` traduz a declaração em SQL sobre colunas legíveis e abre só aquelas linhas. O comando recebe um estado protegido (`partial-state.ts`), em que ler coleção, campo ou tamanho não declarado dá erro e desfaz a transação. O limite de lançamentos vem de uma contagem no banco.
+- **Sem declaração**: o módulo inteiro. É o caso de restaurar lançamento, aplicar regra ao histórico, importar para conta, reprocessar importação, Open Finance, cartões, planejamento e investimentos.
+
+Linhas novas de uma coleção são gravadas em blocos de até 500. O teste "every command of a scenario across modules" compara cada comando com o mesmo comando sobre o estado inteiro: comando novo com declaração entra nele.
+
 ## Desfazer a remoção de um lançamento
 
 `POST /api/ledger/entries/[id]/restore`, com a versão que foi apagada, devolve o mesmo registro (`restoreEntry` em `transactions/commands/ledger.ts`). O caso de uso exige `ledger:write` e procura a lápide só no tenant da sessão: ID de outro espaço responde `notFound`.

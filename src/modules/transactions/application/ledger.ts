@@ -49,6 +49,22 @@ import {
   updateEntry,
 } from "../commands/ledger";
 
+import {
+  applyBatchNeeds,
+  insertEntryNeeds,
+  linkTransferNeeds,
+  rateNeeds,
+  removeEntryNeeds,
+  removeLabelNeeds,
+  removeRuleNeeds,
+  saveLabelNeeds,
+  saveRuleNeeds,
+  undoBatchNeeds,
+  unlinkTransferNeeds,
+  updateEntryNeeds,
+  viewNeeds,
+  type LedgerNeeds,
+} from "../commands/needs";
 import { movementCsv } from "../domain/export";
 import { ledgerQuery } from "../read-models/query";
 import { rulesInOrder } from "../read-models/organization";
@@ -70,8 +86,12 @@ export interface LedgerRepository {
   changeLedger<T>(
     context: AccessContext,
     change: (state: LedgerState, removed: RemovedEntry | null) => T,
-    /** Also hands `change` the tombstone of this entry, when the tenant has one. */
-    options?: { removedEntryId?: string },
+    options?: {
+      /** Also hands `change` the tombstone of this entry, when the tenant has one. */
+      removedEntryId?: string;
+      /** What the command reads, so storage opens only that. Absent: the whole ledger. */
+      needs?: LedgerNeeds;
+    },
   ): Promise<T>;
 }
 export interface LedgerRuntime {
@@ -105,16 +125,20 @@ export class Ledger {
     const parsed = labelSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     const data = parsed.data;
-    return this.repository.changeLedger(context, (state) =>
-      saveLabel(state, { id, version, data }, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => saveLabel(state, { id, version, data }, this.context()),
+      { needs: saveLabelNeeds() },
     );
   }
   async addStarterLabels(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = starterLabelsSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      addStarterLabels(state, parsed.data.locale, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => addStarterLabels(state, parsed.data.locale, this.context()),
+      { needs: saveLabelNeeds() },
     );
   }
   private async accountReferences(
@@ -221,7 +245,9 @@ export class Ledger {
     payment: { cardId: string; cycle: string; invoiceTotal: string } | null,
   ) {
     const prepared = await this.prepareInsert(session, input, payment);
-    return this.repository.changeLedger(prepared.context, prepared.apply);
+    return this.repository.changeLedger(prepared.context, prepared.apply, {
+      needs: prepared.needs,
+    });
   }
   /** Validated cash movement applied by a cross-module unit of work, never a separate commit. */
   async prepareReimbursement(session: string | undefined, input: unknown) {
@@ -264,7 +290,12 @@ export class Ledger {
         },
         this.context(),
       );
-    return { context, apply, clock: this.context() };
+    return {
+      context,
+      apply,
+      clock: this.context(),
+      needs: insertEntryNeeds({ requestId, payment }),
+    };
   }
   async update(session: string | undefined, id: string, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");
@@ -272,17 +303,20 @@ export class Ledger {
     if (!parsed.success) throw new ApplicationFailure("invalid");
     const { version, details: provided, confirmReconciled } = parsed.data;
     await this.accountReferences(session, provided as EntryDetails);
-    return this.repository.changeLedger(context, (state) =>
-      updateEntry(
-        state,
-        {
-          id,
-          version,
-          details: provided as EntryDetails,
-          confirmReconciled,
-        },
-        this.context(),
-      ),
+    return this.repository.changeLedger(
+      context,
+      (state) =>
+        updateEntry(
+          state,
+          {
+            id,
+            version,
+            details: provided as EntryDetails,
+            confirmReconciled,
+          },
+          this.context(),
+        ),
+      { needs: updateEntryNeeds({ id }) },
     );
   }
   /**
@@ -293,8 +327,10 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = removeSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      removeEntry(state, { id, ...parsed.data }),
+    return this.repository.changeLedger(
+      context,
+      (state) => removeEntry(state, { id, ...parsed.data }),
+      { needs: removeEntryNeeds({ id }) },
     );
   }
   /** Undo of `remove`. The tombstone is looked up inside the tenant, so a foreign id is not found. */
@@ -364,8 +400,11 @@ export class Ledger {
       .safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     const { version, replacementId = null } = parsed.data;
-    return this.repository.changeLedger(context, (state) =>
-      removeLabel(state, { id, version, replacementId }, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) =>
+        removeLabel(state, { id, version, replacementId }, this.context()),
+      { needs: removeLabelNeeds({ id }) },
     );
   }
   // ---- batch editing ----
@@ -381,15 +420,19 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = batchApplySchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      applyBatch(state, parsed.data, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => applyBatch(state, parsed.data, this.context()),
+      { needs: applyBatchNeeds(parsed.data) },
     );
   }
   /** Undo refuses to run over later edits: it never overwrites a newer correction. */
   async batchUndo(session: string | undefined, batchId: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) =>
-      undoBatch(state, { batchId }, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => undoBatch(state, { batchId }, this.context()),
+      { needs: undoBatchNeeds({ batchId }) },
     );
   }
 
@@ -407,14 +450,19 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = ruleSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      saveRule(state, { id, version, data: parsed.data }, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) =>
+        saveRule(state, { id, version, data: parsed.data }, this.context()),
+      { needs: saveRuleNeeds() },
     );
   }
   async removeRule(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) =>
-      removeRule(state, { id }),
+    return this.repository.changeLedger(
+      context,
+      (state) => removeRule(state, { id }),
+      { needs: removeRuleNeeds() },
     );
   }
   async ruleImpact(session: string | undefined, ruleId: string) {
@@ -440,14 +488,18 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = viewSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      saveView(state, parsed.data, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => saveView(state, parsed.data, this.context()),
+      { needs: viewNeeds() },
     );
   }
   async removeView(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) =>
-      removeView(state, { id }),
+    return this.repository.changeLedger(
+      context,
+      (state) => removeView(state, { id }),
+      { needs: viewNeeds() },
     );
   }
 
@@ -465,14 +517,23 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = transferLinkSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      linkTransfer(state, parsed.data, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => linkTransfer(state, parsed.data, this.context()),
+      { needs: linkTransferNeeds(parsed.data) },
     );
   }
   async unlinkTransfer(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) =>
-      unlinkTransfer(state, { id, tenantId: context.tenantId }, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) =>
+        unlinkTransfer(
+          state,
+          { id, tenantId: context.tenantId },
+          this.context(),
+        ),
+      { needs: unlinkTransferNeeds({ id }) },
     );
   }
 
@@ -485,14 +546,18 @@ export class Ledger {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = rateSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.repository.changeLedger(context, (state) =>
-      saveRate(state, parsed.data, this.context()),
+    return this.repository.changeLedger(
+      context,
+      (state) => saveRate(state, parsed.data, this.context()),
+      { needs: rateNeeds() },
     );
   }
   async removeRate(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) =>
-      removeRate(state, { id }),
+    return this.repository.changeLedger(
+      context,
+      (state) => removeRate(state, { id }),
+      { needs: rateNeeds() },
     );
   }
 }

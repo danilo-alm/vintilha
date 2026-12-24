@@ -19,5 +19,10 @@ export interface IdentityAccess {
 }
 /** Server-issued contexts must be revalidated at infrastructure boundaries. */
 export interface ContextAuthorization {
-  verify(context: AccessContext, capability: AccountCapability): Promise<void>;
+  /** `fresh: false` accepts what this same request confirmed moments ago; never before a commit. */
+  verify(
+    context: AccessContext,
+    capability: AccountCapability,
+    options?: { fresh?: boolean },
+  ): Promise<void>;
 }

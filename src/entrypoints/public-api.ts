@@ -1,5 +1,6 @@
 import "server-only";
 import { application } from "@/bootstrap/application";
+import { withRequestSession } from "@/adapters/identity/request-session";
 import { tokenSession } from "@/adapters/identity/api-tokens";
 import { ApplicationFailure } from "@/modules/access/application/access";
 import type { TokenScope } from "@/modules/api-tokens/application/tokens";
@@ -25,7 +26,9 @@ export async function publicApi(
   try {
     const { app, session, scopes } = await tokenContext(request);
     if (!scopes.includes(scope)) throw new ApplicationFailure("forbidden");
-    return json({ data: await operation(app, session) });
+    return json({
+      data: await withRequestSession(() => operation(app, session)),
+    });
   } catch (error) {
     return failureResponse(error);
   }

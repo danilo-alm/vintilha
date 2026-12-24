@@ -11,6 +11,7 @@ import type {
 } from "@/modules/administration/application/administration";
 import type { IdentityAuth } from "./better-auth";
 import type { EncryptedIdentityStore } from "./encrypted-store";
+import { sessionOwner } from "./request-session";
 import { isTokenSession, tokenFrom, type TokenVerifier } from "./api-tokens";
 
 /** No platform role, supplied tenant or opaque resource ID can grant financial access. */
@@ -53,28 +54,46 @@ export class BetterAuthAccess
     if (!verified) throw new ApplicationFailure("unauthenticated");
     return verified.scopes;
   }
-  async authorize(cookie: string | undefined, capability: AccountCapability) {
-    if (!cookie) throw new ApplicationFailure("unauthenticated");
+  /** Who the credential belongs to now: session or token, account not blocked, own space. */
+  private async owner(cookie: string): Promise<AccessContext> {
     let userId: string;
     if (isTokenSession(cookie)) {
-      // API tokens read. No scope, route or request can turn one into a write capability.
-      if (!capability.endsWith(":read") || !this.tokens)
-        throw new ApplicationFailure("forbidden");
+      if (!this.tokens) throw new ApplicationFailure("forbidden");
       const verified = await this.tokens.verify(tokenFrom(cookie));
       if (!verified) throw new ApplicationFailure("unauthenticated");
       userId = verified.userId;
     } else userId = (await this.identity(cookie)).userId;
     const owner = await this.owners.owner(userId);
     if (!owner) throw new ApplicationFailure("forbidden");
-    const context = Object.freeze(owner);
+    return owner;
+  }
+  async authorize(
+    cookie: string | undefined,
+    capability: AccountCapability,
+    options?: { fresh?: boolean },
+  ) {
+    if (!cookie) throw new ApplicationFailure("unauthenticated");
+    // API tokens read. No scope, route or request can turn one into a write capability.
+    if (
+      isTokenSession(cookie) &&
+      (!capability.endsWith(":read") || !this.tokens)
+    )
+      throw new ApplicationFailure("forbidden");
+    const context = Object.freeze({
+      ...(await sessionOwner(cookie, () => this.owner(cookie), options)),
+    });
     this.grants.set(context, { cookie, capability });
     return context;
   }
-  async verify(context: AccessContext, capability: AccountCapability) {
+  async verify(
+    context: AccessContext,
+    capability: AccountCapability,
+    options: { fresh?: boolean } = { fresh: true },
+  ) {
     const grant = this.grants.get(context);
     if (!grant || grant.capability !== capability)
       throw new ApplicationFailure("forbidden");
-    const current = await this.authorize(grant.cookie, capability);
+    const current = await this.authorize(grant.cookie, capability, options);
     if (
       current.tenantId !== context.tenantId ||
       current.actorId !== context.actorId

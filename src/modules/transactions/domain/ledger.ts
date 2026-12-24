@@ -209,6 +209,8 @@ export interface LedgerState {
   rates: FxRate[];
   dismissals: Dismissal[];
   attachments: Attachment[];
+  /** Entries held, when storage loaded only some of them; absent when `entries` has them all. */
+  entryCount?: () => number;
 }
 /** A removed entry as its tombstone keeps it, with the attachments that left together with it. */
 export interface RemovedEntry {
@@ -478,28 +480,39 @@ export function transferCandidates(
   const open = entries.filter(
     (e) => !e.cardPayment && !e.reconciliationId && e.status === "posted",
   );
-  const incomes = open.filter((e) => e.kind === "income");
+  // Only incomes within the window are compared: a pair is rare, and the history is long.
+  const incomes = new Map<number, Entry[]>();
+  for (const entry of open) {
+    if (entry.kind !== "income") continue;
+    const day = dayNumber(entry.date);
+    const sameDay = incomes.get(day);
+    if (sameDay) sameDay.push(entry);
+    else incomes.set(day, [entry]);
+  }
   const used = new Set<string>();
   const out: TransferCandidate[] = [];
   const expenses = open
     .filter((e) => e.kind === "expense")
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  /** The closest date wins; the id settles a tie, so the answer never depends on the order. */
+  const closest = (expense: Entry) => {
+    const day = dayNumber(expense.date);
+    for (let apart = 0; apart <= windowDays; apart++) {
+      const [match] = (apart ? [day - apart, day + apart] : [day])
+        .flatMap((near) => incomes.get(near) ?? [])
+        .filter(
+          (i) =>
+            !used.has(i.id) &&
+            i.accountId !== expense.accountId &&
+            i.currency === expense.currency &&
+            new Money(i.amount).eq(expense.amount),
+        )
+        .sort((a, b) => a.id.localeCompare(b.id));
+      if (match) return match;
+    }
+  };
   for (const expense of expenses) {
-    const match = incomes
-      .filter(
-        (i) =>
-          !used.has(i.id) &&
-          i.accountId !== expense.accountId &&
-          i.currency === expense.currency &&
-          new Money(i.amount).eq(expense.amount) &&
-          Math.abs(dayNumber(i.date) - dayNumber(expense.date)) <= windowDays,
-      )
-      .sort(
-        (a, b) =>
-          Math.abs(dayNumber(a.date) - dayNumber(expense.date)) -
-            Math.abs(dayNumber(b.date) - dayNumber(expense.date)) ||
-          a.id.localeCompare(b.id),
-      )[0];
+    const match = closest(expense);
     if (!match) continue;
     used.add(match.id);
     out.push({
@@ -532,7 +545,8 @@ export function duplicateCandidates(
   for (const [index, entry] of open.entries()) {
     if (seen.has(entry.id)) continue;
     const group = [entry];
-    for (const other of open.slice(index + 1)) {
+    for (let next = index + 1; next < open.length; next++) {
+      const other = open[next]!;
       if (dayNumber(other.date) - dayNumber(entry.date) > windowDays) break;
       if (
         !seen.has(other.id) &&

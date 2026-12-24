@@ -35,6 +35,12 @@ import {
 /** Entries a tenant can hold while every read still loads them; imports need real history. */
 export const entryCapacity = 20000;
 
+/** Refuses one more entry past the limit, also when only some entries were loaded. */
+export function checkEntryRoom(state: LedgerState) {
+  if ((state.entryCount?.() ?? state.entries.length) >= entryCapacity)
+    throw new ApplicationFailure("capacity");
+}
+
 type Context = Pick<CommandContext, "now" | "newId">;
 type CardPayment = { cardId: string; cycle: string; invoiceTotal: string };
 
@@ -188,15 +194,13 @@ export function removeLabel(
     if (!target || target.type !== label.type)
       throw new ApplicationFailure("notFound");
   }
-  let affected = 0;
-  for (const entry of state.entries) {
-    const uses =
-      label.type === "tag"
-        ? entry.tagIds.includes(id)
-        : entry.categoryId === id ||
-          (entry.splits ?? []).some((part) => part.categoryId === id);
-    if (!uses) continue;
-    affected += 1;
+  const using = state.entries.filter((entry) =>
+    label.type === "tag"
+      ? entry.tagIds.includes(id)
+      : entry.categoryId === id ||
+        (entry.splits ?? []).some((part) => part.categoryId === id),
+  );
+  for (const entry of using) {
     if (label.type === "tag")
       entry.tagIds = [
         ...new Set(
@@ -219,7 +223,7 @@ export function removeLabel(
     rule.addTagIds = rule.addTagIds.filter((tag) => tag !== id);
   }
   state.labels = state.labels.filter((item) => item.id !== id);
-  return { id, affected };
+  return { id, affected: using.length };
 }
 
 // ---- entries ----
@@ -285,8 +289,7 @@ export function importConnectedEntry(
     )
   )
     return "review";
-  if (state.entries.length >= entryCapacity)
-    throw new ApplicationFailure("capacity");
+  checkEntryRoom(state);
   const { details, ruleId } = applyRules(state, input.details);
   checkReferences(state, details);
   const recordedAt = context.now;
@@ -358,8 +361,7 @@ export function insertEntry(
     if (paid.plus(details.amount).gt(payment.invoiceTotal))
       throw new ApplicationFailure("invalid");
   }
-  if (state.entries.length >= entryCapacity)
-    throw new ApplicationFailure("capacity");
+  checkEntryRoom(state);
   const recordedAt = context.now;
   const entry: Entry = {
     ...details,
@@ -466,8 +468,7 @@ export function restoreEntry(
   if (!removed) throw new ApplicationFailure("notFound");
   const entry = structuredClone(removed.entry);
   if (entry.version !== version) throw conflict();
-  if (state.entries.length >= entryCapacity)
-    throw new ApplicationFailure("capacity");
+  checkEntryRoom(state);
   try {
     checkReferences(state, entry);
   } catch {

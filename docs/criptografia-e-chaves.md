@@ -17,6 +17,7 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 - **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: Google Cloud KMS em produção, arquivo local em desenvolvimento/homologação sintética).
 - **Granularidade:** uma DEK por tenant, finalidade e versão. Valores financeiros usam `values`; arquivos e e-mail têm finalidades próprias. A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
 - **Envelope de valores (formato 2):** `format`, `algorithm` (`A256GCM`), `keyId`, `nonce`, `tag`, `ciphertext`; sem DEK embutida. AAD: tenant, entidade, finalidade da coleção, versão do registro e ID/finalidade/versão da chave. AAD do wrap da DEK: tenant, finalidade, versão e ID da chave.
+- **Valor maior que 1 MiB:** o segredo de um registro (na prática, um arquivo importado com milhares de linhas) é dividido em partes de até 1 MiB, uma por envelope, guardadas no mesmo campo como `{"parts":[...]}`. Posição e total entram na finalidade do AAD (`<finalidade>-part-1-of-3`): tirar, repetir ou trocar uma parte dá erro de integridade.
 - **Nonce e limites:** nonce aleatório de 96 bits por cifragem; limite conservador de 2³² cifragens por chave (NIST SP 800-38D), muito acima do uso de um tenant pessoal. Não há contador automático.
 - **Cache:** DEKs em claro só na memória do processo, por tenant e ID de chave, por até 5 minutos e no máximo 1.000 entradas; buffers zerados ao sair do cache (melhor esforço). Acerto no cache não chama KMS nem banco; uma falta faz uma consulta à tabela dentro da transação do tenant (RLS) e um `unwrap`. `TenantKeys.clear()` esvazia o cache.
 - **Rotação:** `TenantKeys.rotate` cria a versão N+1 e a torna atual, sem recifrar os valores existentes. Não há comando, agenda nem política de rotação periódica.
@@ -26,7 +27,7 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 ## Identidade e arquivos
 
 - Registros de identidade usam o formato 1: uma DEK por revisão, embutida e protegida no próprio envelope, com AAD de tenant, registro, finalidade e revisão.
-- Anexos e PDFs são cifrados por inteiro antes do upload, com AAD ligado ao arquivo. PDFs usam o formato 2 e a finalidade de chave `report-files`, com limite de 10 MiB; valores têm limite de 1 MiB. Conteúdo de e-mail usa `email-content`.
+- Anexos e PDFs são cifrados por inteiro antes do upload, com AAD ligado ao arquivo. PDFs usam o formato 2 e a finalidade de chave `report-files`, com limite de 10 MiB; cada envelope de valores tem limite de 1 MiB. Conteúdo de e-mail usa `email-content`.
 
 ## Interfaces e adaptadores
 

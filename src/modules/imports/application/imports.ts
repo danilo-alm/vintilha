@@ -1,3 +1,4 @@
+import { recordImportNeeds } from "@/modules/transactions/commands/needs";
 import { z } from "zod";
 import {
   ApplicationFailure,
@@ -194,12 +195,15 @@ export class Imports {
         };
       }),
     );
-    return this.ledger.changeLedger(context, (state) =>
-      recordCardImport(
-        state,
-        { requestId, cardId, cycle, source: rest, rows, created },
-        this.context(),
-      ),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        recordCardImport(
+          state,
+          { requestId, cardId, cycle, source: rest, rows, created },
+          this.context(),
+        ),
+      { needs: recordImportNeeds({ requestId }) },
     );
   }
   /** Corrected lines enter the same batch; lines already imported are never touched. */
@@ -289,25 +293,28 @@ export class Imports {
     } = body;
     // Recorded like any other file, so the list shows it and its causes stay readable.
     const context = await this.access.authorize(session, "ledger:write");
-    await this.ledger.changeLedger(context, (state) =>
-      recordOperationsImport(
-        state,
-        {
-          requestId: body.requestId,
-          accountId: body.accountId,
-          fileName: body.fileName,
-          options: savedCsvOptions(body.content, {
-            delimiter,
-            hasHeader,
-            skipRows,
-            dateFormat,
-            decimalSeparator,
-            mapping,
-          }),
-          rows: result.rows,
-        },
-        this.context(),
-      ),
+    await this.ledger.changeLedger(
+      context,
+      (state) =>
+        recordOperationsImport(
+          state,
+          {
+            requestId: body.requestId,
+            accountId: body.accountId,
+            fileName: body.fileName,
+            options: savedCsvOptions(body.content, {
+              delimiter,
+              hasHeader,
+              skipRows,
+              dateFormat,
+              decimalSeparator,
+              mapping,
+            }),
+            rows: result.rows,
+          },
+          this.context(),
+        ),
+      { needs: recordImportNeeds(body) },
     );
     return { ...result, batchId: body.requestId };
   }

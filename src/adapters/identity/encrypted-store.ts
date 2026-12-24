@@ -82,6 +82,26 @@ export class EncryptedIdentityStore {
       client.release();
     }
   }
+  /**
+   * Reads without entering the single line every identity write waits in, so checking a session
+   * never waits for other people. One snapshot answers all queries, and PostgreSQL refuses writes.
+   */
+  async reading<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const result = await operation(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      if (error instanceof ProtectionFailure || isApplicationFailure(error))
+        throw error;
+      throw new Error("Identity persistence unavailable");
+    } finally {
+      client.release();
+    }
+  }
   private scope(row: Pick<Row, "tenant_id" | "id" | "model" | "version">) {
     return {
       tenantId: row.tenant_id,
@@ -259,7 +279,7 @@ export class EncryptedIdentityStore {
     };
   }
   async account(userId: string) {
-    return this.transaction((client) => this.accessAccount(client, userId));
+    return this.reading((client) => this.accessAccount(client, userId));
   }
   async audit(
     client: PoolClient,
@@ -273,7 +293,7 @@ export class EncryptedIdentityStore {
     );
   }
   async owner(userId: string) {
-    return this.transaction(async (client) => {
+    return this.reading(async (client) => {
       const account = await this.accessAccount(client, userId);
       if (account.role !== "participant")
         throw new ApplicationFailure("forbidden");

@@ -4,6 +4,7 @@ import type { TenantKeyService } from "@/modules/protection/application/encrypti
 import { todayInBrazil } from "@/lib/brazil-date";
 import { TenantDatabase } from "@/adapters/postgres/tenant-database";
 import { PostgresReportFiles } from "@/adapters/postgres/report-files";
+import { readLedgerOnce, readOnce } from "@/adapters/postgres/read-once";
 import { PostgresAccounts } from "@/adapters/postgres/accounts";
 import { PostgresLedger } from "@/adapters/postgres/ledger";
 import { PostgresBalances } from "@/adapters/postgres/balances";
@@ -40,12 +41,18 @@ export function financialServices(
     now: () => new Date().toISOString(),
     today: () => todayInBrazil(),
   },
+  /** `once`: the object serves a single execution of a task, which reads each area one time. */
+  options: { reads?: "once" } = {},
 ) {
-  const accountRepository = new PostgresAccounts(database);
-  const ledgerRepository = new PostgresLedger(database, keys);
-  const balanceRepository = new PostgresBalances(database, keys);
-  const cardRepository = new PostgresCards(database, keys);
-  const planningRepository = new PostgresPlanning(database, keys);
+  const once = <R extends object>(repository: R, method: keyof R & string) =>
+    options.reads === "once" ? readOnce(repository, [method]) : repository;
+  const accountRepository = once(new PostgresAccounts(database), "list");
+  const storedLedger = new PostgresLedger(database, keys);
+  const ledgerRepository =
+    options.reads === "once" ? readLedgerOnce(storedLedger) : storedLedger;
+  const balanceRepository = once(new PostgresBalances(database, keys), "list");
+  const cardRepository = once(new PostgresCards(database, keys), "read");
+  const planningRepository = once(new PostgresPlanning(database, keys), "read");
   const investmentsRepository = new PostgresInvestments(database, keys);
   const sharingRepository = new PostgresSharing(database, keys);
   const notificationsRepository = new PostgresNotifications(database, keys);

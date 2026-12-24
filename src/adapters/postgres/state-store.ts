@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { sql, type SQL } from "drizzle-orm";
 import type {
   AccessContext,
@@ -40,7 +41,11 @@ export interface RowFilter {
   removed?: boolean;
   /** Only rows whose readable field has this value. */
   where?: { field: string; value: string };
+  /** Condition over the table's readable columns, written by an adapter. */
+  matching?: SQL;
 }
+/** What a change loads of each collection; one left out is neither read nor written. */
+export type LoadPlan<S> = { [K in keyof S]?: "all" | RowFilter };
 /** Tombstones a change may bring back, by collection. */
 export type RemovedFilter<S> = {
   [K in keyof S]?: Pick<RowFilter, "ids" | "where">;
@@ -59,6 +64,81 @@ const sealScope = (
   version,
   purpose: spec.purpose,
 });
+
+interface NewRow {
+  id: string;
+  version: number;
+  data: unknown;
+  secret: string | null;
+  parent: string | null;
+}
+/** New rows go together in one statement, up to this many rows or characters. */
+const insertedRows = 500;
+const insertedBytes = 4 * 1024 * 1024;
+async function insertRows(
+  tx: Tx,
+  context: AccessContext,
+  spec: CollectionSpec,
+  rows: readonly NewRow[],
+) {
+  const sealed = !!spec.secret?.length;
+  const parent = spec.parent && sql.identifier(spec.parent.column);
+  await tx.execute(
+    sql`INSERT INTO vintilha.${sql.identifier(spec.table)} (tenant_id, id, version, data${sealed ? sql`, secret` : sql``}${parent ? sql`, ${parent}` : sql``}) SELECT ${context.tenantId}::uuid, r.id, r.version, r.data${sealed ? sql`, r.secret` : sql``}${parent ? sql`, r.parent` : sql``} FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(id uuid, version integer, data jsonb, secret text, parent uuid)`,
+  );
+}
+
+/** One sealed part; the largest plaintext a tenant cipher accepts is 1 MiB. */
+const partBytes = 1024 * 1024;
+/** A list of envelopes, for a value larger than one part (an import of thousands of lines). */
+const partsPrefix = '{"parts":[';
+/** Position and total are authenticated, so a part cannot be dropped, repeated or reordered. */
+const partScope = (
+  scope: ReturnType<typeof sealScope>,
+  index: number,
+  total: number,
+) => ({ ...scope, purpose: `${scope.purpose}-part-${index + 1}-of-${total}` });
+
+async function sealSecret(
+  cipher: EncryptionService,
+  scope: ReturnType<typeof sealScope>,
+  secret: Record<string, unknown>,
+) {
+  const plain = Buffer.from(JSON.stringify(secret));
+  if (plain.byteLength <= partBytes) return cipher.seal(scope, plain);
+  const total = Math.ceil(plain.byteLength / partBytes);
+  const parts: string[] = [];
+  for (let index = 0; index < total; index++)
+    parts.push(
+      await cipher.seal(
+        partScope(scope, index, total),
+        plain.subarray(index * partBytes, (index + 1) * partBytes),
+      ),
+    );
+  return JSON.stringify({ parts });
+}
+async function openSecret(
+  cipher: EncryptionService,
+  scope: ReturnType<typeof sealScope>,
+  sealed: string,
+) {
+  if (!sealed.startsWith(partsPrefix)) return cipher.open(scope, sealed);
+  let parts: unknown;
+  try {
+    ({ parts } = JSON.parse(sealed) as { parts: unknown });
+  } catch {
+    throw new ProtectionFailure("integrity");
+  }
+  if (!Array.isArray(parts) || parts.length < 2)
+    throw new ProtectionFailure("integrity");
+  return Buffer.concat(
+    await Promise.all(
+      parts.map((part, index) =>
+        cipher.open(partScope(scope, index, parts.length), String(part)),
+      ),
+    ),
+  );
+}
 
 /**
  * Reads the live rows of one collection, opening their sealed values. Shared by the state store
@@ -88,6 +168,7 @@ export async function loadRows(
     filters.push(
       sql`data->>${options.where.field}::text = ${options.where.value}`,
     );
+  if (options?.matching) filters.push(sql`(${options.matching})`);
   if (options?.ids)
     filters.push(
       options.ids.length
@@ -120,7 +201,8 @@ export async function loadRows(
         version = Number(row.version);
       // Key or database failures propagate as they are; only malformed content is "integrity".
       const sealed = row.secret
-        ? await cipher.open(
+        ? await openSecret(
+            cipher,
             sealScope(context, spec, id, version),
             String(row.secret),
           )
@@ -199,6 +281,29 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           : await loadRows(tx, cipher, context, spec, options);
     return state as unknown as S;
   }
+  private async loadPlanned(
+    tx: Tx,
+    cipher: EncryptionService,
+    context: AccessContext,
+    plan: LoadPlan<S>,
+  ): Promise<S> {
+    const state: Partial<Record<keyof S, Versioned[]>> = {};
+    for (const [key, spec] of Object.entries(this.spec) as [
+      keyof S,
+      CollectionSpec,
+    ][]) {
+      const wanted = plan[key];
+      if (wanted)
+        state[key] = await loadRows(
+          tx,
+          cipher,
+          context,
+          spec,
+          wanted === "all" ? undefined : wanted,
+        );
+    }
+    return state as S;
+  }
   async read(context: AccessContext, options?: ReadOptions): Promise<S> {
     return this.database.run(context, this.capabilities.read, (tx) =>
       this.load(tx, this.cipher(tx, context), context, options, false),
@@ -219,28 +324,34 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
   }
   async change<T>(
     context: AccessContext,
-    change: (state: S, removed: Partial<S>) => T,
+    change: (state: S, removed: Partial<S>, tx: Tx) => T | Promise<T>,
     removed?: RemovedFilter<S>,
+    plan?: LoadPlan<S>,
   ): Promise<T> {
     return this.database.run(context, this.capabilities.write, (tx) =>
-      this.changeIn(tx, context, change, removed),
+      this.changeIn(tx, context, change, removed, plan),
     );
   }
   /**
    * Adapter composition only: caller authorizes all capabilities on this same transaction.
    * `removed` also hands `change` those tombstones; one it puts back in the state is revived.
+   * With a `plan`, `change` receives only the planned collections and rows. Rows it did not
+   * receive stay as they are: only what was loaded can be updated or removed.
    */
   async changeIn<T>(
     tx: Tx,
     context: AccessContext,
-    change: (state: S, removed: Partial<S>) => T | Promise<T>,
+    change: (state: S, removed: Partial<S>, tx: Tx) => T | Promise<T>,
     removed: RemovedFilter<S> = {},
+    plan?: LoadPlan<S>,
   ): Promise<T> {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${context.tenantId}:${this.lock}`}, 0))`,
     );
     const cipher = this.cipher(tx, context);
-    const state = await this.load(tx, cipher, context, undefined, true);
+    const state = plan
+      ? await this.loadPlanned(tx, cipher, context, plan)
+      : await this.load(tx, cipher, context, undefined, true);
     const next = structuredClone(state);
     const tombstones: Partial<Record<keyof S, Versioned[]>> = {};
     for (const [key, filter] of Object.entries(removed) as [
@@ -254,11 +365,13 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
     const result = await change(
       next,
       structuredClone(tombstones) as Partial<S>,
+      tx,
     );
     for (const [key, spec] of Object.entries(this.spec) as [
       keyof S & string,
       CollectionSpec,
     ][]) {
+      if (plan && !plan[key]) continue;
       const collection = syncCollectionOf(spec.table);
       const before = new Map(
         (state[key] as Versioned[]).map((item) => [item.id, item]),
@@ -288,11 +401,13 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
             ? { collection, id: after.find((i) => isClientId(i.id))!.id }
             : undefined,
         );
-      for (const item of clientNew) {
-        const { rows: taken } = await tx.execute(
-          sql`SELECT 1 FROM vintilha.${sql.identifier(spec.table)} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid`,
+      if (clientNew.length) {
+        const { rows } = await tx.execute(
+          sql`SELECT id::text AS id FROM vintilha.${sql.identifier(spec.table)} WHERE tenant_id = ${context.tenantId}::uuid AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(clientNew.map((item) => item.id))}::jsonb))`,
         );
-        if (taken.length)
+        const taken = new Set(rows.map((row) => String(row.id)));
+        const item = clientNew.find(({ id }) => taken.has(id.toLowerCase()));
+        if (item)
           throw new ApplicationFailure(
             "conflict",
             collection ? { collection, id: item.id } : undefined,
@@ -326,13 +441,23 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
             : value,
         );
       };
+      let created: NewRow[] = [];
+      let size = 0;
+      const flush = async () => {
+        if (!created.length) return;
+        await insertRows(tx, context, spec, created);
+        created = [];
+        size = 0;
+      };
       for (const item of after) {
         const revived = before.has(item.id) ? undefined : gone.get(item.id);
         const previous = before.get(item.id) ?? revived;
         if (
           previous &&
           !revived &&
-          fingerprint(previous) === fingerprint(item)
+          // Most rows are untouched, and comparing them as they are is far cheaper.
+          (isDeepStrictEqual(previous, item) ||
+            fingerprint(previous) === fingerprint(item))
         ) {
           item.version = previous.version;
           continue;
@@ -345,9 +470,10 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
         if (hasSecret && !spec.secret?.length)
           throw new Error("Collection has no secret column");
         const envelope = hasSecret
-          ? await cipher.seal(
+          ? await sealSecret(
+              cipher,
               sealScope(context, spec, item.id, version),
-              Buffer.from(JSON.stringify(secret)),
+              secret,
             )
           : null;
         const json = JSON.stringify(data);
@@ -357,9 +483,16 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
                 (item as unknown as Record<string, unknown>)[spec.parent.field],
               )
             : null;
-          await tx.execute(
-            sql`INSERT INTO vintilha.${sql.identifier(spec.table)} (tenant_id, id, version, data${spec.secret?.length ? sql`, secret` : sql``}${spec.parent ? sql`, ${sql.identifier(spec.parent.column)}` : sql``}) VALUES (${context.tenantId}::uuid, ${item.id}::uuid, ${version}, ${json}::jsonb${spec.secret?.length ? sql`, ${envelope}` : sql``}${parent ? sql`, ${parent}::uuid` : sql``})`,
-          );
+          created.push({
+            id: item.id,
+            version,
+            data,
+            secret: envelope,
+            parent,
+          });
+          size += json.length + (envelope?.length ?? 0);
+          if (created.length === insertedRows || size > insertedBytes)
+            await flush();
         } else {
           const { rows } = await tx.execute(
             sql`UPDATE vintilha.${sql.identifier(spec.table)} SET version = ${version}, data = ${json}::jsonb${spec.secret?.length ? sql`, secret = ${envelope}` : sql``} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid AND version = ${previous.version}${revived ? sql` AND data->>'deletedAt' IS NOT NULL` : sql``} RETURNING id`,
@@ -379,6 +512,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
             op: "upsert",
           });
       }
+      await flush();
     }
     return result;
   }

@@ -1,3 +1,4 @@
+import { dismissReviewNeeds } from "@/modules/transactions/commands/needs";
 import {
   ApplicationFailure,
   type IdentityAccess,
@@ -46,11 +47,14 @@ export class Review {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = dismissSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.ledger.changeLedger(context, (state) =>
-      dismissReviewItem(state, parsed.data, {
-        now: this.runtime.now(),
-        newId: () => this.runtime.id(),
-      }),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        dismissReviewItem(state, parsed.data, {
+          now: this.runtime.now(),
+          newId: () => this.runtime.id(),
+        }),
+      { needs: dismissReviewNeeds() },
     );
   }
 }

@@ -93,7 +93,9 @@ export class TenantDatabase {
         grant.context.actorId !== context.actorId
       )
         throw new ApplicationFailure("forbidden");
-      await this.authorization.verify(grant.context, grant.capability);
+      await this.authorization.verify(grant.context, grant.capability, {
+        fresh: false,
+      });
     }
     const committed: { changes: SyncChange[]; cursor: number }[] = [];
     try {
@@ -132,8 +134,14 @@ export class TenantDatabase {
           const collector = new Map<string, SyncChange>();
           collectors.set(tx, collector);
           const result = await operation(tx);
+          // Anything that may have written is checked again right before the commit.
+          const fresh =
+            collector.size > 0 ||
+            grants.some((grant) => !grant.capability.endsWith(":read"));
           for (const grant of grants)
-            await this.authorization.verify(grant.context, grant.capability);
+            await this.authorization.verify(grant.context, grant.capability, {
+              fresh,
+            });
           if (collector.size) {
             const changes = [...collector.values()];
             const cursor = await writeSyncChanges(

@@ -24,8 +24,10 @@ import { failureResponse, json, readJson } from "@/entrypoints/http";
 import {
   privateAccount,
   privateEntry,
+  privateHttp,
   privatePage,
 } from "@/entrypoints/application";
+import { sessionOwner } from "@/adapters/identity/request-session";
 import { identityPage } from "@/entrypoints/identity";
 import {
   fileResponse,
@@ -94,6 +96,45 @@ describe("readJson", () => {
       headers: { "content-type": "application/json" },
     });
     await expect(readJson(request)).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("the session of one request", () => {
+  const owner = { tenantId: "tenant", actorId: "actor" };
+  const person = (check: () => Promise<typeof owner>) => {
+    const take = vi.fn(async () => {});
+    compose.mockResolvedValue({
+      access: { authorize: () => sessionOwner("cookie", check) },
+      limits: { take },
+    });
+    return take;
+  };
+  const read = (operation: () => Promise<Response>) =>
+    privateHttp(new Request("http://vintilha.test/api/x"), false, operation);
+
+  it("answers when it is still valid at the end, counting the request once", async () => {
+    const check = vi.fn(async () => owner);
+    const take = person(check);
+    const response = await read(async () => {
+      for (let i = 0; i < 5; i++) await sessionOwner("cookie", check);
+      return json({ balance: "1.00" });
+    });
+    expect(response.status).toBe(200);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(take).toHaveBeenCalledTimes(1);
+  });
+  it("answers nothing when it was revoked while the data was read", async () => {
+    let revoked = false;
+    person(async () => {
+      if (revoked) throw new ApplicationFailure("unauthenticated");
+      return owner;
+    });
+    const response = await read(async () => {
+      revoked = true;
+      return json({ balance: "1.00" });
+    });
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain("1.00");
   });
 });
 

@@ -7,7 +7,7 @@ O worker é uma entrada Node.js do monólito, com os mesmos casos de uso finance
 | Tarefa | Efeito | Documento/resultado |
 | --- | --- | --- |
 | `reports.refresh` | Executa agendas ativas sem visita à página. Processa uma ocorrência atrasada por agenda a cada rodada; avança `nextRun` junto da gravação, sob o lock do repositório. | Versão persistida de resumo, categorias, fluxo de caixa, bases de cartões, orçamento ou patrimônio, conforme a agenda. |
-| `notifications.refresh` | Recalcula alertas de vencimentos, orçamento, projeção negativa e pendências. A central e o contador consultam apenas o persistido; leitura, silêncio e preferências são preservados. | Notificações internas; não envia e-mail/push. |
+| `notifications.refresh` | Recalcula alertas de vencimentos, orçamento, projeção negativa e pendências. A central e o contador consultam apenas o persistido; leitura, silêncio e preferências são preservados. Só recalcula se algo mudou ([avisos sem mudança](#avisos-sem-mudança)). | Notificações internas; não envia e-mail/push. |
 | `reports.pdf` | Renderiza uma versão salva no Chromium, cifra e publica o arquivo no storage privado. | PDF por versão, idioma e versão do template; nunca recalcula os números no download. |
 | `finance.sync` | Consulta o espelho do sandbox e aplica a importação dos vínculos confirmados. | Ver [Open Finance](open-finance.md). |
 | `email.send` | Entrega mensagens do outbox. Nenhum fluxo pede e-mail hoje. | Ver [e-mail](email-transacional.md). |
@@ -16,6 +16,17 @@ O worker é uma entrada Node.js do monólito, com os mesmos casos de uso finance
 CSV, importação e exportação integral mantêm os fluxos existentes. Recorrências continuam previsões até a confirmação de pagamento. O worker não executa backup privilegiado, migrações, provisionamento ou tarefas arbitrárias recebidas por HTTP.
 
 O worker é o único processo com a chave do provedor de e-mail. O catálogo de tickers não consulta preços e só substitui o anterior depois de receber um snapshot completo ([dados de mercado](dados-de-mercado.md)).
+
+## Avisos sem mudança
+
+`RefreshMarks` guarda por pessoa, só na memória do processo, o cursor do [registro de mudanças](sincronizacao-por-entidades.md) e o dia de Brasília do último cálculo.
+
+- Cursor e dia iguais: a tarefa termina sem ler nem decifrar finanças. A elegibilidade da pessoa é verificada mesmo assim.
+- Recalcula quando o cursor anda, o dia vira, passa 1 hora ou o processo reinicia. Falha não marca.
+- O cursor é lido antes do cálculo: mudança feita durante ele pede outra rodada. O que o próprio cálculo gravou não pede.
+- Cada execução lê cada área uma vez (`readOnce`), e agenda, orçamento, projeção e revisão usam a mesma leitura.
+
+O prazo de 1 hora é provisório.
 
 ## Fluxo e autorização
 

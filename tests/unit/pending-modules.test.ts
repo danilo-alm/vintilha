@@ -456,6 +456,71 @@ describe("own transfers", () => {
   });
 });
 
+describe("possible transfers over a long history", () => {
+  const dayOf = (value: string) => Date.parse(value) / 86_400_000;
+  /** The rule written the slow way, comparing every expense with every income. */
+  function everyPair(entries: readonly Entry[], windowDays: number) {
+    const used = new Set<string>();
+    const open = entries.filter((e) => e.status === "posted");
+    return open
+      .filter((e) => e.kind === "expense")
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      .flatMap((out) => {
+        const apart = (e: Entry) => Math.abs(dayOf(e.date) - dayOf(out.date));
+        const [match] = open
+          .filter(
+            (e) =>
+              e.kind === "income" &&
+              !used.has(e.id) &&
+              e.accountId !== out.accountId &&
+              e.currency === out.currency &&
+              new Money(e.amount).eq(out.amount) &&
+              apart(e) <= windowDays,
+          )
+          .sort((a, b) => apart(a) - apart(b) || a.id.localeCompare(b.id));
+        if (!match) return [];
+        used.add(match.id);
+        return [
+          {
+            outflowId: out.id,
+            inflowId: match.id,
+            amount: new Money(out.amount).toFixed(2),
+            daysApart: apart(match),
+          },
+        ];
+      });
+  }
+  it.each([0, 1, 3])(
+    "finds the same pairs, ties and disputes included, within %i days",
+    (windowDays) => {
+      let seed = 11;
+      const pick = (size: number) => {
+        seed = (Math.imul(seed, 48271) >>> 0) % 2147483647;
+        return seed % size;
+      };
+      const entries = Array.from(
+        { length: 900 },
+        (_, index) =>
+          ({
+            id: String(pick(1_000_000)).padStart(7, "0") + index,
+            kind: pick(2) ? "expense" : "income",
+            accountId: `account-${pick(3)}`,
+            currency: pick(9) ? "BRL" : "USD",
+            // The same value written in two ways is still the same value.
+            amount: `${pick(4) + 1}${pick(2) ? ".00" : ""}`,
+            date: new Date(Date.UTC(2026, 1, 20) + pick(60) * 86_400_000)
+              .toISOString()
+              .slice(0, 10),
+            status: pick(12) ? "posted" : "pending",
+          }) as unknown as Entry,
+      );
+      const found = transferCandidates(entries, windowDays);
+      expect(found.length).toBeGreaterThan(50);
+      expect(found).toEqual(everyPair(entries, windowDays));
+    },
+  );
+});
+
 describe("duplicates and merchants", () => {
   const entry = (
     id: string,

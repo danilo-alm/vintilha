@@ -62,6 +62,7 @@ type Command<State, Input, Result> = (
 
 - Comando que envolve vários módulos (pagar fatura, liquidar acerto) recebe todas as coleções em um rascunho. A orquestração não fica na casca.
 - Em falha, o comando lança o código compartilhado e nada é gravado. O servidor traduz para HTTP.
+- No servidor, um comando de lançamentos pode declarar em `transactions/commands/needs.ts` o que lê. O adaptador abre só isso, e ler algo não declarado lança `UndeclaredRead` e desfaz a transação: nunca há lista parcial calada. Quem muda o que um comando lê muda a declaração. Sem declaração, o comando recebe o módulo inteiro. Detalhes em [módulos persistentes](modulos-persistentes.md#carga-parcial-na-escrita).
 - A web não executa comandos: confirma no servidor e aplica a resposta.
 - Modelo de leitura é função pura de estado, parâmetros, data e câmbio. Devolve `null` para valor ausente; D-37 é só apresentação.
 
@@ -85,6 +86,7 @@ type Command<State, Input, Result> = (
 
 - Uma entidade só é aplicada se a `version` for maior que a local, o que torna a aplicação idempotente.
 - `409` devolve a entidade atual.
+- `ledger.entries.history` sai sempre como lista vazia. As revisões de um lançamento pertencem ao servidor: continuam no banco, na consulta do próprio lançamento e na exportação integral. O campo existe na cópia porque os comandos acrescentam a ele; o que um comando local acrescentar é descartado quando chega a resposta do servidor.
 - Tokens de API e MCP não acessam `/api/sync`. As regras de acesso e de limpeza estão em [segurança](seguranca-multitenant.md#dados-no-navegador).
 - Fora da sincronização: conteúdo de relatório, PDFs, binários de anexo, dados de mercado, Open Finance, IA, administração e exportação integral.
 

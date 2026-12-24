@@ -7,6 +7,9 @@ import { z } from "zod";
 import { databaseConfiguration } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
+import { notificationRefresh } from "./notification-refresh";
+import { RefreshMarks } from "@/modules/jobs/application/refresh-marks";
+import { todayInBrazil } from "@/lib/brazil-date";
 import { connectorForEmail, emailDelivery, emailDispatch } from "./email";
 import { objectStorageApplication } from "./storage";
 import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
@@ -125,6 +128,17 @@ export async function startWorker(
       ),
     };
   };
+  const notificationMarks = new RefreshMarks({
+    now: () => Date.now(),
+    today: () => todayInBrazil(),
+  });
+  const notificationTask = (owner: AccessContext) =>
+    notificationRefresh(
+      { tenantId: owner.tenantId, actorId: owner.actorId },
+      financialPool,
+      eligibility,
+      tenantKeys,
+    );
   const emailConnector = connectorForEmail(env);
   const email = emailDispatch(env, emailConnector, operationalPool, (message) =>
     queue.sendEmail(
@@ -249,9 +263,8 @@ export async function startWorker(
       await scoped(owner, "reports.refresh").reports.runDue(undefined);
     });
     await queue.consume("notifications.refresh", async (owner) => {
-      await scoped(owner, "notifications.refresh").notifications.refresh(
-        undefined,
-      );
+      const task = notificationTask(owner);
+      await notificationMarks.run(owner.tenantId, task.position, task.refresh);
     });
     await queue.consume("reports.pdf", async (owner) => {
       await scoped(owner, "reports.pdf").files.generate(owner.fileId!);
