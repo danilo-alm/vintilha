@@ -9,13 +9,13 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { MotionList } from "@/components/ui/motion-list";
 import { todayInBrazil } from "@/lib/brazil-date";
 import {
   MarkAllRead,
   NotificationCard,
   type NotificationView,
 } from "./notification-list";
-import { NotificationTabs } from "./notification-tabs";
 
 /** Alerts under the person's preferences, from the synced entities. */
 export function NotificationsPageClient({
@@ -81,13 +81,13 @@ export function NotificationsPageClient({
   const unread = items.filter((item) => !item.read);
   const read = items.filter((item) => item.read);
   const grid = (list: NotificationView[]) => (
-    <ul className="grid gap-2 lg:grid-cols-2">
+    <MotionList of={filter} className="grid gap-2 lg:grid-cols-2">
       {list.map((item) => (
         <li key={item.id} className="min-w-0">
           <NotificationCard item={item} />
         </li>
       ))}
-    </ul>
+    </MotionList>
   );
   const muted = center.preferences.mutedUntil;
   // Compared by civil day: a mute ending at some moment of today is still in force today.
@@ -112,7 +112,6 @@ export function NotificationsPageClient({
   );
   return (
     <>
-      <NotificationTabs current="center" />
       <PageHeader
         title={t("title")}
         description={t("intro")}

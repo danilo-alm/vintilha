@@ -7,14 +7,12 @@ import {
   SkeletonPanel,
   SkeletonRows,
   SkeletonField,
-  SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonTwoTabs />
       <SkeletonHeader title="w-40" />
       <div className="grid gap-3 lg:grid-cols-2">
         <SkeletonPanel>

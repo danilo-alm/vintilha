@@ -4,7 +4,6 @@ import type { FormEvent, ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { usePlanningPage } from "@/lib/entity-selectors";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { ScenarioBuilder } from "@/modules/planning/components/scenario-builder";
 import { SavedScenario } from "@/modules/planning/components/saved-scenario";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
@@ -90,7 +89,6 @@ export function ProjectionPageClient({
   const still = projection.accounts.filter((row) => row.steps.length === 0);
   return (
     <>
-      <PlanningTabs current="projection" />
       <PageHeader
         title={t("nav_projection")}
         description={t("projectionIntro")}

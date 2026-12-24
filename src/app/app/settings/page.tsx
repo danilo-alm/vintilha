@@ -11,7 +11,6 @@ import { Panel } from "@/components/ui/panel";
 import { PasswordForm } from "@/modules/settings/components/password-form";
 import { DisplayPreferences } from "@/modules/settings/components/display-preferences";
 import { ProfileForm } from "@/modules/settings/components/profile-form";
-import { SettingsTabs } from "@/modules/settings/components/settings-tabs";
 import {
   DisableTwoFactor,
   EnableTwoFactor,
@@ -54,7 +53,6 @@ export default async function SettingsPage() {
   ];
   return (
     <>
-      <SettingsTabs current="general" />
       <PageHeader title={t("title")} description={t("intro")} />
       <div className="grid gap-3 lg:grid-cols-2">
         <Panel title={t("profile")}>

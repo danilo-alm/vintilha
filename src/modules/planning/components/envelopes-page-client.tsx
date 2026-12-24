@@ -21,7 +21,6 @@ import {
   NewEnvelope,
   RestoreEnvelope,
 } from "@/modules/planning/components/envelope-editor";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import {
   envelopeProgress,
@@ -73,13 +72,13 @@ export function EnvelopesPageClient({
   const negative = totals.overAssigned;
   return (
     <>
-      <PlanningTabs current="budgets" />
       <PageHeader
         title={t("tab_budgets")}
         description={x("envelopesIntro")}
         actions={<NewEnvelope categories={categories} />}
       />
       <Anchor
+        moment={view.month}
         period={
           <MonthSwitcher
             month={view.month}

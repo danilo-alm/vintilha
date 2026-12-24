@@ -13,7 +13,6 @@ import {
   CreateToken,
   RevokeToken,
 } from "@/modules/settings/components/api-tokens";
-import { SettingsTabs } from "@/modules/settings/components/settings-tabs";
 
 export default async function ApiSettingsPage() {
   const { tokens, cookie } = await privatePage();
@@ -30,7 +29,6 @@ export default async function ApiSettingsPage() {
   );
   return (
     <>
-      <SettingsTabs current="api" />
       <PageHeader
         title={t("title")}
         description={t("apiIntro")}

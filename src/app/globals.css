@@ -475,8 +475,9 @@ html body[data-scroll-locked] {
   }
 }
 
-/* Motion. Enter 180-220 ms, exit 120-150 ms, only opacity and transform (plus the backdrop's own
-   fade), never a filling transform at rest: a transformed dialog would become the containing block
+/* Motion. Durations, curves and distances come from src/design/tokens.ts. What enters travels far
+   enough to be seen and what leaves goes back the way it came, faster; almost only opacity and
+   transform, never a filling transform at rest: a transformed dialog would become the containing block
    of its fixed field panels. Closing states are held by `useExitAnimation`, which reads these
    animations from the element, so no duration is repeated in TypeScript. */
 @keyframes overlay-in {
@@ -502,13 +503,13 @@ html body[data-scroll-locked] {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(var(--motion-distance-enter)) scale(0.96);
   }
 }
 @keyframes dialog-out {
   to {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(var(--motion-distance-enter)) scale(0.96);
   }
 }
 @keyframes drawer-in {
@@ -524,19 +525,19 @@ html body[data-scroll-locked] {
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
 }
 @keyframes panel-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-8px);
   }
 }
 @keyframes panel-out {
   to {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-8px);
   }
 }
 @keyframes meter-grow {
@@ -558,10 +559,10 @@ html body[data-scroll-locked] {
   background: color-mix(in srgb, var(--overlay) 45%, transparent);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
-  animation: overlay-in 200ms ease-out;
+  animation: overlay-in var(--motion-enter) var(--ease-enter);
 }
 .modal-backdrop[data-state="closing"]::backdrop {
-  animation: overlay-out 140ms ease-in forwards;
+  animation: overlay-out var(--motion-exit) var(--ease-exit) forwards;
 }
 .modal-backdrop[data-state="closing"] {
   pointer-events: none;
@@ -569,38 +570,38 @@ html body[data-scroll-locked] {
 
 /* Bottom sheet on phones, centered dialog from the `sm` breakpoint. */
 .motion-sheet {
-  animation: sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sheet-in var(--motion-enter) var(--ease-enter);
 }
 .motion-sheet[data-state="closing"] {
-  animation: sheet-out 150ms ease-in forwards;
+  animation: sheet-out var(--motion-exit) var(--ease-exit) forwards;
 }
 .motion-dialog {
-  animation: dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dialog-in var(--motion-enter) var(--ease-enter);
 }
 .motion-dialog[data-state="closing"] {
-  animation: dialog-out 130ms ease-in forwards;
+  animation: dialog-out var(--motion-exit) var(--ease-exit) forwards;
 }
 @media (min-width: 40rem) {
   .motion-sheet {
-    animation: dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: dialog-in var(--motion-enter) var(--ease-enter);
   }
   .motion-sheet[data-state="closing"] {
-    animation: dialog-out 130ms ease-in forwards;
+    animation: dialog-out var(--motion-exit) var(--ease-exit) forwards;
   }
 }
 .motion-drawer {
-  animation: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: drawer-in var(--motion-enter) var(--ease-enter);
 }
 .motion-drawer[data-state="closing"] {
-  animation: drawer-out 150ms ease-in forwards;
+  animation: drawer-out var(--motion-exit) var(--ease-exit) forwards;
 }
 
 /* Menus and panels opened from a field or button. No scale: these are measured while they open. */
 .motion-panel {
-  animation: panel-in 140ms ease-out;
+  animation: panel-in var(--motion-feedback) var(--ease-enter);
 }
 .motion-panel[data-state="closing"] {
-  animation: panel-out 100ms ease-in forwards;
+  animation: panel-out var(--motion-press) var(--ease-exit) forwards;
   pointer-events: none;
 }
 
@@ -608,40 +609,40 @@ html body[data-scroll-locked] {
    backdrop than a modal, because the help explains something the reader is still looking at. */
 .motion-popover {
   opacity: 0;
-  transform: translateY(3px);
+  transform: translateY(8px);
   transition:
-    opacity 110ms ease-in,
-    transform 110ms ease-in,
-    overlay 110ms allow-discrete,
-    display 110ms allow-discrete;
+    opacity var(--motion-press) var(--ease-exit),
+    transform var(--motion-press) var(--ease-exit),
+    overlay var(--motion-press) allow-discrete,
+    display var(--motion-press) allow-discrete;
 }
 .motion-popover:popover-open {
   opacity: 1;
   transform: none;
-  transition-duration: 160ms;
-  transition-timing-function: ease-out;
+  transition-duration: var(--motion-feedback);
+  transition-timing-function: var(--ease-enter);
 }
 .motion-popover::backdrop {
   background: transparent;
   -webkit-backdrop-filter: blur(0);
   backdrop-filter: blur(0);
   transition:
-    background-color 110ms ease-in,
-    backdrop-filter 110ms ease-in,
-    -webkit-backdrop-filter 110ms ease-in,
-    overlay 110ms allow-discrete,
-    display 110ms allow-discrete;
+    background-color var(--motion-press) var(--ease-exit),
+    backdrop-filter var(--motion-press) var(--ease-exit),
+    -webkit-backdrop-filter var(--motion-press) var(--ease-exit),
+    overlay var(--motion-press) allow-discrete,
+    display var(--motion-press) allow-discrete;
 }
 .motion-popover:popover-open::backdrop {
   background: color-mix(in srgb, var(--overlay) 12%, transparent);
   -webkit-backdrop-filter: blur(1px);
   backdrop-filter: blur(1px);
-  transition-duration: 160ms;
+  transition-duration: var(--motion-feedback);
 }
 @starting-style {
   .motion-popover:popover-open {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translateY(8px);
   }
   .motion-popover:popover-open::backdrop {
     background: transparent;
@@ -652,13 +653,13 @@ html body[data-scroll-locked] {
 
 /* A page's content arriving, including when it replaces its skeleton. A search-parameter change
    can remount the page and replay it; it touches no layout, so scroll and context are kept. */
-.page-stage > :not([data-page-skeleton]) {
-  animation: rise-in 220ms ease-out;
+.page-stage > :not([data-page-skeleton], [data-control="area"]) {
+  animation: rise-in var(--motion-enter) var(--ease-enter);
 }
 
 /* Short, staggered entrance for the items of a collection; later items simply arrive together. */
 .motion-rise {
-  animation: rise-in 240ms ease-out backwards;
+  animation: rise-in var(--motion-enter) var(--ease-enter) backwards;
 }
 .motion-rise:nth-child(2) {
   animation-delay: 30ms;
@@ -678,15 +679,106 @@ html body[data-scroll-locked] {
 
 /* Content that appears in place: notices, feedback, opened disclosures. */
 .motion-fade {
-  animation: rise-in 180ms ease-out;
+  animation: rise-in var(--motion-enter) var(--ease-enter);
 }
-details[open] > .motion-disclosure-body {
-  animation: panel-in 180ms ease-out;
+
+/* Everything is done: the mark that says so arrives last. */
+.motion-pop {
+  animation: dialog-in var(--motion-draw) var(--ease-enter) var(--motion-press)
+    backwards;
+}
+
+/* A confirmation leaves the way it came. */
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-enter)) scale(0.96);
+  }
+}
+.motion-toast[data-state="closing"] {
+  animation: toast-out var(--motion-exit) var(--ease-exit) forwards;
+}
+
+/* Every disclosure unrolls and rolls up. The clipping only lasts while it moves, so an open one
+   does not cut a menu or a focus ring. Without support it opens at once. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        height var(--motion-exit) var(--ease-move),
+        opacity var(--motion-exit) var(--ease-exit),
+        content-visibility var(--motion-exit) allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+      overflow: visible;
+      opacity: 1;
+      transition: none;
+      animation: unroll var(--motion-move) var(--ease-move);
+    }
+  }
+}
+@keyframes unroll {
+  from {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+  }
+  to {
+    height: auto;
+    overflow: clip;
+  }
+}
+
+/* The stroke across the eye: one unit long, drawn from the top and taken back the same way. The
+   offset goes a little past the end, where a round cap would leave a dot. */
+.eye-stroke {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.1;
+  transition: stroke-dashoffset var(--motion-draw) var(--ease-move);
+}
+[data-crossed] .eye-stroke {
+  stroke-dashoffset: 0;
+}
+
+/* The check is drawn from its short side, the way a hand does it. */
+.choice-check {
+  stroke-dasharray: 23 46;
+  stroke-dashoffset: -23.5;
+  opacity: 0;
+  transition:
+    stroke-dashoffset var(--motion-move) var(--ease-enter),
+    opacity 1ms var(--motion-feedback);
+}
+:checked ~ .choice-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+/* Hidden values come back; they never leave with movement (`markReveal`). */
+[data-revealing] :is([data-amount], [data-track] > *) {
+  animation: overlay-in var(--motion-enter) ease-out;
+}
+
+/* The page changing color: a picture of the old one fades. It never takes a tap. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-move);
 }
 
 .motion-meter {
   transform-origin: left center;
-  animation: meter-grow 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: meter-grow var(--motion-settle) var(--ease-enter);
 }
 
 /*
@@ -706,7 +798,7 @@ details[open] > .motion-disclosure-body {
     .recharts-line,
     .recharts-line-dots
   ) {
-  animation: chart-marks 320ms cubic-bezier(0.33, 1, 0.68, 1);
+  animation: chart-marks var(--motion-draw) var(--ease-enter);
 }
 
 /* A wide, slow highlight reads as "loading" without the flashing of a full-element pulse. */
@@ -773,6 +865,12 @@ html[data-navigating] * {
 #main[data-swiping="settling"] > :not([data-control="area"]) {
   transition: translate 200ms ease-out;
 }
+[data-area-mark] {
+  transition: transform var(--motion-move) var(--ease-move);
+}
+[data-swiping="following"] [data-area-mark] {
+  transition: none;
+}
 [data-swiping="settling"] [data-area-mark] {
   transition: transform 200ms ease-out;
 }
@@ -780,4 +878,15 @@ html[data-navigating] * {
   #main > [data-swipe-neighbour] {
     padding-inline: 1.25rem;
   }
+}
+
+/* The piece that carries the selection from one option to the next (`slideSelection`). */
+[data-slide] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  display: block;
+  pointer-events: none;
 }

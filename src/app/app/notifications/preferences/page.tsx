@@ -3,7 +3,6 @@ import { privatePage } from "@/entrypoints/application";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { todayInBrazil } from "@/lib/brazil-date";
-import { NotificationTabs } from "@/modules/notifications/components/notification-tabs";
 import { PreferencesForm } from "@/modules/notifications/components/preferences-form";
 
 export default async function NotificationPreferencesPage() {
@@ -20,7 +19,6 @@ export default async function NotificationPreferencesPage() {
   );
   return (
     <>
-      <NotificationTabs current="preferences" />
       <PageHeader title={t("title")} description={t("intro")} />
       <Notice role="note" className="mb-3">
         {t("onlyInApp")}

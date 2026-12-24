@@ -20,6 +20,8 @@ import { Modal } from "./modal";
 import { RuleCard, RuleEditor, RuleImpact, type RuleAccount } from "./rules";
 import { StarterCategories } from "./starter-categories";
 import { SearchInput } from "@/components/ui/search-input";
+import { MotionList } from "@/components/ui/motion-list";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 
 const tabs = ["category", "tag", "rules"] as const;
 type Tab = (typeof tabs)[number];
@@ -147,6 +149,7 @@ export function Organization({
           tabIndex={0}
           className="mt-3"
         >
+          <SwitchMotion value={tab} order={tabs} />
           {tab === "rules" ? (
             <>
               {!visibleRules.length ? (
@@ -177,7 +180,7 @@ export function Organization({
                   }
                 />
               ) : (
-                <ul className="grid gap-3 md:grid-cols-2">
+                <MotionList of={query} className="grid gap-3 md:grid-cols-2">
                   {visibleRules.map((rule) => (
                     <RuleCard
                       key={rule.id}
@@ -192,7 +195,7 @@ export function Organization({
                       }}
                     />
                   ))}
-                </ul>
+                </MotionList>
               )}
             </>
           ) : (
@@ -240,7 +243,8 @@ export function Organization({
                   }
                 />
               ) : (
-                <ul
+                <MotionList
+                  of={`${tab} ${query}`}
                   className={cn(
                     "grid gap-3",
                     type === "tag"
@@ -302,7 +306,7 @@ export function Organization({
                       </li>
                     );
                   })}
-                </ul>
+                </MotionList>
               )}
             </>
           )}

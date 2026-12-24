@@ -15,6 +15,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { useFieldControl } from "./field";
 import { fieldControl, fieldPanel } from "./field-styles";
+import { LeaveBehind } from "./leave-behind";
 import { useFormDialog } from "./form-dialog-context";
 
 export interface SelectOption {
@@ -238,6 +239,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                   </SelectPrimitive.Item>
                 ))}
               </SelectPrimitive.Viewport>
+              <LeaveBehind />
               <SelectPrimitive.ScrollDownButton className="flex h-8 items-center justify-center bg-card text-muted-foreground">
                 <ChevronDown aria-hidden="true" className="size-4" />
               </SelectPrimitive.ScrollDownButton>

@@ -8,14 +8,12 @@ import {
   SkeletonSegmented,
   SkeletonPanel,
   SkeletonRows,
-  SkeletonPlanningTabs,
 } from "@/components/ui/page-skeleton";
 
 /** The timeline, which is what the page opens on; the calendar is a choice made from there. */
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonPlanningTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton className="w-36" />}

@@ -41,7 +41,7 @@ export function Meter({
       {!hidden && percent > 0 && (
         <div
           className={cn(
-            "motion-meter h-full min-w-1 rounded-full transition-[width] duration-500",
+            "motion-meter h-full min-w-1 rounded-full transition-[width] duration-(--motion-settle) ease-enter",
             fills[tone],
           )}
           style={{ width: `${percent}%` }}

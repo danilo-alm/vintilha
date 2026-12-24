@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { HelpPopover } from "@/components/ui/help-popover";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import { PeriodBar } from "@/components/ui/period-bar";
 import { cn } from "@/lib/utils";
 import { ShareMark, type ShareFill } from "./share-bar";
@@ -13,6 +14,7 @@ import { ShareMark, type ShareFill } from "./share-bar";
 export function Anchor({
   period,
   filter,
+  moment,
   className,
   bodyClassName,
   children,
@@ -21,6 +23,8 @@ export function Anchor({
   period?: ReactNode;
   /** What else narrows the figures, on the same line. */
   filter?: ReactNode;
+  /** The month of the figures: when it changes, they come in from its side. */
+  moment?: string;
   className?: string;
   /** Layout of the figures, under the period. */
   bodyClassName?: string;
@@ -44,6 +48,7 @@ export function Anchor({
           className={cn("p-4 sm:p-5", period && "pt-3 sm:pt-4", bodyClassName)}
         >
           {children}
+          {moment && <SwitchMotion value={moment} />}
         </div>
       )}
     </div>

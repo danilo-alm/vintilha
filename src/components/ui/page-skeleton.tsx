@@ -725,15 +725,3 @@ export function SkeletonFormPage({
     </PageSkeleton>
   );
 }
-
-const planningTabs = ["w-16", "w-16", "w-14", "w-12", "w-16"];
-
-/** `PlanningTabs`, the same on every planning page. */
-export function SkeletonPlanningTabs() {
-  return <SkeletonAreaNav widths={planningTabs} />;
-}
-
-/** The two tabs of notifications and of settings. */
-export function SkeletonTwoTabs() {
-  return <SkeletonAreaNav widths={["w-14", "w-20"]} />;
-}

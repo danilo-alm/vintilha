@@ -65,7 +65,7 @@ export function ShareBar({
               key={part.key}
               data-part={part.key}
               className={cn(
-                "h-full min-w-1 shrink",
+                "h-full min-w-1 shrink transition-[width] duration-(--motion-settle) ease-enter",
                 shareFills[part.fill],
                 part.planned && "share-planned",
               )}

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { areaList, areaScroller, areaStrip } from "./area-strip";
 import { AreaSwipe } from "./area-swipe";
 import { ScrollFade } from "./scroll-fade";
+import { LinkAsked, SelectionSlide } from "./selection-slide";
 
 const areaItem =
   "flex min-h-11 items-center justify-center gap-1.5 px-0.5 text-[13px] leading-4 font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-[26rem]:px-0 max-[24rem]:text-xs max-[22.4rem]:tracking-[-0.04em] lg:border-b-2 lg:border-transparent lg:px-3 pointer-fine:lg:min-h-9";
@@ -43,6 +44,9 @@ export function AreaNav({
   const strip = useRef<HTMLElement>(null);
   const index = items.findIndex((item) => item.current);
   const open = items[index]?.href;
+  // Pressed, with its page still coming: the bar goes there already.
+  const [asked, setAsked] = useState<string | null>(null);
+  const marked = items.findIndex((item) => item.href === asked);
   return (
     <nav
       ref={strip}
@@ -64,14 +68,20 @@ export function AreaNav({
                   )}
                 >
                   {name}
+                  <LinkAsked
+                    onChange={(on) =>
+                      setAsked((now) => (on ? href : now === href ? null : now))
+                    }
+                  />
                 </Link>
               </li>
             ))}
           </ul>
-          <AreaMark index={index} count={items.length} />
+          <AreaMark index={marked < 0 ? index : marked} count={items.length} />
         </div>
       </div>
       <ScrollFade selector="[data-area-scroller]" watch={open} />
+      <SelectionSlide selector="ul" name={label} />
       {open !== undefined && (
         <AreaSwipe
           strip={strip}
@@ -149,6 +159,7 @@ export function AreaTabs<Value extends string>({
         </div>
       </div>
       <ScrollFade selector="[data-area-scroller]" watch={value} />
+      <SelectionSlide selector="[role=tablist]" />
       <AreaSwipe
         strip={strip}
         items={items.map((item) => item.value)}

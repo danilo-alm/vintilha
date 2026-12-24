@@ -4,7 +4,6 @@ import {
   SkeletonLine,
   SkeletonButton,
   SkeletonHeader,
-  SkeletonAreaNav,
   SkeletonPanel,
   SkeletonTable,
   SkeletonLink,
@@ -14,7 +13,6 @@ import {
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonAreaNav widths={["w-14", "w-24", "w-24", "w-24"]} />
       <SkeletonHeader title="w-40" />
       <div className="space-y-3">
         <SkeletonPanel actions={<SkeletonButton className="w-28" />}>

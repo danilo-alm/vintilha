@@ -4,7 +4,6 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { usePlanningPage } from "@/lib/entity-selectors";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import { RecurrenceEditor } from "@/modules/planning/components/recurrence-editor";
 import { ActionButton } from "@/components/forms/action-button";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
@@ -44,6 +43,8 @@ import {
 import type { AgendaItem } from "@/modules/planning/application/planning";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import { MotionList } from "@/components/ui/motion-list";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 
 /** A row's action menu may open past the card's edge. */
 const menuRoom = "[&>*]:overflow-visible!";
@@ -232,7 +233,7 @@ export function AgendaPageClient({
         title={t("suggestions")}
         description={t("suggestionsNote")}
       >
-        <ul className="rows">
+        <MotionList className="rows">
           {suggestions.map((s) => (
             <li key={s.key} className="px-4 py-2.5">
               <p className="truncate text-[13px] font-medium" title={s.name}>
@@ -284,7 +285,7 @@ export function AgendaPageClient({
               </div>
             </li>
           ))}
-        </ul>
+        </MotionList>
       </Panel>
     ),
   ];
@@ -299,7 +300,7 @@ export function AgendaPageClient({
           {t("noRecurrences")}
         </p>
       ) : (
-        <ul className="rows">
+        <MotionList className="rows">
           {recurrences.map(({ recurrence: r, next }) => (
             <li key={r.id} className="px-4 py-2.5">
               <div className="flex items-baseline justify-between gap-x-3">
@@ -377,7 +378,7 @@ export function AgendaPageClient({
               </div>
             </li>
           ))}
-        </ul>
+        </MotionList>
       )}
     </Panel>
   );
@@ -404,7 +405,6 @@ export function AgendaPageClient({
   );
   return (
     <>
-      <PlanningTabs current="agenda" />
       <PageHeader
         title={t("nav_agenda")}
         description={t("agendaIntro")}
@@ -451,11 +451,14 @@ export function AgendaPageClient({
               >
                 {viewNav}
               </PeriodBar>
-              <AgendaCalendar
-                label={x("calendarLabel")}
-                weekdays={weekdays}
-                weeks={weeks}
-              />
+              <div>
+                <AgendaCalendar
+                  label={x("calendarLabel")}
+                  weekdays={weekdays}
+                  weeks={weeks}
+                />
+                <SwitchMotion value={month} />
+              </div>
               <ul className="flex flex-wrap gap-x-3 gap-y-1 row-line px-4 py-2 text-xs leading-4 text-muted-foreground">
                 {agendaCategories.map((category) => {
                   const { icon: Icon, text } = agendaStyle[category];
@@ -501,7 +504,7 @@ export function AgendaPageClient({
                     {x("dayEmpty")}
                   </p>
                 ) : (
-                  <ol className="rows">
+                  <MotionList as="ol" of={selectedDay} className="rows">
                     {selectedItems.map((item) => (
                       <AgendaRow
                         key={`${item.type}-${item.refId}-${item.date}`}
@@ -509,7 +512,7 @@ export function AgendaPageClient({
                         debitOnly={item.date !== selectedDay}
                       />
                     ))}
-                  </ol>
+                  </MotionList>
                 )}
               </div>
             </Panel>
@@ -582,14 +585,18 @@ export function AgendaPageClient({
                 description={t("agendaEmptyNote")}
               />
             ) : (
-              <ol className="rows">
+              <MotionList
+                as="ol"
+                of={`${agenda.from} ${agenda.to}`}
+                className="rows"
+              >
                 {agenda.items.map((item) => (
                   <AgendaRow
                     key={`${item.type}-${item.refId}-${item.date}`}
                     {...rowProps(item)}
                   />
                 ))}
-              </ol>
+              </MotionList>
             )}
           </Card>
           <div className="min-w-0 space-y-3">

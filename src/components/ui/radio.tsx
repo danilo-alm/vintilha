@@ -21,7 +21,7 @@ function RadioDot({
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 m-auto hidden size-1.5 rounded-full bg-primary-foreground peer-checked:block forced-colors:bg-[CanvasText]"
+        className="pointer-events-none absolute inset-0 m-auto size-1.5 scale-0 rounded-full bg-primary-foreground transition-transform duration-(--motion-feedback) ease-enter peer-checked:scale-100 forced-colors:bg-[CanvasText]"
       />
     </span>
   );

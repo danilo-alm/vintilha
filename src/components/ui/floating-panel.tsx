@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { fieldPanel } from "./field-styles";
+import { LeaveBehind } from "./leave-behind";
 
 const margin = 12;
 const gap = 4;
@@ -178,6 +179,7 @@ export function FloatingPanel({
       )}
     >
       {children}
+      <LeaveBehind />
     </div>,
     anchor.closest("dialog") ?? document.body,
   );

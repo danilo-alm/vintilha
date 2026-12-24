@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { AreaPreviews } from "@/components/ui/area-swipe";
+import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import Agenda from "./agenda/loading";
 import Budgets from "./budgets/loading";
 import Goals from "./goals/loading";
 import Overview from "./loading";
 import Projection from "./projection/loading";
 
-/** What each page of the area shows while a finger brings it in. */
+/** The strip stays while its pages change; each one also has what a finger shows of it coming in. */
 export default function PlanningLayout({ children }: { children: ReactNode }) {
   return (
     <AreaPreviews
@@ -18,6 +19,7 @@ export default function PlanningLayout({ children }: { children: ReactNode }) {
         "/app/planning/projection": <Projection />,
       }}
     >
+      <PlanningTabs />
       {children}
     </AreaPreviews>
   );

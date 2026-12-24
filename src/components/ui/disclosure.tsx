@@ -51,12 +51,7 @@ export function Disclosure({
           <span className="ms-auto flex items-center gap-2 ps-2">{meta}</span>
         )}
       </summary>
-      <div
-        className={cn(
-          "motion-disclosure-body",
-          variant === "card" ? "px-4 pt-1 pb-4" : "pt-1",
-        )}
-      >
+      <div className={cn(variant === "card" ? "px-4 pt-1 pb-4" : "pt-1")}>
         {children}
       </div>
     </details>

@@ -1,5 +1,6 @@
 import {
   colors,
+  motion,
   nightColors,
   pageColors,
   radii,
@@ -49,6 +50,24 @@ ${names.map((name) => `  --color-${name}: var(--${name});`).join("\n")}
 @theme {
 ${Object.entries(radii)
   .map(([name, value]) => `  --radius-${name}: ${value}px;`)
+  .join("\n")}
+  --default-transition-duration: var(--motion-feedback);
+}
+
+:root {
+${Object.entries(motion.durations)
+  .map(([name, value]) => `  --motion-${name}: ${value}ms;`)
+  .join("\n")}
+${Object.entries(motion.distances)
+  .map(([name, value]) => `  --motion-distance-${name}: ${value}px;`)
+  .join("\n")}
+}
+
+@theme static {
+${Object.entries(motion.curves)
+  .map(
+    ([name, points]) => `  --ease-${name}: cubic-bezier(${points.join(", ")});`,
+  )
   .join("\n")}
 }
 `;

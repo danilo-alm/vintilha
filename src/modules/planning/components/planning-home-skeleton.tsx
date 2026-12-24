@@ -6,13 +6,11 @@ import {
   SkeletonLine,
   SkeletonHeader,
   SkeletonAnchor,
-  SkeletonPlanningTabs,
 } from "@/components/ui/page-skeleton";
 
 export function PlanningHomeSkeleton() {
   return (
     <PageSkeleton>
-      <SkeletonPlanningTabs />
       <SkeletonHeader title="w-40" />
       <SkeletonAnchor lines={2} />
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">

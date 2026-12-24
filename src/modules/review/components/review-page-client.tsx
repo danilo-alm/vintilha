@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { FilterNav } from "@/components/ui/filter-nav";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/panel";
+import { MotionList } from "@/components/ui/motion-list";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import { useReviewPage } from "@/lib/entity-selectors";
 import type { ReviewItem } from "@/modules/review/application/review";
 import {
@@ -138,42 +140,52 @@ export function ReviewPageClient({
               }
             />
           ) : (
-            groups.map(({ kind, total: count, items: list }) => {
-              return (
-                <Section
-                  key={kind}
-                  className="mt-5"
-                  title={t(`group_${kind}`, { count })}
-                  description={t(`note_${kind}`)}
-                  actions={
-                    !type && count > size ? (
-                      <Button asChild variant="ghost" size="sm">
-                        <Link href={`/app/review?type=${kind}`} scroll={false}>
-                          {t("showAllOfType", { count })}
-                        </Link>
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  <ul
-                    className={cn(
-                      "grid gap-3",
-                      list.length > 1 && "lg:grid-cols-2",
-                    )}
+            <div>
+              <SwitchMotion
+                value={type ?? ""}
+                order={["", ...filters.map(({ kind }) => kind)]}
+              />
+              {groups.map(({ kind, total: count, items: list }) => {
+                return (
+                  <Section
+                    key={kind}
+                    className="mt-5"
+                    title={t(`group_${kind}`, { count })}
+                    description={t(`note_${kind}`)}
+                    actions={
+                      !type && count > size ? (
+                        <Button asChild variant="ghost" size="sm">
+                          <Link
+                            href={`/app/review?type=${kind}`}
+                            scroll={false}
+                          >
+                            {t("showAllOfType", { count })}
+                          </Link>
+                        </Button>
+                      ) : undefined
+                    }
                   >
-                    {list.map(card)}
-                  </ul>
-                  {type && count > size && (
-                    <p className="mt-3 text-xs leading-4 text-muted-foreground">
-                      {t("showingSome", {
-                        shown: size,
-                        total: count,
-                      })}
-                    </p>
-                  )}
-                </Section>
-              );
-            })
+                    <MotionList
+                      of={type ?? ""}
+                      className={cn(
+                        "grid gap-3",
+                        list.length > 1 && "lg:grid-cols-2",
+                      )}
+                    >
+                      {list.map(card)}
+                    </MotionList>
+                    {type && count > size && (
+                      <p className="mt-3 text-xs leading-4 text-muted-foreground">
+                        {t("showingSome", {
+                          shown: size,
+                          total: count,
+                        })}
+                      </p>
+                    )}
+                  </Section>
+                );
+              })}
+            </div>
           )}
         </>
       )}

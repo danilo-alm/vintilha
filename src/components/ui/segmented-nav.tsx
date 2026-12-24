@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { IconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { ScrollFade } from "./scroll-fade";
+import { LinkAsked, SelectionSlide } from "./selection-slide";
 
 /**
  * Level 2, the view: another way of seeing the same list, or a part of it. It goes in the title
@@ -33,7 +34,7 @@ export function SegmentedNav({
       data-control="view"
       className={cn("max-w-full min-w-0", className)}
     >
-      <ul className="scroll-fade flex w-fit max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-control bg-subtle p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul className="scroll-fade relative isolate flex w-fit max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-control bg-subtle p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map(({ href, label: name, current, icon: Icon }) => (
           <li key={href} className="shrink-0">
             <Link
@@ -49,6 +50,7 @@ export function SegmentedNav({
               ) : (
                 name
               )}
+              <LinkAsked />
             </Link>
           </li>
         ))}
@@ -57,6 +59,7 @@ export function SegmentedNav({
         selector="ul"
         watch={items.find((item) => item.current)?.href}
       />
+      <SelectionSlide selector="ul" name={label} />
     </nav>
   );
 }

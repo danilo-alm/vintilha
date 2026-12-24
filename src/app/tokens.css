@@ -576,4 +576,23 @@
   --radius-xl: 14px;
   --radius-2xl: 20px;
   --radius-control: 9999px;
+  --default-transition-duration: var(--motion-feedback);
+}
+
+:root {
+  --motion-press: 120ms;
+  --motion-feedback: 160ms;
+  --motion-exit: 180ms;
+  --motion-move: 280ms;
+  --motion-enter: 300ms;
+  --motion-draw: 340ms;
+  --motion-settle: 500ms;
+  --motion-distance-enter: 16px;
+  --motion-distance-switch: 16px;
+}
+
+@theme static {
+  --ease-move: cubic-bezier(0.3, 0, 0.1, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }

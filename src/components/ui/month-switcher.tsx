@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { switchKeyframes } from "@/lib/motion";
+import { useChangeMotion } from "@/lib/use-change-motion";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { MonthPanel } from "./calendar-panel";
@@ -85,6 +87,11 @@ export function MonthSwitcher({
     href?.(value) ?? queryHref(value, basePath, searchParams, param);
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
+  const label = useChangeMotion<HTMLTimeElement, string>(
+    month,
+    (before) => switchKeyframes(month > before ? 1 : -1),
+    "enter",
+  );
   const close = () => {
     setOpen(false);
     trigger.current?.focus();
@@ -130,6 +137,7 @@ export function MonthSwitcher({
         className="flex min-h-11 min-w-0 items-center gap-1 rounded-control px-2 text-[13px] leading-5 font-semibold text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
       >
         <time
+          ref={label}
           dateTime={month}
           aria-current="date"
           className="block truncate first-letter:uppercase"
@@ -139,7 +147,10 @@ export function MonthSwitcher({
         </time>
         <ChevronDown
           aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground"
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            open && "rotate-180",
+          )}
         />
       </button>
       <span id={`${id}-hint`} hidden>

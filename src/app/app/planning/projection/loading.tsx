@@ -6,13 +6,11 @@ import {
   SkeletonPanel,
   SkeletonSection,
   SkeletonRows,
-  SkeletonPlanningTabs,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonPlanningTabs />
       <SkeletonHeader title="w-40" />
       <SkeletonAnchor lines={4} />
       <SkeletonPanel className="mt-3" flush>

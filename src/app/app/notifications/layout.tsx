@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { AreaPreviews } from "@/components/ui/area-swipe";
+import { NotificationTabs } from "@/modules/notifications/components/notification-tabs";
 import Center from "./loading";
 import Preferences from "./preferences/loading";
 
-/** What each page of the area shows while a finger brings it in. */
+/** The strip stays while its pages change; each one also has what a finger shows of it coming in. */
 export default function NotificationsLayout({
   children,
 }: {
@@ -16,6 +17,7 @@ export default function NotificationsLayout({
         "/app/notifications/preferences": <Preferences />,
       }}
     >
+      <NotificationTabs />
       {children}
     </AreaPreviews>
   );

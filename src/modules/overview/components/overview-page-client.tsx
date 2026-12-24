@@ -20,6 +20,7 @@ import { daysInMonth } from "@/modules/cards/domain/card";
 import { FreeFigure } from "@/modules/planning/components/free-figure";
 import { PositionFigure } from "@/modules/investments/components/position-figure";
 import { Anchor } from "@/components/financial/anchor";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import {
   AgendaBlock,
   BudgetBlock,
@@ -195,6 +196,7 @@ export function OverviewPageClient({
     <>
       {header}
       <Anchor
+        moment={data.month}
         period={
           <MonthSwitcher
             month={data.month}
@@ -308,6 +310,10 @@ export function OverviewPageClient({
         ]}
       />
       <div className="mt-2 grid gap-3 lg:mt-3 lg:grid-cols-2">
+        <SwitchMotion
+          value={detail}
+          order={["monthly", "netWorth", "categories", "merchants"]}
+        />
         <Panel
           className={shownIn("monthly")}
           title={t("monthlyTitle")}

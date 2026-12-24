@@ -1,5 +1,6 @@
 import type { ChangeEventHandler, ComponentProps, ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
+import { SelectionSlide } from "./selection-slide";
 
 export type SegmentedOption<Value extends string = string> = {
   value: Value;
@@ -52,7 +53,7 @@ export function SegmentedControl<Value extends string = string>({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn(
-        "max-w-full flex-wrap gap-0.5 rounded-control bg-subtle p-0.5",
+        "relative isolate max-w-full flex-wrap gap-0.5 rounded-control bg-subtle p-0.5",
         fill ? "grid auto-cols-fr grid-flow-col" : "flex w-fit",
         className,
       )}
@@ -84,6 +85,7 @@ export function SegmentedControl<Value extends string = string>({
           {option.label}
         </label>
       ))}
+      <SelectionSlide />
     </div>
   );
 }

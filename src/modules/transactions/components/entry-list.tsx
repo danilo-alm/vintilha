@@ -23,6 +23,7 @@ import { useGradualList } from "@/lib/use-gradual-list";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconTile } from "@/components/ui/icon-tile";
+import { MotionList } from "@/components/ui/motion-list";
 import { LabelIcon } from "./label-icon";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -122,7 +123,10 @@ export function EntryList({
     );
   const list = (
     <Card className="overflow-hidden">
-      <ul className="rows [--row-inset:0.75rem] sm:[--row-inset:1rem]">
+      <MotionList
+        of={detailQuery}
+        className="rows [--row-inset:0.75rem] sm:[--row-inset:1rem]"
+      >
         {shown.map((entry) => {
           const shownLegs = legs.filter((leg) => leg.entryId === entry.id);
           const itemLegs = shownLegs.length ? shownLegs : entryLegs(entry);
@@ -394,7 +398,7 @@ export function EntryList({
             </li>
           );
         })}
-      </ul>
+      </MotionList>
     </Card>
   );
   return left > 0 ? (

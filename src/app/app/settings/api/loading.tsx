@@ -8,14 +8,12 @@ import {
   SkeletonTile,
   SkeletonHeader,
   SkeletonPanel,
-  SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonTwoTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton className="w-32" />}

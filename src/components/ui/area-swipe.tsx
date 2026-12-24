@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -17,6 +18,7 @@ import {
   swipeOffset,
   swipeTarget,
 } from "@/lib/area-swipe";
+import { alreadyMoved } from "@/lib/motion";
 
 const Previews = createContext<Record<string, ReactNode>>({});
 
@@ -99,7 +101,11 @@ export function AreaSwipe({
     place.current = { items, current, onOpen, onNear };
   });
 
-  // The same component may stay from one page to the next (`current` changes) or leave with its page.
+  // Before the paint, or the new page would show for a moment where the finger left the old one.
+  const reset = useRef<() => void>(undefined);
+  useLayoutEffect(() => () => reset.current?.(), [current]);
+
+  // The strip stays from one page to the next (`current` changes) or leaves with its page.
   useEffect(() => {
     const nav = strip.current;
     const main = nav?.closest<HTMLElement>("main");
@@ -129,6 +135,8 @@ export function AreaSwipe({
     };
     const clear = () => {
       window.clearTimeout(timer);
+      // The page came in with the finger: it does not enter again.
+      if (leaving) alreadyMoved();
       main.removeAttribute("data-swiping");
       nav.removeAttribute("data-swiping");
       main.style.removeProperty("--swipe");
@@ -245,6 +253,7 @@ export function AreaSwipe({
     const onSubmit = (event: Event) =>
       unsaved.delete(event.target as HTMLFormElement);
 
+    reset.current = clear;
     // On the document: a short page ends before the screen does, and the finger may be below it.
     document.addEventListener("touchstart", onStart, { passive: true });
     document.addEventListener("touchmove", onMove, { passive: false });

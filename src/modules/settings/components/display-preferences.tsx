@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { flushSync } from "react-dom";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { saveLocale } from "@/app/actions";
 import { Field } from "@/components/ui/field";
@@ -14,6 +15,7 @@ import {
   setContrast,
   useContrast,
 } from "@/lib/contrast";
+import { crossfade } from "@/lib/motion";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** Portalled selects keep the other preferences visible when a choice opens inside the card. */
@@ -64,7 +66,9 @@ export function DisplayPreferences() {
               icon: <Moon className="size-4" />,
             },
           ]}
-          onValueChange={setTheme}
+          onValueChange={(next) =>
+            crossfade(() => flushSync(() => setTheme(next)))
+          }
         />
       </Field>
       <Field label={t("contrast")}>
@@ -81,7 +85,7 @@ export function DisplayPreferences() {
           })}
           onValueChange={(value) => {
             const choice = contrastChoices.find((item) => item === value);
-            if (choice) setContrast(choice);
+            if (choice) crossfade(() => setContrast(choice));
           }}
         />
       </Field>

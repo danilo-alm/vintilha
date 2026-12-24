@@ -1,13 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AreaNav } from "@/components/ui/area-nav";
 
-export function NotificationTabs({
-  current,
-}: {
-  current: "center" | "preferences";
-}) {
+export function NotificationTabs() {
+  const pathname = usePathname();
   const t = useTranslations("Notifications");
   return (
     <AreaNav
@@ -16,12 +14,12 @@ export function NotificationTabs({
         {
           href: "/app/notifications",
           label: t("tabCenter"),
-          current: current === "center",
+          current: pathname === "/app/notifications",
         },
         {
           href: "/app/notifications/preferences",
           label: t("tabPreferences"),
-          current: current === "preferences",
+          current: pathname === "/app/notifications/preferences",
         },
       ]}
     />

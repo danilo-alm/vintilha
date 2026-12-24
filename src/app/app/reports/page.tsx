@@ -13,7 +13,6 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { AreaNav } from "@/components/ui/area-nav";
 import { Select } from "@/components/ui/select";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import Link from "next/link";
@@ -36,10 +35,9 @@ import { ReportDocumentView } from "@/modules/reports/components/report-document
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
+import { reportTab } from "@/modules/reports/components/report-tab";
 import { closingDrift } from "@/modules/reports/read-models/closings";
 
-const tabs = ["build", "versions", "closing", "schedules"] as const;
-type Tab = (typeof tabs)[number];
 const asList = (value: string | string[] | undefined) =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
 
@@ -54,9 +52,7 @@ export default async function ReportsPage({
   const flow = await getTranslations("LedgerFlow");
   const format = await getFormatter();
   const input = await searchParams;
-  const tab: Tab = tabs.includes(input.tab as Tab)
-    ? (input.tab as Tab)
-    : "build";
+  const tab = reportTab(input.tab);
   const typeOptions = reportTypes.map((value) => ({
     value,
     label: r(`type_${value}`),
@@ -385,14 +381,6 @@ export default async function ReportsPage({
   }
   return (
     <>
-      <AreaNav
-        label={t("title")}
-        items={tabs.map((item) => ({
-          href: item === "build" ? "/app/reports" : `/app/reports?tab=${item}`,
-          label: t(`tab_${item}`),
-          current: tab === item,
-        }))}
-      />
       <PageHeader title={t("title")} description={t("intro")} />
       {tab === "build" && <h2 className="sr-only">{t("tab_build")}</h2>}
       {body}

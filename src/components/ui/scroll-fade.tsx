@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { motionAllowed } from "@/lib/motion";
 
 /**
  * Marks which edges of a horizontal scroller have more content, so `.scroll-fade` fades there
@@ -18,7 +19,13 @@ export function ScrollFade({
 }) {
   const marker = useRef<HTMLSpanElement>(null);
   const pathname = usePathname();
+  const seen = useRef(false);
   useEffect(() => {
+    // The strip stays while its page changes: from then on it glides to the new item.
+    const id = requestAnimationFrame(() => (seen.current = true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useLayoutEffect(() => {
     const parent = marker.current?.parentElement;
     const scroller = selector ? parent?.querySelector(selector) : parent;
     if (!scroller) return;
@@ -26,8 +33,14 @@ export function ScrollFade({
       if (!element || scroller.scrollWidth <= scroller.clientWidth) return;
       const item = element.getBoundingClientRect();
       const box = scroller.getBoundingClientRect();
-      scroller.scrollLeft +=
-        item.left - box.left - (box.width - item.width) / 2;
+      const left =
+        scroller.scrollLeft +
+        item.left -
+        box.left -
+        (box.width - item.width) / 2;
+      if (seen.current && motionAllowed())
+        scroller.scrollTo({ left, behavior: "smooth" });
+      else scroller.scrollLeft = left;
     };
     center(scroller.querySelector("[aria-current=page], [aria-selected=true]"));
     // Browsers do not always reveal the focused item here. Only for the keyboard: moving the strip

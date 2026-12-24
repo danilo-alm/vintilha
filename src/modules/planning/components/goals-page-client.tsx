@@ -17,7 +17,6 @@ import { Masked, Meter } from "@/components/ui/meter";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import {
   GoalContribution,
   GoalEditor,
@@ -69,7 +68,6 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
   } as const;
   return (
     <>
-      <PlanningTabs current="goals" />
       <PageHeader
         title={t("nav_goals")}
         description={t("goalsIntro")}

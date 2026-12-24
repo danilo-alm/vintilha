@@ -15,7 +15,6 @@ import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { BudgetBar, BudgetLeftShort } from "./budget-bar";
 import { FreeFigure } from "./free-figure";
 import { PlanningHomeSkeleton } from "./planning-home-skeleton";
-import { PlanningTabs } from "./planning-tabs";
 
 export function PlanningHomeClient() {
   const t = useTranslations("Planning");
@@ -24,7 +23,6 @@ export function PlanningHomeClient() {
   if (query.error)
     return (
       <>
-        <PlanningTabs current="" />
         <PageHeader title={t("title")} description={t("intro")} />
         <Notice tone="danger" role="alert">
           {t("loadError")}{" "}
@@ -53,7 +51,6 @@ export function PlanningHomeClient() {
   );
   return (
     <>
-      <PlanningTabs current="" />
       <PageHeader title={t("title")} description={t("intro")} />
       <Anchor>
         {free ? (

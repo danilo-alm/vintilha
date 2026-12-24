@@ -12,6 +12,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { flushSync } from "react-dom";
 import {
   contrastChoices,
   contrastIcons,
@@ -20,8 +21,6 @@ import {
   useContrast,
 } from "@/lib/contrast";
 import {
-  Eye,
-  EyeOff,
   Globe,
   LoaderCircle,
   LogOut,
@@ -37,6 +36,8 @@ import {
 import { NotificationsIcon, type IconComponent } from "@/components/icons";
 import { saveLocale } from "@/app/actions";
 import { Toaster } from "@/components/ui/toaster";
+import { EyeIcon } from "@/components/ui/eye-icon";
+import { SelectionSlide } from "@/components/ui/selection-slide";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import {
@@ -47,6 +48,8 @@ import {
   MenuSeparator,
 } from "@/components/ui/dropdown";
 import { useExitAnimation } from "@/lib/use-exit-animation";
+import { crossfade } from "@/lib/motion";
+import { useChangeMotion } from "@/lib/use-change-motion";
 import { useHydrated } from "@/lib/use-hydrated";
 import { clearPrivateQueryCache } from "@/lib/private-query-client";
 import { cn } from "@/lib/utils";
@@ -81,7 +84,7 @@ const iconButton =
 
 /** One destination of the bottom bar: the whole cell is the target. */
 const barItem =
-  "relative flex h-14 flex-col items-center min-w-11 justify-center gap-0.5 px-1 text-xs max-[22.5rem]:px-0 leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:text-primary aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-1 aria-[current=page]:before:-top-px aria-[current=page]:before:h-0.5 aria-[current=page]:before:bg-primary";
+  "relative flex h-14 flex-col items-center min-w-11 justify-center gap-0.5 px-1 text-xs max-[22.5rem]:px-0 leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-[linear-gradient(var(--primary),var(--primary))] aria-[current=page]:bg-[length:calc(100%-0.5rem)_2px] aria-[current=page]:bg-top aria-[current=page]:bg-no-repeat aria-[current=page]:text-primary";
 
 /** Child of a Link: swaps its icon for a spinner while that navigation is pending. */
 function NavIcon({
@@ -95,6 +98,7 @@ function NavIcon({
   return pending ? (
     <LoaderCircle
       aria-hidden="true"
+      data-asked=""
       className={cn(size, "animate-spin motion-reduce:animate-none")}
     />
   ) : (
@@ -116,11 +120,7 @@ export function PrivacyToggle() {
       onClick={() => setHidden((value) => !value)}
       className={cn(iconButton, hidden && "bg-primary-soft text-primary")}
     >
-      {hidden ? (
-        <EyeOff aria-hidden="true" className="size-[18px]" />
-      ) : (
-        <Eye aria-hidden="true" className="size-[18px]" />
-      )}
+      <EyeIcon crossed={hidden} className="size-[18px]" />
     </button>
   );
 }
@@ -211,8 +211,8 @@ export function ThemeMenu() {
                 checked={current === value}
                 icon={<Option className="size-4" />}
                 onSelect={() => {
-                  setTheme(value);
                   close();
+                  crossfade(() => flushSync(() => setTheme(value)));
                 }}
               >
                 {label}
@@ -230,8 +230,8 @@ export function ThemeMenu() {
                   checked={contrast === value}
                   icon={<Option className="size-4" />}
                   onSelect={() => {
-                    setContrast(value);
                     close();
+                    crossfade(() => setContrast(value));
                   }}
                 >
                   {t(contrastLabels[value])}
@@ -348,6 +348,14 @@ function NotificationsBell({
   const t = useTranslations("TopBar");
   const label =
     count === null ? t("notifications") : t("notificationsUnread", { count });
+  const badge = useChangeMotion<HTMLSpanElement, number | null>(
+    count,
+    (previous) =>
+      (count ?? 0) > (previous ?? 0)
+        ? [{ transform: "scale(0.5)" }, { transform: "none" }]
+        : null,
+    "enter",
+  );
   return (
     <Link
       href={href}
@@ -363,6 +371,7 @@ function NotificationsBell({
       <NotificationsIcon aria-hidden="true" className="size-5" />
       {count !== null && count > 0 && (
         <span
+          ref={badge}
           aria-hidden="true"
           className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[0.6875rem] leading-none font-semibold text-card tabular-nums pointer-fine:end-0 pointer-fine:top-0"
         >
@@ -678,7 +687,7 @@ export function AppShell({
           aria-label={t("navigation")}
           className="module-navigation-scroll flex-1 overflow-y-auto px-3 pt-1 pb-4"
         >
-          <div className="space-y-4">
+          <div data-sections="" className="relative isolate space-y-4">
             {sectionsOf(navigation).map((section, index) => (
               <div key={section.title ?? index}>
                 {section.title && (
@@ -720,6 +729,7 @@ export function AppShell({
               </div>
             ))}
           </div>
+          <SelectionSlide selector="[data-sections]" />
         </nav>
       </aside>
       <div className="min-w-0">
@@ -768,7 +778,7 @@ export function AppShell({
             data-bottom-navigation=""
             className="night fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-background px-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
           >
-            <ul className="mx-auto flex h-14 max-w-xl">
+            <ul className="relative isolate mx-auto -mt-px flex h-14 max-w-xl">
               {tabs.map((item) => (
                 <li key={item.href} className="min-w-0 grow">
                   <Link
@@ -783,6 +793,7 @@ export function AppShell({
               ))}
               <li className="min-w-0 grow">{drawer}</li>
             </ul>
+            <SelectionSlide selector="ul" />
           </nav>
         )}
         <Toaster />

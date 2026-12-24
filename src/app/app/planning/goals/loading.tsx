@@ -6,13 +6,11 @@ import {
   SkeletonHeader,
   SkeletonAnchor,
   SkeletonCollectionGrid,
-  SkeletonPlanningTabs,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonPlanningTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton className="w-28" />}

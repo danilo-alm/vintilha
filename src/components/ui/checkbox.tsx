@@ -31,7 +31,7 @@ export function Checkbox({
       <Check
         aria-hidden="true"
         strokeWidth={3}
-        className="pointer-events-none absolute inset-0 m-auto hidden size-3 text-primary-foreground peer-checked:block peer-disabled:opacity-50 forced-colors:text-[CanvasText]"
+        className="pointer-events-none absolute inset-0 choice-check m-auto size-3 text-primary-foreground peer-checked:peer-disabled:opacity-50 forced-colors:text-[CanvasText]"
       />
     </span>
   );

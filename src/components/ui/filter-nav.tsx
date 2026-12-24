@@ -39,7 +39,13 @@ export function FilterNav({
                   : "border-divider bg-card text-foreground hover:bg-subtle",
               )}
             >
-              {current && <Check aria-hidden="true" className="size-3.5" />}
+              <Check
+                aria-hidden="true"
+                className={cn(
+                  "h-3.5 shrink-0 transition-[width,margin,opacity] duration-(--motion-move) ease-move",
+                  current ? "w-3.5" : "-me-1.5 w-0 opacity-0",
+                )}
+              />
               {name}
             </Link>
           </li>

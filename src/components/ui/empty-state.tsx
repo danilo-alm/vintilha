@@ -28,7 +28,12 @@ export function EmptyState({
         className,
       )}
     >
-      <IconTile icon={icon} tone={tone} size="lg" />
+      <IconTile
+        icon={icon}
+        tone={tone}
+        size="lg"
+        className={tone === "success" ? "motion-pop" : undefined}
+      />
       <Heading className="mt-1 text-sm font-semibold">{title}</Heading>
       {description && (
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">

@@ -151,7 +151,7 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 
 | Nível   | O que é                                                                                  | Componente                                                                | Lugar                                                                                           |
 | ------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Área    | Páginas de uma área (Planejamento, Relatórios, Configurações, Notificações, Organização) | `AreaNav`; `AreaTabs` quando as partes não têm endereço. No celular, [desliza](#deslizar-entre-áreas-d-62) | Primeiro elemento da página, antes do `PageHeader`. No celular continua a faixa noturna do topo |
+| Área    | Páginas de uma área (Planejamento, Relatórios, Configurações, Notificações, Organização) | `AreaNav`; `AreaTabs` quando as partes não têm endereço. No celular, [desliza](#deslizar-entre-áreas-d-62) | No `layout.tsx` da área, antes da página ([movimento](#movimento-d-65)). No celular continua a faixa noturna do topo |
 | Período | O mês a que os números respondem                                                         | `MonthSwitcher`                                                           | Cabeçalho do bloco que ele filtra: `period` do `Anchor`, ou `PeriodBar` em um card              |
 | Visão   | Outra forma ou parte da mesma lista                                                      | `SegmentedNav`                                                            | Na linha do título da lista (`actions` de `Section`); `iconsOnly` dentro de `PeriodBar`         |
 | Filtro  | O que estreita o bloco                                                                   | `MultiSelect` com `compact` e `onCommit`; `FilterNav` para o tipo de item (Revisão); formulário longo fica recolhido | À direita do período, abaixo do título ou recolhido no cabeçalho do conteúdo                                     |
@@ -174,7 +174,33 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 
 Toda rota sob `/app` possui `loading.tsx` próprio com `page-skeleton`. Uma rota nova precisa do seu skeleton.
 
-Diálogos, drawers e pop-ups usam `DialogSurface`, `HelpPopover` ou `useExitAnimation` conforme o componente. Modais usam `.modal-backdrop`. Movimentos são breves, limitados a opacidade/transformação e respeitam `prefers-reduced-motion`; valores monetários não são animados. Foco programático mantém o anúncio acessível sem parecer seleção por teclado.
+Diálogos, drawers e pop-ups usam `DialogSurface`, `HelpPopover` ou `useExitAnimation` conforme o componente. Modais usam `.modal-backdrop`. Foco programático mantém o anúncio acessível sem parecer seleção por teclado.
+
+### Movimento (D-65)
+
+O movimento responde a uma ação e mostra de onde algo veio, para onde foi ou o que mudou. Tem de ser notado, sem quique e sem enfeite que se repete. Mudança de estado seca é defeito.
+
+Durações, curvas e distâncias ficam em `motion`, em `src/design/tokens.ts`, com nomes por função (`press`, `feedback`, `exit`, `move`, `enter`, `draw`, `settle`), e servem ao React Native. A web lê `--motion-*` e `ease-*`; não escreva milissegundos na folha nem no componente.
+
+| O que acontece | O que usar |
+| --- | --- |
+| A seleção passa de uma opção a outra | `SelectionSlide` (`src/lib/slide-selection.ts`), já dentro de `SegmentedNav`, `SegmentedControl`, `AreaNav`, `AreaTabs`, menu lateral e barra inferior |
+| Um conteúdo toma o lugar de outro (mês, aba, visão) | `SwitchMotion` dentro do que muda, ou `moment` no `Anchor`: entra do lado da nova opção |
+| Um item entra, sai ou volta à lista | `MotionList` no lugar de `<ul>`/`<ol>` |
+| Algo se abre e se fecha | classe `motion-*` com `data-state="closing"` e `useExitAnimation`; sem estado de saída próprio, `LeaveBehind` dentro do painel |
+| Um elemento presente muda de valor | `useChangeMotion`; não roda quando ele aparece |
+| `<details>` | nada: a folha já desenrola e recolhe todos |
+| Olho de ocultar e mostrar | `EyeIcon` |
+
+- O estado final já está na página quando o movimento começa. Nada espera por ele: nem clique, nem foco, nem leitor de tela. A cópia que só existe para sair é `inert`, `aria-hidden` e sem `id`.
+- **Valor em dinheiro nunca conta nem mostra número intermediário.** O conteúdo novo entra inteiro.
+- **Ocultar valores é imediato**: só o traço do olho se desenha. `markReveal` também retira as cópias que ainda saíam com valor e interrompe a troca de tema, que é uma imagem da página. Só a volta dos valores tem movimento. Cópia nova que possa conter valor leva `data-ghost`.
+- Movimento feito em JavaScript passa por `play` (`src/lib/motion.ts`), que não faz nada com movimento reduzido. Na folha, a regra global de `prefers-reduced-motion` não alcança `::details-content` nem `::view-transition`: esses pedem a própria condição.
+- Prefira opacidade e transformação. Exceções, porque o tamanho é o que muda: largura da seleção e das barras, altura do `<details>`.
+- A faixa de área fica no `layout.tsx` da área, fora das páginas, para permanecer na tela e deslizar. O esqueleto da página não a repete. `Organização` é a exceção: suas partes não têm endereço.
+- Troca vinda do dedo (D-62) não anima outra vez (`alreadyMoved`).
+- Nos gráficos só as marcas aparecem gradualmente; os eixos estão inteiros desde o primeiro quadro.
+- Teste do que depende do navegador: `tests/e2e/motion.test.ts`, com `reducedMotion: "no-preference"`. Os outros E2E usam movimento reduzido.
 
 ## Responsividade e acessibilidade
 

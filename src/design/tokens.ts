@@ -292,5 +292,40 @@ export const typography = {
   },
 };
 
+/**
+ * Movement answers an action: it shows where something came from, where it went or what changed.
+ * Names say the job. `durations` are milliseconds and `curves` are cubic-bezier points, which React
+ * Native takes as they are (`Easing.bezier`). The web reads them as `--motion-*` and `ease-*`.
+ */
+export const motion = {
+  durations: {
+    /** A button giving way under the finger. */
+    press: 120,
+    /** Color and small icons. */
+    feedback: 160,
+    /** What leaves goes faster than what arrives. */
+    exit: 180,
+    /** Something already on the page going to another place. */
+    move: 280,
+    /** Something new arriving. */
+    enter: 300,
+    /** A line that draws itself. */
+    draw: 340,
+    /** A bar reaching its size. */
+    settle: 500,
+  },
+  curves: {
+    move: [0.3, 0, 0.1, 1],
+    enter: [0.16, 1, 0.3, 1],
+    exit: [0.4, 0, 1, 1],
+  },
+  /** Pixels travelled by what comes in, and by content that takes the place of another. */
+  distances: { enter: 16, switch: 16 },
+} as const satisfies {
+  durations: Record<string, number>;
+  curves: Record<string, readonly [number, number, number, number]>;
+  distances: Record<string, number>;
+};
+
 /** Smallest target, in pixels, for a finger and for a mouse. */
 export const targets = { touch: 44, pointer: 32 };

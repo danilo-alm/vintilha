@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
-import { Eye, EyeOff } from "lucide-react";
+import { EyeIcon } from "./eye-icon";
 import { fieldAdornmentButton } from "./field-styles";
 import { Input } from "./input";
 
@@ -27,7 +27,7 @@ export function PasswordInput(props: PasswordInputProps) {
           aria-pressed={visible}
           onClick={() => setVisible((current) => !current)}
         >
-          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          <EyeIcon crossed={visible} />
         </button>
       }
     />

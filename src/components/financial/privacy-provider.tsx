@@ -8,6 +8,7 @@ import {
   type SetStateAction,
   type ReactNode,
 } from "react";
+import { markReveal } from "@/lib/motion";
 import { visualPrivacyCookie } from "@/lib/visual-privacy";
 
 const PrivacyContext = createContext<{
@@ -29,6 +30,7 @@ export function FinancialPrivacyProvider({
       typeof action === "function" ? action(currentHidden.current) : action;
     currentHidden.current = next;
     document.cookie = `${visualPrivacyCookie}=${next ? "hidden" : "visible"};Path=/;SameSite=Lax${window.location.protocol === "https:" ? ";Secure" : ""}`;
+    markReveal(!next);
     setValue(next);
   };
   return (

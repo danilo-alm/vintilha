@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { AccountDetailSkeleton } from "./account-detail-skeleton";
 import { Section } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { ArchiveButton } from "./archive-button";
 import { AccountForm } from "./account-form";
@@ -32,6 +33,8 @@ import {
   type AccountView as HistoryView,
 } from "@/modules/transactions/presentation/account-history";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
+
+const views = ["all", "income", "expense", "transfer", "pending"] as const;
 
 export function AccountDetailClient({
   id,
@@ -296,9 +299,7 @@ export function AccountDetailClient({
               <SegmentedNav
                 label={t("movementFilter")}
                 scroll={false}
-                items={(
-                  ["all", "income", "expense", "transfer", "pending"] as const
-                ).map((item) => ({
+                items={views.map((item) => ({
                   href: `/app/accounts/${id}?view=${item}`,
                   label: t(`view_${item}`),
                   current: view === item,
@@ -306,59 +307,64 @@ export function AccountDetailClient({
               />
             }
           >
-            {result.entries.length ? (
-              <>
-                <EntryList
-                  result={result}
-                  accounts={accounts}
-                  labels={labels}
-                  contextAccountId={id}
-                  returnQuery={historyQuery}
-                />
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
-                  <p className="text-xs text-muted-foreground">
-                    {t("movementCount", {
-                      shown: Math.min(20, entryCount),
-                      total: entryCount,
-                    })}
-                  </p>
-                  <Button asChild variant="ghost" size="sm">
-                    <Link href={`/app/transactions?${allQuery}`}>
-                      <TransactionsIcon aria-hidden="true" />
-                      {t("viewAllMovements")}
-                    </Link>
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <EmptyState
-                icon={TransactionsIcon}
-                title={t(
-                  view === "all" ? "movementsEmpty" : "filteredMovementsEmpty",
-                )}
-                description={t(
-                  view === "all"
-                    ? account.archived
-                      ? "archivedMovementsEmptyNote"
-                      : "movementsEmptyNote"
-                    : "filteredMovementsEmptyNote",
-                )}
-                action={
-                  view === "all" ? (
-                    !reference && !account.archived && newEntry("soft")
-                  ) : (
-                    <Button asChild variant="soft">
-                      <Link
-                        href={`/app/accounts/${id}?view=all`}
-                        scroll={false}
-                      >
-                        {t("view_all")}
+            <div>
+              <SwitchMotion value={view} order={views} />
+              {result.entries.length ? (
+                <>
+                  <EntryList
+                    result={result}
+                    accounts={accounts}
+                    labels={labels}
+                    contextAccountId={id}
+                    returnQuery={historyQuery}
+                  />
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+                    <p className="text-xs text-muted-foreground">
+                      {t("movementCount", {
+                        shown: Math.min(20, entryCount),
+                        total: entryCount,
+                      })}
+                    </p>
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href={`/app/transactions?${allQuery}`}>
+                        <TransactionsIcon aria-hidden="true" />
+                        {t("viewAllMovements")}
                       </Link>
                     </Button>
-                  )
-                }
-              />
-            )}
+                  </div>
+                </>
+              ) : (
+                <EmptyState
+                  icon={TransactionsIcon}
+                  title={t(
+                    view === "all"
+                      ? "movementsEmpty"
+                      : "filteredMovementsEmpty",
+                  )}
+                  description={t(
+                    view === "all"
+                      ? account.archived
+                        ? "archivedMovementsEmptyNote"
+                        : "movementsEmptyNote"
+                      : "filteredMovementsEmptyNote",
+                  )}
+                  action={
+                    view === "all" ? (
+                      !reference && !account.archived && newEntry("soft")
+                    ) : (
+                      <Button asChild variant="soft">
+                        <Link
+                          href={`/app/accounts/${id}?view=all`}
+                          scroll={false}
+                        >
+                          {t("view_all")}
+                        </Link>
+                      </Button>
+                    )
+                  }
+                />
+              )}
+            </div>
           </Section>
         </div>
       </div>

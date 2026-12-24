@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { MotionList } from "@/components/ui/motion-list";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { useReconciliations } from "@/lib/entity-selectors";
 import { ReconciliationCard } from "./reconciliation-card";
@@ -146,15 +148,18 @@ export function ReconciliationsPageClient({
           action={all.length === 0 ? start : undefined}
         />
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {list.map((item) => (
-            <ReconciliationCard
-              key={item.id}
-              item={item}
-              account={allAccounts.find((a) => a.id === item.accountId)}
-            />
-          ))}
-        </ul>
+        <div>
+          <MotionList of={status} className="grid gap-3 md:grid-cols-2">
+            {list.map((item) => (
+              <ReconciliationCard
+                key={item.id}
+                item={item}
+                account={allAccounts.find((a) => a.id === item.accountId)}
+              />
+            ))}
+          </MotionList>
+          <SwitchMotion value={status} order={["all", "open", "closed"]} />
+        </div>
       )}
     </>
   );

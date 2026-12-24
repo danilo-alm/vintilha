@@ -76,7 +76,7 @@ export function Dropdown({
       (document.activeElement === document.body ||
         panel.current?.contains(document.activeElement))
     )
-      button.current?.focus();
+      button.current?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [open]);
   const items = () =>

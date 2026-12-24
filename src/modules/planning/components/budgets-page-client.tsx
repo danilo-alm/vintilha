@@ -4,7 +4,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { usePlanningPage } from "@/lib/entity-selectors";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
 import {
   BudgetBar,
   BudgetLeft,
@@ -122,7 +121,6 @@ export function BudgetsPageClient({
   const listed = view.items.filter((item) => item !== overall);
   return (
     <>
-      <PlanningTabs current="budgets" />
       <PageHeader
         title={t("tab_budgets")}
         description={t("budgetsIntro")}
@@ -142,6 +140,7 @@ export function BudgetsPageClient({
         }
       />
       <Anchor
+        moment={view.month}
         period={
           <MonthSwitcher month={view.month} basePath="/app/planning/budgets" />
         }

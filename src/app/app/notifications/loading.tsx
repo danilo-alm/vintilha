@@ -7,13 +7,11 @@ import {
   SkeletonHeader,
   SkeletonSegmented,
   SkeletonSection,
-  SkeletonTwoTabs,
 } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <SkeletonTwoTabs />
       <SkeletonHeader
         title="w-40"
         actions={<SkeletonButton size="sm" className="w-32" />}

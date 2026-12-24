@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AreaPreviews } from "@/components/ui/area-swipe";
+import { ReportTabs } from "@/modules/reports/components/report-tabs";
 import {
   PageSkeleton,
   SkeletonCollectionGrid,
@@ -14,7 +15,7 @@ const list = (
   </PageSkeleton>
 );
 
-/** What each page of the area shows while a finger brings it in. */
+/** The strip stays while its pages change; each one also has what a finger shows of it coming in. */
 export default function ReportsLayout({ children }: { children: ReactNode }) {
   return (
     <AreaPreviews
@@ -25,6 +26,7 @@ export default function ReportsLayout({ children }: { children: ReactNode }) {
         "/app/reports?tab=schedules": list,
       }}
     >
+      <ReportTabs />
       {children}
     </AreaPreviews>
   );

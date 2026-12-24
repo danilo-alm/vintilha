@@ -9,4 +9,4 @@ export const areaScroller =
   "scroll-fade overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 /** Equal columns that fill the strip; when the widest name does not fit, all take its width and scroll. */
 export const areaList =
-  "relative max-lg:grid max-lg:w-max max-lg:min-w-full max-lg:auto-cols-fr max-lg:grid-flow-col lg:flex";
+  "relative isolate max-lg:grid max-lg:w-max max-lg:min-w-full max-lg:auto-cols-fr max-lg:grid-flow-col lg:flex";
