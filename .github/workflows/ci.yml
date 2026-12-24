@@ -1,12 +1,10 @@
 name: CI
 
-# Only main, version tags, and pull requests into main: commits on dev do not
-# spend the Actions quota.
+# Only main and pull requests into main: commits on dev do not spend the Actions quota.
 # Browser tests stay out for the same reason; run them locally with npm run test:e2e.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -70,9 +68,32 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,scope=${{ matrix.target }},mode=max
 
-  publish-container:
+  # Every push to main updates the release PR; merging that PR creates the tag and the GitHub
+  # release here. What a workflow creates with GITHUB_TOKEN starts no other workflow, so the
+  # version's images and deploy are the next jobs of this same run.
+  release:
     if: github.event_name == 'push'
     needs: [checks, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish-container:
+    if: github.event_name == 'push'
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -102,9 +123,7 @@ jobs:
           tags: |
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=tag
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ needs.release.outputs.version }},enable=${{ needs.release.outputs.created == 'true' }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -114,3 +133,14 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,scope=${{ matrix.target }},mode=max
+
+  deploy:
+    if: needs.release.outputs.created == 'true'
+    needs: [release, publish-container]
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit

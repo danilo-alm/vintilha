@@ -1,0 +1,59 @@
+name: Deploy
+
+# Called by ci.yml for each release, pre-releases included. Run it by hand to deploy a published
+# version again.
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.0-beta
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Update the server
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          fingerprint: ${{ secrets.DEPLOY_HOST_FINGERPRINT }}
+          command_timeout: 15m
+          envs: RELEASE_TAG,REGISTRY_USER,REGISTRY_TOKEN
+          script: |
+            set -eu
+            case "$RELEASE_TAG" in
+              v[0-9]*) ;;
+              *) echo "Not a release tag." >&2; exit 1 ;;
+            esac
+            export PATH="$HOME/.local/bin:$PATH"
+            cd /srv/vintilha
+            git fetch --quiet --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+            git checkout --quiet --detach "refs/tags/$RELEASE_TAG"
+            # The packages are private. This token dies with the job; nothing stays signed in.
+            trap 'docker logout ghcr.io >/dev/null' EXIT
+            printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin >/dev/null
+            npm run --silent prod:deploy -- "${RELEASE_TAG#v}"
+            # Removes other versions; an image in use refuses to go.
+            for image in vintilha vintilha-worker vintilha-tools; do
+              docker image ls "ghcr.io/danilo-alm/$image" --format '{{.Repository}}:{{.Tag}}' |
+                grep -v -x -e "ghcr.io/danilo-alm/$image:${RELEASE_TAG#v}" -e '.*:<none>' || true
+            done | xargs -r docker image rm >/dev/null 2>&1 || true
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
