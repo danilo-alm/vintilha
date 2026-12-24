@@ -267,7 +267,6 @@ export function TransactionsPageClient() {
       title={t("new")}
       triggerLabel={t("new")}
       triggerShort={nothingYet ? undefined : x("newShort")}
-      size="lg"
     >
       <EntryForm
         accounts={list}

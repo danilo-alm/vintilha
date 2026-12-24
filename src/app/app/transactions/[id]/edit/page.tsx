@@ -28,7 +28,6 @@ export default async function EditEntry({
         title={t("edit")}
         triggerLabel={t("edit")}
         triggerIcon="pencil"
-        size="lg"
         defaultOpen
         closeHref={`/app/transactions/${entry.id}${query ? `?${query}` : ""}`}
       >

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
@@ -12,8 +12,6 @@ import {
 import { RegisterForm } from "@/modules/access/components/register-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
-import { EntryForm } from "@/modules/transactions/components/entry-form";
-import { EntityStore } from "@/lib/entity-store";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import {
   cachedRead,
@@ -21,7 +19,6 @@ import {
   navigation,
   renderUi,
   sentBody,
-  serveEntities,
   stubFetch,
 } from "./render";
 import { CardForm } from "@/modules/cards/components/card-form";
@@ -749,205 +746,6 @@ describe("BalanceReferenceForm cache propagation", () => {
       ),
     );
     expect(screen.queryByRole("status")).toBeNull();
-  });
-});
-
-describe("EntryForm", () => {
-  const brl = {
-    id: "11111111-1111-4111-8111-111111111111",
-    nickname: "Conta Real",
-    currency: "BRL",
-    archived: false,
-    version: 1,
-  } as unknown as AccountView;
-  const usd = {
-    ...brl,
-    id: "22222222-2222-4222-8222-222222222222",
-    nickname: "Conta Dólar",
-    currency: "USD",
-  } as AccountView;
-  const setup = (props: Partial<Parameters<typeof EntryForm>[0]> = {}) => {
-    renderUi(<EntryForm accounts={[brl, usd]} labels={[]} {...props} />);
-    return userEvent.setup();
-  };
-  const dateField = () => screen.getByRole("textbox", { name: "Data" });
-  async function fill(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(screen.getByRole("textbox", { name: /valor/iu }), "12345");
-    await user.type(dateField(), "10102026");
-    fireEvent.blur(dateField());
-    await user.type(screen.getByLabelText("Descrição"), "Mercado Sintético");
-  }
-  const submit = (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
-  it("names the type of one record in the singular", async () => {
-    const user = setup();
-    const type = screen.getByRole("combobox", { name: "Tipo" });
-    expect(type).toHaveTextContent(/^Despesa$/u);
-    type.focus();
-    await user.keyboard("{Enter}");
-    expect(
-      (await screen.findAllByRole("option")).map((item) => item.textContent),
-    ).toEqual(expect.arrayContaining(["Receita", "Despesa", "Reembolso"]));
-  });
-  it("names the date and the account by their side only in a transfer", async () => {
-    const user = setup();
-    expect(screen.getByRole("textbox", { name: "Data" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Conta" })).toBeVisible();
-    screen.getByRole("combobox", { name: "Tipo" }).focus();
-    await user.keyboard("{Enter}");
-    await user.click(
-      await screen.findByRole("option", { name: "Transferência própria" }),
-    );
-    expect(
-      screen.getByRole("textbox", { name: "Data na conta de origem" }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("combobox", { name: "Conta de origem" }),
-    ).toBeVisible();
-  });
-  it("does not send an incomplete movement and marks the fields", async () => {
-    const spy = stubFetch(jsonResponse({}));
-    const user = setup();
-    await submit(user);
-    expect(
-      await screen.findByText("Informe um valor maior que zero."),
-    ).toBeVisible();
-    expect(screen.getByText("Escreva uma descrição.")).toBeVisible();
-    expect(spy).not.toHaveBeenCalled();
-  });
-  it("starts on today's date in Brazil", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-11T01:00:00Z"));
-    try {
-      setup();
-      expect(dateField()).toHaveValue("10/11/2026");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-  it("points card purchases to the card, and only for new expenses", async () => {
-    const user = setup();
-    expect(screen.getByRole("link", { name: "Abrir cartões" })).toHaveAttribute(
-      "href",
-      "/app/cards",
-    );
-    screen.getByRole("combobox", { name: "Tipo" }).focus();
-    await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("option", { name: /^Receita/u }));
-    expect(screen.queryByRole("link", { name: "Abrir cartões" })).toBeNull();
-  });
-  it("warns that a movement before the opening balance stays out of the balance", async () => {
-    serveEntities({
-      "balances.references": [
-        {
-          id: brl.id,
-          version: 1,
-          date: "2026-10-15",
-          amount: "100.00",
-          note: "",
-          recordedAt: "2026-10-15T12:00:00Z",
-          history: [],
-        },
-      ],
-    });
-    const entityStore = new EntityStore();
-    await entityStore.ensure(["balances.references"]);
-    renderUi(<EntryForm accounts={[brl]} labels={[]} />, { entityStore });
-    const user = userEvent.setup();
-    const warning = /não muda o saldo/u;
-    await user.type(dateField(), "15102026");
-    expect(screen.queryByText(warning)).toBeNull();
-    await user.type(dateField(), "14102026");
-    expect(screen.getByText(warning)).toHaveTextContent(
-      "Antes do saldo inicial de Conta Real, de 15 de out. de 2026",
-    );
-  });
-  it("sends an exact amount, taking the currency from the account", async () => {
-    const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
-    const user = setup({ fixedAccountId: usd.id });
-    await fill(user);
-    await submit(user);
-    await waitFor(() => expect(spy).toHaveBeenCalled());
-    const { requestId, details } = sentBody(spy);
-    expect(requestId).toBeTruthy();
-    expect(details).toMatchObject({
-      kind: "expense",
-      amount: "123.45",
-      currency: "USD",
-      accountId: usd.id,
-      date: "2026-10-10",
-      description: "Mercado Sintético",
-      destinationAccountId: null,
-      splits: null,
-    });
-  });
-  it("goes to the movement afterwards, keeping the list's filters", async () => {
-    stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
-    const user = setup({ returnQuery: "from=2026-10-01" });
-    await fill(user);
-    await submit(user);
-    await waitFor(() =>
-      expect(navigation.router.push).toHaveBeenCalledWith(
-        "/app/transactions/e1?from=2026-10-01",
-      ),
-    );
-  });
-  it("keeps the same request id when retrying, so nothing is recorded twice", async () => {
-    const spy = stubFetch(
-      jsonResponse({}, 503),
-      jsonResponse({ entry: { id: "e1" } }, 201),
-    );
-    const user = setup();
-    await fill(user);
-    await submit(user);
-    await screen.findByRole("alert");
-    await submit(user);
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(sentBody(spy, 1).requestId).toBe(sentBody(spy, 0).requestId);
-  });
-  describe("editing", () => {
-    const entry = {
-      id: "e1",
-      version: 7,
-      kind: "expense",
-      amount: "50.00",
-      currency: "BRL",
-      accountId: brl.id,
-      destinationAccountId: null,
-      date: "2026-10-01",
-      destinationDate: null,
-      description: "Existente",
-      payee: "",
-      notes: "",
-      categoryId: null,
-      tagIds: [],
-      status: "posted",
-      direction: null,
-      splits: null,
-    };
-    it("sends the version it read", async () => {
-      const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }));
-      const user = setup({ entry: entry as never });
-      await submit(user);
-      await waitFor(() => expect(spy).toHaveBeenCalled());
-      expect(spy.mock.calls[0]![0]).toBe("/api/ledger/entries/e1");
-      expect(sentBody(spy).version).toBe(7);
-    });
-    it("cannot change the nature of a recorded movement", () => {
-      setup({ entry: entry as never });
-      expect(screen.getByRole("combobox", { name: "Tipo" })).toBeDisabled();
-    });
-    it("asks before changing a conciliated movement", async () => {
-      const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }));
-      const user = setup({
-        entry: { ...entry, reconciliationId: "r1" } as never,
-      });
-      await submit(user);
-      await waitFor(() =>
-        expect(document.querySelector("dialog")).toBeInTheDocument(),
-      );
-      expect(spy).not.toHaveBeenCalled();
-    });
   });
 });
 

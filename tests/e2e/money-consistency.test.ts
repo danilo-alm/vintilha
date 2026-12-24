@@ -127,7 +127,11 @@ it("records today's movement by default and lets a complete date be typed over",
     .getByRole("button", { name: "New transaction", exact: true })
     .click();
   const [year, month, day] = todayInBrazil().split("-");
-  const date = page.getByLabel("Date", { exact: true });
+  const line = page.getByRole("combobox", { name: "Date", exact: true });
+  await ui(line).toHaveText(/Today$/u);
+  await line.click();
+  await page.getByRole("option", { name: "Another date", exact: true }).click();
+  const date = page.getByRole("textbox", { name: "Date", exact: true });
   // Home and End do not move the caret in a text field on every system.
   const caretAt = (position: number) =>
     date.evaluate((element, at) => {

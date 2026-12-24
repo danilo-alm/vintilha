@@ -64,10 +64,12 @@ async function loadedStore() {
   return store;
 }
 const category = () => screen.getByRole("combobox", { name: "Categoria" });
-const names = () =>
-  within(screen.getByRole("listbox", { name: "Favorecidos já usados" }))
+const names = (list = "Favorecidos já usados") =>
+  within(screen.getByRole("listbox", { name: list }))
     .getAllByRole("option")
     .map((option) => option.textContent);
+const description = () => screen.getByRole("combobox", { name: "Descrição" });
+const payee = () => screen.getByRole("combobox", { name: "Favorecido" });
 
 async function openEntryForm() {
   const entityStore = await loadedStore();
@@ -77,27 +79,37 @@ async function openEntryForm() {
   });
   return { spy, user: userEvent.setup() };
 }
-const payee = () => screen.getByRole("combobox", { name: "Favorecido" });
+type User = ReturnType<typeof userEvent.setup>;
+/** Someone other than what the description says is asked only on request. */
+async function openPayee(user: User) {
+  await user.click(screen.getByRole("combobox", { name: "Mais" }));
+  await user.click(await screen.findByRole("option", { name: "Favorecido" }));
+  await waitFor(() => expect(payee()).toHaveFocus());
+}
 
-it("suggests names from accounts and cards, and fills the usual category by keyboard", async () => {
+it("suggests names while describing, and one choice answers what, who and the category", async () => {
   const { spy, user } = await openEntryForm();
   await user.type(screen.getByRole("textbox", { name: /valor/iu }), "1000");
-  await user.type(screen.getByLabelText("Descrição"), "Pão");
-  await user.type(payee(), "pa");
+  await user.type(description(), "pa");
   expect(names()).toEqual(["Padaria do Zé", "Papelaria Lua", "Pedreiro Paulo"]);
   await user.keyboard("{ArrowDown}{Enter}");
-  expect(payee()).toHaveValue("Padaria do Zé");
-  expect(payee()).toHaveFocus();
+  expect(description()).toHaveValue("Padaria do Zé");
+  expect(description()).toHaveFocus();
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(category()).toHaveTextContent("Alimentação");
   expect(
     screen.getByText("Categoria usada da última vez com este favorecido."),
-  ).toBeVisible();
+  ).toBeInTheDocument();
+  // The same name twice would only be more to read.
+  expect(screen.queryByRole("combobox", { name: "Favorecido" })).toBeNull();
   // Choosing does not send the form.
   expect(spy).not.toHaveBeenCalled();
+  await user.type(description(), ", bolo");
+  expect(payee()).toHaveValue("Padaria do Zé");
   await user.click(screen.getByRole("button", { name: /salvar/iu }));
   await waitFor(() => expect(spy).toHaveBeenCalled());
   expect(sentBody(spy).details).toMatchObject({
+    description: "Padaria do Zé, bolo",
     payee: "Padaria do Zé",
     categoryId: food,
   });
@@ -105,8 +117,11 @@ it("suggests names from accounts and cards, and fills the usual category by keyb
 
 it("replaces only the category that came with a name, never one the person chose", async () => {
   const { user } = await openEntryForm();
+  await user.type(description(), "Pão");
+  await openPayee(user);
   await user.type(payee(), "padaria");
   await user.click(screen.getByRole("option", { name: "Padaria do Zé" }));
+  expect(category()).toHaveTextContent("Alimentação");
   await user.clear(payee());
   await user.type(payee(), "papel");
   await user.click(screen.getByRole("option", { name: "Papelaria Lua" }));
@@ -126,6 +141,7 @@ it("replaces only the category that came with a name, never one the person chose
 
 it("stays a free field: a new name is kept, and Escape closes only the list", async () => {
   const { user } = await openEntryForm();
+  await openPayee(user);
   await user.type(payee(), "pad");
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("listbox")).toBeNull();
@@ -149,16 +165,10 @@ it("suggests the same names in a card purchase", async () => {
     { entityStore },
   );
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText("Descrição"), "Pão");
   await user.type(screen.getByLabelText(/valor/iu), "1000");
-  await user.type(
-    screen.getByRole("combobox", { name: "Estabelecimento" }),
-    "padaria",
-  );
+  await user.type(description(), "padaria");
   await user.click(screen.getByRole("option", { name: "Padaria do Zé" }));
-  expect(
-    screen.getByRole("combobox", { name: "Categoria (opcional)" }),
-  ).toHaveTextContent("Alimentação");
+  expect(category()).toHaveTextContent("Alimentação");
   await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
   await waitFor(() => expect(spy).toHaveBeenCalled());
   expect(sentBody(spy).details).toMatchObject({

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Charge } from "@/modules/cards/domain/card";
 import type { Entry } from "@/modules/transactions/domain/ledger";
 import {
+  descriptionSuggestions,
   matchingPayees,
   payeeDetailPage,
   payeesPage,
@@ -237,4 +238,30 @@ it("keeps a size for a month that is tiny beside the largest one", () => {
     "ana",
   )!;
   expect(page.months[1]!.spentShare).toBeGreaterThan(0);
+});
+
+describe("description suggestions", () => {
+  it("adds what the person wrote without a payee, never the text of a bank", () => {
+    const known = descriptionSuggestions(
+      sources(
+        [
+          entry({ payee: "Padaria do Zé", categoryId: "food" }),
+          entry({ description: "Feira", categoryId: "food" }),
+          entry({ description: "feira " }),
+          entry({ description: "Aluguel", date: "2026-11-12" }),
+          entry({ description: "PIX 8123", imported: true }),
+          // Already the payee above.
+          entry({ description: "padaria do ze" }),
+        ],
+        [charge({ description: "Cinema", categoryId: "fun" })],
+      ),
+    );
+    expect(known.map(({ name, payee }) => [name, payee])).toEqual([
+      ["Padaria do Zé", true],
+      ["Feira", false],
+      ["Aluguel", false],
+      ["Cinema", false],
+    ]);
+    expect(known[1]!.categories.expense).toBe("food");
+  });
 });

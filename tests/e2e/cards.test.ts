@@ -60,8 +60,11 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await page
     .getByLabel("Description", { exact: true })
     .fill("Compra sintética");
-  await page.getByLabel("Total amount (R$)", { exact: true }).fill("10000");
-  await page.getByLabel("Number of installments", { exact: true }).fill("3");
+  await page.getByLabel("Amount", { exact: true }).fill("10000");
+  await page
+    .getByRole("combobox", { name: "Installments", exact: true })
+    .click();
+  await page.getByRole("option", { name: "3x", exact: true }).click();
   await page
     .getByRole("button", { name: "Save transaction", exact: true })
     .click();

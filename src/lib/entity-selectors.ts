@@ -20,6 +20,7 @@ import {
   ledgerCollections,
   ledgerResultOf,
   ledgerSupportOf,
+  movementSupportOf,
   netWorthCollections,
   netWorthOf,
   notificationCenterOf,
@@ -211,6 +212,20 @@ export function useCardDetail(id: string) {
  */
 export function usePayeeSuggestions() {
   return useLoaded(["ledger.entries", "cards.charges"], payeeSuggestionsOf);
+}
+
+/** What the form of a movement already knows, from what the tab holds; it reads nothing. */
+export function useMovementSupport() {
+  return useLoaded(
+    [
+      "ledger.entries",
+      "ledger.rates",
+      "ledger.rules",
+      "cards.cards",
+      "cards.charges",
+    ],
+    movementSupportOf,
+  );
 }
 
 export function usePayees() {

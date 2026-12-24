@@ -287,7 +287,6 @@ export function ReconciliationDetailClient({
                         triggerLabel={t("addMovement")}
                         triggerVariant="soft"
                         triggerSize="sm"
-                        size="lg"
                       >
                         <EntryForm
                           accounts={allAccounts}

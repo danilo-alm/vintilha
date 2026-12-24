@@ -196,7 +196,6 @@ export function EntryDetailClient({
               triggerLabel={t("edit")}
               triggerIcon="pencil"
               triggerVariant="outline"
-              size="lg"
             >
               <EntryForm
                 entry={entry}

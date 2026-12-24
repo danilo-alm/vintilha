@@ -135,30 +135,64 @@ export interface PayeeSuggestion {
   categories: { income: string | null; expense: string | null };
 }
 
+/** A name to offer while describing a movement; `payee` when it is somebody, not just a text. */
+export interface DescriptionSuggestion extends PayeeSuggestion {
+  payee: boolean;
+}
+
+const suggestion = (name: string, records: readonly PayeeRecord[]) => ({
+  name,
+  typed: records.some((record) => record.payee && record.typed),
+  count: records.length,
+  last: records[0]!.date,
+  categories: {
+    income: latestCategory(records, "income"),
+    expense: latestCategory(records, "expense"),
+  },
+});
+const bestFirst = (
+  a: ReturnType<typeof suggestion>,
+  b: ReturnType<typeof suggestion>,
+) =>
+  Number(b.typed) - Number(a.typed) ||
+  b.count - a.count ||
+  b.last.localeCompare(a.last) ||
+  a.name.localeCompare(b.name);
+
 /**
  * Every payee already used, best first: the ones the person wrote come before names that only a
  * bank sent, then the most used and the most recent.
  */
 export function payeeSuggestions(sources: PayeeSources): PayeeSuggestion[] {
   return [...payeeGroups(sources).values()]
-    .map((records) => ({
-      name: displayName(records),
-      typed: records.some((record) => record.payee && record.typed),
-      count: records.length,
-      last: records[0]!.date,
-      categories: {
-        income: latestCategory(records, "income"),
-        expense: latestCategory(records, "expense"),
-      },
-    }))
-    .sort(
-      (a, b) =>
-        Number(b.typed) - Number(a.typed) ||
-        b.count - a.count ||
-        b.last.localeCompare(a.last) ||
-        a.name.localeCompare(b.name),
-    )
+    .map((records) => suggestion(displayName(records), records))
+    .sort(bestFirst)
     .map(({ name, categories }) => ({ name, categories }));
+}
+
+/**
+ * The payees and, after them, what the person wrote on movements that name nobody. A text that
+ * came from a bank is not offered: it says more about the bank than about the movement.
+ */
+export function descriptionSuggestions(
+  sources: PayeeSources,
+): DescriptionSuggestion[] {
+  const payees = payeeSuggestions(sources);
+  const taken = new Set(payees.map(({ name }) => normalized(name)));
+  const described = new Map<string, PayeeRecord[]>();
+  for (const record of payeeRecords(sources).sort(newestFirst)) {
+    const key = normalized(record.description);
+    if (record.payee.trim() || !record.typed || !key || taken.has(key))
+      continue;
+    described.set(key, [...(described.get(key) ?? []), record]);
+  }
+  return [
+    ...payees.map((known) => ({ ...known, payee: true })),
+    ...[...described.values()]
+      .map((records) => suggestion(records[0]!.description.trim(), records))
+      .sort(bestFirst)
+      .map(({ name, categories }) => ({ name, categories, payee: false })),
+  ];
 }
 const latestCategory = (
   records: readonly PayeeRecord[],

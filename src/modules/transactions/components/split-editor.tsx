@@ -7,18 +7,10 @@ import { Check, Plus, Split, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import type { MovementPart } from "../read-models/movement-answers";
 import { splitBalance } from "../read-models/split-balance";
 import { MoneyValue } from "./money-value";
 import { Input } from "@/components/ui/input";
-
-export interface SplitPart {
-  /** Stable across edits; a part saved earlier keeps its server id too. */
-  key: string;
-  id?: string;
-  categoryId: string;
-  amount: string;
-  note: string;
-}
 
 const partLimit = 20;
 
@@ -34,15 +26,15 @@ export function SplitEditor({
 }: {
   total: string;
   currency: string;
-  parts: SplitPart[];
+  parts: MovementPart[];
   categories: SelectOption[];
   showError: boolean;
-  onChange: (parts: SplitPart[]) => void;
+  onChange: (parts: MovementPart[]) => void;
   onRemove: () => void;
 }) {
   const x = useTranslations("LedgerExtras");
   const balance = splitBalance(total, parts);
-  const update = (key: string, change: Partial<SplitPart>) =>
+  const update = (key: string, change: Partial<MovementPart>) =>
     onChange(
       parts.map((part) => (part.key === key ? { ...part, ...change } : part)),
     );

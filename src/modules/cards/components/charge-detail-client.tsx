@@ -150,7 +150,6 @@ export function ChargeDetailClient({
               description={extras("editChargeNote")}
               triggerIcon="pencil"
               triggerVariant="outline"
-              size="lg"
             >
               <ChargeForm
                 card={{

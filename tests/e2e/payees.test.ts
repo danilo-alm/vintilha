@@ -70,12 +70,16 @@ it("suggests a payee already used and gathers its account and card records", asy
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: /valor/iu }).fill("5,00");
-  await dialog.getByLabel("Descrição").fill("Café");
-  const payee = dialog.getByRole("combobox", { name: "Favorecido" });
+  const description = dialog.getByRole("combobox", { name: "Descrição" });
   // The names come with the background load, so the list may follow the typing.
-  await payee.pressSequentially("pad");
+  await description.pressSequentially("pad");
   await page.getByRole("option", { name: /padaria/iu }).click();
-  await ui(payee).toHaveValue(/padaria do z/iu);
+  await ui(description).toHaveValue(/padaria do z/iu);
+  await description.press("End");
+  await description.pressSequentially(", café");
+  await ui(dialog.getByRole("combobox", { name: "Favorecido" })).toHaveValue(
+    /padaria do z/iu,
+  );
   await dialog.getByRole("button", { name: /salvar/iu }).click();
   await ui(dialog).toBeHidden();
 
@@ -86,7 +90,7 @@ it("suggests a payee already used and gathers its account and card records", asy
   await ui(page).toHaveURL(/\/app\/transactions\/payees\/view\?name=/u);
   const main = page.locator("#main");
   await ui(main).toContainText("35,00");
-  for (const name of ["Pão", "Bolo", "Café"])
+  for (const name of ["Pão", "Bolo", /, café$/u])
     await ui(main.getByRole("link", { name })).toBeVisible();
   await expectNoOverflow(page);
   await expectAccessible(page);

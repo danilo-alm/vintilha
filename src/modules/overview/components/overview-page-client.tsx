@@ -92,11 +92,7 @@ export function OverviewPageClient({
       title={a("overview")}
       actions={
         list.length > 0 && (
-          <FormDialog
-            title={a("newEntry")}
-            triggerLabel={a("newEntry")}
-            size="lg"
-          >
+          <FormDialog title={a("newEntry")} triggerLabel={a("newEntry")}>
             <EntryForm
               accounts={list}
               labels={labels}

@@ -9,7 +9,6 @@ import {
   ui,
 } from "./support/harness";
 import { seedAccount, seedBalance, seedEntry } from "./support/seed";
-import { todayInBrazil } from "@/lib/brazil-date";
 import { syncCollections } from "@/modules/sync/contracts/collections";
 
 setupBrowser();
@@ -43,8 +42,7 @@ describe("entity sync in the browser", () => {
     await page
       .getByRole("button", { name: "New transaction", exact: true })
       .click();
-    await page.getByLabel("Amount (BRL)", { exact: true }).fill("123,45");
-    await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
+    await page.getByLabel("Amount", { exact: true }).fill("123,45");
     await page
       .getByLabel("Description", { exact: true })
       .fill("Compra de sincronização");

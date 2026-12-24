@@ -101,7 +101,6 @@ export function AccountDetailClient({
       triggerLabel={ledgerT("new")}
       triggerShort={variant === "outline" ? ledgerT("entryShort") : undefined}
       triggerVariant={variant}
-      size="lg"
     >
       <EntryForm
         accounts={activeAccounts}

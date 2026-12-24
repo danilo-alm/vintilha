@@ -31,9 +31,11 @@ import { filtersSchema } from "@/modules/transactions/contracts/validation";
 import type {
   ImportBatch,
   Label,
+  Rule,
   SavedView,
 } from "@/modules/transactions/domain/ledger";
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
+import { usualPlaces } from "@/modules/transactions/read-models/movement-answers";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { ratesInOrder } from "@/modules/currencies/read-models/rates";
 import { preferencesOf } from "@/modules/notifications/commands/notifications";
@@ -48,6 +50,7 @@ import {
   payeeDetailPage,
   payeesPage,
   payeeSuggestions,
+  descriptionSuggestions,
 } from "@/modules/transactions/read-models/payees";
 import { monthPurchases, type CardsState } from "@/modules/cards/domain/card";
 import { viewQuerySchema } from "@/modules/cards/contracts/validation";
@@ -889,6 +892,17 @@ export const payeesPageOf = (state: EntityState) =>
 /** Payees already used, as suggestions for a form. */
 export const payeeSuggestionsOf = (state: EntityState) =>
   payeeSuggestions(payeeSourcesOf(state));
+
+/** What a form to add a movement already knows: names, rules, cards and the usual places. */
+export function movementSupportOf(state: EntityState) {
+  const sources = payeeSourcesOf(state);
+  return {
+    suggestions: descriptionSuggestions(sources),
+    usual: usualPlaces(sources),
+    rules: list<Rule>(state, "ledger.rules"),
+    cards: cardsStateOf(state).cards.filter((card) => !card.archived),
+  };
+}
 
 /** Exchange rates newest first and the accounts the rates screen relates them to. */
 export function ratesOf(state: EntityState) {

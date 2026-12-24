@@ -114,7 +114,6 @@ export function CardDetailClient({ id }: { id: string }) {
                 triggerShort={ledger("entryShort")}
                 triggerVariant={toPay.length > 0 ? "outline" : "default"}
                 description={t("chargeNote")}
-                size="lg"
               >
                 <ChargeForm
                   card={{

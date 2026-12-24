@@ -2,7 +2,6 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext } from "@playwright/test";
-import { todayInBrazil } from "@/lib/brazil-date";
 import {
   applyDisplay,
   e2e,
@@ -99,8 +98,7 @@ describe("creating from a filtered list", () => {
     await page
       .getByRole("button", { name: "New transaction", exact: true })
       .click();
-    await page.getByLabel("Amount (BRL)", { exact: true }).fill("25,50");
-    await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
+    await page.getByLabel("Amount", { exact: true }).fill("25,50");
     await page
       .getByLabel("Description", { exact: true })
       .fill("Movimento modal sintético");
@@ -232,8 +230,7 @@ it("reads entities once, never a projection route, and shows a saved movement an
   await page
     .getByRole("button", { name: "New transaction", exact: true })
     .click();
-  await page.getByLabel("Amount (BRL)", { exact: true }).fill("40,00");
-  await page.getByLabel("Date", { exact: true }).fill(todayInBrazil());
+  await page.getByLabel("Amount", { exact: true }).fill("40,00");
   await page
     .getByLabel("Description", { exact: true })
     .fill("Movimento cache confirmado com descrição longa");

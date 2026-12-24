@@ -124,7 +124,7 @@ A lista de sugestões (`useFloatingPlacement` com `list`) para antes da borda do
 
 ## Cadastros por fluxo (D-66)
 
-Um cadastro pergunta uma coisa por vez, e um registro existente muda um dado por vez. Formulário com muitos campos num diálogo é o que este padrão substitui. Continuam em formulário comum os que são curtos ou de conferir e confirmar (aporte, envelope, categoria, quitação, ocorrência) e lançamento, transferência e compra no cartão, que terão desenho próprio.
+Um cadastro pergunta uma coisa por vez, e um registro existente muda um dado por vez. Formulário com muitos campos num diálogo é o que este padrão substitui. Continuam em formulário comum os que são curtos ou de conferir e confirmar (aporte, envelope, categoria, quitação, ocorrência). O lançamento, a ação mais frequente, tem [desenho próprio](#lançamento), em uma tela só.
 
 | Cadastro | Ao criar | Ao editar |
 | --- | --- | --- |
@@ -164,6 +164,18 @@ Regras:
 - **Voltar do aparelho:** cada etapa tem uma entrada no histórico, no mesmo endereço (`src/lib/back-steps.ts`). Voltar desfaz uma etapa e, na primeira, fecha o diálogo. Fechar ou salvar retira as entradas; para ir a outra página de dentro de um fluxo, use `leave` do `useFormDialog`, não `router.push`.
 - **Nome sugerido** vale enquanto a pessoa não escreve outro e acompanha o que o originou.
 - Valor grande usa `BigMoney`, que diminui a letra para nenhum dígito sair da vista.
+
+### Lançamento
+
+Adicionar e editar usam `MovementForm` (`src/modules/transactions/components`), para despesa, receita, transferência, ajuste, reembolso e tudo de cartão. `EntryForm` e `ChargeForm` só dizem de onde ele foi aberto. As respostas, o que elas seguem e o que vai para o servidor são funções puras em `read-models/movement-answers.ts`.
+
+- **À vista:** o que aconteceu (Gastei, Recebi, Transferi, Outro), valor, descrição, de onde saiu, categoria e data. O foco começa no valor; Enter vai para a descrição, e dela salva.
+- **De onde saiu:** contas e cartões na mesma lista, porque para a pessoa é a mesma pergunta. Escolher um cartão registra uma compra pelo contrato de compras e mostra a fatura; só então aparece **Parcelar**, com o valor exato de cada parcela. Editar não troca conta por cartão.
+- **O que já vem respondido:** o lugar mais usado nos dez últimos registros digitados daquele tipo, a data de hoje e a categoria da regra ou, sem regra, da última vez. Escolher um nome ao descrever responde também o favorecido, que só aparece se for diferente da descrição. Nada disso troca o que a pessoa escolheu, nem muda um registro existente.
+- **Transferência:** chega no mesmo dia, e sem descrição leva o nome do destino. Escolher a mesma conta nas duas pontas inverte as pontas.
+- **Mais:** divisão, favorecido, tags, notas, pendente, “chegou em outro dia” e, em compra parcelada, só uma parcela. Cada um aparece no lugar, com o foco nele.
+- **Salvar** fica na linha de **Parcelar** e **Mais**.
+- O rascunho e o reenvio seguem as regras acima; editar não guarda rascunho.
 
 ## Ajuda e navegação
 

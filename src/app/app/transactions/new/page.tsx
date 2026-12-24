@@ -41,7 +41,6 @@ export default async function NewEntry({
         <FormDialog
           title={t("new")}
           triggerLabel={t("new")}
-          size="lg"
           defaultOpen
           closeHref={`/app/transactions${query ? `?${query}` : ""}`}
         >
