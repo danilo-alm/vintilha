@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { exampleNetWorth } from "@/components/financial/example-sum";
-import { exampleEntries } from "@/components/landing/origin-trail";
-import { exampleRules } from "@/components/landing/rule-sums";
 import { entryActions } from "@/components/landing/entry-actions";
 import en from "@/messages/en.json";
 import pt from "@/messages/pt-BR.json";
@@ -39,23 +37,26 @@ describe.each([
     }),
   ];
 
-  it("describes every screen by its figures, without calling them examples", () => {
+  it("describes every screen, without calling it an example", () => {
     const descriptions = strings(landing.screens);
-    expect(descriptions).toHaveLength(6);
+    expect(descriptions).toHaveLength(16);
+    // Two show the month's chart or its days, which print no total to repeat.
+    const withoutFigure = ["charts", "inbox", "calendar", "month"];
     for (const [path, text] of descriptions) {
       expect(text, path).not.toMatch(/inventad|fictíci|made-up|fictional/iu);
       // Someone who cannot see the screen gets its figures too. The chart prints
       // no cents, so its description rounds instead of inventing them.
-      expect(text, path).toMatch(
-        path === "net-worth"
-          ? /R\$\s?\d+ (?:mil|thousand)/u
-          : /R\$\s?[\d.,]+[.,]\d{2}/u,
-      );
+      if (!withoutFigure.includes(path))
+        expect(text, path).toMatch(
+          path === "portfolio"
+            ? /R\$\s?\d+ (?:mil|thousand)/u
+            : /R\$\s?[\d.,]+[.,]\d{2}/u,
+        );
     }
   });
   it("makes no offer, promise or unsupported claim", () => {
     const forbidden =
-      /gr[aá]tis|gratuit|\bfree (?:plan|trial|account|forever)|for free|\btrial\b|per[ií]odo de teste|sem compromisso|cancele|cancel any|desconto|discount|em breve|coming soon|\bbeta\b|100\s?%|garant|guarante|tempo real|real[- ]time|lucr|profit|economi[zs]e|save money|melhor|the best|clientes|customers|depoiment|testimonial|parceir|partner|ponta a ponta|end-to-end|n[ií]vel banc|bank-level|open finance|intelig[eê]ncia artificial|\bAI\b|self-hosted/iu;
+      /gr[aá]tis|gratuit|\bfree (?:plan|trial|account|forever)|for free|\btrial\b|per[ií]odo de teste|sem compromisso|cancele|cancel any|desconto|discount|em breve|coming soon|\bbeta\b|100\s?%|garant|guarante|tempo real|real[- ]time|lucr|profit|economi[zs]e|save money|melhor|the best|clientes|customers|depoiment|testimonial|parceir|partner|ponta a ponta|end-to-end|n[ií]vel banc|bank-level|certifica|\bISO\b|militar|military|100% segur|inviol|impenetr|hacker|open finance|intelig[eê]ncia artificial|\bAI\b|self-hosted/iu;
     for (const [path, text] of all) expect(text, path).not.toMatch(forbidden);
   });
   it("quotes no price: the only amounts written are those of the screens", () => {
@@ -63,14 +64,18 @@ describe.each([
       if (!path.startsWith("screens."))
         expect(text, path).not.toMatch(/R\$|\d[.,]\d{2}/u);
   });
-  it("lets the figures speak: one short sentence for each title", () => {
+  it("lets the screens speak: at most two short sentences for each title", () => {
     for (const text of [
       landing.heroDescription,
-      landing.free.body,
-      landing.origin.body,
+      landing.review.body,
+      landing.due.body,
+      landing.phone.body,
+      landing.safety,
     ]) {
-      expect(text.match(/[.!?](?:\s|$)/gu), text).toHaveLength(1);
-      expect(text.length, text).toBeLessThanOrEqual(90);
+      expect(text.match(/[.!?](?:\s|$)/gu)!.length, text).toBeLessThanOrEqual(
+        2,
+      );
+      expect(text.length, text).toBeLessThanOrEqual(150);
     }
   });
   it("says it will be paid, and that the price is not set, before and at sign-up", () => {
@@ -79,15 +84,32 @@ describe.each([
       expect(text).toMatch(/ainda não foi definido|has not been set/iu);
     }
   });
-  it("states the limits the product still has", () => {
-    expect(landing.protection.cipher.limit).toMatch(/legíveis|readable/iu);
-    expect(landing.protection.access.limit).toMatch(/servidor|server/iu);
-    expect(landing.protection.control.limit).toMatch(
-      /não movimenta|not move/iu,
+  // D-68: safety is a detail of the page, and what it says has to be what the product does.
+  it("keeps safety to what is done, without the technical limits", () => {
+    for (const [path, text] of strings(landing))
+      expect(text, path).not.toMatch(
+        /servidor|server|legíve|readable|banco de dados|database|chave|\bkeys?\b/iu,
+      );
+    expect(landing.safety).toMatch(/criptografia|encrypted/iu);
+    expect(landing.doubts.safety.answer).toMatch(
+      /valores e anexos|amounts and attachments/iu,
     );
-    expect(landing.doubts.connection.answer).toMatch(/ainda não|not yet/iu);
+    // Two-step verification is a choice of each person, not something already on.
+    expect(landing.doubts.safety.answer).toMatch(/pode ativar|can turn on/iu);
+    // Signing up still tells who controls the server from who uses it.
+    expect(access.trustLimit).toMatch(/servidor|server/iu);
+  });
+  it("says how records get in, how they leave and what is never done", () => {
+    // No bank connection for real use: only typing and files are offered.
+    expect(landing.doubts.entry.answer).toMatch(/CSV .* OFX/u);
+    expect(
+      strings(landing)
+        .map(([, text]) => text)
+        .join(" "),
+    ).not.toMatch(/conect|connect|sincroni[zs]|\bsync/iu);
     // The full export carries the records; attachments are separate downloads.
     expect(landing.doubts.leaving.answer).toMatch(/anexos|attachments/iu);
+    expect(landing.closingNote).toMatch(/não movimenta|not move/iu);
   });
 });
 
@@ -113,37 +135,6 @@ describe("the made-up figures", () => {
       0n,
     );
     expect(total).toBe(cents(exampleNetWorth.total));
-  });
-  it("closes each Brazilian rule, and counts neither the payment nor the transfer", () => {
-    for (const { key, lines, total } of exampleRules)
-      expect(
-        lines.reduce(
-          (sum, line) =>
-            "sign" in line && line.sign === "minus"
-              ? sum - cents(line.value)
-              : sum + cents(line.value),
-          0n,
-        ),
-        key,
-      ).toBe(cents(total));
-    const [invoice, transfer, installments] = exampleRules;
-    expect(invoice.lines.at(-1)).toMatchObject({
-      key: "invoice.payment",
-      value: "0.00",
-    });
-    expect(transfer.total).toBe("0.00");
-    expect(installments.lines.map(({ value }) => value)).toEqual([
-      "33.34",
-      "33.33",
-      "33.33",
-    ]);
-  });
-  it("closes the total that the trail leads from", () => {
-    expect(
-      exampleEntries.entries.reduce((sum, { value }) => sum + cents(value), 0n),
-    ).toBe(cents(exampleEntries.total));
-    const dates = exampleEntries.entries.map(({ date }) => date);
-    expect(dates).toEqual([...dates].sort().reverse());
   });
 });
 

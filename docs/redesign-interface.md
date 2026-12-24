@@ -67,7 +67,7 @@ Além dos desenhos próprios, categorias e tags escolhem entre desenhos do Table
 
 ## Telas públicas
 
-A landing, o cadastro e o login usam os mesmos tokens, a mesma letra e a mesma soma do aplicativo, em corpo maior (`Sum` com `size="display"`, sem cartão em volta). O azul-noite (`night`) ancora a barra, a abertura, as regras e o fechamento da landing, e a barra e o painel lateral do acesso; a logo na faixa é a variação para noite (`BrandLogo night`). A logo não muda de lugar entre as três telas. Regras de conteúdo, estados e capturas em [landing, cadastro e login](landing-publica.md).
+A landing, o cadastro e o login usam os mesmos tokens e a mesma letra do aplicativo. A landing mostra telas reais (D-68): a abertura e a faixa do celular ficam sobre `band`, um azul mais claro que o `night`, para as telas se destacarem; o fechamento, a barra e o painel lateral do acesso ficam em `night`. O login traz a soma do aplicativo em corpo maior (`Sum` com `size="display"`, sem cartão em volta). A logo na faixa é a variação para noite (`BrandLogo night`) e não muda de lugar entre as três telas. Regras de conteúdo, estados e capturas em [landing, cadastro e login](landing-publica.md).
 
 ## Visão geral
 

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ExampleSum } from "@/components/financial/example-sum";
+import { publicHalfEdges } from "@/components/layout/public-edges";
 import { cn } from "@/lib/utils";
 import { LoginBar } from "./login-bar";
 
@@ -26,17 +27,15 @@ export function AccessScreen({
 }) {
   const t = useTranslations("IdentityFlow");
   const top = "lg:pt-[clamp(2.5rem,13vh,8rem)]";
-  const gutter =
-    "px-5 md:px-10 lg:pr-12 lg:pl-[max(2.5rem,calc(100%-37.5rem))]";
   return (
     <div className="flex min-h-dvh flex-col">
-      <LoginBar className="mx-auto w-full max-w-7xl px-5 sm:px-5 md:px-10" />
+      <LoginBar />
       <div className="grid flex-1 grid-rows-[auto] lg:grid-cols-2">
         <main id="main" className="min-w-0 pb-12">
           {/* Below the context's width the night bar grows to hold the title, where it already was. */}
           <div
             className={cn(
-              gutter,
+              publicHalfEdges,
               top,
               "night-narrow max-lg:bg-card max-lg:pt-6 max-lg:pb-7 md:max-lg:pt-12 md:max-lg:pb-10",
             )}
@@ -48,7 +47,7 @@ export function AccessScreen({
               {intro}
             </p>
           </div>
-          <div className={gutter}>
+          <div className={publicHalfEdges}>
             <div className="max-w-[25rem]">{children}</div>
           </div>
         </main>
@@ -90,7 +89,7 @@ export function AccessScreen({
               <p className="mt-8 text-sm leading-5 text-muted-foreground">
                 {t("trustLimit")}{" "}
                 <Link
-                  href="/#seguranca"
+                  href="/#duvidas"
                   className="font-medium text-primary underline underline-offset-2"
                 >
                   {t("trustMore")}

@@ -1,6 +1,6 @@
 # Capturas sintéticas da landing
 
-Recortes de componentes reais do aplicativo para a página pública. Substituem as telas inteiras de 04/11/2026, que mostravam a interface anterior e ficavam ilegíveis quando reduzidas.
+Telas e recortes reais do aplicativo para a página pública (D-68).
 
 ## Dataset
 
@@ -34,28 +34,31 @@ Para iterar sem tocar em `public/product`, defina `CAPTURE_OUTPUT=<diretório>` 
 
 [captures.json](captures.json) registra cada arquivo com tela, idioma, tema, viewport, densidade, pixels, bytes e SHA-256. `public/product/` contém exatamente esses arquivos, e `src/components/landing/captures.json` guarda as medidas que a página reserva. `tests/unit/product-captures.test.ts` confere as três coisas.
 
-| Arquivo | Largura da tela | Densidade |
-| --- | --- | --- |
-| `{tela}-{idioma}-{tema}-wide.webp` | 820 px | 2 |
-| `{tela}-{idioma}-{tema}-phone.webp` | 390 px | 3 |
+O nome é `{tela}-{idioma}-{tema}-{wide|phone}.webp`: `wide` tem a disposição do computador ou do tablet, `phone` a do celular. Cada tela é capturada perto da largura em que a página a mostra, com densidade 2 ou 3 (`viewports`, no utilitário).
 
-| Tela | Recorte |
-| --- | --- |
-| `free` | Bloco noite da visão geral: mês, contas e “Livre para gastar” |
-| `month` | “Resultado do mês”, na visão geral |
-| `invoices` | As duas próximas faturas futuras do primeiro cartão |
-| `budgets` | Orçamentos do mês anterior, porque no começo do mês eles ficam quase vazios: o que passou do limite e os primeiros dentro dele, com o título de cada grupo (três cartões na largura maior, dois no celular) |
-| `goals` | A meta da viagem, com o aporte mensal sugerido |
-| `net-worth` | “Evolução do patrimônio” |
+| Tela | `wide` | `phone` |
+| --- | --- | --- |
+| `overview` | Início inteiro, em 1440 px | |
+| `home`, `charts` | | Início no topo e a partir do orçamento, como cabe em um celular |
+| `transactions`, `savings`, `inbox` | | Lançamentos, Metas e Revisão, como cabem em um celular |
+| `projection` | Bloco principal da Projeção | O mesmo |
+| `cards` | Bloco principal e os dois cartões | O mesmo |
+| `budgets` | Mês anterior, porque no começo do mês os orçamentos ficam quase vazios: o que passou do limite e os primeiros dentro dele | O mesmo, com dois cartões |
+| `goals` | As quatro primeiras metas | Só a da viagem |
+| `portfolio` | “Evolução da carteira” | O bloco principal e a evolução |
+| `review` | Possíveis duplicados e possíveis transferências | |
+| `calendar`, `month` | Calendário da agenda, sem a legenda e a nota | O mesmo, no celular |
+| `days` | “Próximos 14 dias”, do Início | O mesmo |
+| `invoices` | “Faturas”, do Início | |
 
 As imagens usam WebP sem perdas: em interface de alta densidade ele fica menor que a qualidade 90 e preserva todo o texto.
 
 ## Guardas da captura
 
-Antes de cada imagem, o utilitário espera o título, a remoção de `[data-page-skeleton]`, idioma, tema, a IBM Plex Sans carregada, os gráficos desenhados e o componente visível. Usa movimento reduzido, verifica que não há rolagem horizontal e só aceita dois quadros consecutivos idênticos. Exceção JavaScript, erro de console ou erro apontado pelo Next reprovam o lote. O aviso de desenvolvimento do Next sai da imagem, e o que envolve o componente fica transparente, para os cantos terem a cor da página. O componente e os pixels não são editados.
+Antes de cada imagem, o utilitário espera o título, a remoção de `[data-page-skeleton]`, idioma, tema, a IBM Plex Sans carregada, os gráficos desenhados e o componente visível. Usa movimento reduzido, verifica que não há rolagem horizontal, não abre diálogos e só aceita dois quadros consecutivos idênticos. Exceção JavaScript, erro de console ou erro apontado pelo Next reprovam o lote. O aviso de desenvolvimento do Next sai da imagem, e o que envolve o componente fica transparente, para os cantos terem a cor da página. O componente e os pixels não são editados.
 
 ## Limitações
 
 - As datas seguem o calendário do dia da captura. Refazer as imagens muda valores e meses. O utilitário termina com erro e a lista dos valores de `Landing.screens` que não estão mais na tela; as imagens já foram salvas, falta atualizar os textos alternativos. Os meses citados precisam de conferência manual.
-- O segundo cartão vence no dia 28 para que quase sempre haja fatura a pagar em `free`. Capturada depois do dia 28, a tela perde a linha “Faturas a pagar”, e a frase de `Landing.screens.free` precisa mudar.
+- O segundo cartão vence no dia 28 para que quase sempre haja fatura a pagar. Capturada depois do dia 28, a tela perde a linha “Faturas a pagar”, e as frases de `cards`, `days` e `invoices` precisam mudar. Pelo mesmo motivo, a altura de `days` e de `invoices` depende de quantos itens há, e as duas colunas de “O que vence” podem deixar de terminar juntas.
 - Sem instituições, os componentes mostram o ícone neutro em vez da identidade do banco.

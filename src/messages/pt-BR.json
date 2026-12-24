@@ -126,7 +126,7 @@
     "title": "Entrar no Vintilha",
     "closedRegistration": "O cadastro está fechado no momento.",
     "trustLimit": "O servidor lê os valores para calcular os totais, portanto quem o controla poderia ter acesso a eles.",
-    "trustMore": "Como protegemos e quais são os limites",
+    "trustMore": "Como protegemos seus dados",
     "email": "E-mail",
     "password": "Senha",
     "login": "Entrar",
@@ -1549,134 +1549,88 @@
     "notificationsUnread": "{count, plural, =0 {Notificações, nenhuma não lida} one {Notificações, # não lida} other {Notificações, # não lidas}}"
   },
   "Landing": {
-    "metaTitle": "Vintilha: sua vida financeira na ponta do lápis",
+    "metaTitle": "Vintilha: todo o seu dinheiro em uma tela só",
     "navigation": "Navegação da apresentação",
     "links": {
-      "how": "Como funciona",
-      "protection": "Proteção",
+      "screens": "Telas do app",
       "doubts": "Dúvidas"
     },
     "signIn": "Entrar",
     "createAccount": "Criar conta",
     "openWorkspace": "Abrir meu espaço",
     "haveAccount": "Já tenho conta",
-    "heroTitle": "Sua vida financeira na ponta do lápis.",
-    "heroDescription": "Quanto você tem, quanto já está comprometido e quanto sobra.",
-    "seeHow": "Ver como a conta é feita",
+    "heroTitle": "Todo o seu dinheiro em uma tela só.",
+    "heroDescription": "Contas, cartões, investimentos e metas juntos. Você vê quanto tem, o que está para vencer e quanto ainda dá para gastar.",
+    "seeScreens": "Ver mais telas",
+    "phoneScreens": "Telas do Vintilha no celular",
     "screens": {
-      "free": "Livre para gastar até 3 de janeiro. Você tem R$ 16.029,14 em conta, sem contar a poupança. Desse valor, saem R$ 900,00 reservados para metas, R$ 684,90 de contas a pagar e R$ 1.526,20 de faturas. Sobram R$ 12.918,04, ou R$ 1.076,50 por dia, por 12 dias.",
-      "month": "Resultado de dezembro até o dia 23: receitas R$ 7.860,00, menos despesas em conta R$ 644,62, resultado R$ 7.215,38. As despesas em conta estão R$ 3.915,94 abaixo dos mesmos dias de novembro. À parte, R$ 2.058,95 em compras no cartão.",
-      "invoices": "Faturas futuras de um cartão: janeiro e fevereiro de 2027, cada uma com R$ 1.393,83 em aberto e 3 itens.",
-      "budgets": "Orçamentos do mês. Acima do limite, Assinaturas: R$ 198,65 gastos de R$ 180,00, R$ 18,65 a mais. Dentro do limite, Mercado: R$ 1.464,02 gastos de R$ 1.500,00, restam R$ 35,98.",
-      "goals": "Meta de viagem em família: R$ 2.700,40 guardados de R$ 18.000,00, ou 15%. Guardar R$ 1.912,45 por mês até agosto de 2027.",
-      "net-worth": "Gráfico da evolução do patrimônio: de cerca de R$ 50 mil em junho a cerca de R$ 104 mil em dezembro de 2026."
-    },
-    "free": {
-      "title": "O saldo do banco não é o que você pode gastar.",
-      "body": "O que sobra depois das faturas, das contas e das metas."
-    },
-    "origin": {
-      "title": "Abra o total e veja tudo o que entrou nele.",
-      "body": "Abra as despesas do mês, uma categoria ou um estabelecimento e veja cada lançamento.",
-      "total": "Mercado em dezembro",
-      "category": "Mercado",
-      "fair": "Feira de sábado",
-      "bakery": "Padaria",
-      "groceries": "Supermercado",
-      "wallet": "Carteira",
-      "everyday": "Conta"
+      "overview": "Início do Vintilha em dezembro de 2026: patrimônio de R$ 103.499,31, R$ 12.918,04 livres para gastar, resultado do mês, faturas, próximos 14 dias, orçamento, metas e gráficos de receitas, despesas e patrimônio.",
+      "home": "Início no celular: patrimônio de R$ 103.499,31 e R$ 12.918,04 livres para gastar.",
+      "charts": "Orçamento, metas e o gráfico de receitas e despesas por mês, no celular.",
+      "transactions": "Lista de lançamentos no celular, com receitas de R$ 64.489,90 e despesas em conta de R$ 28.453,00.",
+      "savings": "Metas no celular: total reservado de R$ 13.200,40 e a reserva para seis meses.",
+      "inbox": "Tela Para revisar no celular, com um possível lançamento duplicado e uma possível transferência.",
+      "projection": "Projeção até 4 de janeiro: do saldo de R$ 60.109,54, somando o salário e tirando despesas, faturas e reservas, ficam R$ 52.558,04.",
+      "cards": "A pagar nos cartões: R$ 1.526,20 a partir de 28 de dezembro, e R$ 4.758,83 em faturas abertas, com o limite que resta em cada cartão.",
+      "budgets": "Orçamentos do mês: Assinaturas passou R$ 18,65 do limite, e Mercado ainda tem R$ 35,98.",
+      "goals": "Metas: para a viagem em família, guardar R$ 1.912,45 por mês até agosto de 2027.",
+      "portfolio": "Evolução da carteira de investimentos: de cerca de R$ 5 mil em junho para cerca de R$ 14 mil em dezembro.",
+      "review": "Um lançamento da padaria registrado duas vezes e uma transferência de R$ 1.500,00 entre duas contas da mesma pessoa, cada um com os botões para resolver.",
+      "calendar": "Calendário de dezembro de 2026 com aluguel, curso, academia, internet, energia e as faturas dos cartões em seus dias.",
+      "month": "Calendário de dezembro de 2026, com um ícone nos dias que têm conta ou fatura.",
+      "days": "Próximos 14 dias: condomínio de R$ 684,90 em 28 de dezembro, salário de R$ 7.860,00 em 4 de janeiro e aluguel de R$ 2.650,00 em 5 de janeiro.",
+      "invoices": "Faturas: R$ 1.526,20 em 28 de dezembro, R$ 3.476,83 em 8 de janeiro e R$ 1.282,00 em 28 de janeiro."
     },
     "questionsTitle": "Respostas sem abrir a planilha.",
     "questions": {
-      "committed": {
-        "question": "Quanto do próximo mês já está comprometido?"
-      },
-      "usual": {
-        "question": "Estou gastando mais que o normal?"
-      },
-      "budget": {
-        "question": "O orçamento ainda aguenta?"
-      },
-      "goal": {
-        "question": "Quanto falta para a meta?"
-      },
-      "growing": {
-        "question": "O patrimônio está crescendo?"
-      }
+      "left": "Quanto vai sobrar depois de pagar tudo?",
+      "owed": "Quanto já devo nos cartões?",
+      "over": "Em que gastei mais do que devia?",
+      "trip": "Quanto guardar por mês para a viagem?",
+      "growing": "Meus investimentos estão crescendo?"
     },
-    "rulesTitle": "A fatura não conta duas vezes.",
-    "rules": {
-      "invoice": {
-        "title": "Pagar a fatura não é outro gasto.",
-        "groceries": "Mercado no cartão",
-        "pharmacy": "Farmácia no cartão",
-        "payment": "Pagar a fatura",
-        "total": "Gasto"
-      },
-      "transfer": {
-        "title": "Transferir entre suas contas não é gastar nem ganhar.",
-        "in": "Entra na poupança",
-        "out": "Sai da conta",
-        "total": "Diferença"
-      },
-      "installments": {
-        "title": "Três parcelas, e a soma bate até o centavo.",
-        "first": "1ª parcela",
-        "second": "2ª parcela",
-        "third": "3ª parcela",
-        "total": "Compra"
-      }
+    "review": {
+      "title": "Lançou duas vezes?\nEle percebe.",
+      "body": "O Vintilha separa o que parece repetido, a transferência entre as suas contas e o que ficou sem categoria. Você confere e decide."
     },
-    "protectionTitle": "O que protegemos e até onde vai essa proteção.",
-    "protection": {
-      "what": "O que fazemos",
-      "limit": "O que você precisa saber",
-      "cipher": {
-        "what": "Valores, saldos e anexos são cifrados antes de serem guardados, com chaves por pessoa.",
-        "limit": "Nomes, datas, categorias e descrições ficam legíveis no banco de dados."
-      },
-      "access": {
-        "what": "Só você abre o seu espaço. Quem administra os acessos não tem tela para ver suas finanças.",
-        "limit": "O servidor lê os valores para calcular os totais. Quem o controla poderia ter acesso a eles."
-      },
-      "control": {
-        "what": "Verificação em duas etapas, se você ativar, e exportação de todos os seus registros.",
-        "limit": "O Vintilha não movimenta dinheiro: não faz Pix, pagamentos nem investimentos."
-      }
+    "due": {
+      "title": "O que vence, no dia em que vence.",
+      "body": "Aluguel, academia, internet e fatura no mesmo calendário."
     },
-    "doubtsTitle": "Antes de criar a conta",
-    "doubtsTitleNoSignUp": "Dúvidas",
+    "phone": {
+      "title": "Cabe inteiro no celular.",
+      "body": "Abre no navegador do celular, do tablet e do computador. Não precisa instalar nada."
+    },
+    "doubtsTitle": "Dúvidas",
+    "safety": "Valores guardados com criptografia e verificação em duas etapas.",
     "doubts": {
       "bank": {
         "question": "O Vintilha é um banco?",
-        "answer": "Não. Ele organiza e calcula; seu dinheiro continua onde está."
+        "answer": "Não. Ele organiza e calcula. Seu dinheiro continua onde está."
       },
-      "connection": {
-        "question": "Ele se conecta ao meu banco?",
-        "answer": "Ainda não para uso real. Hoje você registra os lançamentos ou importa arquivos CSV e OFX."
+      "entry": {
+        "question": "Como meus dados entram?",
+        "answer": "Você registra no app ou importa os arquivos CSV e OFX que o seu banco oferece. A prévia aparece antes de confirmar."
       },
       "start": {
         "question": "Preciso cadastrar tudo de uma vez?",
-        "answer": "Não. Comece com uma conta e o saldo de hoje. O histórico pode vir por CSV ou OFX, com prévia antes de confirmar."
+        "answer": "Não. Uma conta e o saldo de hoje bastam para começar."
       },
-      "quotes": {
-        "question": "E as cotações dos investimentos?",
-        "answer": "Você consulta o preço de mercado, com atraso, e decide se registra. Ele não muda sua carteira sozinho."
-      },
-      "app": {
-        "question": "Tem aplicativo?",
-        "answer": "Não. O Vintilha funciona no navegador do celular, do tablet e do computador."
+      "safety": {
+        "question": "Meus dados ficam seguros?",
+        "answer": "Valores e anexos são guardados com criptografia. Cada pessoa acessa só o próprio espaço, e você pode ativar a verificação em duas etapas."
       },
       "leaving": {
         "question": "E se eu quiser sair?",
-        "answer": "Exporte todos os seus registros em um arquivo quando quiser. Os anexos são baixados um a um."
+        "answer": "Você exporta seus registros em um arquivo quando quiser. Os anexos são baixados um a um."
       },
       "price": {
         "question": "É pago?",
-        "answer": "Será um serviço por assinatura. O preço ainda não foi definido."
+        "answer": "Será por assinatura. O preço ainda não foi definido."
       }
     },
-    "closingTitle": "Comece por uma conta. <sum>A soma</sum> vem depois."
+    "closingTitle": "Comece com uma conta e o saldo de hoje.",
+    "closingNote": "O Vintilha organiza e calcula. Não movimenta seu dinheiro."
   },
   "Administration": {
     "title": "Administração do Vintilha",

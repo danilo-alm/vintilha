@@ -150,6 +150,24 @@ it("draws the edge of a card only with more contrast", () => {
       expect(palette.outline).toBe("transparent");
 });
 
+it.each(["light", "dark"] as const)(
+  "reads on the wide band of the public page (%s)",
+  (theme) => {
+    for (const contrastLevel of ["standard", "more"] as const) {
+      const palette = nightColors(theme, contrastLevel);
+      for (const front of [
+        "foreground",
+        "muted-foreground",
+        "primary",
+        "ring",
+      ] as const)
+        expect(contrast(palette[front], palette.band)).toBeGreaterThanOrEqual(
+          contrastLevel === "more" ? 7 : 4.5,
+        );
+    }
+  },
+);
+
 it("keeps the main block darker than a dark page (D-61)", () => {
   expect(nightColors("dark").card).toBe("#060a12");
   expect(contrast(nightColors("dark").card, "#000000")).toBeLessThan(

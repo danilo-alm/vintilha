@@ -1,69 +1,39 @@
-/* The bar's hairline appears once the page moves. Where scroll timelines are missing it is always
-   there, which is only a little less quiet. */
-.bar {
-  border-bottom: 1px solid var(--divider);
-}
-@supports (animation-timeline: scroll()) {
-  .bar {
-    animation: hairline linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 3rem;
+/* The one entrance of the page: the app rises into place. It is whole from the first frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.7s var(--ease-enter);
+  }
+  /* The answer that takes the place of another. */
+  .switch {
+    animation: switch var(--motion-move) var(--ease-enter);
   }
 }
-@keyframes hairline {
+@keyframes rise {
   from {
-    border-bottom-color: transparent;
+    transform: translateY(28px);
+  }
+}
+@keyframes switch {
+  from {
+    transform: translateY(8px);
   }
 }
 
-/* The one orchestrated moment: the lines arrive in order and the double rule closes the sum. The
-   figures never change while they move, and without motion everything is already in place. */
-@media (prefers-reduced-motion: no-preference) {
-  .sum dl > div {
-    animation: line 0.3s cubic-bezier(0.2, 0, 0, 1) backwards;
-  }
-  .sum dl > div:nth-child(2) {
-    animation-delay: 0.08s;
-  }
-  .sum dl > div:nth-child(3) {
-    animation-delay: 0.16s;
-  }
-  .sum dl > div:nth-child(4) {
-    animation-delay: 0.24s;
-  }
-  .sum dl > div:nth-child(5) {
-    animation-delay: 0.32s;
-  }
-  .sum dl > div:last-child dd {
-    animation: close 0.3s 0.5s ease-out backwards;
-  }
+/* The drawing of a phone around a phone's screen. Its corners are the device's, not the interface's. */
+.phone {
+  padding: 8px;
+  border-radius: 34px;
 }
-@keyframes line {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+.phone img {
+  border-radius: 26px;
 }
-/* Reveals the bottom border from left to right, leaving the figure above it alone. */
-@keyframes close {
-  from {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - 5px),
-      0 calc(100% - 5px),
-      0 100%,
-      0 100%
-    );
-  }
-  to {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% calc(100% - 5px),
-      100% calc(100% - 5px),
-      100% 100%,
-      0 100%
-    );
-  }
+
+/* A row that scrolls sideways and shows it by cutting the last phone, so it needs no scrollbar. */
+.row {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.row::-webkit-scrollbar {
+  display: none;
 }

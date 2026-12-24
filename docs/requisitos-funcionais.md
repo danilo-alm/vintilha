@@ -4,7 +4,7 @@ Este documento detalha o catálogo RF-01 a RF-30 do [contrato do produto](contra
 
 ## Apresentação pública — RF-23, RF-24 e RF-25
 
-A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por assinatura, sem preço nem oferta enquanto não forem definidos. Usa somas de exemplo e recortes reais do aplicativo com dados inventados, com temas e idiomas equivalentes, e não lê dados privados do visitante. O servidor escolhe a chamada: Criar conta (`/register`), Entrar (`/login`) quando o cadastro está fechado, ou Abrir meu espaço para quem tem sessão, preservando destinos administrativos (D-39) e a troca obrigatória de senha. Recursos futuros não são anunciados como disponíveis.
+A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por assinatura, sem preço nem oferta enquanto não forem definidos. Mostra telas reais do aplicativo com dados inventados (D-68), com temas e idiomas equivalentes, e não lê dados privados do visitante. O servidor escolhe a chamada: Criar conta (`/register`), Entrar (`/login`) quando o cadastro está fechado, ou Abrir meu espaço para quem tem sessão, preservando destinos administrativos (D-39) e a troca obrigatória de senha. Recursos futuros não são anunciados como disponíveis.
 
 ## RF-01 — Contas e consolidação
 

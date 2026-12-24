@@ -29,6 +29,7 @@
   --data-3: #6690cf;
   --data-4: #a9c1e6;
   --data-soft: #dde8f8;
+  --band: #16264a;
   --track: #e2eaf5;
   --chart-income: #2f64ae;
   --chart-expense: #cf5a43;
@@ -73,6 +74,7 @@
   --data-3: #5279b8;
   --data-4: #39547f;
   --data-soft: #1a2947;
+  --band: #060a12;
   --track: #1f293b;
   --chart-income: #5f8fdb;
   --chart-expense: #dd6d55;
@@ -117,6 +119,7 @@
   --data-3: #5279b8;
   --data-4: #39547f;
   --data-soft: #16233f;
+  --band: #16264a;
   --track: #1a2744;
   --chart-income: #5f8fdb;
   --chart-expense: #dd6d55;
@@ -160,6 +163,7 @@
   --data-3: #5279b8;
   --data-4: #39547f;
   --data-soft: #141c2c;
+  --band: #060a12;
   --track: #182031;
   --chart-income: #5f8fdb;
   --chart-expense: #dd6d55;
@@ -206,6 +210,7 @@
     --data-3: #5279b8;
     --data-4: #39547f;
     --data-soft: #16233f;
+    --band: #16264a;
     --track: #1a2744;
     --chart-income: #5f8fdb;
     --chart-expense: #dd6d55;
@@ -249,6 +254,7 @@
     --data-3: #5279b8;
     --data-4: #39547f;
     --data-soft: #141c2c;
+    --band: #060a12;
     --track: #182031;
     --chart-income: #5f8fdb;
     --chart-expense: #dd6d55;
@@ -294,6 +300,7 @@
   --data-3: #386cbe;
   --data-4: #6791d3;
   --data-soft: #dde8f8;
+  --band: #16264a;
   --track: #ffffff;
   --chart-income: #1f4e91;
   --chart-expense: #a83a24;
@@ -337,6 +344,7 @@
   --data-3: #618cd1;
   --data-4: #3567b6;
   --data-soft: #1a2947;
+  --band: #060a12;
   --track: #111826;
   --chart-income: #83abea;
   --chart-expense: #f08a74;
@@ -380,6 +388,7 @@
   --data-3: #5d8ad0;
   --data-4: #3465b2;
   --data-soft: #16233f;
+  --band: #16264a;
   --track: #0b1222;
   --chart-income: #83abea;
   --chart-expense: #f08a74;
@@ -423,6 +432,7 @@
   --data-3: #5584ce;
   --data-4: #3261ac;
   --data-soft: #141c2c;
+  --band: #060a12;
   --track: #060a12;
   --chart-income: #83abea;
   --chart-expense: #f08a74;
@@ -468,6 +478,7 @@
     --data-3: #5d8ad0;
     --data-4: #3465b2;
     --data-soft: #16233f;
+    --band: #16264a;
     --track: #0b1222;
     --chart-income: #83abea;
     --chart-expense: #f08a74;
@@ -511,6 +522,7 @@
     --data-3: #5584ce;
     --data-4: #3261ac;
     --data-soft: #141c2c;
+    --band: #060a12;
     --track: #060a12;
     --chart-income: #83abea;
     --chart-expense: #f08a74;
@@ -555,6 +567,7 @@
   --color-data-3: var(--data-3);
   --color-data-4: var(--data-4);
   --color-data-soft: var(--data-soft);
+  --color-band: var(--band);
   --color-track: var(--track);
   --color-chart-income: var(--chart-income);
   --color-chart-expense: var(--chart-expense);

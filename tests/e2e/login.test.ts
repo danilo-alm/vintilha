@@ -55,7 +55,7 @@ describe("signing in and signing up", () => {
       exact: true,
     });
     await ui(submit).toBeInViewport({ ratio: 1 });
-    await ui(page.locator("header [role='img']")).toHaveCSS("width", "112px");
+    await ui(page.locator("header [role='img']")).toHaveCSS("width", "138px");
     await expectNoOverflow(page);
     // The context beside the form must not make the page scroll.
     if (screen.path === "/login")
@@ -107,10 +107,11 @@ describe("signing in and signing up", () => {
       await ui(panel).toBeVisible();
       await ui(panel).toContainText(text);
     }
-    // The limits of the protection are a link away.
-    await panel.getByRole("link", { name: /limites/u }).click();
-    await ui(page).toHaveURL(/#seguranca$/u);
-    await ui(page.locator("#protection-title")).toBeInViewport();
+    // The limit is on the page itself; how the data is protected is a link away.
+    await ui(panel).toContainText("O servidor lê os valores");
+    await panel.getByRole("link", { name: /protegemos/u }).click();
+    await ui(page).toHaveURL(/#duvidas$/u);
+    await ui(page.locator("#doubts-title")).toBeInViewport();
   });
 
   it("takes the brand back to the public page", async () => {

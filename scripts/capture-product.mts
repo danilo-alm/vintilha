@@ -75,12 +75,18 @@ const descriptions: Record<Locale, Record<string, string>> = {
 /** Amounts compare by what is read, whatever the kind of space or hyphenation of the markup. */
 const figures = (text: string) => text.replace(/\s/gu, "");
 const themes = ["light", "dark"];
-// Each crop is captured at the width the page shows it, so its text keeps the product's own size.
-// The viewport is tall enough for the bottom navigation never to cover what is being captured.
-const sizes = [
-  { name: "wide", width: 820, height: 2600, dpr: 2 },
-  { name: "phone", width: 390, height: 3200, dpr: 3 },
-];
+// Each picture is captured close to the width the page shows it, so its text keeps the product's own
+// size. `column` and `long` are tall enough for the bottom navigation never to cover a component;
+// `device` is what fits a phone's screen, with both bars in place.
+const viewports = {
+  desktop: { width: 1440, height: 1395, dpr: 2 },
+  // Half a row of the overview, which the page shows a little larger.
+  half: { width: 1440, height: 1395, dpr: 3 },
+  column: { width: 820, height: 2600, dpr: 2 },
+  device: { width: 390, height: 844, dpr: 3 },
+  long: { width: 390, height: 3200, dpr: 3 },
+} as const;
+const sizes = ["wide", "phone"] as const;
 // Lossless keeps every text edge, and native-density interface pixels compress better this way.
 const encoding = { lossless: true, effort: 6 };
 const selected = <T extends string>(name: string, all: readonly T[]) => {
@@ -90,43 +96,105 @@ const selected = <T extends string>(name: string, all: readonly T[]) => {
     ? all.filter((item) => chosen.includes(item))
     : [...all];
 };
+interface Screen {
+  id: string;
+  size: (typeof sizes)[number];
+  viewport: keyof typeof viewports;
+  route: string;
+  /** The components in the picture. */
+  parts: (page: Page) => Locator[];
+  /** The whole screen instead of only its parts: `parts` is then what has to be on it. */
+  whole?: boolean;
+  /** What a whole screen is scrolled to, just below its bar. */
+  from?: (page: Page) => Locator;
+}
 /** The parts of the application the landing shows, each by its own heading or list. */
-function captureScreens(seeded: Awaited<ReturnType<typeof seedTenant>>) {
-  const panel = (page: Page, heading: RegExp) =>
+function captureScreens(
+  seeded: Awaited<ReturnType<typeof seedTenant>>,
+): Screen[] {
+  const section = (page: Page, heading: RegExp) =>
     page
       .locator("section", { has: page.getByRole("heading", { name: heading }) })
-      .locator("[data-slot=card]")
       .first();
-  const freeToSpend = /^(Livre para gastar|Free to spend)/u;
+  const panel = (page: Page, heading: RegExp) =>
+    section(page, heading).locator("[data-slot=card]").first();
+  const anchor = (page: Page) => page.locator("main [data-anchor]").first();
   const lastMonth = addMonths(todayInBrazil().slice(0, 7), -1);
+  const both = (
+    screen: Omit<Screen, "size" | "viewport">,
+    phone: Partial<Screen> = {},
+  ): Screen[] => [
+    { ...screen, size: "wide", viewport: "column" },
+    { ...screen, size: "phone", viewport: "long", ...phone },
+  ];
+  const calendar = {
+    route: "/app/planning/agenda?view=calendar",
+    // The month and its days, without the legend and the note below them.
+    parts: (page: Page) => {
+      const blocks = page
+        .locator("main [data-slot=card]")
+        .filter({
+          has: page.getByRole("heading", {
+            name: /^(Calendário do mês|Month calendar)/u,
+          }),
+        })
+        .first()
+        .locator(":scope > div");
+      return [blocks.nth(0), blocks.nth(1)];
+    },
+  };
+  const days = {
+    id: "days",
+    route: "/app",
+    parts: (page: Page) => [panel(page, /^(Próximos 14 dias|Next 14 days)/u)],
+  };
+  const device = (
+    id: string,
+    route: string,
+    parts: Screen["parts"],
+    from?: Screen["from"],
+  ): Screen => ({
+    id,
+    size: "phone",
+    viewport: "device",
+    route,
+    parts,
+    whole: true,
+    from,
+  });
+  const budget = (page: Page) => panel(page, /^(Orçamento|Budget)$/u);
+  const goals = (page: Page) => page.locator("main ul.grid > li:has(h2)");
   return [
     {
-      id: "free",
+      id: "overview",
+      size: "wide",
+      viewport: "desktop",
       route: "/app",
-      // Half of the overview's night block. The other half is the net worth of the opening.
-      alone: (page) => page.getByRole("region", { name: freeToSpend }),
-      parts: (page) => [
-        page.locator("[data-anchor]", {
-          has: page.getByRole("region", { name: freeToSpend }),
-        }),
-      ],
+      parts: (page) => [page.locator("main")],
+      whole: true,
     },
-    {
-      id: "month",
-      route: "/app",
-      parts: (page) => [panel(page, /^(Resultado de|Result for)/u)],
-    },
-    {
-      id: "invoices",
-      route: `/app/cards/${seeded.cardId}`,
-      open: (page) =>
-        page.getByText(/faturas futuras|future (invoices|statements)/u),
+    device("home", "/app", (page) => [anchor(page)]),
+    device("charts", "/app", (page) => [page.locator("main")], budget),
+    device("transactions", "/app/transactions", (page) => [anchor(page)]),
+    device("savings", "/app/planning/goals", (page) => [
+      anchor(page),
+      goals(page).first(),
+    ]),
+    device("inbox", "/app/review", (page) => [page.locator("main")]),
+    ...both({
+      id: "projection",
+      route: "/app/planning/projection",
+      parts: (page) => [anchor(page)],
+    }),
+    ...both({
+      id: "cards",
+      route: "/app/cards",
       parts: (page) => {
-        const invoices = page.locator("details ul.grid > li:visible");
-        return [invoices.nth(0), invoices.nth(1)];
+        const cards = page.locator("main ul.grid > li");
+        return [anchor(page), cards.nth(0), cards.nth(1)];
       },
-    },
-    {
+    }),
+    ...both({
       id: "budgets",
       // The month just closed: on the first days of a month, budgets are almost empty.
       route: `/app/planning/budgets?month=${lastMonth}`,
@@ -135,37 +203,59 @@ function captureScreens(seeded: Awaited<ReturnType<typeof seedTenant>>) {
         // From the first group's heading: the second group's heading falls inside the picture.
         return [page.locator("#budgets-over"), budgets.nth(0), budgets.nth(1)];
       },
-    },
+    }),
+    ...both(
+      {
+        id: "goals",
+        route: "/app/planning/goals",
+        parts: (page) => [0, 1, 2, 3].map((index) => goals(page).nth(index)),
+      },
+      {
+        // The trip alone, which is what the question asks about.
+        parts: (page) => [
+          goals(page).filter({
+            hasText: new RegExp(`^\\s*${seeded.examples.goal}`, "u"),
+          }),
+        ],
+      },
+    ),
+    ...both(
+      {
+        id: "portfolio",
+        route: "/app/investments",
+        parts: (page) => [
+          panel(page, /^(Evolução da carteira|Portfolio over time)/u),
+        ],
+      },
+      {
+        parts: (page) => [
+          anchor(page),
+          panel(page, /^(Evolução da carteira|Portfolio over time)/u),
+        ],
+      },
+    ),
     {
-      id: "goals",
-      route: "/app/planning/goals",
+      id: "review",
+      size: "wide",
+      viewport: "column",
+      route: "/app/review",
       parts: (page) => [
-        page
-          .locator("main ul.grid > li")
-          // Starts with the goal's name; an account set aside for it only contains it.
-          .filter({ hasText: new RegExp(`^\\s*${seeded.examples.goal}`, "u") }),
+        section(page, /^(Possíveis duplicados|Possible duplicates)/u),
+        section(page, /^(Possíveis transferências|Possible transfers)/u),
       ],
     },
+    { ...calendar, id: "calendar", size: "wide", viewport: "desktop" },
+    { ...calendar, id: "month", size: "phone", viewport: "long" },
+    { ...days, size: "wide", viewport: "half" },
+    { ...days, size: "phone", viewport: "long" },
     {
-      id: "net-worth",
-      route: "/app/investments/net-worth",
-      parts: (page) => [
-        panel(page, /^(Evolução do patrimônio|Net worth over time)/u),
-      ],
+      id: "invoices",
+      size: "wide",
+      viewport: "half",
+      route: "/app",
+      parts: (page) => [panel(page, /^(Faturas|Card bills)$/u)],
     },
-  ] satisfies {
-    id: string;
-    route: string;
-    open?: (page: Page) => Locator;
-    alone?: (page: Page) => Locator;
-    parts: (page: Page) => Locator[];
-  }[] as {
-    id: string;
-    route: string;
-    open?: (page: Page) => Locator;
-    alone?: (page: Page) => Locator;
-    parts: (page: Page) => Locator[];
-  }[];
+  ];
 }
 /** Every chart container has drawn its SVG. Stability is confirmed by the screenshot loop. */
 const waitForCharts = (page: Page) =>
@@ -776,14 +866,21 @@ try {
     await base.close();
     const screens = captureScreens(seeded);
     for (const theme of selected("CAPTURE_THEMES", themes))
-      for (const size of selected(
-        "CAPTURE_SIZES",
-        sizes.map((item) => item.name),
-      ).map((name) => sizes.find((item) => item.name === name)!)) {
+      for (const [name, viewport] of Object.entries(viewports)) {
+        const chosen = screens.filter(
+          (item) =>
+            item.viewport === name &&
+            selected("CAPTURE_SIZES", sizes).includes(item.size) &&
+            selected(
+              "CAPTURE_SCREENS",
+              screens.map((entry) => entry.id),
+            ).includes(item.id),
+        );
+        if (!chosen.length) continue;
         const context = await browser.newContext({
           storageState: session,
-          viewport: { width: size.width, height: size.height },
-          deviceScaleFactor: size.dpr,
+          viewport: { width: viewport.width, height: viewport.height },
+          deviceScaleFactor: viewport.dpr,
           reducedMotion: "reduce",
         });
         await context.addCookies([
@@ -798,12 +895,7 @@ try {
         page.on("console", (message) => {
           if (message.type() === "error") consoleErrors.add(message.text());
         });
-        for (const screen of screens.filter((item) =>
-          selected(
-            "CAPTURE_SCREENS",
-            screens.map((entry) => entry.id),
-          ).includes(item.id),
-        )) {
+        for (const screen of chosen) {
           await page.goto(origin + screen.route);
           await expect(page.locator("h1").first()).toBeVisible({
             timeout: 60000,
@@ -833,16 +925,8 @@ try {
             () => document.querySelector("[data-navigating]") === null,
           );
           await waitForCharts(page);
-          if (screen.open) await screen.open(page).click();
           for (const part of screen.parts(page))
             await expect(part).toBeVisible({ timeout: 60000 });
-          await screen.alone?.(page).evaluate((node: HTMLElement) => {
-            for (const sibling of node.parentElement!.children)
-              if (sibling !== node)
-                (sibling as HTMLElement).style.display = "none";
-            node.style.borderTop = "0";
-            node.style.paddingTop = "0";
-          });
           await page.evaluate(() => window.scrollTo(0, 0));
           await expect(page.locator("[data-page-skeleton]")).toHaveCount(0);
           if (
@@ -851,7 +935,7 @@ try {
             ))
           )
             throw Error(
-              `Capture overflow: ${screen.id}/${locale}/${theme}/${size.width}`,
+              `Capture overflow: ${screen.id}/${locale}/${theme}/${name}`,
             );
           // Next's development toast is not part of the product. A suggestion
           // ("Insight") is only kept out of the picture; an "Issue" stops here.
@@ -877,19 +961,34 @@ try {
           );
           if (issues.length)
             throw Error(
-              `Next reported an issue on ${screen.id}/${locale}/${theme}/${size.width}: ${issues.join(" | ")}`,
+              `Next reported an issue on ${screen.id}/${locale}/${theme}/${name}: ${issues.join(" | ")}`,
             );
           // What surrounds the component takes the page's colour, as on the landing.
-          for (const part of screen.parts(page))
-            await part.evaluate((node) => {
-              for (
-                let around = node.parentElement;
-                around && around !== document.body;
-                around = around.parentElement
-              )
-                around.style.backgroundColor = "transparent";
-            });
-          const clip = await around(screen.parts(page));
+          if (!screen.whole)
+            for (const part of screen.parts(page))
+              await part.evaluate((node) => {
+                for (
+                  let around = node.parentElement;
+                  around && around !== document.body;
+                  around = around.parentElement
+                )
+                  // A card around the parts is part of the picture.
+                  if (around.dataset.slot !== "card")
+                    around.style.backgroundColor = "transparent";
+              });
+          await screen.from?.(page).evaluate((node) => {
+            const bar = document.querySelector("header")!.offsetHeight;
+            window.scrollTo(0, node.getBoundingClientRect().top - bar - 8);
+          });
+          const clip = screen.whole
+            ? {
+                x: 0,
+                y: 0,
+                // Without the space the page keeps for its scrollbar.
+                width: await page.evaluate(() => document.body.offsetWidth),
+                height: viewport.height,
+              }
+            : await around(screen.parts(page));
           const shot = await stableScreenshot(page, clip);
           const seen = (
             await Promise.all(
@@ -901,7 +1000,7 @@ try {
           ))
             if (!figures(seen).includes(figures(amount)))
               stale.add(`${locale} ${screen.id}: ${amount}`);
-          const filename = `${screen.id}-${locale}-${theme}-${size.name}.webp`;
+          const filename = `${screen.id}-${locale}-${theme}-${screen.size}.webp`;
           const encoded = await sharp(shot).webp(encoding).toBuffer();
           await writeFile(join(output, filename), encoded);
           const { width, height } = await sharp(encoded).metadata();
@@ -910,9 +1009,9 @@ try {
             screen: screen.id,
             locale,
             theme,
-            size: size.name,
-            viewport: { width: size.width, height: size.height },
-            dpr: size.dpr,
+            size: screen.size,
+            viewport: { width: viewport.width, height: viewport.height },
+            dpr: viewport.dpr,
             width,
             height,
             bytes: encoded.length,

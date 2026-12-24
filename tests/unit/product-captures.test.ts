@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import pt from "@/messages/pt-BR.json";
 
 const directory = resolve("public/product");
 const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8"));
@@ -25,10 +26,27 @@ interface Capture {
   bytes: number;
   sha256: string;
 }
-/** Phones show a crop up to 30rem wide; from there on it keeps the width it was captured at. */
-const minimumWidth = { wide: 360 * 2, phone: 480 * 1.9 };
-/** A density-1 image looks blurred on the screens this page is viewed on. */
-const density = { wide: 2, phone: 3 };
+/** The widest the page shows any image of each layout, on a screen of density 2. */
+const minimumWidth = { wide: 614 * 2, phone: 400 * 2 };
+/** Every screen of the page, in the layouts it is shown in. */
+const screens: Record<string, Capture["size"][]> = {
+  overview: ["wide"],
+  home: ["phone"],
+  charts: ["phone"],
+  transactions: ["phone"],
+  savings: ["phone"],
+  inbox: ["phone"],
+  projection: ["wide", "phone"],
+  cards: ["wide", "phone"],
+  budgets: ["wide", "phone"],
+  goals: ["wide", "phone"],
+  portfolio: ["wide", "phone"],
+  review: ["wide"],
+  calendar: ["wide"],
+  month: ["phone"],
+  days: ["wide", "phone"],
+  invoices: ["wide"],
+};
 
 describe("landing captures", () => {
   it("has every listed image at the declared high-density pixels", async () => {
@@ -40,12 +58,15 @@ describe("landing captures", () => {
         width: capture.width,
         height: capture.height,
       });
-      expect(capture.dpr).toBe(density[capture.size]);
+      // A density-1 image looks blurred on the screens this page is viewed on.
+      expect(capture.dpr).toBeGreaterThanOrEqual(2);
       expect(width, capture.filename).toBeGreaterThanOrEqual(
         minimumWidth[capture.size],
       );
-      // A component, not a full page: nobody downloads megabytes to read five answers.
-      expect(file.length, capture.filename).toBeLessThan(120_000);
+      // Only the opening is a full desktop screen; everything else has to stay light.
+      expect(file.length, capture.filename).toBeLessThan(
+        capture.screen === "overview" ? 200_000 : 110_000,
+      );
       expect(file.length).toBe(capture.bytes);
       expect(createHash("sha256").update(file).digest("hex")).toBe(
         capture.sha256,
@@ -59,21 +80,12 @@ describe("landing captures", () => {
     );
   });
 
-  it("covers both languages, both themes and both sizes for every screen of the page", () => {
-    const expected = [
-      "free",
-      "month",
-      "invoices",
-      "budgets",
-      "goals",
-      "net-worth",
-    ]
-      .flatMap((screen) =>
+  it("covers both languages and both themes for every screen of the page", () => {
+    const expected = Object.entries(screens)
+      .flatMap(([screen, sizes]) =>
         ["pt-BR", "en"].flatMap((locale) =>
           ["light", "dark"].flatMap((theme) =>
-            ["wide", "phone"].map(
-              (size) => `${screen}-${locale}-${theme}-${size}.webp`,
-            ),
+            sizes.map((size) => `${screen}-${locale}-${theme}-${size}.webp`),
           ),
         ),
       )
@@ -81,6 +93,10 @@ describe("landing captures", () => {
     expect(
       manifest.captures.map((capture: Capture) => capture.filename).sort(),
     ).toEqual(expected);
+    // Each one is described, and nothing is described that is not there.
+    expect(Object.keys(pt.Landing.screens).sort()).toEqual(
+      Object.keys(screens).sort(),
+    );
   });
 
   it("reserves in the page the exact space of each image, so nothing jumps", () => {

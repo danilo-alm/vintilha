@@ -32,6 +32,6 @@ A homologação não substitui esse gate: as flags dela não verificam os dados 
 Além do gate acima, ainda faltam:
 
 - Confirmação de e-mail e recuperação de senha, que dependem de o dono autorizar o envio (D-50, D-59).
-- Termos de uso e política de privacidade.
+- Termos de uso e política de privacidade. A política traz os limites da proteção, que não estão na landing (D-68): nomes, datas, categorias e descrições ficam legíveis no banco de dados; o servidor lê os valores para calcular, e quem o controla poderia ter acesso a eles; quem administra os acessos não tem tela com finanças de ninguém.
 - Preço, planos, forma de pagamento e eventual período de teste, ainda não decididos (D-58). Nenhum texto promete algo sobre isso.
 - Termos da brapi validados para um serviço pago (D-53), e condições da Polp antes de oferecer Open Finance.

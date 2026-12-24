@@ -104,11 +104,11 @@ afterAll(async () => {
 
 const questions = {
   "pt-BR": [
-    "Quanto do próximo mês já está comprometido?",
-    "Estou gastando mais que o normal?",
-    "O orçamento ainda aguenta?",
-    "Quanto falta para a meta?",
-    "O patrimônio está crescendo?",
+    "Quanto vai sobrar depois de pagar tudo?",
+    "Quanto já devo nos cartões?",
+    "Em que gastei mais do que devia?",
+    "Quanto guardar por mês para a viagem?",
+    "Meus investimentos estão crescendo?",
   ],
 };
 
@@ -169,14 +169,14 @@ describe("the public landing", () => {
             ).toBe(true);
           await browserExpect(
             page.locator("header [role='img'][aria-label='Vintilha']"),
-          ).toHaveCSS("width", "112px");
+          ).toHaveCSS("width", "138px");
           // Sign-up is what the page asks for; signing in stays at hand.
           const signUp = page.getByRole("link", {
             name: en ? "Create account" : "Criar conta",
             exact: true,
           });
-          // The narrowest phones keep signing in on the bar and leave this to the opening.
-          await browserExpect(signUp).toHaveCount(width < 368 ? 2 : 3);
+          // Phones keep signing in on the bar and leave this to the opening.
+          await browserExpect(signUp).toHaveCount(width < 640 ? 2 : 3);
           for (const link of await signUp.all())
             await browserExpect(link).toHaveAttribute("href", "/register");
           await browserExpect(
@@ -193,67 +193,26 @@ describe("the public landing", () => {
             ),
             `${locale}/${theme}/${width}`,
           ).toBe(true);
-          // No amount of a sum breaks across lines, even on the narrowest phone.
-          for (const amount of await page
-            .locator("main [data-amount]:visible")
-            .all())
-            expect(
-              await amount.evaluate(
-                (element) =>
-                  new Set(
-                    [...element.getClientRects()].map((box) =>
-                      Math.round(box.top),
-                    ),
-                  ).size,
-              ),
-            ).toBe(1);
-          // Nor does a label: each line of a sum, and each entry, reads in one row, uncut.
-          for (const line of await page.locator("main dl > div").all())
-            expect(
-              await line.evaluate((element) => {
-                const [label, value] = [...element.children].map((child) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(child);
-                  return range.getBoundingClientRect();
-                });
-                return (
-                  label!.right <= value!.left &&
-                  label!.top < value!.bottom &&
-                  value!.top < label!.bottom &&
-                  label!.height < 32
-                );
-              }),
-              `${locale}/${width}: ${await line.textContent()}`,
-            ).toBe(true);
-          for (const text of await page
-            .locator("section li .truncate:visible")
-            .all())
-            expect(
-              await text.evaluate(
-                (element) => element.scrollWidth <= element.clientWidth,
-              ),
-              `${locale}/${width}: ${await text.textContent()}`,
-            ).toBe(true);
-
-          // Every capture is loaded, in the page's language and theme, and describes its figures.
+          // The opening shows the application itself, before any scrolling.
+          await browserExpect(
+            page.locator("main img:visible").first(),
+          ).toBeInViewport();
+          // Every capture is loaded, in the page's language and theme, and described.
           const images = await loadEveryImage(page);
-          expect(images).toHaveLength(width >= 1024 ? 2 : 6);
+          expect(images).toHaveLength(width >= 1024 ? 9 : 7);
           for (const image of images) {
             expect(
               await image.evaluate(
                 (element: HTMLImageElement) => element.currentSrc,
               ),
-            ).toMatch(
-              new RegExp(
-                `${locale}-${theme}-${width < 640 ? "phone" : "wide"}\\.webp$`,
-              ),
-            );
-            await browserExpect(image).toHaveAttribute("alt", /R\$\s?\d/u);
+            ).toMatch(new RegExp(`${locale}-${theme}-(wide|phone)\\.webp$`));
+            await browserExpect(image).toHaveAttribute("alt", /.{40}/u);
           }
+          await page.evaluate(() => scrollTo(0, 0));
 
           // Native disclosure remains usable by keyboard and exposes honest answers.
           const doubts = page.locator("details summary");
-          await browserExpect(doubts).toHaveCount(7);
+          await browserExpect(doubts).toHaveCount(6);
           await doubts.first().focus();
           for (const [key, open] of [
             ["Enter", true],
@@ -290,14 +249,15 @@ describe("the public landing", () => {
       const page = await context.newPage();
       await page.goto(origin);
       const night = theme === "light" ? "rgb(11, 18, 34)" : "rgb(6, 10, 18)";
-      for (const band of [
-        page.getByRole("banner"),
-        page.getByRole("region", { name: /na ponta do lápis/u }),
-        page.getByRole("region", { name: /fatura não conta duas vezes/u }),
-        page.getByRole("region", { name: /Comece por uma conta/u }),
-        page.getByRole("contentinfo"),
-      ])
-        await browserExpect(band).toHaveCSS("background-color", night);
+      const band = theme === "light" ? "rgb(22, 38, 74)" : night;
+      for (const [part, color] of [
+        [page.getByRole("banner"), band],
+        [page.getByRole("region", { name: /uma tela só/u }), band],
+        [page.getByRole("region", { name: /Cabe inteiro no celular/u }), band],
+        [page.getByRole("region", { name: /Comece com uma conta/u }), night],
+        [page.getByRole("contentinfo"), night],
+      ] as const)
+        await browserExpect(part).toHaveCSS("background-color", color);
       await browserExpect(page.locator("body")).not.toHaveCSS(
         "background-color",
         night,
@@ -367,32 +327,39 @@ describe("the public landing", () => {
     60000,
   );
 
-  it("moves nothing after the first paint", async () => {
-    const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-    });
-    await prepare(context, "pt-BR", "light");
-    const page = await context.newPage();
-    await page.addInitScript(() => {
-      const state = window as unknown as { shift: number };
-      state.shift = 0;
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as unknown as {
-          value: number;
-          hadRecentInput: boolean;
-        }[])
-          if (!entry.hadRecentInput) state.shift += entry.value;
-      }).observe({ type: "layout-shift", buffered: true });
-    });
-    await page.goto(origin);
-    await loadEveryImage(page);
-    expect(
-      await page.evaluate(() => (window as unknown as { shift: number }).shift),
-    ).toBeLessThan(0.02);
-    await context.close();
-  }, 60000);
+  it.each([
+    [390, 844],
+    [1440, 900],
+  ])(
+    "moves nothing after the first paint at %i px",
+    async (width, height) => {
+      const context = await browser.newContext({ viewport: { width, height } });
+      await prepare(context, "pt-BR", "light");
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const state = window as unknown as { shift: number };
+        state.shift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as unknown as {
+            value: number;
+            hadRecentInput: boolean;
+          }[])
+            if (!entry.hadRecentInput) state.shift += entry.value;
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await page.goto(origin);
+      await loadEveryImage(page);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { shift: number }).shift,
+        ),
+      ).toBeLessThan(0.02);
+      await context.close();
+    },
+    60000,
+  );
 
-  it("closes the opening sum once, and stands still when motion is unwanted", async () => {
+  it("raises the opening once, and stands still when motion is unwanted", async () => {
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
@@ -401,55 +368,50 @@ describe("the public landing", () => {
       await prepare(context, "pt-BR", "light");
       const page = await context.newPage();
       await page.goto(origin);
-      const total = page.locator("main dl > div").nth(4);
-      await browserExpect(total).toContainText("110.892,57");
-      const names = await total.evaluate((element) => [
+      const app = page
+        .locator("#main img[src*='overview']:visible")
+        .locator("..");
+      const [name, count] = await app.evaluate((element) => [
         getComputedStyle(element).animationName,
         getComputedStyle(element).animationIterationCount,
       ]);
-      expect(names[1]).toBe("1");
-      if (reducedMotion === "reduce") expect(names[0]).toBe("none");
-      else expect(names[0]).not.toBe("none");
-      await browserExpect(total).toHaveCSS("opacity", "1");
-      await browserExpect(total).toHaveCSS("transform", "none");
+      expect(count).toBe("1");
+      if (reducedMotion === "reduce") expect(name).toBe("none");
+      else expect(name).not.toBe("none");
+      await browserExpect(app).toHaveCSS("opacity", "1");
+      await browserExpect(app).toHaveCSS("transform", "none");
       await context.close();
     }
   }, 60000);
 
-  it("shows one screen at a time beside the questions, by mouse and keyboard", async () => {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      reducedMotion: "reduce",
-    });
-    await prepare(context, "pt-BR", "light");
-    const page = await context.newPage();
-    await page.goto(origin);
-    const section = page.locator("section", {
-      has: page.locator("#questions-title"),
-    });
-    const image = section.locator("img:visible");
-    const seen = new Set<string | null>();
-    for (const [index, name] of questions["pt-BR"].entries()) {
-      const button = section.getByRole("button", { name });
-      if (index % 2) await button.click();
-      else {
-        await button.focus();
-        await page.keyboard.press("Enter");
-      }
-      await browserExpect(button).toHaveAttribute("aria-pressed", "true");
-      await browserExpect(image).toHaveCount(1);
-      seen.add(await image.getAttribute("src"));
+  it("downloads only the images of the visitor's theme and layout", async () => {
+    for (const [width, first, last] of [
+      [1440, "overview-pt-BR-dark-wide", "savings-pt-BR-dark-phone"],
+      [390, "home-pt-BR-dark-phone", "days-pt-BR-dark-phone"],
+    ] as const) {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await prepare(context, "pt-BR", "dark");
+      const page = await context.newPage();
+      const files: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (pathname.startsWith("/product/")) files.push(pathname);
+      });
+      await page.goto(origin);
+      await loadEveryImage(page);
+      expect(files[0]).toContain(first);
+      expect(files.join()).toContain(last);
+      expect(files.filter((file) => file.includes("light"))).toEqual([]);
+      expect(files).toHaveLength(width >= 1024 ? 9 : 7);
+      await context.close();
     }
-    expect(seen.size).toBe(5);
-    // On a phone every screen follows its question, with nothing left to press.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await browserExpect(image).toHaveCount(5);
-    await browserExpect(section.getByRole("button")).toHaveCount(0);
-    await context.close();
   }, 60000);
 
-  it("ends the trail exactly at the entry it points to", async () => {
-    for (const width of [320, 390, 768, 1024, 1440]) {
+  it("answers each question with its screen, by mouse and keyboard, in both layouts", async () => {
+    for (const width of [1440, 390]) {
       const context = await browser.newContext({
         viewport: { width, height: 900 },
         reducedMotion: "reduce",
@@ -457,21 +419,66 @@ describe("the public landing", () => {
       await prepare(context, "pt-BR", "light");
       const page = await context.newPage();
       await page.goto(origin);
-      const section = page.locator("section", {
-        has: page.locator("#origin-title"),
+      const section = page.locator("#telas");
+      const image = section.locator("img:visible");
+      const seen = new Set<string | null>();
+      for (const [index, name] of questions["pt-BR"].entries()) {
+        const button = section.getByRole("button", { name });
+        if (index % 2) await button.click();
+        else {
+          await button.focus();
+          await page.keyboard.press("Enter");
+        }
+        await browserExpect(button).toHaveAttribute("aria-expanded", "true");
+        await browserExpect(image).toHaveCount(1);
+        const answer = (await image.boundingBox())!;
+        const asked = (await button.boundingBox())!;
+        // Beside the list where there is room, and right below its question on a phone.
+        if (width >= 1024)
+          expect(answer.x).toBeGreaterThan(asked.x + asked.width);
+        else expect(answer.y).toBeGreaterThan(asked.y + asked.height);
+        seen.add(await image.getAttribute("src"));
+      }
+      expect(seen.size).toBe(5);
+      await context.close();
+    }
+  }, 60000);
+
+  it("slides the phones of the opening sideways, by keyboard too", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    await prepare(context, "pt-BR", "light");
+    const page = await context.newPage();
+    await page.goto(origin);
+    const row = page.getByRole("group", {
+      name: "Telas do Vintilha no celular",
+    });
+    await row.focus();
+    await page.keyboard.press("ArrowRight");
+    await browserExpect
+      .poll(() => row.evaluate((element) => element.scrollLeft))
+      .toBeGreaterThan(0);
+    await context.close();
+  }, 60000);
+
+  it("fits text at twice the size without scrolling sideways", async () => {
+    for (const width of [390, 768, 1440]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        reducedMotion: "reduce",
       });
-      const dot = (await section
-        .locator("[aria-hidden] > span.rounded-full:visible")
-        .boundingBox())!;
-      const row = (await section
-        .getByRole("listitem")
-        .filter({ hasText: "293,58" })
-        .boundingBox())!;
+      await prepare(context, "pt-BR", "light");
+      const page = await context.newPage();
+      await page.goto(origin);
+      await page.addStyleTag({ content: "html { font-size: 200% }" });
       expect(
-        Math.abs(dot.y + dot.height / 2 - (row.y + row.height / 2)),
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
         `${width}`,
-      ).toBeLessThanOrEqual(2);
-      expect(dot.x + dot.width, `${width}`).toBeLessThanOrEqual(row.x + 6);
+      ).toBe(true);
       await context.close();
     }
   }, 60000);
@@ -487,6 +494,8 @@ describe("the public landing", () => {
     await browserExpect(page.locator("h1")).toBeVisible();
     for (const name of questions["pt-BR"])
       await browserExpect(page.getByRole("heading", { name })).toBeVisible();
+    // Every answer follows its question, since nothing can open the others.
+    await browserExpect(page.locator("#telas img:visible")).toHaveCount(5);
     await page.locator("details summary").first().click();
     await browserExpect(page.locator("details").first()).toHaveAttribute(
       "open",
@@ -498,7 +507,7 @@ describe("the public landing", () => {
     await context.close();
   }, 60000);
 
-  it("keeps sections clear of the fixed header when following a link", async () => {
+  it("leads from the opening to the screens and to the questions", async () => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
@@ -506,28 +515,14 @@ describe("the public landing", () => {
     await prepare(context, "pt-BR", "light");
     const page = await context.newPage();
     await page.goto(origin);
-    const header = page.locator("header");
     for (const [name, id] of [
-      ["Como funciona", "como-funciona"],
-      ["Proteção", "seguranca"],
+      ["Telas do app", "telas"],
       ["Dúvidas", "duvidas"],
+      ["Ver mais telas", "telas"],
     ] as const) {
-      await page
-        .getByRole("navigation")
-        .getByRole("link", { name, exact: true })
-        .click();
+      await page.getByRole("link", { name, exact: true }).click();
       await browserExpect(page).toHaveURL(new RegExp(`#${id}$`));
-      await browserExpect
-        .poll(async () => {
-          const section = await page.locator(`#${id}`).boundingBox();
-          const bar = await header.boundingBox();
-          return section!.y >= bar!.y + bar!.height - 1;
-        })
-        .toBe(true);
-      // The way in stays on screen after scrolling away from the opening.
-      await browserExpect(
-        header.getByRole("link", { name: "Criar conta" }),
-      ).toBeInViewport();
+      await browserExpect(page.locator(`#${id} h2`)).toBeInViewport();
     }
     await context.close();
   }, 60000);
@@ -551,11 +546,13 @@ describe("the public landing", () => {
       .click();
     await browserExpect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     await browserExpect(page.locator("#hero-title")).toContainText(
-      "na ponta do lápis",
+      "em uma tela só",
     );
     await page.setViewportSize({ width: 390, height: 844 });
     // Loaded on the phone, not resized: the crops keep their space from the start.
     await page.reload();
+    // The development badge of Next sits on this corner of the page.
+    await page.addStyleTag({ content: "nextjs-portal { display: none }" });
     const height = await page.evaluate(() => document.body.scrollHeight);
     await page
       .getByRole("contentinfo")
@@ -573,7 +570,8 @@ describe("the public landing", () => {
       .getByRole("banner")
       .getByRole("link", { name: "Entrar", exact: true })
       .click();
-    await browserExpect(page).toHaveURL(/\/login$/);
+    // The development server may still be compiling the page.
+    await browserExpect(page).toHaveURL(/\/login$/, { timeout: 15000 });
     await browserExpect(
       page.getByLabel("E-mail", { exact: true }),
     ).toBeVisible();

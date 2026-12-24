@@ -126,7 +126,7 @@
     "title": "Sign in to Vintilha",
     "closedRegistration": "Sign-up is closed at the moment.",
     "trustLimit": "The server reads the amounts to calculate the totals, so whoever controls it could gain access to them.",
-    "trustMore": "How we protect it, and the limits",
+    "trustMore": "How we protect your data",
     "email": "Email",
     "password": "Password",
     "login": "Sign in",
@@ -1549,134 +1549,88 @@
     "notificationsUnread": "{count, plural, =0 {Notifications, none unread} one {Notifications, # unread} other {Notifications, # unread}}"
   },
   "Landing": {
-    "metaTitle": "Vintilha: your finances, in numbers that add up",
+    "metaTitle": "Vintilha: all your money on one screen",
     "navigation": "Presentation navigation",
     "links": {
-      "how": "How it works",
-      "protection": "Protection",
+      "screens": "App screens",
       "doubts": "Questions"
     },
     "signIn": "Sign in",
     "createAccount": "Create account",
     "openWorkspace": "Open my workspace",
     "haveAccount": "I already have an account",
-    "heroTitle": "Your finances, in numbers that add up.",
-    "heroDescription": "What you have, what's committed, and what's left.",
-    "seeHow": "See the math",
+    "heroTitle": "All your money on one screen.",
+    "heroDescription": "Accounts, cards, investments and goals together. See what you have, what is due soon and how much you can still spend.",
+    "seeScreens": "See more screens",
+    "phoneScreens": "Vintilha screens on a phone",
     "screens": {
-      "free": "Free to spend until January 3. You have R$16,029.14 in your accounts, not counting savings. Take out R$900.00 set aside for goals, R$684.90 in upcoming bills and R$1,526.20 in card bills. That leaves R$12,918.04, or R$1,076.50 a day for 12 days.",
-      "month": "December result up to the 23rd: income R$7,860.00, minus R$644.62 spent from accounts, result R$7,215.38. Spending from accounts is R$3,915.94 below the same days of November. Separately, R$2,058.95 in card purchases.",
-      "invoices": "Upcoming statements of one card: January and February 2027, each with R$1,393.83 outstanding and 3 items.",
-      "budgets": "Budgets for the month. Over the limit, Subscriptions: R$198.65 spent out of R$180.00, R$18.65 over. Within the limit, Groceries: R$1,464.02 spent out of R$1,500.00, R$35.98 left.",
-      "goals": "A family trip goal: R$2,700.40 set aside of R$18,000.00, or 15%. Set aside R$1,912.45 a month until August 2027.",
-      "net-worth": "Net worth chart: from about R$50 thousand in June to about R$104 thousand in December 2026."
-    },
-    "free": {
-      "title": "Your bank balance is not what you can spend.",
-      "body": "What is left after card bills, other bills and goals."
-    },
-    "origin": {
-      "title": "Open any total and see what's in it.",
-      "body": "Open the month's expenses, a category or a merchant and see every transaction.",
-      "total": "Groceries in December",
-      "category": "Groceries",
-      "fair": "Saturday market",
-      "bakery": "Bakery",
-      "groceries": "Weekly groceries",
-      "wallet": "Wallet",
-      "everyday": "Checking"
+      "overview": "The Vintilha overview in December 2026: net worth of R$103,499.31, R$12,918.04 free to spend, the month's result, card bills, the next 14 days, budget, goals, and charts of income, expenses and net worth.",
+      "home": "The overview on a phone: net worth of R$103,499.31 and R$12,918.04 free to spend.",
+      "charts": "Budget, goals and the chart of income and expenses by month, on a phone.",
+      "transactions": "The list of transactions on a phone, with R$64,489.90 of income and R$28,453.00 spent from accounts.",
+      "savings": "Goals on a phone: R$13,200.40 set aside in total, and the six-month emergency fund.",
+      "inbox": "The review screen on a phone, with a possible duplicate transaction and a possible transfer.",
+      "projection": "Projection until January 4: from a balance of R$60,109.54, adding the salary and taking out expenses, card bills and money set aside, R$52,558.04 is left.",
+      "cards": "Due on cards: R$1,526.20 from December 28, and R$4,758.83 on open statements, with the limit left on each card.",
+      "budgets": "Budgets for the month: Subscriptions is R$18.65 over the limit, and Groceries still has R$35.98.",
+      "goals": "Goals: for the family trip, set aside R$1,912.45 a month until August 2027.",
+      "portfolio": "Investment portfolio over time: from about R$5 thousand in June to about R$14 thousand in December.",
+      "review": "A bakery transaction entered twice and a transfer of R$1,500.00 between two accounts of the same person, each with the buttons to settle it.",
+      "calendar": "Calendar of December 2026 with rent, a course, the gym, internet, electricity and the card bills on their days.",
+      "month": "Calendar of December 2026, with an icon on the days that have a bill or a card statement.",
+      "days": "Next 14 days: building fees of R$684.90 on December 28, salary of R$7,860.00 on January 4 and rent of R$2,650.00 on January 5.",
+      "invoices": "Card bills: R$1,526.20 on December 28, R$3,476.83 on January 8 and R$1,282.00 on January 28."
     },
     "questionsTitle": "Answers without opening the spreadsheet.",
     "questions": {
-      "committed": {
-        "question": "How much of next month is already committed?"
-      },
-      "usual": {
-        "question": "Am I spending more than usual?"
-      },
-      "budget": {
-        "question": "Is there room in the budget?"
-      },
-      "goal": {
-        "question": "How close are you to your goal?"
-      },
-      "growing": {
-        "question": "Is my net worth growing?"
-      }
+      "left": "How much will be left after I pay everything?",
+      "owed": "How much do I already owe on my cards?",
+      "over": "Where did I spend more than I should?",
+      "trip": "How much should I save a month for the trip?",
+      "growing": "Are my investments growing?"
     },
-    "rulesTitle": "Your card bill doesn't count twice.",
-    "rules": {
-      "invoice": {
-        "title": "Paying the card is not another expense.",
-        "groceries": "Groceries on the card",
-        "pharmacy": "Pharmacy on the card",
-        "payment": "Paying the bill",
-        "total": "Spent"
-      },
-      "transfer": {
-        "title": "A transfer is neither spending nor income.",
-        "in": "Into savings",
-        "out": "Out of the account",
-        "total": "Difference"
-      },
-      "installments": {
-        "title": "Three installments that add up to the cent.",
-        "first": "1st installment",
-        "second": "2nd installment",
-        "third": "3rd installment",
-        "total": "Purchase"
-      }
+    "review": {
+      "title": "Entered it twice?\nIt notices.",
+      "body": "Vintilha sets apart what looks like a duplicate, transfers between your own accounts and anything left without a category. You check and decide."
     },
-    "protectionTitle": "What we protect, and where that protection ends.",
-    "protection": {
-      "what": "What we do",
-      "limit": "What you should know",
-      "cipher": {
-        "what": "Amounts, balances and attachments are encrypted before they are stored, with separate keys for each person.",
-        "limit": "Names, dates, categories and descriptions stay readable in the database."
-      },
-      "access": {
-        "what": "Only you open your space. The access administrator has no screen that shows your finances.",
-        "limit": "The server reads amounts to calculate totals. Whoever controls it could have access to them."
-      },
-      "control": {
-        "what": "Two-step verification, if you turn it on, and an export of all your records.",
-        "limit": "Vintilha does not move money: no transfers, payments or trades."
-      }
+    "due": {
+      "title": "What's due, on the day it's due.",
+      "body": "Rent, gym, internet and card bills on the same calendar."
     },
-    "doubtsTitle": "Before you create an account",
-    "doubtsTitleNoSignUp": "Questions",
+    "phone": {
+      "title": "It all fits on your phone.",
+      "body": "Opens in the browser on your phone, tablet and computer. Nothing to install."
+    },
+    "doubtsTitle": "Questions",
+    "safety": "Two-step verification and encrypted amounts.",
     "doubts": {
       "bank": {
         "question": "Is Vintilha a bank?",
-        "answer": "No. It organizes and calculates; your money stays where it is."
+        "answer": "No. It organizes and calculates. Your money stays where it is."
       },
-      "connection": {
-        "question": "Does it connect to my bank?",
-        "answer": "Not yet for real use. Today you enter transactions or import CSV and OFX files."
+      "entry": {
+        "question": "How does my data get in?",
+        "answer": "You enter it in the app or import the CSV and OFX files your bank offers. You see a preview before you confirm."
       },
       "start": {
         "question": "Do I have to enter everything at once?",
-        "answer": "No. Start with one account and today's balance. Your history can come from CSV or OFX, with a preview before you confirm."
+        "answer": "No. One account and today's balance are enough to start."
       },
-      "quotes": {
-        "question": "What about investment prices?",
-        "answer": "You can look up a delayed market price and choose whether to record it. It never changes your portfolio on its own."
-      },
-      "app": {
-        "question": "Is there an app?",
-        "answer": "No. Vintilha runs in the browser on your phone, tablet and computer."
+      "safety": {
+        "question": "Is my data safe?",
+        "answer": "Amounts and attachments are stored encrypted. Each person can only open their own space, and you can turn on two-step verification."
       },
       "leaving": {
         "question": "What if I want to leave?",
-        "answer": "Export all your records in one file whenever you want. Attachments are downloaded one by one."
+        "answer": "You export your records in one file whenever you want. Attachments are downloaded one by one."
       },
       "price": {
         "question": "Is it paid?",
-        "answer": "It will be a subscription service. The price has not been set yet."
+        "answer": "It will be a subscription. The price has not been set yet."
       }
     },
-    "closingTitle": "Start with one account. <sum>The total</sum> comes later."
+    "closingTitle": "Start with one account and today's balance.",
+    "closingNote": "Vintilha organizes and calculates. It does not move your money."
   },
   "Administration": {
     "title": "Vintilha administration",

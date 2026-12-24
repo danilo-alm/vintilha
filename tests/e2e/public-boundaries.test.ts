@@ -43,11 +43,14 @@ describe("what a visitor without a session reaches", () => {
     const page = await context.newPage();
     await page.goto(origin);
     const links = page.getByRole("link", { name: "Entrar", exact: true });
-    await ui(links).toHaveCount(2);
+    await ui(links).toHaveCount(1);
+    await ui(
+      page.getByRole("link", { name: "Já tenho conta", exact: true }),
+    ).toHaveAttribute("href", "/login");
     await ui(
       page.getByRole("link", { name: "Criar conta", exact: true }).first(),
     ).toHaveAttribute("href", "/register");
-    await links.first().click();
+    await links.click();
     await ui(page).toHaveURL(/\/login$/);
     await page.goto(`${origin}/app/accounts`);
     await ui(page).toHaveURL(/\/login$/);

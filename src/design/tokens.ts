@@ -40,6 +40,8 @@ const light = {
   "data-4": "#a9c1e6",
   /** A blue surface for what is secondary, in place of one more white box. */
   "data-soft": "#dde8f8",
+  /** A wide band of the public page that holds screens of the app. Only under `night`, whose ink it takes. */
+  band: "#16264a",
   /** The empty part of a bar. */
   track: "#e2eaf5",
   /** Adjacent pairs validated for color blindness; a blue and a terracotta, not green and red. */
@@ -87,6 +89,7 @@ const dark: Record<ColorToken, string> = {
   "data-3": "#5279b8",
   "data-4": "#39547f",
   "data-soft": "#1a2947",
+  band: "#060a12",
   track: "#1f293b",
   "chart-income": "#5f8fdb",
   "chart-expense": "#dd6d55",
@@ -119,6 +122,8 @@ export const night: Themes<Overrides> = {
     divider: "#2a3a5c",
     "primary-soft": "#2f2654",
     "data-soft": "#16233f",
+    // Lighter than the block and the navigation, which stand out on it inside the screens it shows.
+    band: "#16264a",
     track: "#1a2744",
     skeleton: "#1d2a47",
     "skeleton-highlight": "#293a5e",

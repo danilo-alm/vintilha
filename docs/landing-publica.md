@@ -4,22 +4,21 @@ As três telas públicas: `/` apresenta o produto, `/register` cria a conta e `/
 
 ## A ideia
 
-A página é uma conta: abre com a soma, mostra de onde vem cada parcela e fecha com o traço duplo. Ela usa o mesmo desenho do aplicativo ([design da interface](redesign-interface.md)): papel, tinta e violeta só para ação.
-
-O azul-noite da marca (superfície `night`) marca onde a conta é feita: barra e abertura, regras brasileiras, fechamento e rodapé. O papel fica para as telas reais e para a leitura, com um fio de tinta entre seções vizinhas. A faixa traz os próprios tokens; no tema escuro ela é mais clara que a página, para continuar visível.
-
-Cada seção se entende pela conta ou pela imagem: um título e no máximo uma frase curta. O que uma soma consegue mostrar não é explicado em texto.
+A página mostra o aplicativo (D-68). Cada seção é uma tela real com um título e, no máximo, duas frases curtas. Não há seção só de frases nem de contas com números soltos.
 
 | Seção | O que mostra |
 | --- | --- |
-| Abertura | Título, uma frase, chamada e a soma do patrimônio em HTML, com o componente `Sum` do aplicativo |
-| Livre para gastar (`#como-funciona`) | A tela real: o saldo, o que sai dele e o que sobra |
-| Do total aos registros | Um total ligado pela trilha a um dos seus lançamentos |
-| Perguntas | Cinco perguntas; a resposta é a tela, sem texto |
-| Fatura não é despesa duas vezes | Três somas (`RuleSums`): fatura, transferência e parcelas, cada uma fechando no centavo |
-| Proteção (`#seguranca`) | O que é feito e o que a pessoa precisa saber, lado a lado e no mesmo corpo |
-| Dúvidas (`#duvidas`) | Blocos que abrem; incluem a importação e “É pago?” |
+| Abertura | Título, chamada e o Início inteiro no computador. Abaixo de 1024 px, três telas de celular lado a lado, que deslizam |
+| Perguntas (`#telas`) | Cinco perguntas; cada uma abre a tela que responde, ao lado da lista ou, abaixo de 1024 px, embaixo da pergunta |
+| Revisão | A tela que separa duplicados, transferências e itens sem categoria |
+| Vencimentos | O calendário do mês, sem legenda nem nota, os próximos 14 dias e, no computador, as faturas |
+| Celular | Três telas de celular. Só a partir de 1024 px: abaixo disso elas já estão na abertura |
+| Dúvidas (`#duvidas`) | Seis blocos que abrem, com uma linha sobre segurança ao lado; incluem a importação e “É pago?” |
 | Fechamento | A chamada de novo |
+
+A barra e a abertura, e a faixa do celular, usam o azul da faixa (token `band`, sobre `night`); fechamento e rodapé, o azul-noite. No tema escuro as duas são quase pretas, como o bloco principal do aplicativo (D-61). O resto fica no papel, com `data-soft` na revisão e atrás das respostas. A barra não acompanha a rolagem.
+
+O desenho de celular em volta das telas tem cantos próprios (`landing.module.css`), porque representa um aparelho e não um componente.
 
 ## Regras do texto
 
@@ -27,11 +26,10 @@ Cada seção se entende pela conta ou pela imagem: um título e no máximo uma f
 - Frase de divulgação passa por alguém que não a escreveu, com atenção à naturalidade em cada idioma, antes de ser publicada. Vale também para a frase que muda só para caber.
 - Escreva como a pessoa fala: “registros que formam o total” e “é livre” são língua de sistema. Em inglês, não use “free” sozinho no sentido de disponível.
 - Nada na página é marcado como inventado ou de exemplo.
-- Não há oferta: nada de “grátis”, preço, período de teste, garantia, desconto, número de usuários, depoimento ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
-- A seção de preço não existe na página enquanto não houver preço, nem como “em breve”. Quando houver, entra entre Proteção e Dúvidas, com a âncora `#preco`.
+- Não há oferta: nada de “grátis”, preço, período de teste, garantia, desconto, número de usuários, depoimento, certificação ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
+- A seção de preço não existe na página enquanto não houver preço, nem como “em breve”. Quando houver, entra antes de Dúvidas, com a âncora `#preco`.
 - Termos de uso, política de privacidade, contato e recuperação de senha só ganham link quando existirem.
-- Os limites da proteção não vão para rodapé nem para letra menor.
-- Os exemplos são dados fixos que fecham no centavo, conferidos por teste. A página não calcula valores.
+- Segurança é um detalhe da página: diz o que é feito, em uma linha e em uma resposta, sem limite técnico nem promessa (D-68). Os limites precisam estar na política de privacidade antes de dados reais ([critérios](entrega-e-aceite.md#antes-de-publicar-e-vender)); até lá, o cadastro e o login dizem que o servidor lê os valores.
 
 ## O que é oferecido a cada visitante
 
@@ -47,14 +45,14 @@ Sessão inválida ou ambiente privado indisponível conta como visitante sem ses
 
 ## Cadastro e login
 
-`AccessScreen` une as duas. O formulário manda e o contexto só aparece a partir de 1024 px: a soma no login, os três próximos passos no cadastro. A logo fica no mesmo lugar nas três telas, e o formulário no mesmo lugar nas duas. A barra e o contexto são em azul-noite; abaixo de 1024 px a barra cresce e recebe o título (`night-narrow`), sem empurrar o formulário. Sob o botão do cadastro, a pessoa lê que o serviço será pago antes de criar a conta.
+`AccessScreen` une as duas. O formulário manda e o contexto só aparece a partir de 1024 px: a soma no login, os três próximos passos no cadastro. A logo fica no mesmo lugar nas três telas, com as margens de `src/components/layout/public-edges.ts`, e o formulário no mesmo lugar nas duas. A barra e o contexto são em azul-noite; abaixo de 1024 px a barra cresce e recebe o título (`night-narrow`), sem empurrar o formulário. Sob o botão do cadastro, a pessoa lê que o serviço será pago antes de criar a conta.
 
 ## Telas do produto
 
-As imagens de `public/product/` são recortes de componentes reais, em dois tamanhos (820 e 390 px de tela), dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve os valores mostrados. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`npm run capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
+As imagens de `public/product/` são telas e recortes reais, em dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve o que se vê, com os valores principais. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`npm run capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
 
-`ProductCrop` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura, e carrega todas sob demanda: nenhuma está na primeira tela. Os cartões se separam do fundo só pela própria cor (D-61), e os cantos e intervalos da imagem já têm a cor da página. O contorno do recorte usa o token `outline`: só aparece com contraste maior, quando o fundo da página muda e a imagem não.
+`ProductImage` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura. Os dois temas e as duas disposições estão no HTML, e o que não vale para o visitante fica escondido: como toda imagem é sob demanda (`loading="lazy"`), a escondida não é baixada. Só a primeira de cada disposição pede prioridade.
 
 ## Movimento
 
-Uma vez, ao abrir: as parcelas entram e o traço duplo fecha a soma. Os valores não mudam durante a animação. Com movimento reduzido ou sem JavaScript, tudo já está no lugar.
+A tela da abertura sobe uma vez ao abrir, e a resposta que entra no lugar de outra sobe um pouco. Nada muda de opacidade: a imagem é visível desde o primeiro quadro. Com movimento reduzido, tudo já está no lugar. Sem JavaScript, cada resposta aparece embaixo da sua pergunta.
