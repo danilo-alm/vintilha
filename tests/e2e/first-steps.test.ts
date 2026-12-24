@@ -64,6 +64,8 @@ describe("first steps", () => {
     await applyDisplay(context, page, phone);
     await page.goto(`${e2e().origin}/app/accounts`);
     await page.getByRole("button", { name: "Nova conta", exact: true }).click();
+    // Opened from the empty state, whose text is centered; the dialog's is not.
+    await ui(page.getByRole("dialog")).toHaveCSS("text-align", "start");
     await page
       .getByRole("button", { name: "Outro banco", exact: true })
       .click();
