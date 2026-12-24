@@ -11,9 +11,11 @@ import {
   type Ref,
 } from "react";
 import { useTranslations } from "next-intl";
-import { Check, PencilLine, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Check, ChevronDown, PencilLine, Plus } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
 import { HelpPopover } from "@/components/ui/help-popover";
+import { Select } from "@/components/ui/select";
 import { dropDraft, keepDraft, readDraft } from "@/lib/flow-draft";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { useEntityStore } from "@/lib/private-query-client";
@@ -56,7 +58,9 @@ export type SettleLines = { settle: () => Values | null };
 export const linesDraft = (id: string) => `lines:${id}`;
 
 /**
- * The data of one item, each one read as a line and changed alone. What is missing waits as a
+ * The data of one item, each one read as a line and changed alone. A choice opens its menu at once
+ * and counts when made. Anything else turns into its field in place, with buttons to confirm and
+ * cancel only when the line is saved for good by itself (`saves`). What is missing waits as a
  * button at the end, so nothing empty takes the place of what is known. What was typed in an open
  * line is never dropped in silence: it outlives closing the dialog, like the draft of a flow.
  */
@@ -68,10 +72,11 @@ export function DataLines({
   problems,
   message,
   onSave,
-  action,
   pending = false,
   onDraft,
   saves = false,
+  end,
+  className,
   ref,
 }: {
   /** Also names the draft: one for each item. */
@@ -85,13 +90,15 @@ export function DataLines({
   message: (field: string, candidate: Values) => string;
   /** Answers false when the change was not accepted: the line stays open. */
   onSave: (candidate: Values, line: string) => boolean | Promise<boolean>;
-  /** "Pronto" while creating, "Salvar" when it is saved at once. */
-  action: string;
+
   pending?: boolean;
   /** Follows the open editor, for a reading that depends on what is being typed. */
   onDraft?: (candidate: Values | null) => void;
   /** Each line is saved for good by itself, so opening another never saves the one still open. */
   saves?: boolean;
+  /** Closes the row of buttons, such as the one that saves the whole. */
+  end?: ReactNode;
+  className?: string;
   ref?: Ref<SettleLines>;
 }) {
   const t = useTranslations("Steps");
@@ -154,6 +161,31 @@ export function DataLines({
     }
     edit({ line, typed: {} });
   };
+  // A choice the contract refused, said below its line.
+  const [declined, setDeclined] = useState<{
+    line: string;
+    said: string;
+  } | null>(null);
+  const choose = async (line: DataLine, field: Field, value: string) => {
+    const candidate = {
+      ...values,
+      ...line.start,
+      [field.name]: value,
+    } as Values;
+    setDeclined(null);
+    if (value === values[field.name]) return;
+    // The choice asks for something else: both are answered in the open line.
+    if (visibleFields(line.fields!, candidate).length > 1)
+      return edit({ line: line.id, typed: { [field.name]: value } });
+    if (problems(candidate).includes(field.name))
+      return setDeclined({
+        line: line.id,
+        said: message(field.name, candidate),
+      });
+    // Chosen from a button that becomes a line: the focus goes along.
+    if (line.show === null) returning.current = line.id;
+    await onSave(candidate, line.id);
+  };
   const shown = lines.filter(
     (line) => line.show !== null || (open === line.id && line.fields),
   );
@@ -161,8 +193,8 @@ export function DataLines({
     (line) => line.show === null && open !== line.id && line.fields,
   );
   return (
-    <div ref={root}>
-      <ul className="-mx-2">
+    <div ref={root} className={className}>
+      <ul className="-mx-2 min-w-0">
         {shown.map((line) => (
           <li key={line.id} data-line={line.id}>
             {editing && open === line.id && line.fields ? (
@@ -175,8 +207,9 @@ export function DataLines({
                 waiting={waiting}
                 problems={problems}
                 message={message}
-                action={action}
                 pending={pending}
+                saves={saves}
+                onSettle={(candidate) => void onSave(candidate, line.id)}
                 onType={(patch) =>
                   edit({
                     line: line.id,
@@ -187,6 +220,15 @@ export function DataLines({
                 onSave={async (candidate) => {
                   if (await onSave(candidate, line.id)) close(line.id);
                 }}
+              />
+            ) : choiceOf(line, values) ? (
+              <ChoiceLine
+                line={line}
+                field={choiceOf(line, values)!}
+                values={values}
+                pending={pending}
+                error={declined?.line === line.id && declined.said}
+                onChoose={(field, value) => void choose(line, field, value)}
               />
             ) : line.fields ? (
               <button
@@ -213,41 +255,128 @@ export function DataLines({
           </li>
         ))}
       </ul>
-      {(missing.length > 0 || toggles.length > 0) && (
-        <div
-          role="group"
-          aria-label={t("add")}
-          className="mt-2 flex flex-wrap gap-2"
-        >
-          {missing.map((line) => (
-            <span key={line.id} data-line={line.id}>
-              <Button
-                variant="soft"
-                size="sm"
-                disabled={pending}
-                onClick={() => openLine(line.id)}
-              >
-                <Plus aria-hidden="true" />
-                {line.label}
-              </Button>
-            </span>
-          ))}
-          {toggles.map((toggle) => (
-            <Button
-              key={toggle.id}
-              variant={toggle.pressed ? "soft" : "outline"}
-              size="sm"
-              aria-pressed={toggle.pressed}
-              disabled={pending}
-              onClick={toggle.onToggle}
-            >
-              {toggle.pressed ? <Check aria-hidden="true" /> : toggle.icon}
-              {toggle.label}
-            </Button>
-          ))}
+      {(missing.length > 0 || toggles.length > 0 || end) && (
+        <div className="col-span-full mt-2 flex flex-wrap items-center gap-1.5 @max-sm:[&_button]:px-2.5 @sm:gap-2">
+          {(missing.length > 0 || toggles.length > 0) && (
+            <div role="group" aria-label={t("add")} className="contents">
+              {missing.map((line) => (
+                <span key={line.id} data-line={line.id}>
+                  {choiceOf(line, values) ? (
+                    <Select
+                      aria-label={line.label}
+                      options={choiceOf(line, values)!.options}
+                      value={String(values[choiceOf(line, values)!.name] ?? "")}
+                      disabled={pending}
+                      onValueChange={(value) =>
+                        void choose(line, choiceOf(line, values)!, value)
+                      }
+                      className={buttonVariants({
+                        variant: "soft",
+                        size: "sm",
+                      })}
+                      trigger={
+                        <>
+                          <Plus aria-hidden="true" />
+                          {line.label}
+                        </>
+                      }
+                    />
+                  ) : (
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => openLine(line.id)}
+                    >
+                      <Plus aria-hidden="true" />
+                      {line.label}
+                    </Button>
+                  )}
+                </span>
+              ))}
+              {toggles.map((toggle) => (
+                <Button
+                  key={toggle.id}
+                  variant={toggle.pressed ? "soft" : "outline"}
+                  size="sm"
+                  aria-pressed={toggle.pressed}
+                  disabled={pending}
+                  onClick={toggle.onToggle}
+                >
+                  {toggle.pressed ? <Check aria-hidden="true" /> : toggle.icon}
+                  {toggle.label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {end && <div className="ms-auto">{end}</div>}
         </div>
       )}
     </div>
+  );
+}
+
+type ChoiceField = Extract<Field, { type: "select" }>;
+/** The only thing the line asks, when it is picked from a list: its menu opens straight away. */
+function choiceOf(line: DataLine, values: Values): ChoiceField | null {
+  if (!line.fields || line.extra || line.blocked) return null;
+  const [field, ...others] = visibleFields(line.fields, values);
+  return field?.type === "select" && !others.length ? field : null;
+}
+
+function ChoiceLine({
+  line,
+  field,
+  values,
+  pending,
+  error,
+  onChoose,
+}: {
+  line: DataLine;
+  field: ChoiceField;
+  values: Values;
+  pending: boolean;
+  error: string | false;
+  onChoose: (field: ChoiceField, value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <div className="relative">
+        <Select
+          aria-label={line.label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? id : undefined}
+          options={field.options}
+          value={String(values[field.name] ?? "")}
+          disabled={pending}
+          onValueChange={(value) => onChoose(field, value)}
+          className={cn(
+            "flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed data-[state=open]:bg-subtle",
+            field.hint && "[&>svg]:ms-9",
+          )}
+          trigger={
+            <>
+              <LineText label={line.label}>{line.show}</LineText>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+            </>
+          }
+        />
+        {field.hint && (
+          <span className="absolute end-7 top-1/2 flex -translate-y-1/2">
+            <HelpPopover label={line.label}>{field.hint}</HelpPopover>
+          </span>
+        )}
+      </div>
+      {error && (
+        <FieldError id={id} className="px-2 pb-2">
+          {error}
+        </FieldError>
+      )}
+    </>
   );
 }
 
@@ -283,10 +412,11 @@ function LineEditor({
   waiting,
   problems,
   message,
-  action,
   pending,
+  saves,
   onType,
   onCancel,
+  onSettle,
   onSave,
 }: {
   ref: Ref<Editor>;
@@ -298,10 +428,13 @@ function LineEditor({
   waiting: boolean;
   problems: (candidate: Values) => readonly string[];
   message: (field: string, candidate: Values) => string;
-  action: string;
   pending: boolean;
+  /** Saved for good by itself, so it is confirmed or cancelled here. */
+  saves: boolean;
   onType: (patch: Partial<Values>) => void;
   onCancel: () => void;
+  /** What is typed already counts, and the line stays open. */
+  onSettle: (candidate: Values) => void;
   onSave: (candidate: Values) => void;
 }) {
   const t = useTranslations("Steps");
@@ -317,7 +450,7 @@ function LineEditor({
       ?.focus();
   useEffect(() => focus(), []);
   const fields = visibleFields(line.fields!, draft);
-  const check = () => {
+  const check = (lead = true) => {
     const refused = problems(draft);
     const wrong = fields
       .filter(
@@ -330,12 +463,16 @@ function LineEditor({
     setBad(wrong);
     setHeld(blocked);
     if (!wrong.length && !blocked) return draft;
+    if (!lead) return null;
     const around = form.current!.closest("details");
     if (around) around.open = true;
     if (wrong.length) focusFirstInvalid(form.current!);
     return null;
   };
   useImperativeHandle(ref, () => ({ check, focus }));
+  const changed = Object.keys(draft).some(
+    (name) => draft[name] !== values[name],
+  );
   return (
     <form
       ref={form}
@@ -345,9 +482,18 @@ function LineEditor({
         event.preventDefault();
         event.stopPropagation();
         if (!check()) return;
-        if (Object.keys(draft).every((name) => draft[name] === values[name]))
-          return onCancel();
+        if (!changed) return onCancel();
         onSave(draft);
+      }}
+      onBlur={(event) => {
+        if (
+          saves ||
+          !changed ||
+          event.currentTarget.contains(event.relatedTarget)
+        )
+          return;
+        const candidate = check(false);
+        if (candidate) onSettle(candidate);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -375,14 +521,19 @@ function LineEditor({
             {t("finishLine")}
           </p>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onCancel}>
-            {t("cancel")}
-          </Button>
-          <Button type="submit" size="sm" aria-busy={pending}>
-            {pending ? t("saving") : action}
-          </Button>
-        </div>
+        {saves ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={onCancel}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit" size="sm" aria-busy={pending}>
+              {t(pending ? "saving" : "save")}
+            </Button>
+          </div>
+        ) : (
+          // Enter closes the line, even with more than one field.
+          <button type="submit" hidden />
+        )}
       </fieldset>
     </form>
   );
@@ -394,7 +545,8 @@ export function LineSaved({ children }: { children: string | null }) {
     <p
       role="status"
       className={cn(
-        "flex min-h-6 items-center gap-1.5 text-[13px] leading-5 text-success",
+        "flex items-center gap-1.5 text-[13px] leading-5 text-success",
+        children && "min-h-6",
       )}
     >
       {children && (

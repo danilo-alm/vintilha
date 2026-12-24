@@ -37,6 +37,8 @@ export interface SelectProps extends Omit<
   onValueChange?: (value: string) => void;
   placeholder?: string;
   portalContainer?: HTMLElement | null;
+  /** Takes the place of the field: the button shows this, and its look is `className` alone. */
+  trigger?: ReactNode;
 }
 
 // Radix items require nonempty values. Encode every option, including "", so
@@ -53,6 +55,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
       onValueChange,
       placeholder = "—",
       portalContainer,
+      trigger,
       name,
       form,
       disabled,
@@ -157,38 +160,46 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             {...field}
             ref={button}
             form={form}
-            className={cn(
-              fieldControl,
-              "group flex items-center justify-between gap-2 px-3 py-1.5 text-start data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/20",
-              className,
-            )}
+            className={
+              trigger
+                ? className
+                : cn(
+                    fieldControl,
+                    "group flex items-center justify-between gap-2 px-3 py-1.5 text-start data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/20",
+                    className,
+                  )
+            }
           >
-            <span className="min-w-0 flex-1 truncate">
-              <SelectPrimitive.Value>
-                {selected ? (
-                  <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
-                    {selected.icon && (
-                      <span aria-hidden="true" className="shrink-0">
-                        {selected.icon}
+            {trigger ?? (
+              <>
+                <span className="min-w-0 flex-1 truncate">
+                  <SelectPrimitive.Value>
+                    {selected ? (
+                      <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
+                        {selected.icon && (
+                          <span aria-hidden="true" className="shrink-0">
+                            {selected.icon}
+                          </span>
+                        )}
+                        <span className="truncate">{selected.label}</span>
                       </span>
+                    ) : (
+                      placeholder
                     )}
-                    <span className="truncate">{selected.label}</span>
-                  </span>
-                ) : (
-                  placeholder
-                )}
-              </SelectPrimitive.Value>
-            </span>
-            <AlertCircle
-              aria-hidden="true"
-              className="hidden size-4 shrink-0 text-danger group-aria-invalid:block"
-            />
-            <SelectPrimitive.Icon asChild>
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-              />
-            </SelectPrimitive.Icon>
+                  </SelectPrimitive.Value>
+                </span>
+                <AlertCircle
+                  aria-hidden="true"
+                  className="hidden size-4 shrink-0 text-danger group-aria-invalid:block"
+                />
+                <SelectPrimitive.Icon asChild>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+                  />
+                </SelectPrimitive.Icon>
+              </>
+            )}
           </SelectPrimitive.Trigger>
           <SelectPrimitive.Portal
             container={portalContainer ?? dialog?.container}
@@ -208,6 +219,8 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
               }}
               className={cn(
                 "motion-panel z-50 max-h-[min(22rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden",
+                // Such a button may be narrower than its options.
+                trigger && "min-w-56",
                 fieldPanel,
               )}
             >

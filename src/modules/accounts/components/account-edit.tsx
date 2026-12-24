@@ -25,7 +25,6 @@ export function AccountEdit({
   apiPath: string;
 }) {
   const t = useTranslations("PersistentAccounts");
-  const steps = useTranslations("Steps");
   const { current, confirmed, pending, error, save } = useRecordEdit(
     account,
     `${apiPath}/accounts/${account.id}`,
@@ -65,7 +64,6 @@ export function AccountEdit({
           accountProblems(accountDetailsOf(candidate as AccountAnswers, ""))
         }
         message={message}
-        action={steps("save")}
         pending={pending}
         onSave={(candidate) =>
           save(accountDetailsOf(candidate as AccountAnswers, ""))

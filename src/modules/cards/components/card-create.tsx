@@ -13,6 +13,7 @@ import { InstitutionQuestion } from "@/components/financial/institution-question
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useFormDialog } from "@/components/ui/form-dialog";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
@@ -153,7 +154,9 @@ export function CardCreate({
         >
           <Field
             label={t("limit")}
-            hint={t("limitNote")}
+            help={
+              <HelpPopover label={t("limit")}>{t("limitNote")}</HelpPopover>
+            }
             error={
               refused &&
               cardProblems(details).includes("creditLimit") &&
@@ -227,16 +230,12 @@ export function CardCreate({
               )
             }
             message={message}
-            action={steps("done")}
             pending={pending}
             onSave={(candidate) => {
               flow.change(candidate as CardAnswers);
               return true;
             }}
-          />
-          <div className="mt-4 space-y-3">
-            <MutationError error={error} reviewHref="/app/cards" />
-            <div className="flex justify-end">
+            end={
               <Button
                 type="submit"
                 form={formId}
@@ -245,7 +244,10 @@ export function CardCreate({
               >
                 {t(pending ? "saving" : "save")}
               </Button>
-            </div>
+            }
+          />
+          <div className="mt-3 empty:hidden">
+            <MutationError error={error} reviewHref="/app/cards" />
           </div>
         </>
       ),

@@ -10,6 +10,7 @@ import {
   type BrowserContext,
   type BrowserContextOptions,
   type Page,
+  type Locator,
 } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 import {
@@ -215,6 +216,20 @@ export const expectNoOverflow = async (page: Page, label = page.url()) =>
     ),
     `${label} overflows horizontally`,
   ).toBe(true);
+
+/** A dialog ends where its content does; the room below it is only the padding. */
+export const expectNoLeftover = async (dialog: Locator) =>
+  expect(
+    await dialog.evaluate((element) => {
+      const body = element.querySelector("[data-dialog-body]")!;
+      if (body.scrollHeight > body.clientHeight) return 0;
+      const ends = [...body.querySelectorAll("*")]
+        .filter((item) => !item.childElementCount && item.checkVisibility())
+        .map((item) => item.getBoundingClientRect().bottom);
+      return element.getBoundingClientRect().bottom - Math.max(...ends);
+    }),
+    "empty room below the content of the dialog",
+  ).toBeLessThan(56);
 
 export async function expectAccessible(page: Page, label = page.url()) {
   const { violations } = await new AxeBuilder({ page })

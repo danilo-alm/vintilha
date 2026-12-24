@@ -398,7 +398,7 @@ describe("AccountForm", () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
     const user = setup();
     await choose(user, "Nubank");
-    await user.type(screen.getByLabelText(/Saldo de hoje/u), "123456");
+    await user.type(screen.getByLabelText(/^Saldo de hoje/u), "123456");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(sentBody(spy)).toMatchObject({
@@ -419,7 +419,7 @@ describe("AccountForm", () => {
     const user = setup();
     await choose(user, "Nubank");
     await user.click(screen.getByLabelText("Está no negativo"));
-    await user.type(screen.getByLabelText(/Saldo de hoje/u), "5000");
+    await user.type(screen.getByLabelText(/^Saldo de hoje/u), "5000");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(sentBody(spy, 1)).toMatchObject({ amount: "-50.00" });
@@ -446,7 +446,7 @@ describe("AccountForm", () => {
     );
     const user = userEvent.setup();
     await choose(user, "Nubank");
-    await user.type(screen.getByLabelText(/Saldo de hoje/u), "100");
+    await user.type(screen.getByLabelText(/^Saldo de hoje/u), "100");
     await submit(user);
     await waitFor(() =>
       expect(complete).toHaveBeenCalledWith(
@@ -462,7 +462,7 @@ describe("AccountForm", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     cleanup();
     setup(account);
-    expect(screen.queryByLabelText(/Saldo de hoje/u)).toBeNull();
+    expect(screen.queryByLabelText(/^Saldo de hoje/u)).toBeNull();
   });
   it("takes money in hand as an account of its own type", async () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
@@ -516,7 +516,6 @@ describe("AccountForm", () => {
       screen.getByLabelText("Finais da conta (opcional)"),
       "1234-X",
     );
-    await user.click(screen.getByRole("button", { name: "Pronto" }));
     await user.click(screen.getByRole("button", { name: "Favorita" }));
     await submit(user);
     await waitFor(() =>
@@ -627,7 +626,7 @@ describe("AccountForm", () => {
       details: { nickname: "Renomeada", currency: "USD" },
     });
     expect(screen.getByText("Dólar americano")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Moeda/u })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Moeda" })).toBeNull();
   });
   it("saves one line after another over the version the last one answered", async () => {
     const spy = stubFetch(
@@ -649,9 +648,11 @@ describe("AccountForm", () => {
   it("closes a line left as it was without sending anything", async () => {
     const spy = stubFetch(jsonResponse({}));
     const user = setup(account);
-    await openLine(user, /^Tipo/u);
-    await submit(user);
-    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
+    await user.click(
+      await screen.findByRole("option", { name: "Conta corrente" }),
+    );
+    expect(screen.queryByRole("listbox")).toBeNull();
     await openLine(user, /^Nome/u);
     await user.keyboard("x{Escape}");
     expect(screen.queryByLabelText("Nome da conta")).toBeNull();

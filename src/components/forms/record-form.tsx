@@ -101,7 +101,6 @@ function RecordLines<R extends { id: string; version: number }>({
         message={(field, candidate) =>
           message?.(field, candidate) ?? t("checkField")
         }
-        action={t("save")}
         pending={pending}
         onDraft={setDraft}
         onSave={(candidate) => save(details(candidate, current), change)}

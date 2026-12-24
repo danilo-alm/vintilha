@@ -2906,7 +2906,7 @@
     "balanceHint": "O saldo que o banco mostra na data final. Use ponto ou vírgula; negativo indica saldo devedor.",
     "balanceError": "Informe um valor com até duas casas decimais.",
     "note": "Observação (opcional)",
-    "startNoReference": "Esta conta ainda não tem saldo informado. Sem ele, não há saldo calculado para comparar, e a conta não poderá ser dada como conferida.",
+    "startNoReference": "Falta o saldo inicial desta conta. Sem ele, não dá para comparar.",
     "startConflict": "Já existe uma conciliação fechada que cobre parte deste período. Escolha outro período ou reabra a conciliação existente.",
     "filterLabel": "Filtrar conciliações por estado",
     "filterAll": "Todas · {count}",

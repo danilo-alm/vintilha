@@ -2906,7 +2906,7 @@
     "balanceHint": "The balance the bank shows on the end date. Use a period or comma; negative means overdrawn.",
     "balanceError": "Enter a value with up to two decimal places.",
     "note": "Note (optional)",
-    "startNoReference": "This account has no balance yet. Without one there is nothing to compare, and it can't be marked as checked.",
+    "startNoReference": "This account has no opening balance. Without one there is nothing to compare.",
     "startConflict": "A closed reconciliation already covers part of this period. Choose another period or reopen the existing reconciliation.",
     "filterLabel": "Filter reconciliations by state",
     "filterAll": "All · {count}",

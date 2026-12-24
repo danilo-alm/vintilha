@@ -278,7 +278,10 @@ export function DialogSurface({
       className={cn(
         "modal-backdrop motion-sheet fixed inset-x-0 top-auto bottom-0 m-0 max-h-[calc(100dvh_-_1rem)] w-full max-w-none overflow-hidden rounded-t-2xl border border-divider bg-card p-0 text-start text-foreground shadow-xl sm:inset-0 sm:m-auto sm:max-h-[calc(100dvh_-_3rem)] sm:rounded-2xl",
         size === "lg" || flow ? "sm:max-w-2xl" : "sm:max-w-lg",
-        flow && "h-[calc(100dvh_-_1rem)] sm:h-[min(41rem,calc(100dvh_-_3rem))]",
+        // The height is always the content's. Where the dialog floats, its top stays put, so the way
+        // back and the search do not move from one step to the next.
+        flow &&
+          "sm:mt-[max(1.5rem,calc(50dvh_-_20.5rem))] sm:mb-auto sm:max-h-[min(41rem,calc(100dvh_-_3rem))]",
       )}
       onKeyDownCapture={(event) => {
         escaped.current = event.key === "Escape";
@@ -307,7 +310,7 @@ export function DialogSurface({
       <div
         className={cn(
           "flex max-h-[calc(100dvh_-_1rem_-_2px)] flex-col sm:max-h-[calc(100dvh_-_3rem_-_2px)]",
-          flow && "h-full",
+          flow && "sm:max-h-[calc(min(41rem,100dvh_-_3rem)_-_2px)]",
         )}
       >
         <header

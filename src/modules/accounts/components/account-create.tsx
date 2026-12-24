@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { useFormDialog } from "@/components/ui/form-dialog";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { confirmWrite } from "@/lib/confirmed-write";
@@ -235,7 +236,11 @@ export function AccountCreate({
                     {t("openingBalance")}
                   </LabelIn>
                 }
-                hint={t(cash ? "cashBalanceHint" : "openingBalanceHint")}
+                help={
+                  <HelpPopover label={t("openingBalance")}>
+                    {t(cash ? "cashBalanceHint" : "openingBalanceHint")}
+                  </HelpPopover>
+                }
               >
                 <BigMoney
                   allowNegative
@@ -267,6 +272,7 @@ export function AccountCreate({
         </form>
         <DataLines
           ref={lines}
+          className="contents"
           id="account"
           lines={[
             ...(nameless ? [] : [line.nickname]),
@@ -290,26 +296,25 @@ export function AccountCreate({
             )
           }
           message={message}
-          action={steps("done")}
           pending={pending}
           onSave={(candidate) => {
             flow.change(candidate as AccountAnswers);
             return true;
           }}
+          end={
+            <Button
+              type="submit"
+              form={formId}
+              disabled={!ready || pending}
+              aria-busy={pending}
+            >
+              {t(pending ? "saving" : "save")}
+            </Button>
+          }
         />
       </div>
-      <div className="mt-4 space-y-3">
+      <div className="mt-3 empty:hidden">
         <MutationError error={error} reviewHref={`${basePath}/accounts`} />
-        <div className="flex justify-end">
-          <Button
-            type="submit"
-            form={formId}
-            disabled={!ready || pending}
-            aria-busy={pending}
-          >
-            {t(pending ? "saving" : "save")}
-          </Button>
-        </div>
       </div>
     </StepFrame>
   );

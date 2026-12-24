@@ -148,7 +148,7 @@ Peças, em `src/components/forms`:
   - `known` marca o que já começa com a resposta usual e só é perguntado se a pessoa tocar nele; `answered` abre na conferência; `lead` troca a lista de respostas por outra leitura, como a frase da recorrência.
   - O que o contrato recusa ao salvar reabre a pergunta daquele dado, com a mensagem nela.
 - `RecordForm` junta os dois: `QuestionForm` sem registro, linhas que salvam sozinhas com registro.
-- `DataLines` mostra os dados como linhas editáveis. O que falta vira um botão no fim (“+ Bandeira”), nunca uma linha vazia. Na edição, cada linha salva sozinha e confirma ali mesmo (`LineSaved`), porque o `Toaster` fica atrás do diálogo.
+- `DataLines` mostra os dados como linhas editáveis. O que falta vira um botão no fim (“+ Bandeira”), nunca uma linha vazia. Linha de uma escolha só é um `Select`: o toque abre o menu e o que se escolhe já vale, ao criar e ao editar. As outras viram campo no lugar, sem botões próprios ao criar: o valor vale ao sair do campo. `end` põe o botão que salva o conjunto na mesma linha dos outros. Na edição, cada linha salva sozinha e confirma ali mesmo (`LineSaved`), porque o `Toaster` fica atrás do diálogo.
 - `CardFigure` é a figura do cartão, no layout do Vintilha e nunca imitando o cartão do banco (D-38). Usa `night` dentro do diálogo: é a única exceção à regra de um bloco por página, e a página atrás está coberta.
 
 Regras:
@@ -158,7 +158,9 @@ Regras:
 - **Reenvio:** criar usa `create` de `useMutation`, que manda o mesmo id em `X-Entity-Ids` a cada tentativa. Se só a resposta se perdeu, o servidor recusa o segundo pedido e a tela segue para o item que já existe.
 - **Frase:** a da recorrência é uma mensagem inteira por idioma, com lacunas; nunca é montada de pedaços traduzidos.
 - **Média de gasto:** `recentSpending` (`planning/domain/budget.ts`) usa os três últimos meses completos e a mesma conta dos limites. Os dados já estão no `EntityStore`; não há rota para isso.
-- **Linha aberta:** nunca se perde em silêncio. Ela sobrevive ao fechar o diálogo e entra junto quando o conjunto é salvo; se tiver erro, nada é enviado e o foco vai para ela. Onde cada linha salva sozinha (`saves`), abrir outra pede antes salvar ou cancelar: nada é gravado sem a pessoa mandar.
+- **Altura:** o diálogo tem a altura do conteúdo, em qualquer largura; `expectNoLeftover` mede a sobra nos E2E. Onde ele flutua, o topo não muda de lugar entre as etapas. No celular, buscar não encolhe o painel.
+- **Explicação de campo** fica no “?” ao lado do rótulo; sob o campo só entram erro e leitura curta do que foi digitado.
+- **Linha aberta:** nunca se perde em silêncio. Ela sobrevive ao fechar o diálogo e entra junto quando o conjunto é salvo; se tiver erro, nada é enviado e o foco vai para ela. Onde cada linha salva sozinha (`saves`), a que se digita tem “Salvar” e “Cancelar”, e abrir outra pede antes salvar ou cancelar: nada é gravado sem a pessoa mandar.
 - **Voltar do aparelho:** cada etapa tem uma entrada no histórico, no mesmo endereço (`src/lib/back-steps.ts`). Voltar desfaz uma etapa e, na primeira, fecha o diálogo. Fechar ou salvar retira as entradas; para ir a outra página de dentro de um fluxo, use `leave` do `useFormDialog`, não `router.push`.
 - **Nome sugerido** vale enquanto a pessoa não escreve outro e acompanha o que o originou.
 - Valor grande usa `BigMoney`, que diminui a letra para nenhum dígito sair da vista.

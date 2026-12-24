@@ -779,14 +779,12 @@ describe("AssetForm", () => {
     expect(
       screen.getByRole("button", { name: /^Negociado em bolsa/u }),
     ).toHaveTextContent("Sim");
-    await press(user, /^Tipo/u);
     await press(user, /Ajuda.*Tipo/u);
     expect(
       await screen.findByText(/FI-Infra, Fiagro, FIDC e FIP/u),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Tipo" }));
     await user.click(await screen.findByRole("option", { name: "ETF" }));
-    await press(user, "Salvar");
     await waitFor(() => expect(calls(spy, url)).toHaveLength(1));
     expect(bodyOf(spy, url)).toEqual({
       action: "edit",
@@ -870,7 +868,6 @@ describe("QuoteForm", () => {
     renderUi(<QuoteForm assetId={assetId} today={today} />);
     const user = userEvent.setup({ delay: null });
     await user.type(priceField(), "10{Enter}");
-    await press(user, /^Tipo/u);
     await user.click(screen.getByRole("combobox", { name: "Tipo" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
@@ -895,7 +892,7 @@ describe("QuoteForm", () => {
     expect(line("Tipo")).toHaveTextContent("Atrasada");
     expect(line("Fonte")).toHaveTextContent("Mercado (atrasado)");
     expect(document.body.textContent).not.toMatch(/brapi/iu);
-    expect(screen.queryByRole("button", { name: /^Tipo/u })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Tipo" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Fonte/u })).toBeNull();
   });
   it("makes a changed market quote the person's own, with a nature they can state", async () => {
@@ -937,10 +934,8 @@ describe("QuoteForm", () => {
     });
     const user = userEvent.setup({ delay: null });
     expect(screen.getByText("Source").closest("li")).toHaveTextContent("Trade");
-    await press(user, /^Type/u);
     await user.click(screen.getByRole("combobox", { name: "Type" }));
     await user.click(await screen.findByRole("option", { name: "Close" }));
-    await press(user, "Save");
     await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
     expect(bodyOf(spy, `${quotesUrl}/q1`).details).toMatchObject({
       nature: "close",
@@ -959,7 +954,7 @@ describe("QuoteForm", () => {
     expect(screen.getByText("Fonte").closest("li")).toHaveTextContent(
       "Mercado (atrasado)",
     );
-    expect(screen.getByRole("button", { name: /^Tipo/u })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
       "Fechamento",
     );
   });

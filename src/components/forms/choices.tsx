@@ -124,6 +124,8 @@ export function ChoiceSearch({
   return (
     <form
       noValidate
+      // On a phone the dialog grows from the bottom: fewer options must not take the search with them.
+      className={cn(query && "max-sm:min-h-[60dvh]")}
       onSubmit={(event) => {
         event.preventDefault();
         if (only) onChoose(only.value);

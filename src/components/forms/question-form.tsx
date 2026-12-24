@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field as FormField, FieldError } from "@/components/ui/field";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify } from "@/lib/notify";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -251,7 +252,6 @@ export function QuestionForm({
                 values={values}
                 problems={problems}
                 message={explain}
-                action={t("done")}
                 pending={pending}
                 onDraft={setDraft}
                 onSave={(candidate) => {
@@ -438,7 +438,13 @@ function Answer({
                   label={
                     <LabelIn currency={alone.currency}>{field.label}</LabelIn>
                   }
-                  hint={field.hint}
+                  help={
+                    field.hint && (
+                      <HelpPopover label={field.label}>
+                        {field.hint}
+                      </HelpPopover>
+                    )
+                  }
                   error={
                     refused.includes(field.name) && message(field.name, values)
                   }

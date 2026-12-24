@@ -33,7 +33,6 @@ export function CardEdit({
   today?: string;
 }) {
   const t = useTranslations("Cards");
-  const steps = useTranslations("Steps");
   const {
     current: shown,
     confirmed,
@@ -97,7 +96,6 @@ export function CardEdit({
           cardProblems(cardDetailsOf(candidate as CardAnswers, ""))
         }
         message={message}
-        action={steps("save")}
         pending={pending}
         onDraft={(values) => {
           setDraft(values);

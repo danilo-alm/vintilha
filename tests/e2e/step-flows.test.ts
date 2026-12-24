@@ -5,6 +5,7 @@ import {
   applyDisplay,
   e2e,
   expectAccessible,
+  expectNoLeftover,
   expectNoOverflow,
   setupBrowser,
   signedIn,
@@ -28,6 +29,7 @@ const fits = async (page: Page) => {
       .locator("[data-dialog-body]")
       .evaluate((body) => body.scrollWidth <= body.clientWidth),
   ).toBe(true);
+  await expectNoLeftover(page.getByRole("dialog"));
 };
 
 it("creates a card step by step, with the back of the browser undoing one at a time", async () => {
@@ -139,7 +141,9 @@ it("registers a debt with its installments and shows it among the debts", async 
   await tap(page, "Empréstimo");
   await page.getByLabel("Nome", { exact: true }).fill("Dívida sintética");
   await page.keyboard.press("Enter");
-  await page.getByLabel("Valor atual").pressSequentially("240000");
+  await page
+    .getByLabel("Valor atual", { exact: true })
+    .pressSequentially("240000");
   await page.keyboard.press("Enter");
   await tap(page, "Sim, em parcelas");
   await page
@@ -168,6 +172,41 @@ it("registers a debt with its installments and shows it among the debts", async 
   await tap(page, "Salvar");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(page.getByText("Dívida sintética").first()).toBeVisible();
+});
+
+it("keeps the last step of an account compact on a computer", async () => {
+  const { context, page } = await signedIn();
+  await seedAccount(context);
+  await applyDisplay(context, page, { ...phone, width: 1440, height: 900 });
+  await page.goto(`${e2e().origin}/app/accounts`);
+  await tap(page, "Nova conta");
+  const dialog = page.getByRole("dialog");
+  await heading(page, "Onde fica este dinheiro?");
+  const before = (await dialog.boundingBox())!;
+  await tap(page, "Caixa");
+  await heading(page, "Confira e salve");
+  const box = async (name: string) =>
+    (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+  const [card, save, favorite] = [
+    (await dialog.boundingBox())!,
+    await box("Salvar conta"),
+    await box("Favorita"),
+  ];
+  // The header stays where it was, and the card ends with its content.
+  expect(card.y).toBeCloseTo(before.y, 0);
+  expect(card.y + card.height - (save.y + save.height)).toBeLessThan(40);
+  // Saving sits beside the other buttons, not on a line of its own.
+  expect(save.y + save.height / 2).toBeCloseTo(
+    favorite.y + favorite.height / 2,
+    0,
+  );
+  // The explanation waits behind the help button.
+  const help = page.getByText(
+    "O valor que o aplicativo do banco mostra agora.",
+  );
+  await ui(help).toBeHidden();
+  await page.getByRole("button", { name: /Saldo de hoje/u }).click();
+  await ui(help).toBeVisible();
 });
 
 it("creates an account on the narrowest phone, with nothing past the edge", async () => {

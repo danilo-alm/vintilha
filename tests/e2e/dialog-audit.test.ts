@@ -7,6 +7,7 @@ import {
   displayName,
   e2e,
   expectAccessible,
+  expectNoLeftover,
   signedInContext,
   ui,
   setupBrowser,
@@ -56,6 +57,14 @@ const dialogs: Dialog[] = [
   same("New budget", "Novo orçamento", "budgets", "/app/planning/budgets"),
   same("New recurrence", "Nova recorrência", "agenda", "/app/planning/agenda"),
   same("New goal", "Nova meta", "goals", "/app/planning/goals"),
+  same(
+    "Start reconciliation",
+    "Iniciar conciliação",
+    "reconciliation",
+    "/app/reconciliation",
+  ),
+  same("New settlement", "Novo acerto", "sharing", "/app/sharing"),
+  same("Enter rate", "Informar taxa", "rates", "/app/accounts/rates"),
   same("New scenario", "Novo cenário", "scenarios", "/app/planning/projection"),
 ];
 const everyDialog = (key: string) => key.length > 0;
@@ -129,6 +138,7 @@ describe("contextual creation dialogs", () => {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         ).toBe(true);
+        await expectNoLeftover(dialog);
         const holdsFocus = () =>
           dialog.evaluate((element) =>
             element.contains(document.activeElement),

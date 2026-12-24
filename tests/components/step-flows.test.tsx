@@ -137,7 +137,9 @@ describe("a card asked one thing at a time", () => {
     await user.click(button("Pular por enquanto"));
     await user.click(button("Final do cartão"));
     await user.type(screen.getByLabelText("Final do cartão"), "123");
-    await user.click(button("Pronto"));
+    // Leaving the field is enough to hear it; there is nothing to confirm.
+    await user.tab();
+    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
     expect(screen.getByText("Use exatamente quatro dígitos.")).toBeVisible();
     await user.type(screen.getByLabelText("Final do cartão"), "4{Enter}");
     expect(button(/^Final do cartão/u)).toHaveTextContent("1234");
@@ -506,15 +508,56 @@ describe("a line left open", () => {
     await user.click(button("Abrir"));
     await user.click(button(/^Nome/u));
     await user.type(screen.getByLabelText("Nome da conta"), " nova");
-    await user.click(button(/^Tipo/u));
+    await user.click(button("Final da conta"));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Salve ou cancele esta alteração antes de abrir outra.",
     );
     expect(screen.getByLabelText("Nome da conta")).toHaveFocus();
     expect(spy).not.toHaveBeenCalled();
     await user.click(button("Cancelar"));
-    await user.click(button(/^Tipo/u));
-    expect(screen.getByRole("combobox")).toBeVisible();
+    await user.click(button("Final da conta"));
+    expect(screen.getByLabelText("Finais da conta (opcional)")).toHaveFocus();
+  });
+  it("opens the menu of a choice at once, and what is picked already counts", async () => {
+    const spy = stubFetch(jsonResponse({ account: { id: "a" } }, 201));
+    renderUi(<AccountForm basePath="/app" apiPath="/api" />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(button("Nubank"));
+    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
+    await user.click(await screen.findByRole("option", { name: "Poupança" }));
+    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
+      "Poupança",
+    );
+    // A name counts as soon as its field is left, without a button of its own.
+    await user.click(button(/^Nome/u));
+    const name = screen.getByLabelText("Nome da conta");
+    await user.clear(name);
+    await user.type(name, "Reserva sintética");
+    await user.tab();
+    expect(
+      screen.getByRole("region", { name: "Como a conta vai aparecer" }),
+    ).toHaveTextContent("Reserva sintética");
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(button("Salvar conta"));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy)).toMatchObject({
+      nickname: "Reserva sintética",
+      type: "savings",
+    });
+  });
+  it("saves a choice of an account that exists when it is picked", async () => {
+    const spy = stubFetch(
+      jsonResponse({ account: { ...account, version: 4, type: "savings" } }),
+    );
+    const user = editing();
+    await user.click(button("Abrir"));
+    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
+    await user.click(await screen.findByRole("option", { name: "Poupança" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(sentBody(spy)).toMatchObject({
+      version: 3,
+      details: { type: "savings" },
+    });
   });
   it("survives closing the dialog, and saving it undoes nothing done meanwhile", async () => {
     const spy = stubFetch(

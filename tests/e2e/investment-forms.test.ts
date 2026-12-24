@@ -288,7 +288,6 @@ describe("manual quotes", () => {
     await dialog.getByRole("textbox", { name: "Unit price" }).fill("27.4");
     await go(dialog, "Continue");
     await dialog.getByText("Adjust", { exact: true }).click();
-    await dialog.getByRole("button", { name: /^Type/u }).click();
     await dialog.getByRole("combobox", { name: "Type" }).click();
     await ui(page.getByRole("option")).toHaveText([
       "Manual",
@@ -340,7 +339,7 @@ describe("asset registration", () => {
     await ui(dialog.getByRole("button", { name: /^Nome/u })).toContainText(
       "SINTETICA E2E UNT",
     );
-    await ui(dialog.getByRole("button", { name: /^Tipo/u })).toContainText(
+    await ui(dialog.getByRole("combobox", { name: "Tipo" })).toContainText(
       "Unit",
     );
     await dialog.getByRole("button", { name: /^Negociado em bolsa/u }).click();
