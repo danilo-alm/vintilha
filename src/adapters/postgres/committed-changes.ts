@@ -6,7 +6,12 @@ export interface CommittedChanges {
   cursor: number | null;
   changes: SyncChange[];
 }
-const scope = new AsyncLocalStorage<CommittedChanges>();
+/** One for the whole process, for the reason given in `client-ids.ts`. */
+const shared = globalThis as typeof globalThis & {
+  __vintilhaCommittedChanges?: AsyncLocalStorage<CommittedChanges>;
+};
+const scope = (shared.__vintilhaCommittedChanges ??=
+  new AsyncLocalStorage<CommittedChanges>());
 
 /**
  * Runs a request and collects the changes its tenant transactions committed, in commit order.
