@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { FormDialog } from "@/components/ui/form-dialog";
 import {
   AssetForm,
+  DeclarationForm,
+  EventForm,
+  IncomeForm,
   OperationForm,
   QuoteForm,
   type QuoteDay,
@@ -84,13 +87,28 @@ function renderOperation(
     />,
     options,
   );
-  return userEvent.setup();
+  return userEvent.setup({ delay: null });
+}
+const press = (
+  user: ReturnType<typeof userEvent.setup>,
+  name: string | RegExp,
+) => user.click(screen.getByRole("button", { name }));
+/** Answers the type and the quantity, and stops at the price. */
+async function toPrice(
+  user: ReturnType<typeof userEvent.setup>,
+  quantity = "10",
+  type = "Comprei",
+) {
+  await press(user, type);
+  await user.type(quantityField(), `${quantity}{Enter}`);
 }
 const priceField = () =>
-  screen.getByRole("textbox", { name: "Preço unitário (R$)" });
+  screen.getByRole("textbox", { name: "Preço unitário" });
 const quantityField = () => screen.getByRole("textbox", { name: "Quantidade" });
-const save = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: "Registrar operação" }));
+const save = async (user: ReturnType<typeof userEvent.setup>) => {
+  await press(user, "Continuar");
+  await press(user, "Registrar operação");
+};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -99,7 +117,7 @@ afterEach(() => {
 describe("OperationForm", () => {
   it("starts a new operation from the delayed market price, said to be a reference with its time", async () => {
     route({ [marketUrl]: () => jsonResponse(marketView()) });
-    renderOperation();
+    await toPrice(renderOperation());
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
     expect(priceField()).toHaveAccessibleDescription(
       /Referência de mercado atrasada · 04\/11.*16:58\. Ajuste se a operação/u,
@@ -115,7 +133,7 @@ describe("OperationForm", () => {
           quote: { ...view.quote, stale: true, failure: "network" },
         }),
     });
-    renderOperation();
+    await toPrice(renderOperation());
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
     expect(priceField()).toHaveAccessibleDescription(
       /Referência de mercado atrasada · 04\/11.*Último preço disponível, guardado de uma consulta anterior/u,
@@ -127,8 +145,8 @@ describe("OperationForm", () => {
       [operationsUrl]: () => savedOperation(),
     });
     const user = renderOperation();
+    await toPrice(user);
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
-    await user.type(quantityField(), "10");
     // Nothing will be recorded, so nothing is previewed.
     expect(screen.queryByText(/cotação manual/u)).not.toBeInTheDocument();
     await save(user);
@@ -152,10 +170,10 @@ describe("OperationForm", () => {
       [operationsUrl]: () => savedOperation(),
     });
     const user = renderOperation();
+    await toPrice(user);
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
     await user.clear(priceField());
     await user.type(priceField(), "31,9");
-    await user.type(quantityField(), "10");
     expect(
       screen.getByText(/Ao salvar, será registrada uma cotação manual de/u),
     ).toHaveTextContent("R$ 31,90 para 05/11/2026.");
@@ -180,6 +198,7 @@ describe("OperationForm", () => {
         }),
     });
     const user = renderOperation();
+    await toPrice(user);
     // While looking up, the field stays usable.
     expect(priceField()).toHaveAccessibleDescription(
       "Buscando referência de mercado…",
@@ -206,7 +225,7 @@ describe("OperationForm", () => {
           }),
         ),
     });
-    renderOperation();
+    await toPrice(renderOperation());
     await waitFor(() =>
       expect(priceField()).toHaveAccessibleDescription(
         "Informe o preço da nota da corretora.",
@@ -216,7 +235,7 @@ describe("OperationForm", () => {
   });
   it("treats a failed lookup like no reference", async () => {
     route({ [marketUrl]: () => jsonResponse({}, 503) });
-    renderOperation();
+    await toPrice(renderOperation());
     await waitFor(() =>
       expect(priceField()).toHaveAccessibleDescription(
         "Informe o preço da nota da corretora.",
@@ -224,9 +243,9 @@ describe("OperationForm", () => {
     );
     expect(priceField()).toHaveValue("");
   });
-  it("does not look up the market when the asset has none", () => {
+  it("does not look up the market when the asset has none", async () => {
     const spy = route({});
-    renderOperation({ marketEnabled: false });
+    await toPrice(renderOperation({ marketEnabled: false }));
     expect(spy).not.toHaveBeenCalled();
     expect(priceField()).toHaveAccessibleDescription(
       "Informe o preço da nota da corretora.",
@@ -243,6 +262,7 @@ describe("OperationForm", () => {
         }),
     });
     const user = renderOperation();
+    await toPrice(user, "3");
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
     const modes = screen.getByRole("radiogroup", {
       name: "Como informar o preço",
@@ -251,12 +271,11 @@ describe("OperationForm", () => {
       within(modes).getByRole("radio", { name: "Total negociado" }),
     );
     const total = screen.getByRole("textbox", {
-      name: "Total negociado, sem custos (R$)",
+      name: "Total negociado, sem custos",
     });
     expect(total).toHaveAccessibleDescription(
       /Informe o total e a quantidade para ver o preço por unidade\./u,
     );
-    await user.type(quantityField(), "3");
     await user.type(total, "10000");
     // 100.00 ÷ 3 to six places, half-even, as the server derives it.
     expect(total).toHaveAccessibleDescription(
@@ -277,7 +296,7 @@ describe("OperationForm", () => {
   it("sends the unit price as typed in unit mode, never derived", async () => {
     const spy = route({ [operationsUrl]: () => savedOperation() });
     const user = renderOperation({ marketEnabled: false });
-    await user.type(quantityField(), "3");
+    await toPrice(user, "3");
     await user.type(priceField(), "33,33");
     await save(user);
     await waitFor(() => expect(calls(spy, operationsUrl)).toHaveLength(1));
@@ -289,9 +308,10 @@ describe("OperationForm", () => {
   it("offers the total only for a buy", async () => {
     route({});
     const user = renderOperation({ marketEnabled: false });
+    await toPrice(user);
     expect(screen.getByRole("radiogroup")).toBeInTheDocument();
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Venda" }));
+    await press(user, /^Tipo/u);
+    await press(user, "Vendi");
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(priceField()).toBeInTheDocument();
   });
@@ -301,7 +321,7 @@ describe("OperationForm", () => {
     ];
     route({});
     const user = renderOperation({ marketEnabled: false, quotes });
-    await user.type(quantityField(), "1");
+    await toPrice(user, "1");
     await user.type(priceField(), "31");
     expect(
       screen.getByText(/Já existe cotação em 05\/11\/2026/u),
@@ -315,6 +335,7 @@ describe("OperationForm", () => {
   it("hides the previewed figures in private mode", async () => {
     route({ [marketUrl]: () => jsonResponse(marketView()) });
     const user = renderOperation({}, { hidden: true });
+    await toPrice(user);
     await waitFor(() => expect(priceField()).toHaveValue("32,45"));
     await user.clear(priceField());
     await user.type(priceField(), "31");
@@ -329,27 +350,31 @@ describe("OperationForm", () => {
   it("explains that costs come from the broker note", async () => {
     route({});
     const user = renderOperation({ marketEnabled: false });
-    await user.click(screen.getByRole("button", { name: /Custos \(R\$\)/u }));
+    await toPrice(user);
+    await user.type(priceField(), "10{Enter}");
+    await press(user, /^Custos/u);
+    await press(user, /^Ajuda.*Custos/u);
     expect(
       await screen.findByText(
         /constam na nota da corretora.*Não são estimados a partir do preço de mercado\. Use 0 se não houve custos\./u,
       ),
     ).toBeInTheDocument();
   });
-  it("moves focus to the first invalid field instead of sending", async () => {
+  it("keeps the person on a quantity the server would refuse", async () => {
     const spy = route({});
     const user = renderOperation({ marketEnabled: false });
-    await save(user);
-    expect(quantityField()).toHaveFocus();
-    expect(quantityField()).toHaveAccessibleDescription(/Revise este campo/u);
+    await press(user, "Comprei");
+    await user.type(quantityField(), "0{Enter}");
+    await waitFor(() => expect(quantityField()).toHaveFocus());
+    expect(quantityField()).toHaveAccessibleDescription(
+      /Use um número com até 8 casas/u,
+    );
     expect(spy).not.toHaveBeenCalled();
   });
   it("keeps the position failure message", async () => {
     route({ [operationsUrl]: () => jsonResponse({}, 400) });
     const user = renderOperation({ marketEnabled: false });
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Venda" }));
-    await user.type(quantityField(), "1000");
+    await toPrice(user, "1000", "Vendi");
     await user.type(priceField(), "10");
     await save(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -374,8 +399,14 @@ describe("OperationForm", () => {
     });
     const user = renderOperation({ operation });
     expect(calls(spy, marketUrl)).toHaveLength(0);
+    await press(user, /^Preço/u);
     expect(priceField()).toHaveValue("20");
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await press(user, "Cancelar");
+    await press(user, "Observação");
+    await user.type(
+      screen.getByRole("textbox", { name: "Observação (opcional)" }),
+      "Nota{Enter}",
+    );
     await waitFor(() =>
       expect(calls(spy, "/api/investments/operations/op1")).toHaveLength(1),
     );
@@ -402,11 +433,12 @@ describe("OperationForm", () => {
     const url = `${operationsUrl}/op1`;
     const spy = route({ [url]: () => savedOperation() });
     const user = renderOperation({ operation });
+    await press(user, "Observação");
     await user.type(
       screen.getByRole("textbox", { name: "Observação (opcional)" }),
       "Nota sintética",
     );
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await press(user, "Salvar");
     await waitFor(() => expect(calls(spy, url)).toHaveLength(1));
     expect(bodyOf(spy, url)).toMatchObject({
       version: 4,
@@ -442,7 +474,7 @@ describe("OperationForm", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Abrir" }));
-    await user.type(quantityField(), "1");
+    await toPrice(user, "1");
     await user.type(priceField(), "31");
     await save(user);
     expect(
@@ -453,8 +485,13 @@ describe("OperationForm", () => {
   });
   it("reads the same in English", async () => {
     route({ [marketUrl]: () => jsonResponse(marketView()) });
-    renderOperation({}, { locale: "en" });
-    const price = screen.getByRole("textbox", { name: "Unit price (R$)" });
+    const user = renderOperation({}, { locale: "en" });
+    await press(user, "I bought");
+    await user.type(
+      screen.getByRole("textbox", { name: "Quantity" }),
+      "1{Enter}",
+    );
+    const price = screen.getByRole("textbox", { name: "Unit price" });
     await waitFor(() => expect(price).toHaveValue("32.45"));
     expect(price).toHaveAccessibleDescription(
       /^Delayed market reference · 11\/04.*04:58 PM\. Adjust it/u,
@@ -481,6 +518,10 @@ const assetsUrl = "/api/investments/assets";
 const tickersUrl = "/api/investments/tickers";
 
 describe("AssetForm", () => {
+  const start = (props: { asset?: Asset } = {}, locale: Locale = "pt-BR") => {
+    renderUi(<AssetForm {...props} />, { locale });
+    return userEvent.setup({ delay: null });
+  };
   it("opens the suggestions outside the scroll area of the dialog, whose edge would cut them", async () => {
     route({ [tickersUrl]: () => tickers() });
     renderUi(
@@ -488,32 +529,33 @@ describe("AssetForm", () => {
         <AssetForm />
       </FormDialog>,
     );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    const user = userEvent.setup({ delay: null });
+    await press(user, "Abrir");
     await user.type(tickerField(), "sint");
     const list = await screen.findByRole("listbox");
     expect(list.parentElement).toBe(screen.getByRole("dialog"));
     expect(tickerField()).toHaveAttribute("aria-controls", list.id);
   });
-  it("sends the ticker search only from the ticker field and lets other assets keep a code outside the exchange", async () => {
+  it("asks the name and the type of a code that was typed and not chosen", async () => {
     const spy = route({
       [tickersUrl]: () => tickers(),
       [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "sint3");
     await screen.findByRole("option", { name: /SINT3/u });
+    await press(user, "Continuar");
     await user.type(
       screen.getByRole("textbox", { name: "Nome" }),
-      "Projeto sintético",
+      "Projeto sintético{Enter}",
     );
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Outro" }));
+    await press(user, "Outro");
+    // Listing stays an independent choice.
+    await press(user, /^Negociado em bolsa/u);
     await user.click(
       screen.getByRole("checkbox", { name: "Negociado em bolsa" }),
     );
-    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
+    await press(user, "Salvar ativo");
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(calls(spy, tickersUrl).map(([url]) => url)).toEqual([
       `${tickersUrl}?q=sint3`,
@@ -530,8 +572,7 @@ describe("AssetForm", () => {
       [tickersUrl]: (url) =>
         url.endsWith("si") ? tickers() : new Promise<Response>(() => {}),
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "si");
     await screen.findByRole("option", { name: /SINT3/u });
     await user.type(tickerField(), "z");
@@ -542,13 +583,12 @@ describe("AssetForm", () => {
     expect(tickerField()).toHaveAttribute("aria-expanded", "false");
     expect(tickerField()).toHaveValue("siz");
   });
-  it("searches after a pause, fills ticker, name and type from the keyboard, and sends the kind's class", async () => {
+  it("answers name and type with a suggestion chosen from the keyboard, and goes straight to the review", async () => {
     const spy = route({
       [tickersUrl]: () => tickers(),
       [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "si");
     const list = await screen.findByRole("listbox", {
       name: "Sugestões de código",
@@ -564,15 +604,16 @@ describe("AssetForm", () => {
     expect(second).toHaveTextContent("SINT11");
     expect(second).toHaveTextContent("Unit");
     await user.keyboard("{Enter}");
-    expect(tickerField()).toHaveValue("SINT11");
-    expect(tickerField()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("textbox", { name: "Nome" })).toHaveValue(
-      "SINTETICA UNT",
+    expect(
+      await screen.findByRole("heading", { name: "Confira e salve" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Código/u })).toHaveTextContent(
+      "SINT11",
     );
-    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
-      "Unit",
-    );
-    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
+    expect(
+      screen.getByText(/SINTETICA UNT/u, { selector: "p span" }),
+    ).toBeVisible();
+    await press(user, "Salvar ativo");
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(bodyOf(spy, assetsUrl)).toEqual({
       name: "SINTETICA UNT",
@@ -582,23 +623,35 @@ describe("AssetForm", () => {
       currency: "BRL",
     });
   });
-  it("keeps the listing checkbox available and editable after choosing a ticker", async () => {
-    route({ [tickersUrl]: () => tickers() });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+  it("lets the person change what the suggestion answered", async () => {
+    const spy = route({
+      [tickersUrl]: () => tickers(),
+      [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
+    });
+    const user = start();
     await user.type(tickerField(), "si");
     await user.click(await screen.findByRole("option", { name: /SINT11/u }));
+    await press(user, /^Nome/u);
+    const name = screen.getByRole("textbox", { name: "Nome" });
+    await user.clear(name);
+    await user.type(name, "Minha empresa{Enter}");
+    await press(user, /^Negociado em bolsa/u);
     const listed = screen.getByRole("checkbox", {
       name: "Negociado em bolsa",
     });
     expect(listed).toBeChecked();
     await user.click(listed);
-    expect(listed).not.toBeChecked();
+    await press(user, "Salvar ativo");
+    await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
+    expect(bodyOf(spy, assetsUrl)).toMatchObject({
+      ticker: "SINT11",
+      name: "Minha empresa",
+      listed: false,
+    });
   });
   it("does not search before two characters and closes the list with Escape", async () => {
     const spy = route({ [tickersUrl]: () => tickers() });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "s");
     await new Promise((done) => setTimeout(done, 450));
     expect(calls(spy, tickersUrl)).toHaveLength(0);
@@ -606,17 +659,6 @@ describe("AssetForm", () => {
     await screen.findByRole("listbox");
     await user.keyboard("{Escape}");
     expect(tickerField()).toHaveAttribute("aria-expanded", "false");
-  });
-  it("keeps a name the person typed and fills it only when empty or auto-filled", async () => {
-    route({ [tickersUrl]: () => tickers() });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
-    const name = screen.getByRole("textbox", { name: "Nome" });
-    await user.type(name, "Minha empresa");
-    await user.type(tickerField(), "si");
-    await user.click(await screen.findByRole("option", { name: /SINT3/u }));
-    expect(tickerField()).toHaveValue("SINT3");
-    expect(name).toHaveValue("Minha empresa");
   });
   it("points to an asset already registered instead of filling a duplicate", async () => {
     route({
@@ -630,8 +672,7 @@ describe("AssetForm", () => {
           },
         ]),
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "si");
     const option = await screen.findByRole("option", { name: /SINT4/u });
     expect(option).toHaveTextContent("já cadastrado");
@@ -641,7 +682,8 @@ describe("AssetForm", () => {
       "href",
       "/app/investments/assets/00000000-0000-4000-8000-0000000000c1",
     );
-    expect(screen.getByRole("textbox", { name: "Nome" })).toHaveValue("");
+    // Still on the code: nothing was answered.
+    expect(tickerField()).toBeVisible();
   });
   it("lets the person type everything when the search is unavailable", async () => {
     const spy = route({
@@ -653,29 +695,25 @@ describe("AssetForm", () => {
         }),
       [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     await user.type(tickerField(), "snte3");
     expect(await screen.findByRole("note")).toHaveTextContent(
       "A busca de códigos está indisponível agora. Digite o código, o nome e o tipo.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "A busca de códigos está indisponível agora. Digite o código, o nome e o tipo.",
-    );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Sintética");
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Fundo" }));
-    await user.click(
-      screen.getByRole("checkbox", { name: "Negociado em bolsa" }),
+    await press(user, "Continuar");
+    await user.type(
+      screen.getByRole("textbox", { name: "Nome" }),
+      "Sintética{Enter}",
     );
-    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
+    await press(user, "Fundo");
+    await press(user, "Salvar ativo");
     await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
     expect(bodyOf(spy, assetsUrl)).toEqual({
       name: "Sintética",
       ticker: "SNTE3",
       assetClass: "fund",
-      listed: false,
+      listed: true,
       currency: "BRL",
     });
   });
@@ -689,8 +727,7 @@ describe("AssetForm", () => {
           : new Promise<Response>(() => {});
       },
     });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
+    const user = start();
     const ticker = tickerField();
     await user.type(ticker, "si");
     expect(await screen.findByRole("note")).toHaveTextContent(
@@ -699,20 +736,33 @@ describe("AssetForm", () => {
     await user.type(ticker, "n");
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
-  it("refuses a company name left in the ticker field", async () => {
+  it("refuses a company name left in the code", async () => {
     const spy = route({ [tickersUrl]: () => tickers([]) });
-    renderUi(<AssetForm />);
-    const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Sintética");
+    const user = start();
     await user.type(tickerField(), "empresa sintetica");
-    await user.click(screen.getByRole("button", { name: "Salvar ativo" }));
-    expect(tickerField()).toHaveFocus();
+    await press(user, "Continuar");
+    await waitFor(() => expect(tickerField()).toHaveFocus());
     expect(tickerField()).toHaveAccessibleDescription(
       "Use um código de 3 a 12 letras e números, ou escolha uma sugestão.",
     );
     expect(calls(spy, assetsUrl)).toHaveLength(0);
   });
-  it("keeps class and listing as separate choices and explains ON, PN and listed funds", async () => {
+  it("goes on without a code, for what is not traded on the exchange", async () => {
+    const spy = route({
+      [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
+    });
+    const user = start();
+    await press(user, "Pular por enquanto");
+    await user.type(
+      screen.getByRole("textbox", { name: "Nome" }),
+      "Fundo sintético{Enter}",
+    );
+    await press(user, "Fundo");
+    await press(user, "Salvar ativo");
+    await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
+    expect(bodyOf(spy, assetsUrl)).toMatchObject({ ticker: null });
+  });
+  it("keeps class and listing as separate lines and explains ON, PN and listed funds", async () => {
     const asset: Asset = {
       id: "a1",
       version: 2,
@@ -723,30 +773,28 @@ describe("AssetForm", () => {
       currency: "BRL",
       archived: false,
     };
-    const spy = route({
-      [`${assetsUrl}/a1`]: () => jsonResponse({ asset }),
-    });
-    renderUi(<AssetForm asset={asset} />);
-    const user = userEvent.setup();
-    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
-      "Fundo",
-    );
+    const url = `${assetsUrl}/a1`;
+    const spy = route({ [url]: () => jsonResponse({ asset }) });
+    const user = start({ asset });
     expect(
-      screen.getByRole("checkbox", { name: "Negociado em bolsa" }),
-    ).toBeChecked();
-    await user.click(screen.getByRole("button", { name: /Ajuda.*Tipo/u }));
+      screen.getByRole("button", { name: /^Negociado em bolsa/u }),
+    ).toHaveTextContent("Sim");
+    await press(user, /^Tipo/u);
+    await press(user, /Ajuda.*Tipo/u);
     expect(
       await screen.findByText(/FI-Infra, Fiagro, FIDC e FIP/u),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
-    await waitFor(() => expect(calls(spy, `${assetsUrl}/a1`)).toHaveLength(1));
-    expect(bodyOf(spy, `${assetsUrl}/a1`)).toEqual({
+    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
+    await user.click(await screen.findByRole("option", { name: "ETF" }));
+    await press(user, "Salvar");
+    await waitFor(() => expect(calls(spy, url)).toHaveLength(1));
+    expect(bodyOf(spy, url)).toEqual({
       action: "edit",
       version: 2,
       details: {
         name: "Fundo Sintético",
         ticker: "SNTI11",
-        assetClass: "fund",
+        assetClass: "etf",
         listed: true,
         currency: "BRL",
       },
@@ -765,10 +813,12 @@ describe("AssetForm", () => {
     };
     const url = `${assetsUrl}/a1`;
     const spy = route({ [url]: () => jsonResponse({ asset }) });
-    renderUi(<AssetForm asset={asset} />);
-    const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Nome" }), " revisado");
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    const user = start({ asset });
+    await press(user, /^Nome/u);
+    await user.type(
+      screen.getByRole("textbox", { name: "Nome" }),
+      " revisado{Enter}",
+    );
     await waitFor(() => expect(calls(spy, url)).toHaveLength(1));
     expect(bodyOf(spy, url).details).toMatchObject({
       assetClass: "stock",
@@ -776,21 +826,27 @@ describe("AssetForm", () => {
       name: "Ativo sintético revisado",
     });
   });
-  it("keeps the crypto note", async () => {
-    route({});
-    renderUi(<AssetForm />, { locale: "en" });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("combobox", { name: "Type" }));
-    await user.click(
-      await screen.findByRole("option", { name: "Crypto asset" }),
+  it("keeps the crypto note, and a crypto asset is never listed", async () => {
+    const spy = route({
+      [assetsUrl]: () => jsonResponse({ asset: { id: "a1" } }, 201),
+    });
+    const user = start({}, "en");
+    await press(user, "Skip for now");
+    await user.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Synthetic{Enter}",
     );
-    expect(
-      screen.getByRole("checkbox", { name: /^Exchange-traded/u }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("checkbox", { name: /^Exchange-traded/u }),
-    ).not.toBeChecked();
+    await press(user, "Crypto asset");
     expect(screen.getByRole("note")).toHaveTextContent(/^Crypto asset:/u);
+    expect(
+      screen.queryByRole("button", { name: /^Exchange-traded/u }),
+    ).toBeNull();
+    await press(user, "Save asset");
+    await waitFor(() => expect(calls(spy, assetsUrl)).toHaveLength(1));
+    expect(bodyOf(spy, assetsUrl)).toMatchObject({
+      assetClass: "crypto",
+      listed: false,
+    });
   });
 });
 
@@ -808,8 +864,13 @@ const quotesUrl = "/api/investments/quotes";
 
 describe("QuoteForm", () => {
   it("offers only the natures a person can state for a new quote", async () => {
+    const spy = route({
+      [quotesUrl]: () => jsonResponse({ quote: quote() }, 201),
+    });
     renderUi(<QuoteForm assetId={assetId} today={today} />);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
+    await user.type(priceField(), "10{Enter}");
+    await press(user, /^Tipo/u);
     await user.click(screen.getByRole("combobox", { name: "Tipo" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual([
@@ -817,60 +878,56 @@ describe("QuoteForm", () => {
       "Fechamento",
       "Valor patrimonial da cota",
     ]);
+    await user.click(options[1]!);
+    await press(user, "Adicionar cotação");
+    await waitFor(() => expect(calls(spy, quotesUrl)).toHaveLength(1));
+    expect(bodyOf(spy, quotesUrl)).toEqual({
+      assetId,
+      date: today,
+      price: "10",
+      nature: "close",
+      source: "",
+    });
   });
-  it("shows a recorded market quote's nature and source in words while it stays as recorded", async () => {
-    const spy = route({
-      [`${quotesUrl}/q1`]: () => jsonResponse({ quote: quote() }),
-    });
+  it("names the type and the source of a recorded market quote, and does not let them change alone", () => {
     renderUi(<QuoteForm assetId={assetId} today={today} quote={quote()} />);
-    const user = userEvent.setup();
-    expect(screen.getByRole("group", { name: "Tipo" })).toHaveTextContent(
-      "Atrasada",
-    );
-    expect(screen.getByRole("group", { name: "Fonte" })).toHaveTextContent(
-      "Mercado (atrasado)",
-    );
+    const line = (name: string) => screen.getByText(name).closest("li");
+    expect(line("Tipo")).toHaveTextContent("Atrasada");
+    expect(line("Fonte")).toHaveTextContent("Mercado (atrasado)");
     expect(document.body.textContent).not.toMatch(/brapi/iu);
-    expect(
-      screen.queryByRole("combobox", { name: "Tipo" }),
-    ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
-    await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
-    expect(bodyOf(spy, `${quotesUrl}/q1`)).toEqual({
-      version: 3,
-      details: {
-        assetId,
-        date: "2026-11-04",
-        price: "41.18",
-        nature: "delayed",
-        source: "brapi",
-      },
-    });
+    expect(screen.queryByRole("button", { name: /^Tipo/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Fonte/u })).toBeNull();
   });
   it("makes a changed market quote the person's own, with a nature they can state", async () => {
     const spy = route({
       [`${quotesUrl}/q1`]: () => jsonResponse({ quote: quote() }),
     });
     renderUi(<QuoteForm assetId={assetId} today={today} quote={quote()} />);
-    const user = userEvent.setup();
-    const price = screen.getByRole("textbox", { name: "Preço unitário (R$)" });
-    await user.clear(price);
-    await user.type(price, "40");
+    const user = userEvent.setup({ delay: null });
+    await press(user, /^Preço unitário/u);
+    expect(screen.queryByRole("combobox", { name: "Tipo" })).toBeNull();
+    await user.clear(priceField());
+    await user.type(priceField(), "40");
     expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
       "Manual",
     );
     expect(
       screen.getByRole("textbox", { name: "Fonte (opcional)" }),
     ).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await press(user, "Salvar");
     await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
-    expect(bodyOf(spy, `${quotesUrl}/q1`).details).toMatchObject({
-      price: "40",
-      nature: "manual",
-      source: "",
+    expect(bodyOf(spy, `${quotesUrl}/q1`)).toEqual({
+      version: 3,
+      details: {
+        assetId,
+        date: "2026-11-04",
+        price: "40",
+        nature: "manual",
+        source: "",
+      },
     });
   });
-  it("names the operation source and keeps it while the quote is unchanged", async () => {
+  it("names the operation source and keeps it while the price and the day are the same", async () => {
     const own = quote({ nature: "manual", source: "operation" });
     const spy = route({
       [`${quotesUrl}/q1`]: () => jsonResponse({ quote: own }),
@@ -878,14 +935,15 @@ describe("QuoteForm", () => {
     renderUi(<QuoteForm assetId={assetId} today={today} quote={own} />, {
       locale: "en",
     });
-    const user = userEvent.setup();
-    expect(screen.getByRole("group", { name: "Source" })).toHaveTextContent(
-      "Trade",
-    );
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const user = userEvent.setup({ delay: null });
+    expect(screen.getByText("Source").closest("li")).toHaveTextContent("Trade");
+    await press(user, /^Type/u);
+    await user.click(screen.getByRole("combobox", { name: "Type" }));
+    await user.click(await screen.findByRole("option", { name: "Close" }));
+    await press(user, "Save");
     await waitFor(() => expect(calls(spy, `${quotesUrl}/q1`)).toHaveLength(1));
     expect(bodyOf(spy, `${quotesUrl}/q1`).details).toMatchObject({
-      nature: "manual",
+      nature: "close",
       source: "operation",
     });
   });
@@ -898,11 +956,129 @@ describe("QuoteForm", () => {
         marketSource="another-provider"
       />,
     );
-    expect(screen.getByRole("group", { name: "Fonte" })).toHaveTextContent(
+    expect(screen.getByText("Fonte").closest("li")).toHaveTextContent(
       "Mercado (atrasado)",
     );
-    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Tipo/u })).toHaveTextContent(
       "Fechamento",
     );
+  });
+});
+
+describe("the other records of an asset", () => {
+  const other = {
+    id: "00000000-0000-4000-8000-0000000000b2",
+    nickname: "Outra",
+  };
+  it("declares a position with an unknown cost, asking the broker only when there is more than one", async () => {
+    const spy = route({
+      "/api/investments/declarations": () =>
+        jsonResponse({ declaration: { id: "d1" } }, 201),
+    });
+    renderUi(
+      <DeclarationForm
+        assetId={assetId}
+        accounts={[...accounts, other]}
+        today={today}
+      />,
+    );
+    const user = userEvent.setup({ delay: null });
+    await press(user, "Outra");
+    await user.type(quantityField(), "0,5{Enter}");
+    await press(user, "Pular por enquanto");
+    await press(user, "Informar posição");
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(bodyOf(spy, "/api")).toEqual({
+      assetId,
+      accountId: other.id,
+      effectiveDate: today,
+      quantity: "0.5",
+      costTotal: null,
+      cause: "unspecified",
+      note: "",
+    });
+  });
+  it("registers an income by its value per unit, and asks when it is due only if it did not arrive", async () => {
+    const spy = route({
+      "/api/investments/incomes": () =>
+        jsonResponse({ income: { id: "i1" } }, 201),
+    });
+    renderUi(
+      <IncomeForm
+        assetId={assetId}
+        accounts={accounts}
+        today={today}
+        defaults={{ kind: "jcp", gross: false, accountId: brokerId }}
+      />,
+    );
+    const user = userEvent.setup({ delay: null });
+    await press(user, "Dividendo");
+    await user.click(screen.getByRole("radio", { name: "Por unidade" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Por unidade" }),
+      "0{Enter}",
+    );
+    expect(screen.getByText("Informe um valor maior que zero.")).toBeVisible();
+    await user.type(
+      screen.getByRole("textbox", { name: "Por unidade" }),
+      ",12{Enter}",
+    );
+    await press(user, "Ainda vou receber");
+    expect(
+      screen.getByRole("heading", { name: "Quando deve cair?" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("gridcell", { name: /20 de novembro/u }));
+    await press(user, "Quantidade que deu direito");
+    await user.type(
+      screen.getByRole("textbox", { name: "Quantidade que deu direito" }),
+      "100",
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Base da quantidade" }),
+    ).toBeInTheDocument();
+    await press(user, "Registrar provento");
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(bodyOf(spy, "/api")).toEqual({
+      assetId,
+      kind: "dividend",
+      status: "expected",
+      date: "2026-11-20",
+      rightsDate: null,
+      entryMode: "per-unit",
+      unitValue: "0.12",
+      total: null,
+      gross: false,
+      eligibleQuantity: "100",
+      quantityBasis: "declared",
+      accountId: brokerId,
+      note: "",
+    });
+  });
+  it("warns that the factors of an event look swapped, and sends them as typed", async () => {
+    const spy = route({
+      "/api/investments/events": () =>
+        jsonResponse({ event: { id: "e" } }, 201),
+    });
+    renderUi(<EventForm assetId={assetId} />);
+    const user = userEvent.setup({ delay: null });
+    await press(user, "Desdobramento");
+    await user.type(screen.getByLabelText("De (unidades)"), "2");
+    await user.type(screen.getByLabelText("Para (unidades)"), "1");
+    expect(screen.getByText(/confira a ordem dos fatores/u)).toBeVisible();
+    await user.clear(screen.getByLabelText("Para (unidades)"));
+    await user.type(screen.getByLabelText("Para (unidades)"), "10{Enter}");
+    expect(screen.queryByText(/confira a ordem dos fatores/u)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Efeito/u })).toHaveTextContent(
+      "2 viram 10",
+    );
+    await user.click(screen.getAllByRole("gridcell")[10]!);
+    await press(user, "Registrar evento");
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(bodyOf(spy, "/api")).toMatchObject({
+      type: "split",
+      factorFrom: "2",
+      factorTo: "10",
+      note: "",
+    });
   });
 });

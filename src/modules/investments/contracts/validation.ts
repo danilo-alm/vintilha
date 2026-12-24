@@ -86,7 +86,7 @@ export const operationDetailsSchema = z
     recordQuote: z.boolean().default(false),
   })
   .strict()
-  .refine((v) => Number(v.quantity) > 0)
+  .refine((v) => Number(v.quantity) > 0, { path: ["quantity"] })
   .refine((v) => (v.unitPrice === null) !== (v.grossTotal === null))
   .refine((v) => v.grossTotal === null || v.type === "buy");
 export const operationChangeSchema = z
@@ -166,7 +166,9 @@ export const incomeDetailsSchema = z
   .refine((v) =>
     v.entryMode === "per-unit" ? v.unitValue !== null : v.total !== null,
   )
-  .refine((v) => v.unitValue === null || Number(v.unitValue) > 0)
+  .refine((v) => v.unitValue === null || Number(v.unitValue) > 0, {
+    path: ["unitValue"],
+  })
   .refine((v) => (v.quantityBasis === null) === (v.eligibleQuantity === null));
 export const incomeActionSchema = z.discriminatedUnion("action", [
   z

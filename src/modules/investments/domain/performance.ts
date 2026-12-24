@@ -394,3 +394,6 @@ export function debtSchedule(
     },
   );
 }
+/** When the last remaining installment is due. */
+export const lastInstallmentDate = (debt: Parameters<typeof debtSchedule>[0]) =>
+  debtSchedule(debt, debt.installmentsRemaining).at(-1)!.date;

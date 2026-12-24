@@ -22,7 +22,7 @@ export const startSchema = z
     note: text(300).default(""),
   })
   .strict()
-  .refine((v) => v.from <= v.to);
+  .refine((v) => v.from <= v.to, { path: ["to"] });
 export const versioned = z
   .object({ version: z.number().int().positive() })
   .strict();

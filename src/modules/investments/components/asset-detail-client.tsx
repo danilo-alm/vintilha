@@ -578,7 +578,7 @@ export function AssetDetailClient({
                 triggerVariant="soft"
                 description={extras("eventFormNote")}
               >
-                <EventForm assetId={asset.id} today={today} />
+                <EventForm assetId={asset.id} />
               </FormDialog>
             }
           >

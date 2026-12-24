@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isClientId,
   nextEntityId,
@@ -41,5 +41,15 @@ describe("client entity ids", () => {
     ).join(","),
   ])("refuses %s", (header) => {
     expect(parseEntityIds(header)).toBeNull();
+  });
+});
+
+describe("two instances of the module", () => {
+  it("share the ids of a request, as routes bundled apart share the services", async () => {
+    vi.resetModules();
+    const other = await import("@/adapters/postgres/client-ids");
+    expect(other.nextEntityId).not.toBe(nextEntityId);
+    const id = "3f0c8f3e-7a51-4b6c-9d2e-1a2b3c4d5e6f";
+    expect(withClientIds([id], () => other.nextEntityId())).toBe(id);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -130,6 +130,49 @@ describe("useMutation", () => {
       await result.current.send("/api/x", "POST", {});
     });
     expect(result.current.error).toBeNull();
+  });
+  describe("creating an item once", () => {
+    // The drafts outlive the component, so each case creates another item.
+    let id = "";
+    beforeEach(() => {
+      id = crypto.randomUUID();
+    });
+    const taken = () =>
+      jsonResponse({ error: "conflict", current: { id, version: 1 } }, 409);
+    const attempt = async (
+      result: { current: ReturnType<typeof useMutation> },
+      body: object,
+    ) => {
+      let answer: unknown = "unset";
+      await act(async () => {
+        answer = await result.current.create("/api/cards", body, id);
+      });
+      return answer;
+    };
+    it("takes the item already there as created when the first answer was lost", async () => {
+      const spy = stubFetch(new Error("offline"), taken());
+      const { result } = hook();
+      expect(await attempt(result, { nickname: "A" })).toBeNull();
+      expect(await attempt(result, { nickname: "A" })).toEqual({});
+      expect(result.current.error).toBeNull();
+      for (const [, init] of spy.mock.calls)
+        expect(init!.headers).toMatchObject({ "X-Entity-Ids": id });
+    });
+    it("shows the conflict when what was typed changed after the lost answer", async () => {
+      stubFetch(new Error("offline"), taken());
+      const { result } = hook();
+      await attempt(result, { nickname: "A" });
+      expect(await attempt(result, { nickname: "B" })).toBeNull();
+      expect(result.current.error).toBe("conflict");
+    });
+    it("does not take another conflict, nor a refusal, for a lost answer", async () => {
+      stubFetch(jsonResponse({}, 400), taken(), jsonResponse({}, 409));
+      const { result } = hook();
+      await attempt(result, { nickname: "A" });
+      expect(await attempt(result, { nickname: "A" })).toBeNull();
+      expect(await attempt(result, { nickname: "A" })).toBeNull();
+      expect(result.current.error).toBe("conflict");
+    });
   });
   it("holds the surrounding dialog open while working", async () => {
     stubFetch(jsonResponse({}));

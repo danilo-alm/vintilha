@@ -32,71 +32,50 @@ export async function verifySharingRecords(
   await dialog
     .getByRole("button", { name: "Dividir uma despesa", exact: true })
     .click();
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Descrição", { exact: true })
-    .fill("Jantar sintético dividido");
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Total", { exact: true })
-    .fill("100,01");
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Nome da pessoa 1", { exact: true })
-    .fill("Pessoa da divisão sintética");
-  await dialog
-    .getByRole("button", { name: "Trocar tipo", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", {
-      name: "Registrar um valor entre pessoas",
-      exact: true,
-    })
-    .click();
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Quem te deve?", { exact: true })
-    .fill("Rascunho sintético preservado");
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Valor", { exact: true })
-    .fill("42,00");
-  await dialog
-    .getByRole("button", { name: "Trocar tipo", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", { name: "Dividir uma despesa", exact: true })
-    .click();
+  const next = () =>
+    dialog.getByRole("button", { name: "Continuar", exact: true }).click();
+  const save = () =>
+    dialog.getByRole("button", { name: "Salvar acerto", exact: true }).click();
+  const kinds = {
+    split: "Dividir uma despesa",
+    obligation: "Registrar um valor entre pessoas",
+  };
+  const choose = (name: string) =>
+    dialog.getByRole("button", { name, exact: true }).click();
+  const changeType = async (kind: keyof typeof kinds) => {
+    await dialog.getByRole("button", { name: /^Tipo de registro/u }).click();
+    await choose(kinds[kind]);
+  };
+  const field = (name: string) => dialog.getByLabel(name, { exact: true });
+  await field("Total").fill("100,01");
+  await next();
+  await field("Descrição").fill("Jantar sintético dividido");
+  await next();
+  await field("Nome da pessoa 1").fill("Pessoa da divisão sintética");
+  await changeType("obligation");
+  await choose("Vou receber");
+  await field("Nome da pessoa").fill("Rascunho sintético preservado");
+  await next();
+  await field("Valor").fill("42,00");
+  await changeType("split");
   await expect(
-    dialog.locator("form:visible").getByLabel("Descrição", { exact: true }),
-  ).toHaveValue("Jantar sintético dividido");
-  await expect(
-    dialog.locator("form:visible").getByLabel("Total", { exact: true }),
-  ).toHaveValue("100,01");
-  await dialog
-    .getByRole("button", { name: "Trocar tipo", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", {
-      name: "Registrar um valor entre pessoas",
-      exact: true,
-    })
-    .click();
-  await expect(
-    dialog.locator("form:visible").getByLabel("Quem te deve?", { exact: true }),
-  ).toHaveValue("Rascunho sintético preservado");
-  await expect(
-    dialog.locator("form:visible").getByLabel("Valor", { exact: true }),
-  ).toHaveValue("42,00");
-  await dialog
-    .getByRole("button", { name: "Trocar tipo", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", { name: "Dividir uma despesa", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", { name: "Salvar divisão", exact: true })
-    .click();
+    dialog.getByRole("button", { name: /^Descrição/u }),
+  ).toContainText("Jantar sintético dividido");
+  await expect(dialog.getByRole("button", { name: /^Total/u })).toContainText(
+    "100,01",
+  );
+  await expect(field("Nome da pessoa 1")).toHaveValue(
+    "Pessoa da divisão sintética",
+  );
+  await changeType("obligation");
+  await expect(dialog.getByRole("button", { name: /^Pessoa/u })).toContainText(
+    "Rascunho sintético preservado",
+  );
+  await expect(field("Valor")).toHaveValue("42,00");
+  await changeType("split");
+  await next();
+  await choose("Você");
+  await save();
   // The isolated Next dev server compiles mutation routes on first use.
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   const read = async () =>
@@ -115,34 +94,22 @@ export async function verifySharingRecords(
       exact: true,
     })
     .click();
-  await expect(
-    dialog.locator("form:visible").getByLabel("Quem te deve?", { exact: true }),
-  ).toHaveValue("");
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Quem te deve?", { exact: true })
-    .fill(
-      "Pessoa avulsa sintética com nome muito longo para testar quebra de linha",
-    );
-  await expect(
-    dialog.getByRole("radio", { name: "Vou receber", exact: true }),
-  ).toBeChecked();
-  await expect(
-    dialog.locator("form:visible").getByLabel("Quem recebe", { exact: true }),
-  ).toHaveCount(0);
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Descrição", { exact: true })
-    .fill(
-      "Valor avulso sintético para revisão de direção e pagamentos parciais",
-    );
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Valor", { exact: true })
-    .fill("1234,56");
-  await dialog
-    .getByRole("button", { name: "Salvar valor", exact: true })
-    .click();
+  await choose("Vou receber");
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(
+    "Quem te deve?",
+  );
+  await expect(field("Nome da pessoa")).toHaveValue("");
+  await field("Nome da pessoa").fill(
+    "Pessoa avulsa sintética com nome muito longo para testar quebra de linha",
+  );
+  await next();
+  await field("Valor").fill("1234,56");
+  await next();
+  await field("Descrição").fill(
+    "Valor avulso sintético para revisão de direção e pagamentos parciais",
+  );
+  await next();
+  await save();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   state = await read();
   expect(state.obligations).toHaveLength(1);
@@ -192,32 +159,20 @@ export async function verifySharingRecords(
       exact: true,
     })
     .click();
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Quem te deve?", { exact: true })
-    .fill("Credor sintético");
-  await dialog
-    .getByRole("radio", { name: "Vou pagar", exact: true })
-    .press("Space");
-  await expect(
-    dialog
-      .locator("form:visible")
-      .getByLabel("A quem você deve?", { exact: true }),
-  ).toHaveValue("Credor sintético");
-  await expect(
-    dialog.getByRole("radio", { name: "Vou pagar", exact: true }),
-  ).toBeChecked();
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Descrição", { exact: true })
-    .fill("Valor sintético que eu devo");
-  await dialog
-    .locator("form:visible")
-    .getByLabel("Valor", { exact: true })
-    .fill("7500");
-  await dialog
-    .getByRole("button", { name: "Salvar valor", exact: true })
-    .click();
+  await choose("Vou receber");
+  await field("Nome da pessoa").fill("Credor sintético");
+  await dialog.getByRole("button", { name: /^Direção do valor/u }).click();
+  await choose("Vou pagar");
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(
+    "A quem você deve?",
+  );
+  await expect(field("Nome da pessoa")).toHaveValue("Credor sintético");
+  await next();
+  await field("Valor").fill("7500");
+  await next();
+  await field("Descrição").fill("Valor sintético que eu devo");
+  await next();
+  await save();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   state = await read();
   const outgoing = state.obligations.find(
@@ -268,38 +223,22 @@ export async function verifySharingRecords(
   await dialog
     .getByRole("button", { name: "Dividir uma despesa", exact: true })
     .click();
-  const splitForm = dialog.locator("form:visible");
-  await expect(
-    splitForm.getByLabel("Lançamento ligado", { exact: true }),
-  ).not.toBeVisible();
-  await splitForm
-    .getByText("Ligar a um lançamento (opcional)", { exact: true })
-    .click();
-  await splitForm.getByLabel("Lançamento ligado", { exact: true }).click();
+  await field("Ligar a um lançamento (opcional)").click();
   await page.getByRole("option", { name: /Despesa sintética ligada/ }).click();
-  await expect(splitForm.getByLabel("Total", { exact: true })).toHaveValue(
-    "100,01",
-  );
-  await expect(splitForm.getByLabel("Total", { exact: true })).toHaveAttribute(
-    "readonly",
-    "",
-  );
-  await splitForm
-    .getByLabel("Descrição", { exact: true })
-    .fill("Divisão sintética com lançamento opcional");
-  await splitForm
-    .getByLabel("Nome da pessoa 1", { exact: true })
-    .fill("Participante sintético");
-  await splitForm
+  await expect(field("Total")).toHaveValue("100,01");
+  await expect(field("Total")).toHaveAttribute("readonly", "");
+  await next();
+  await field("Descrição").fill("Divisão sintética com lançamento opcional");
+  await next();
+  await field("Nome da pessoa 1").fill("Participante sintético");
+  await dialog
     .getByRole("radio", { name: "Proporção", exact: true })
     .press("Space");
-  await splitForm.getByLabel("Proporção de Você", { exact: true }).fill("1");
-  await splitForm
-    .getByLabel("Proporção de Participante sintético", { exact: true })
-    .fill("2");
-  await splitForm
-    .getByRole("button", { name: "Salvar divisão", exact: true })
-    .click();
+  await field("Proporção de Você").fill("1");
+  await field("Proporção de Participante sintético").fill("2");
+  await next();
+  await choose("Você");
+  await save();
   await expect(dialog).toHaveCount(0, { timeout: 30000 });
   expect(
     (await read()).expenses.find(
@@ -411,17 +350,30 @@ export async function verifySharingRecords(
           exact: true,
         })
         .click();
+      const proceed = () =>
+        dialog
+          .getByRole("button", {
+            name: pt ? "Continuar" : "Continue",
+            exact: true,
+          })
+          .click();
       if (kind === "obligation") {
         await dialog
-          .locator("form:visible")
-          .getByLabel(pt ? "Quem te deve?" : "Who owes you?", { exact: true })
-          .fill(
-            "Pessoa sintética com nome longo para testar o formulário em todas as larguras",
-          );
-        await dialog
-          .locator("form:visible")
-          .getByLabel(pt ? "Valor" : "Amount", { exact: true })
-          .fill("999999999999.99");
+          .getByRole("button", {
+            name: pt ? "Vou receber" : "I'll receive",
+            exact: true,
+          })
+          .click();
+        await field(pt ? "Nome da pessoa" : "Person's name").fill(
+          "Pessoa sintética com nome longo para testar o formulário em todas as larguras",
+        );
+        await proceed();
+        await field(pt ? "Valor" : "Amount").fill("999999999999.99");
+      } else {
+        await field("Total").fill("100000");
+        await proceed();
+        await field(pt ? "Descrição" : "Description").fill("Jantar sintético");
+        await proceed();
       }
       await audit(`form-${kind}`);
       const box = await dialog.boundingBox();
@@ -442,7 +394,8 @@ export async function verifySharingRecords(
         })),
         `${kind} at ${width}: the dialog itself must not scroll`,
       ).toEqual({ scrollTop: 0, overflow: 0 });
-      await expect(dialog.getByRole("heading")).toBeInViewport({ ratio: 1 });
+      for (const heading of await dialog.getByRole("heading").all())
+        await expect(heading).toBeInViewport({ ratio: 1 });
       if (kind === "split") {
         const form = dialog.locator("form:visible");
         const firstRow = await form.locator("li").first().boundingBox();
@@ -472,9 +425,6 @@ export async function verifySharingRecords(
             exact: true,
           })
           .fill("Pessoa sintética com nome longo para testar o layout");
-        await form
-          .getByLabel(pt ? "Total" : "Total", { exact: true })
-          .fill("100000");
         await audit("form-split-proportion");
         expect(
           await dialog.evaluate(
@@ -482,12 +432,12 @@ export async function verifySharingRecords(
           ),
         ).toBe(true);
       }
-      await dialog
-        .getByRole("button", {
-          name: pt ? "Trocar tipo" : "Change type",
-          exact: true,
-        })
-        .click();
+      if (kind === "split")
+        await dialog
+          .getByRole("button", {
+            name: pt ? /^Tipo de registro/u : /^Type/u,
+          })
+          .click();
     }
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -529,20 +479,20 @@ export async function verifySharingRecords(
     });
     expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await choice.tap();
-    await surface
-      .locator("form:visible")
-      .getByLabel("Quem te deve?", { exact: true })
-      .fill("Pessoa sintética pelo toque");
-    const payDirection = surface.getByText("Vou pagar", { exact: true });
+    const payDirection = surface.getByRole("button", {
+      name: "Vou pagar",
+      exact: true,
+    });
     expect((await payDirection.boundingBox())!.height).toBeGreaterThanOrEqual(
       44,
     );
     await payDirection.tap();
-    await expect(
-      surface
-        .locator("form:visible")
-        .getByLabel("A quem você deve?", { exact: true }),
-    ).toHaveValue("Pessoa sintética pelo toque");
+    await expect(surface.getByRole("heading", { level: 3 })).toHaveText(
+      "A quem você deve?",
+    );
+    await surface
+      .getByLabel("Nome da pessoa", { exact: true })
+      .fill("Pessoa sintética pelo toque");
     await surface.screenshot({
       path: resolve("test-results/sharing/form-obligation-touch-390.png"),
     });

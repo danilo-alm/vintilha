@@ -251,7 +251,7 @@ it("confirms without moving the page", async () => {
   const page = await visit(`/app/accounts/${space.account.id}`, 390);
   const history = page.locator("[data-control=view]");
   const before = (await history.boundingBox())!.y;
-  await page.getByRole("button", { name: "Editar conta" }).click();
+  await page.getByRole("button", { name: "Mudar saldo inicial" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Salvar/u })
@@ -264,7 +264,7 @@ it("confirms without moving the page", async () => {
 it("keeps the confirmation off the values, the bottom bar and the row actions", async () => {
   for (const width of [320, 390, 820, 1440]) {
     const page = await visit(`/app/accounts/${space.account.id}`, width);
-    await page.getByRole("button", { name: "Editar conta" }).click();
+    await page.getByRole("button", { name: "Mudar saldo inicial" }).click();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: /^Salvar/u })

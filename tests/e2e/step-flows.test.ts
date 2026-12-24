@@ -1,0 +1,423 @@
+import { expect, it } from "vitest";
+import type { Page } from "@playwright/test";
+import {
+  api,
+  applyDisplay,
+  e2e,
+  expectAccessible,
+  expectNoOverflow,
+  setupBrowser,
+  signedIn,
+  ui,
+} from "./support/harness";
+import { seedAccount } from "./support/seed";
+
+setupBrowser();
+
+const phone = { locale: "pt-BR", theme: "light", width: 390 } as const;
+const tap = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: true }).click();
+const heading = (page: Page, name: string) =>
+  ui(page.getByRole("heading", { name, exact: true })).toBeVisible();
+/** Room of the dialog: nothing wider than it, at any step. */
+const fits = async (page: Page) => {
+  await expectNoOverflow(page);
+  expect(
+    await page
+      .getByRole("dialog")
+      .locator("[data-dialog-body]")
+      .evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+};
+
+it("creates a card step by step, with the back of the browser undoing one at a time", async () => {
+  const { context, page } = await signedIn();
+  await seedAccount(context);
+  await applyDisplay(context, page, phone);
+  // Something behind, to notice a back that leaves the page.
+  await page.goto(`${e2e().origin}/app/accounts`);
+  await page.goto(`${e2e().origin}/app/cards`);
+  await page
+    .getByRole("button", { name: "Novo cartão", exact: true })
+    .first()
+    .click();
+  await heading(page, "De que banco é o cartão?");
+  await expectAccessible(page, "card, bank");
+  await tap(page, "Outro banco");
+  await tap(page, "Caixa");
+  await tap(page, "Dia 5");
+  await heading(page, "E que dia ela fecha?");
+  await fits(page);
+
+  await page.goBack();
+  await heading(page, "Que dia a fatura vence?");
+  await page.goBack();
+  await heading(page, "De que banco é o cartão?");
+  await page.goBack();
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(page).toHaveURL(/\/app\/cards$/u);
+
+  // Closed halfway, nothing was lost.
+  await page
+    .getByRole("button", { name: "Novo cartão", exact: true })
+    .first()
+    .click();
+  await ui(page.getByText("Seus dados continuam aqui.")).toBeVisible();
+  await page.getByLabel("Buscar banco pelo nome").fill("nu");
+  await tap(page, "Nubank");
+  await heading(page, "E que dia ela fecha?");
+  await tap(page, "Dia 28");
+  await page
+    .getByLabel("Limite do cartão", { exact: true })
+    .pressSequentially("99999999999999");
+  await page.keyboard.press("Enter");
+  await heading(page, "Confira e salve");
+  await fits(page);
+  await expectAccessible(page, "card, review");
+  await tap(page, "Salvar cartão");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(page.getByRole("link", { name: "Cartão Nubank" })).toBeVisible();
+  // No step stays in the history: one back leaves for the page of before.
+  await page.goBack();
+  await ui(page).toHaveURL(/\/app\/accounts$/u);
+});
+
+it("creates a card on its own page and lands on it, without the steps behind", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, { ...phone, width: 1440 });
+  await page.goto(`${e2e().origin}/app/cards`);
+  await page.goto(`${e2e().origin}/app/cards/new`);
+  await page.getByLabel("Buscar banco pelo nome").fill("inter");
+  await page.keyboard.press("Enter");
+  await tap(page, "Dia 10");
+  await tap(page, "Dia 3");
+  await tap(page, "Pular por enquanto");
+  await tap(page, "Salvar cartão");
+  await ui(page).toHaveURL(/\/app\/cards\/[0-9a-f-]{36}$/u);
+  await ui(
+    page.getByRole("heading", { name: "Cartão Inter", exact: true }),
+  ).toBeVisible();
+  await page.goBack();
+  await ui(page).toHaveURL(/\/app\/cards\/new$/u);
+  await page.goBack();
+  await ui(page).toHaveURL(/\/app\/cards$/u);
+});
+
+it("changes the days of a card only from the chosen statement", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, phone);
+  await page.goto(`${e2e().origin}/app/cards/new`);
+  await tap(page, "Nubank");
+  await tap(page, "Dia 5");
+  await tap(page, "Dia 28");
+  await tap(page, "Pular por enquanto");
+  await tap(page, "Salvar cartão");
+  await tap(page, "Editar cartão");
+  await page.getByRole("button", { name: /^Fatura/u }).click();
+  await page.getByLabel("Dia de vencimento", { exact: true }).fill("10");
+  await ui(
+    page.getByRole("combobox", { name: /Novas datas valem a partir/u }),
+  ).toBeVisible();
+  await ui(
+    page.getByText("Só as datas mudam.", { exact: false }),
+  ).toBeVisible();
+  await fits(page);
+  await expectAccessible(page, "card, statement days");
+  await tap(page, "Salvar");
+  await ui(page.getByText("Cartão salvo.", { exact: true })).toBeVisible();
+  await ui(
+    page.getByRole("button", { name: /Fecha dia 28, vence dia 10/u }),
+  ).toBeFocused();
+});
+
+it("registers a debt with its installments and shows it among the debts", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, { ...phone, width: 320, height: 568 });
+  await page.goto(`${e2e().origin}/app/investments/net-worth`);
+  await tap(page, "Adicionar bem ou dívida");
+  await tap(page, "Uma dívida");
+  await tap(page, "Empréstimo");
+  await page.getByLabel("Nome", { exact: true }).fill("Dívida sintética");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Valor atual").pressSequentially("240000");
+  await page.keyboard.press("Enter");
+  await tap(page, "Sim, em parcelas");
+  await page
+    .getByRole("textbox", { name: "Valor da parcela" })
+    .pressSequentially("30000");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Parcelas restantes").fill("8");
+  await page.keyboard.press("Enter");
+  await heading(page, "Quando vence a próxima?");
+  // The answers above do not push the question out of sight.
+  await ui(
+    page.getByRole("heading", { name: "Quando vence a próxima?" }),
+  ).toBeInViewport();
+  await ui(
+    page.getByRole("gridcell", { name: /, 15 de /u }).first(),
+  ).toBeInViewport();
+  await fits(page);
+  await expectAccessible(page, "debt, next due");
+  await tap(page, "Próximo mês");
+  await page
+    .getByRole("gridcell", { name: /, 15 de /u })
+    .first()
+    .click();
+  await heading(page, "Confira e salve");
+  await fits(page);
+  await tap(page, "Salvar");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(page.getByText("Dívida sintética").first()).toBeVisible();
+});
+
+it("creates an account on the narrowest phone, with nothing past the edge", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, { ...phone, width: 320, height: 568 });
+  await page.goto(`${e2e().origin}/app/accounts`);
+  await page
+    .getByRole("button", { name: "Nova conta", exact: true })
+    .first()
+    .click();
+  await fits(page);
+  await tap(page, "Caixa");
+  await heading(page, "Confira e salve");
+  await fits(page);
+  // A button inside the dialog keeps its words, whatever the page does to its own actions.
+  await ui(
+    page.getByRole("button", { name: "Favorita", exact: true }),
+  ).not.toHaveCSS("font-size", "0px");
+  await page.getByLabel(/^Saldo de hoje/u).pressSequentially("99999999999999");
+  await page.getByLabel("Está no negativo", { exact: true }).check();
+  await fits(page);
+  await expectAccessible(page, "account, review");
+  await tap(page, "Salvar conta");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(page.getByRole("link", { name: "Conta Caixa" })).toBeVisible();
+
+  // A card comes first from the banks the person already has.
+  await page.goto(`${e2e().origin}/app/cards/new`);
+  await heading(page, "De que banco é o cartão?");
+  await ui(page.getByLabel("Buscar banco pelo nome")).not.toBeFocused();
+  await fits(page);
+  await expectAccessible(page, "card, own banks");
+  await ui(
+    page.getByRole("button", { name: "Nubank", exact: true }),
+  ).toHaveCount(0);
+  await tap(page, "Outro banco");
+  await ui(
+    page.getByRole("button", { name: "Nubank", exact: true }),
+  ).toBeVisible();
+  await tap(page, "Caixa");
+  await heading(page, "Que dia a fatura vence?");
+});
+
+it("updates what is still owed, line by line, without leaving the dialog", async () => {
+  const { context, page } = await signedIn();
+  const { post } = api(context);
+  await post(
+    "/api/investments/items",
+    {
+      side: "liability",
+      kind: "loan",
+      name: "Dívida sintética",
+      value: "900.00",
+      valueDate: "2026-10-01",
+      principal: null,
+      note: "",
+      debt: null,
+    },
+    201,
+  );
+  await applyDisplay(context, page, phone);
+  await page.goto(`${e2e().origin}/app/investments/net-worth`);
+  await page.getByText("Detalhes", { exact: true }).first().click();
+  await tap(page, "Atualizar valor");
+  await page.getByRole("button", { name: /^Falta pagar/u }).click();
+  const value = page.getByLabel("Valor atual", { exact: true });
+  await value.fill("");
+  await value.pressSequentially("80000");
+  await fits(page);
+  await tap(page, "Salvar");
+  await ui(
+    page.getByRole("button", { name: /^Falta pagar.*800,00/u }),
+  ).toBeFocused();
+  await tap(page, "Fechar");
+  await ui(page.getByText(/800,00/u).first()).toBeVisible();
+});
+
+it("creates one card when only the answer of the first try was lost", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, phone);
+  await page.goto(`${e2e().origin}/app/cards/new`);
+  await tap(page, "Nubank");
+  await tap(page, "Dia 5");
+  await tap(page, "Dia 28");
+  await tap(page, "Pular por enquanto");
+  let lost = false;
+  await page.route("**/api/cards", async (route) => {
+    if (lost || route.request().method() !== "POST") return route.continue();
+    lost = true;
+    // The server saves it; the network drops before the answer arrives.
+    await route.fetch();
+    await route.abort();
+  });
+  await tap(page, "Salvar cartão");
+  await ui(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await tap(page, "Salvar cartão");
+  await ui(page).toHaveURL(/\/app\/cards\/[0-9a-f-]{36}$/u);
+  const response = await context.request.get(
+    `${e2e().origin}/api/sync/snapshot?collections=cards.cards`,
+  );
+  const { collections } = await response.json();
+  expect(
+    (collections["cards.cards"] as { id: string }[]).map(({ id }) => id),
+  ).toEqual([new URL(page.url()).pathname.split("/").at(-1)]);
+});
+
+it("writes a recurrence as a sentence and shows it in the agenda", async () => {
+  const { context, page } = await signedIn();
+  await seedAccount(context);
+  await applyDisplay(context, page, { ...phone, width: 320, height: 568 });
+  await page.goto(`${e2e().origin}/app/planning/agenda`);
+  await page
+    .getByRole("button", { name: "Nova recorrência", exact: true })
+    .first()
+    .click();
+  await page
+    .getByLabel("Nome", { exact: true })
+    .fill("Aluguel sintético com um nome bem longo para a frase quebrar");
+  await page.getByLabel("Valor", { exact: true }).pressSequentially("99999999");
+  await fits(page);
+  await expectAccessible(page, "recurrence, what");
+  await page.keyboard.press("Enter");
+  await heading(page, "Quando vence a próxima?");
+  await tap(page, "Próximo mês");
+  await page
+    .getByRole("gridcell", { name: /, 15 de /u })
+    .first()
+    .click();
+  await heading(page, "Confira e salve");
+  await ui(page.getByText(/^Próximas datas/u)).toBeVisible();
+  await fits(page);
+  await expectAccessible(page, "recurrence, review");
+  await tap(page, "Salvar recorrência");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(page.getByText(/^Aluguel sintético/u).first()).toBeVisible();
+});
+
+it("sizes an emergency fund and a yearly bill before saving them", async () => {
+  const { context, page } = await signedIn();
+  await applyDisplay(context, page, phone);
+  await page.goto(`${e2e().origin}/app/planning/goals`);
+  const start = () =>
+    page
+      .getByRole("button", { name: "Nova meta", exact: true })
+      .first()
+      .click();
+  await start();
+  await page.getByRole("button", { name: /^Ter uma reserva/u }).click();
+  await tap(page, "6 meses");
+  await page
+    .getByLabel("Quanto você gasta em um mês", { exact: true })
+    .pressSequentially("100000");
+  await ui(page.getByRole("dialog").getByText(/6\.000,00/u)).toBeVisible();
+  await fits(page);
+  await page.keyboard.press("Enter");
+  await tap(page, "Salvar meta");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(
+    page.getByRole("heading", { name: "Reserva de emergência", exact: true }),
+  ).toBeVisible();
+
+  await start();
+  await page.getByRole("button", { name: /^Pagar uma conta/u }).click();
+  await page.getByLabel("Nome", { exact: true }).fill("Imposto sintético");
+  await page.keyboard.press("Enter");
+  await page
+    .getByLabel("Valor alvo", { exact: true })
+    .pressSequentially("60000");
+  await page.keyboard.press("Enter");
+  await heading(page, "Quando vence?");
+  await tap(page, "Próximo mês");
+  await tap(page, "Próximo mês");
+  await page
+    .getByRole("gridcell", { name: /, 15 de /u })
+    .first()
+    .click();
+  await ui(page.getByText(/^Guarde por mês/u)).toBeVisible();
+  await fits(page);
+  await expectAccessible(page, "yearly bill, review");
+  await tap(page, "Salvar meta");
+  await ui(
+    page.getByRole("heading", { name: "Imposto sintético", exact: true }),
+  ).toBeVisible();
+});
+
+it("sets a limit against the last three months of a category", async () => {
+  const { context, page } = await signedIn();
+  const { post } = api(context);
+  const account = await seedAccount(context);
+  const { label } = await post(
+    "/api/ledger/labels",
+    { type: "category", name: "Mercado sintético", parentId: null },
+    201,
+  );
+  const today = new Date();
+  for (const [back, amount] of [
+    [3, "100.00"],
+    [2, "200.00"],
+    [1, "330.00"],
+  ] as const) {
+    const date = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 10),
+    );
+    await post(
+      "/api/ledger/entries",
+      {
+        requestId: crypto.randomUUID(),
+        details: {
+          kind: "expense",
+          amount,
+          currency: "BRL",
+          accountId: account.id,
+          destinationAccountId: null,
+          date: date.toISOString().slice(0, 10),
+          destinationDate: null,
+          description: "Compra sintética",
+          payee: "",
+          notes: "",
+          categoryId: label.id,
+          tagIds: [],
+          status: "posted",
+        },
+      },
+      201,
+    );
+  }
+  await applyDisplay(context, page, phone);
+  await page.goto(`${e2e().origin}/app/planning/budgets`);
+  await page
+    .getByRole("button", { name: "Novo orçamento", exact: true })
+    .first()
+    .click();
+  await ui(
+    page.getByRole("button", { name: /^Mercado sintético/u }),
+  ).toContainText("210,00");
+  await page.getByRole("button", { name: /^Mercado sintético/u }).click();
+  await page.getByLabel("Limite", { exact: true }).pressSequentially("20000");
+  await ui(
+    page.getByText("Um dos três últimos meses passaria deste limite."),
+  ).toBeVisible();
+  await fits(page);
+  await expectAccessible(page, "budget, limit");
+  await page.keyboard.press("Enter");
+  await heading(page, "Confira e salve");
+  await tap(page, "Salvar orçamento");
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+  await ui(
+    page
+      .getByRole("main")
+      .getByText(/200,00/u)
+      .first(),
+  ).toBeVisible();
+});

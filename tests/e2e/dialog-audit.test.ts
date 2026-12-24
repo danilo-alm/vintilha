@@ -136,14 +136,9 @@ describe("contextual creation dialogs", () => {
         expect(await holdsFocus()).toBe(true);
         await page.keyboard.press("Shift+Tab");
         expect(await holdsFocus()).toBe(true);
-        const select =
-          item.key === "investments"
-            ? dialog.getByRole("combobox", {
-                name: display.locale === "en" ? "Type" : "Tipo",
-                exact: true,
-              })
-            : dialog.getByRole("combobox").first();
-        if (item.key === "investments") await ui(select).toHaveCount(1);
+        // A closed list to choose from; the ticker field of an asset is typed in.
+        const select = dialog.locator("button[role=combobox]").first();
+        if (item.key === "scenarios") await ui(select).toHaveCount(1);
         if (await select.count()) {
           await select.click();
           await ui(page.getByRole("listbox")).toBeVisible();

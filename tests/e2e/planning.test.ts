@@ -56,8 +56,14 @@ describe("goals", () => {
     await applyDisplay(context, page, english);
     await page.goto(`${e2e().origin}/app/planning/goals`);
     await page.getByRole("button", { name: "New goal", exact: true }).click();
+    await page.getByRole("button", { name: /^Save for something/u }).click();
     await page.getByLabel("Name", { exact: true }).fill("Meta sintética");
+    await page.keyboard.press("Enter");
     await page.getByLabel("Target amount", { exact: true }).fill("120000");
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("button", { name: "No deadline", exact: true })
+      .click();
     await page.getByRole("button", { name: "Save goal", exact: true }).click();
     await ui(
       page.getByRole("heading", { name: "Meta sintética", exact: true }),
@@ -82,7 +88,7 @@ describe("scenarios", () => {
       .getByLabel("Name", { exact: true })
       .first()
       .fill("Cenário modal sintético");
-    await dialog.getByLabel("Amount (R$)", { exact: true }).fill("10000");
+    await dialog.getByLabel("Amount", { exact: true }).fill("10000");
     await dialog.getByRole("button", { name: "Simulate", exact: true }).click();
     await ui(
       dialog.getByRole("heading", { name: "Simulation result", exact: true }),

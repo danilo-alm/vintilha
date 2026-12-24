@@ -72,7 +72,11 @@ export function subtree(
   }
   return result;
 }
-function spend(budget: Budget, month: string, facts: BudgetFacts) {
+function spend(
+  budget: Pick<Budget, "categoryId" | "cardBase">,
+  month: string,
+  facts: BudgetFacts,
+) {
   const scope = budget.categoryId
     ? subtree(budget.categoryId, facts.parents)
     : null;
@@ -126,6 +130,29 @@ function spend(budget: Budget, month: string, facts: BudgetFacts) {
       }
   }
   return { realized, committed };
+}
+/**
+ * What already went out in the last complete months, in the scope a limit would have, oldest first,
+ * and the average of them; null when nothing did.
+ */
+export function recentSpending(
+  scope: Pick<Budget, "categoryId" | "cardBase">,
+  facts: BudgetFacts,
+  count = 3,
+) {
+  const current = facts.today.slice(0, 7);
+  const months = Array.from({ length: count }, (_, index) => {
+    const month = addMonths(current, index - count);
+    return { month, amount: spend(scope, month, facts).realized.toFixed(2) };
+  });
+  const total = months.reduce(
+    (sum, { amount }) => sum.plus(amount),
+    new Money(0),
+  );
+  return {
+    months,
+    average: total.gt(0) ? total.div(count).toFixed(2) : null,
+  };
 }
 export function budgetMonth(
   budget: Budget,

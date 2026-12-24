@@ -127,6 +127,7 @@ import {
   sharingDetailPage,
   sharingPage,
 } from "@/modules/sharing/read-models/sharing";
+import { spendingFacts } from "@/modules/planning/read-models/spending";
 import { addDays } from "@/modules/planning/domain/calendar";
 import { todayInBrazil } from "./brazil-date";
 import { useLoadedState, useSyncedState } from "./synced-state";
@@ -315,7 +316,11 @@ export function cardsCollectionOf(
     ),
     accounts: accountsOf(state)
       .filter((account) => !account.archived)
-      .map(({ id, nickname }) => ({ id, nickname })),
+      .map(({ id, nickname, institutionId }) => ({
+        id,
+        nickname,
+        institutionId,
+      })),
   };
 }
 
@@ -584,6 +589,31 @@ export function usePlanningPage<K extends PlanningPage>(
         Object.fromEntries(new URLSearchParams(query)),
       ) as PlanningPageResult<K>,
     `${page}|${query}`,
+  );
+}
+
+/**
+ * What was already spent, for a limit or a reserve being decided, from what this tab holds; reads
+ * nothing. The planning screens are open by then, and they load every collection it comes from.
+ */
+export function useSpendingFacts() {
+  const state = useLoadedState();
+  const today = todayInBrazil();
+  const key = (
+    [
+      "ledger.entries",
+      "ledger.labels",
+      "ledger.rates",
+      "cards.charges",
+    ] as const
+  )
+    .map((name) => state.revisions[name] ?? 0)
+    .join();
+  return useMemo(
+    () =>
+      spendingFacts(ledgerStateOf(state), cardsStateOf(state).charges, today),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, today],
   );
 }
 

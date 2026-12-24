@@ -32,6 +32,12 @@ describe("account lifecycle", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Nova conta", exact: true }).click();
     await page
+      .getByRole("button", { name: "Outro banco", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Não está na lista", exact: true })
+      .click();
+    await page
       .getByLabel("Nome da conta", { exact: true })
       .fill("Conta persistente sintética");
     await page
@@ -76,12 +82,13 @@ describe("account lifecycle", () => {
     await page
       .getByRole("button", { name: "Editar conta", exact: true })
       .click();
+    await page.getByRole("button", { name: /^Nome/u }).click();
     await page
       .getByLabel("Nome da conta", { exact: true })
       .fill("Conta revisada sintética");
-    await page
-      .getByRole("button", { name: "Salvar conta", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await ui(page.getByText("Conta salva.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Fechar", exact: true }).click();
     const heading = page.getByRole("heading", {
       name: "Conta revisada sintética",
       exact: true,

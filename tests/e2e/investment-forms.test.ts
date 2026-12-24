@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { todayInBrazil } from "@/lib/brazil-date";
 import {
   api,
@@ -52,6 +52,19 @@ async function openOperation(page: Page, assetId: string) {
   return page.getByRole("dialog", { name: "Registrar operação" });
 }
 
+const go = (dialog: Locator, name: string) =>
+  dialog.getByRole("button", { name, exact: true }).click();
+/** Bought or sold, and how many: up to the question about the price. */
+async function untilPrice(
+  dialog: Locator,
+  quantity: string,
+  copy = { buy: "Comprei", quantity: "Quantidade", next: "Continuar" },
+) {
+  await go(dialog, copy.buy);
+  await dialog.getByRole("textbox", { name: copy.quantity }).fill(quantity);
+  await go(dialog, copy.next);
+}
+
 describe("operation form", () => {
   it("starts from the delayed market price as an editable suggestion", async () => {
     const { context, page } = await signedIn();
@@ -62,7 +75,8 @@ describe("operation form", () => {
     });
     const asset = await seedAsset(context);
     const dialog = await openOperation(page, asset.id);
-    const price = dialog.getByRole("textbox", { name: "Preço unitário (R$)" });
+    await untilPrice(dialog, "2");
+    const price = dialog.getByRole("textbox", { name: "Preço unitário" });
     await ui(price).toHaveValue("41,18");
     await ui(price).toHaveAccessibleDescription(
       /^Referência de mercado atrasada · 04\/11, 16:58\./u,
@@ -70,8 +84,8 @@ describe("operation form", () => {
     await ui(dialog).not.toContainText(/brapi/iu);
     // Kept as suggested, it is not the person's quote, so nothing is previewed.
     await ui(dialog.getByText(/cotação manual/u)).toHaveCount(0);
-    await dialog.getByRole("textbox", { name: "Quantidade" }).fill("2");
     await expectNoOverflow(page);
+    await go(dialog, "Continuar");
     await dialog
       .getByRole("button", { name: "Registrar operação", exact: true })
       .click();
@@ -98,17 +112,18 @@ describe("operation form", () => {
       await route.continue();
     });
     const dialog = await openOperation(page, asset.id);
-    const price = dialog.getByRole("textbox", { name: "Preço unitário (R$)" });
+    await untilPrice(dialog, "2");
+    const price = dialog.getByRole("textbox", { name: "Preço unitário" });
     await ui(price).toHaveAccessibleDescription(
       "Buscando referência de mercado…",
     );
     await price.fill("40,9");
-    await dialog.getByRole("textbox", { name: "Quantidade" }).fill("2");
     release();
     await ui(price).toHaveAccessibleDescription(
       /Referência de mercado atrasada/u,
     );
     await ui(price).toHaveValue("40,9");
+    await go(dialog, "Continuar");
     await dialog
       .getByRole("button", { name: "Registrar operação", exact: true })
       .click();
@@ -126,22 +141,23 @@ describe("operation form", () => {
     });
     const asset = await seedAsset(context);
     const dialog = await openOperation(page, asset.id);
+    await untilPrice(dialog, "3");
     await ui(
-      dialog.getByRole("textbox", { name: "Preço unitário (R$)" }),
+      dialog.getByRole("textbox", { name: "Preço unitário" }),
     ).toHaveValue("41,18");
     await dialog
       .getByRole("radiogroup", { name: "Como informar o preço" })
       .getByText("Total negociado", { exact: true })
       .click();
-    await dialog.getByRole("textbox", { name: "Quantidade" }).fill("3");
     const total = dialog.getByRole("textbox", {
-      name: "Total negociado, sem custos (R$)",
+      name: "Total negociado, sem custos",
     });
     await total.pressSequentially("10000");
     await ui(total).toHaveAccessibleDescription(
       /Preço por unidade: R\$\s+33,333333/u,
     );
     await expectAccessible(page, "Formulário de operação por total");
+    await go(dialog, "Continuar");
     await dialog
       .getByRole("button", { name: "Registrar operação", exact: true })
       .click();
@@ -182,15 +198,22 @@ describe("operation form", () => {
     const row = page.getByRole("listitem").filter({ hasText: /4,95/u });
     await row.getByRole("button", { name: "Editar", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /^Editar operação/u });
+    await dialog.getByRole("button", { name: /^Preço/u }).click();
     await ui(
       dialog.getByRole("textbox", {
-        name: "Total negociado, sem custos (R$)",
+        name: "Total negociado, sem custos",
       }),
     ).toHaveValue("3,45");
+    await go(dialog, "Cancelar");
+    await go(dialog, "Observação");
     await dialog
       .getByRole("textbox", { name: "Observação (opcional)" })
       .fill("Nota sintética");
-    await dialog.getByRole("button", { name: "Salvar alterações" }).click();
+    await go(dialog, "Salvar");
+    await ui(
+      dialog.getByRole("button", { name: /^Observação/u }),
+    ).toContainText("Nota sintética");
+    await go(dialog, "Fechar");
     await ui(dialog).toBeHidden();
     await ui(row).toContainText("Nota sintética");
     await ui(
@@ -219,10 +242,14 @@ describe("operation form", () => {
       .getByRole("button", { name: "Record trade", exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: "Record trade" });
-    const price = dialog.getByRole("textbox", { name: "Unit price (R$)" });
+    await untilPrice(dialog, "1", {
+      buy: "I bought",
+      quantity: "Quantity",
+      next: "Continue",
+    });
+    const price = dialog.getByRole("textbox", { name: "Unit price" });
     await ui(price).toHaveValue("41.18");
     await price.fill("41");
-    await dialog.getByRole("textbox", { name: "Quantity" }).fill("1");
     const [year, month, day] = today.split("-");
     const shown = `${month}/${day}/${year}`;
     await ui(
@@ -230,6 +257,7 @@ describe("operation form", () => {
         exact: false,
       }),
     ).toContainText("39.50, Close): it will be kept.");
+    await go(dialog, "Continue");
     await dialog
       .getByRole("button", { name: "Record trade", exact: true })
       .click();
@@ -257,6 +285,10 @@ describe("manual quotes", () => {
     const quotes = page.getByRole("region", { name: "Quotes" });
     await quotes.getByRole("button", { name: "Add quote" }).click();
     const dialog = page.getByRole("dialog", { name: "Add quote" });
+    await dialog.getByRole("textbox", { name: "Unit price" }).fill("27.4");
+    await go(dialog, "Continue");
+    await dialog.getByText("Adjust", { exact: true }).click();
+    await dialog.getByRole("button", { name: /^Type/u }).click();
     await dialog.getByRole("combobox", { name: "Type" }).click();
     await ui(page.getByRole("option")).toHaveText([
       "Manual",
@@ -264,7 +296,6 @@ describe("manual quotes", () => {
       "Net asset value per share",
     ]);
     await page.getByRole("option", { name: "Close" }).click();
-    await dialog.getByRole("textbox", { name: "Unit price (R$)" }).fill("27.4");
     await expectAccessible(page, "Manual quote form");
     await dialog.getByRole("button", { name: "Add quote" }).click();
     await ui(quotes).toContainText("27.40");
@@ -301,15 +332,21 @@ describe("asset registration", () => {
     expect(past <= -11 || past >= 23, `${past} px from the edge`).toBe(true);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await ui(ticker).toHaveValue("SNTE11");
-    await ui(dialog.getByRole("textbox", { name: "Nome" })).toHaveValue(
+    // The suggestion answers the rest: what it filled is in the review.
+    await ui(dialog.getByRole("button", { name: /^Código/u })).toContainText(
+      "SNTE11",
+    );
+    await dialog.getByText("Ajustar", { exact: true }).click();
+    await ui(dialog.getByRole("button", { name: /^Nome/u })).toContainText(
       "SINTETICA E2E UNT",
     );
-    await ui(dialog.getByRole("combobox", { name: "Tipo" })).toContainText(
+    await ui(dialog.getByRole("button", { name: /^Tipo/u })).toContainText(
       "Unit",
     );
-    const listed = page.getByRole("checkbox", { name: "Negociado em bolsa" });
-    await ui(listed).toBeChecked();
+    await dialog.getByRole("button", { name: /^Negociado em bolsa/u }).click();
+    await ui(
+      page.getByRole("checkbox", { name: "Negociado em bolsa" }),
+    ).toBeChecked();
     await expectNoOverflow(page);
     await dialog.getByRole("button", { name: "Salvar ativo" }).click();
     await ui(
@@ -330,11 +367,8 @@ describe("asset registration", () => {
     await ui(
       page.getByRole("dialog").getByRole("link", { name: "Abrir ativo" }),
     ).toBeVisible();
-    expect(
-      await page
-        .getByRole("dialog")
-        .getByRole("textbox", { name: "Nome" })
-        .inputValue(),
-    ).toBe("");
+    await ui(
+      page.getByRole("dialog").getByText("SINTETICA E2E UNT"),
+    ).toHaveCount(0);
   });
 });

@@ -52,8 +52,9 @@ const cell = (selected: boolean, current: boolean, off: boolean) =>
   );
 
 /** Tab stays in the panel, Escape closes it, and the dialog beneath never sees either. */
-function usePanelKeys(onClose: () => void) {
+function usePanelKeys(onClose: () => void, inline = false) {
   return (event: KeyboardEvent<HTMLDivElement>) => {
+    if (inline) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -291,6 +292,7 @@ export function DatePanel({
   min,
   max,
   clearable,
+  inline = false,
   headingId,
   onSelect,
   onClear,
@@ -300,6 +302,8 @@ export function DatePanel({
   min?: string;
   max?: string;
   clearable: boolean;
+  /** Part of the page instead of a panel: it neither holds Tab nor takes the focus. */
+  inline?: boolean;
   headingId: string;
   onSelect: (value: string) => void;
   onClear: () => void;
@@ -315,8 +319,8 @@ export function DatePanel({
   const [step, setStep] = useState<"days" | "months">("days");
   const weekStart = useMemo(() => firstDayOfWeek(locale), [locale]);
   const grid = useRef<HTMLTableElement>(null);
-  const focusing = useRef(true);
-  const keys = usePanelKeys(onClose);
+  const focusing = useRef(!inline);
+  const keys = usePanelKeys(onClose, inline);
   useEffect(() => {
     if (focusing.current && step === "days") {
       focusing.current = false;

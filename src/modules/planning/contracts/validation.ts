@@ -47,7 +47,12 @@ export const budgetChangeSchema = z.discriminatedUnion("action", [
     .strict(),
 ]);
 
-const intervalLimit = { day: 365, week: 52, month: 36, year: 10 } as const;
+export const intervalLimit = {
+  day: 365,
+  week: 52,
+  month: 36,
+  year: 10,
+} as const;
 export const recurrenceDetailsSchema = z
   .object({
     name: text(80).min(1),
@@ -63,9 +68,13 @@ export const recurrenceDetailsSchema = z
     active: z.boolean(),
   })
   .strict()
-  .refine((v) => v.interval <= intervalLimit[v.unit])
-  .refine((v) => v.endDate === null || v.endDate >= v.startDate)
-  .refine((v) => v.kind === "expense" || v.categoryId === null);
+  .refine((v) => v.interval <= intervalLimit[v.unit], { path: ["interval"] })
+  .refine((v) => v.endDate === null || v.endDate >= v.startDate, {
+    path: ["endDate"],
+  })
+  .refine((v) => v.kind === "expense" || v.categoryId === null, {
+    path: ["categoryId"],
+  });
 export const recurrenceActionSchema = z.discriminatedUnion("action", [
   z
     .object({ action: z.literal("edit") })
@@ -147,14 +156,25 @@ export const goalDetailsSchema = z
     essentialMonthly: amount.nullable(),
   })
   .strict()
-  .refine((v) =>
-    v.kind === "emergency"
-      ? v.emergencyMonths !== null &&
-        (v.essentialCategoryIds.length > 0 || v.essentialMonthly !== null)
-      : v.target !== null,
+  .refine((v) => v.kind === "emergency" || v.target !== null, {
+    path: ["target"],
+  })
+  .refine((v) => v.kind !== "emergency" || v.emergencyMonths !== null, {
+    path: ["emergencyMonths"],
+  })
+  .refine(
+    (v) =>
+      v.kind !== "emergency" ||
+      v.essentialCategoryIds.length > 0 ||
+      v.essentialMonthly !== null,
+    { path: ["essentialCategoryIds"] },
   )
-  .refine((v) => v.kind === "provision" || v.categoryId === null)
-  .refine((v) => v.kind !== "provision" || v.deadline !== null);
+  .refine((v) => v.kind === "provision" || v.categoryId === null, {
+    path: ["categoryId"],
+  })
+  .refine((v) => v.kind !== "provision" || v.deadline !== null, {
+    path: ["deadline"],
+  });
 export const goalActionSchema = z.discriminatedUnion("action", [
   z
     .object({ action: z.literal("edit") })

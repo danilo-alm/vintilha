@@ -18,7 +18,7 @@ import { Panel } from "@/components/ui/panel";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { TableFrame } from "@/components/ui/table-frame";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { NetWorthItemForm } from "@/modules/investments/components/investment-forms";
+import { NetWorthItemForm } from "@/modules/investments/components/net-worth-form";
 import { NetWorthChart } from "@/modules/investments/components/investment-charts";
 import { DecimalValue } from "@/modules/investments/components/values";
 import { installmentsSum } from "@/modules/investments/read-models/investments";

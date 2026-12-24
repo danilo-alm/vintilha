@@ -7,6 +7,7 @@ export const institutions = [
   {
     id: "bb",
     name: "Banco do Brasil",
+    aliases: ["BB"],
     accent: "#FCFC30",
     secondaryAccent: "#465EFF",
     logo: "/institutions/bb.svg",
@@ -14,6 +15,7 @@ export const institutions = [
   {
     id: "bnb",
     name: "Banco do Nordeste",
+    shortName: "BNB",
     accent: "#A6193C",
     secondaryAccent: "#F68B1F",
     logo: "/institutions/bnb.svg",
@@ -35,6 +37,8 @@ export const institutions = [
   {
     id: "caixa",
     name: "Caixa Econômica Federal",
+    shortName: "Caixa",
+    aliases: ["CEF"],
     logo: "/institutions/caixa.svg",
   },
   {
@@ -43,7 +47,12 @@ export const institutions = [
     accent: "#FF7A00",
     logo: "/institutions/inter.svg",
   },
-  { id: "itau", name: "Itaú", logo: "/institutions/itau.svg" },
+  {
+    id: "itau",
+    name: "Itaú",
+    aliases: ["Itaú Unibanco"],
+    logo: "/institutions/itau.svg",
+  },
   {
     id: "mercado-pago",
     name: "Mercado Pago",
@@ -66,6 +75,7 @@ export const institutions = [
   {
     id: "pagbank",
     name: "PagBank",
+    aliases: ["PagSeguro"],
     accent: "#A6DBD9",
     secondaryAccent: "#F5DE3E",
     logo: "/institutions/pagbank.svg",
@@ -101,6 +111,10 @@ export const institutions = [
 ] satisfies {
   id: string;
   name: string;
+  /** What people call it, where the full name does not fit. */
+  shortName?: string;
+  /** Other names it is searched by; never shown. */
+  aliases?: readonly string[];
   accent?: string;
   secondaryAccent?: string;
   logo?: string;

@@ -81,7 +81,7 @@ type Command<State, Input, Result> = (
 | `GET /api/sync/snapshot?collections=a,b` | Cursor e coleções lidos na mesma transação `REPEATABLE READ` |
 | `GET /api/sync/changes?since=<cursor>&limit=<n>` | Mudanças paginadas, com a entidade atual em cada `upsert`, ou `{ reset: true }` |
 | Escrita por `privateHttp` | Acrescenta `sync: { cursor, changes }` à resposta |
-| Cabeçalho `X-Entity-Ids` na escrita | UUIDs gerados pelo cliente, usados em ordem por `newId()`. Malformado ou repetido dá `400`; já existente dá `409` |
+| Cabeçalho `X-Entity-Ids` na escrita | UUIDs gerados pelo cliente, usados em ordem por `newId()`. Malformado ou repetido dá `400`; já existente dá `409` com o item em `current`. As telas que criam por fluxo mandam sempre, para o reenvio não duplicar. O escopo é um só no processo (`globalThis`), porque os serviços são compartilhados entre rotas |
 
 - Uma entidade só é aplicada se a `version` for maior que a local, o que torna a aplicação idempotente.
 - `409` devolve a entidade atual.

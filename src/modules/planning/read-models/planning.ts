@@ -156,7 +156,7 @@ export function allOccurrences(state: PlanningState, from: string, to: string) {
 
 const categoriesOf = (ledger: Ledger) =>
   ledger.labels.filter((l) => l.type === "category");
-const parentsOf = (ledger: Ledger) =>
+export const parentsOf = (ledger: Ledger) =>
   new Map(categoriesOf(ledger).map((l) => [l.id, l.parentId]));
 
 // ---- budgets and envelopes ----

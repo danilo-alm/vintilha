@@ -122,6 +122,47 @@ Cartões de alturas diferentes que se leem em sequência, como as tabelas do rel
 
 A lista de sugestões (`useFloatingPlacement` com `list`) para antes da borda do diálogo ou passa dela com folga, e, quando rola, termina no meio de uma opção e com sombra (`more-below`).
 
+## Cadastros por fluxo (D-66)
+
+Um cadastro pergunta uma coisa por vez, e um registro existente muda um dado por vez. Formulário com muitos campos num diálogo é o que este padrão substitui. Continuam em formulário comum os que são curtos ou de conferir e confirmar (aporte, envelope, categoria, quitação, ocorrência) e lançamento, transferência e compra no cartão, que terão desenho próprio.
+
+| Cadastro | Ao criar | Ao editar |
+| --- | --- | --- |
+| Conta | Onde fica o dinheiro: bancos mais usados, dinheiro vivo, outro banco ou busca pelo nome (D-67). A conta aparece pronta: falta só o saldo de hoje, opcional | Linhas: nome, instituição, tipo, final, favorita. A moeda é só leitura |
+| Cartão | Banco (os que a pessoa já tem, ou busca pelo nome, D-67), vencimento, fechamento, limite (dá para pular) e conferência, com a figura se montando | Linhas. Os dois dias mudam juntos e pedem a partir de qual fatura, com a prévia |
+| Recorrência | Uma frase que se completa, com lacunas que se tocam; no fim, três meses com os dias marcados. “Pago”, “todo mês” e a única conta já vêm na frase. Vinda de uma sugestão, abre na conferência | **Editar**: linhas. **Alterar a série futura**: novo valor, a partir de quando e conferência, com o resto em Ajustar |
+| Meta, provisão e reserva | O objetivo decide as perguntas; no fim, quanto guardar por mês. Na reserva, um mês da pessoa sai das categorias, pela média, ou de um valor digitado | Linhas |
+| Orçamento | Categoria, com busca e a média de cada uma, e o limite sobre o gasto dos três últimos meses | Linhas |
+| Bem ou dívida | Fluxo genérico: cada resposta vira linha e decide a próxima pergunta | Linhas. O valor muda junto da data, que começa em hoje |
+| Ativo, operação, posição, provento, evento, cotação | Genérico. Código escolhido na busca responde nome, tipo e bolsa | Linhas, onde há edição |
+| Parcelar fatura ou rotativo | Genérico, com total e encargos na conferência | Não há |
+| Acerto | Genérico: despesa dividida ou valor entre duas pessoas; trocar o tipo não perde o que foi digitado | Não há |
+| Conciliação, câmbio, regra | Genérico, em uma ou duas perguntas | Linhas, só na regra |
+
+Peças, em `src/components/forms`:
+
+- `useStepFlow` conduz as etapas e `StepFrame` mostra a da vez. A ordem, o que uma resposta desfaz e o caminho de volta são dados puros em `src/modules/flows/domain/step-flow.ts`; as respostas de cada cadastro e o que vai para o servidor ficam em `read-models` do módulo.
+- `ChoiceGrid` e `DayGrid` respondem em um toque. As setas andam pelas opções e Tab passa por elas em uma parada só.
+- `InstitutionQuestion` (`src/components/financial`) pergunta o banco: poucas sugestões, a busca sempre à vista e a lista completa só para quem pede. As [sugestões](identidade-instituicoes.md#sugestões-do-cadastro-d-67) vêm de `src/modules/institutions/suggestions.ts`.
+- `QuestionForm` é o fluxo genérico: recebe as etapas, como cada uma é perguntada e as linhas que ficam em **Ajustar**, recolhidas, porque já têm um valor usual.
+  - `known` marca o que já começa com a resposta usual e só é perguntado se a pessoa tocar nele; `answered` abre na conferência; `lead` troca a lista de respostas por outra leitura, como a frase da recorrência.
+  - O que o contrato recusa ao salvar reabre a pergunta daquele dado, com a mensagem nela.
+- `RecordForm` junta os dois: `QuestionForm` sem registro, linhas que salvam sozinhas com registro.
+- `DataLines` mostra os dados como linhas editáveis. O que falta vira um botão no fim (“+ Bandeira”), nunca uma linha vazia. Na edição, cada linha salva sozinha e confirma ali mesmo (`LineSaved`), porque o `Toaster` fica atrás do diálogo.
+- `CardFigure` é a figura do cartão, no layout do Vintilha e nunca imitando o cartão do banco (D-38). Usa `night` dentro do diálogo: é a única exceção à regra de um bloco por página, e a página atrás está coberta.
+
+Regras:
+
+- **Validação:** quem recusa é o contrato que o servidor aplica (`contractProblems`), e a mensagem aparece ao lado do dado. Não copie a regra para a tela.
+- **Rascunho:** fechar no meio não perde nada. O que foi preenchido fica só na memória da aba, preso ao `EntityStore` de quem está na sessão (D-36), e volta com “Seus dados continuam aqui” e **Recomeçar**. Salvar apaga o rascunho. A chave da criação acompanha o rascunho.
+- **Reenvio:** criar usa `create` de `useMutation`, que manda o mesmo id em `X-Entity-Ids` a cada tentativa. Se só a resposta se perdeu, o servidor recusa o segundo pedido e a tela segue para o item que já existe.
+- **Frase:** a da recorrência é uma mensagem inteira por idioma, com lacunas; nunca é montada de pedaços traduzidos.
+- **Média de gasto:** `recentSpending` (`planning/domain/budget.ts`) usa os três últimos meses completos e a mesma conta dos limites. Os dados já estão no `EntityStore`; não há rota para isso.
+- **Linha aberta:** nunca se perde em silêncio. Ela sobrevive ao fechar o diálogo e entra junto quando o conjunto é salvo; se tiver erro, nada é enviado e o foco vai para ela. Onde cada linha salva sozinha (`saves`), abrir outra pede antes salvar ou cancelar: nada é gravado sem a pessoa mandar.
+- **Voltar do aparelho:** cada etapa tem uma entrada no histórico, no mesmo endereço (`src/lib/back-steps.ts`). Voltar desfaz uma etapa e, na primeira, fecha o diálogo. Fechar ou salvar retira as entradas; para ir a outra página de dentro de um fluxo, use `leave` do `useFormDialog`, não `router.push`.
+- **Nome sugerido** vale enquanto a pessoa não escreve outro e acompanha o que o originou.
+- Valor grande usa `BigMoney`, que diminui a letra para nenhum dígito sair da vista.
+
 ## Ajuda e navegação
 
 ### Ajuda contextual (D-42)

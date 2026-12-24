@@ -62,18 +62,33 @@ async function openAssetDialog() {
 const submit = (page: Page) =>
   page.getByRole("button", { name: "Save asset", exact: true }).click();
 const name = (page: Page) => page.getByLabel("Name", { exact: true });
+const go = (page: Page, label: string) =>
+  page.getByRole("button", { name: label, exact: true }).click();
+/** Without a ticker: name and type, up to the review. */
+async function answer(page: Page) {
+  await go(page, "Skip for now");
+  await name(page).fill("Ativo sintético");
+  await go(page, "Continue");
+  await go(page, "Other");
+}
 const assets = "**/api/investments/assets";
 
 describe("new asset dialog", () => {
   it("points to the missing field without sending", async () => {
     const page = await openAssetDialog();
-    await submit(page);
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") sent.push(request.url());
+    });
+    await go(page, "Skip for now");
+    await go(page, "Continue");
     await ui(name(page)).toBeFocused();
     await ui(name(page)).toHaveAttribute("aria-invalid", "true");
+    expect(sent.filter((url) => url.includes("/investments/"))).toEqual([]);
   });
   it("keeps the draft and stays usable when the request fails", async () => {
     const page = await openAssetDialog();
-    await name(page).fill("Ativo sintético");
+    await answer(page);
     await page.route(assets, async (route) => {
       if (route.request().method() === "POST")
         await route.fulfill({ status: 503, json: {} });
@@ -85,11 +100,13 @@ describe("new asset dialog", () => {
     ).toBeVisible();
     // Scoped to the dialog: the framework's route announcer also has the alert role.
     await ui(page.getByRole("dialog").getByRole("alert")).toBeVisible();
-    await ui(name(page)).toHaveValue("Ativo sintético");
+    await ui(page.getByRole("button", { name: /^Name/u })).toContainText(
+      "Ativo sintético",
+    );
   });
   it("cannot be dismissed while saving, and shows the asset afterwards", async () => {
     const page = await openAssetDialog();
-    await name(page).fill("Ativo sintético");
+    await answer(page);
     let finish!: () => void;
     const held = new Promise<void>((done) => {
       finish = done;

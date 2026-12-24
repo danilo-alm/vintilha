@@ -2,42 +2,28 @@
 
 import { inset } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { HelpPopover } from "@/components/ui/help-popover";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, Check, Eye, Wand2 } from "lucide-react";
+import { ArrowRight, Eye, Wand2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { RecordForm } from "@/components/forms/record-form";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
-import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
-import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ruleSchema } from "../contracts/validation";
-import type { Label, Rule, RuleDetails } from "../domain/ledger";
+import type { Label, Rule } from "../domain/ledger";
 import { defaultLabelIcon } from "../domain/label-icon";
+import {
+  ruleAnswers,
+  ruleDetailsOf,
+  ruleEffects,
+  ruleProblems,
+} from "../read-models/rule-answers";
 import { LabelIcon } from "./label-icon";
 import { MutationError, useMutation } from "./mutation";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 
 export type RuleAccount = { id: string; nickname: string };
-
-const emptyRule: RuleDetails = {
-  name: "",
-  matchField: "any",
-  matchType: "contains",
-  matchValue: "",
-  accountId: null,
-  setCategoryId: null,
-  addTagIds: [],
-  renameTo: null,
-  active: true,
-  priority: 100,
-};
 
 /** The whole card opens the rule; the preview is its one contextual next step. */
 export function RuleCard({
@@ -126,6 +112,7 @@ export function RuleCard({
   );
 }
 
+/** A rule asked as a sentence: what to look for, and what to do when it is found. */
 export function RuleEditor({
   rule,
   labels,
@@ -141,265 +128,220 @@ export function RuleEditor({
 }) {
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
-  const dialog = useFormDialog();
-  const mutation = useMutation();
   const removal = useMutation();
-  const [details, setDetails] = useState<RuleDetails>(() => {
-    if (!rule) return emptyRule;
-    const { name, matchField, matchType, matchValue, accountId } = rule;
-    return {
-      name,
-      matchField,
-      matchType,
-      matchValue,
-      accountId,
-      setCategoryId: rule.setCategoryId,
-      addTagIds: rule.addTagIds,
-      renameTo: rule.renameTo,
-      active: rule.active,
-      priority: rule.priority,
-    };
-  });
-  const [issues, setIssues] = useState<Set<string>>(new Set());
-  const change = <K extends keyof RuleDetails>(
-    key: K,
-    value: RuleDetails[K],
-  ) => {
-    setDetails((current) => ({ ...current, [key]: value }));
-    setIssues(new Set());
-  };
-  const fieldError = (name: string) =>
-    issues.has(name) && (
-      <p role="alert" className="mt-1.5 text-[13px] text-danger">
-        {t("fieldError")}
-      </p>
-    );
-  const labelOption = (label: Label) => ({
-    value: label.id,
-    label: label.name,
-    icon: <LabelIcon icon={label.icon ?? defaultLabelIcon(label.type)} />,
-  });
+  const nameOf = (id: string) => labels.find((label) => label.id === id)?.name;
   const tags = labels.filter((label) => label.type === "tag");
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const input = {
-          ...details,
-          name: details.name.trim(),
-          matchValue: details.matchValue.trim(),
-          renameTo: details.renameTo?.trim() || null,
-          priority: Number.isInteger(details.priority) ? details.priority : -1,
-        };
-        const parsed = ruleSchema.safeParse(input);
-        if (!parsed.success) {
-          // The check that a rule does something has no field of its own.
-          setIssues(
-            new Set(
-              parsed.error.issues.map((issue) =>
-                String(issue.path[0] ?? "effect"),
-              ),
-            ),
-          );
-          focusFirstInvalid(event.currentTarget);
-          return;
-        }
-        setIssues(new Set());
-        const result = await mutation.send(
-          `/api/ledger/rules${rule ? `/${rule.id}` : ""}`,
-          rule ? "PATCH" : "POST",
-          rule ? { version: rule.version, details: parsed.data } : parsed.data,
-        );
-        if (result) onSaved();
-      }}
-    >
-      <p className="text-xs leading-4 text-muted-foreground">
-        {x("rulesIntro")}
-      </p>
-      <fieldset disabled={mutation.pending} className="min-w-0 space-y-4">
-        <legend className="sr-only">{x("rulesTab")}</legend>
-        <div>
-          <Field id="rule-name" label={x("ruleName")}>
-            <Input
-              maxLength={80}
-              autoComplete="off"
-              placeholder={x("ruleNamePlaceholder")}
-              aria-invalid={issues.has("name")}
-              value={details.name}
-              onChange={(event) => change("name", event.currentTarget.value)}
-            />
-          </Field>
-          {fieldError("name")}
-        </div>
-        <section
-          aria-labelledby="rule-when"
-          className="space-y-3 rounded-xl bg-subtle/60 p-3"
-        >
-          <h3 id="rule-when" className="text-[13px] leading-5 font-semibold">
-            {x("ruleWhenTitle")}
-          </h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field id="rule-field" label={x("ruleField")}>
-              <Select
-                value={details.matchField}
-                onValueChange={(value) =>
-                  change("matchField", value as RuleDetails["matchField"])
-                }
-                options={(["any", "description", "payee"] as const).map(
-                  (value) => ({
-                    value,
-                    label: x(`matchField_${value}`),
-                  }),
-                )}
-              />
-            </Field>
-            <Field id="rule-type" label={x("ruleType")}>
-              <Select
-                value={details.matchType}
-                onValueChange={(value) =>
-                  change("matchType", value as RuleDetails["matchType"])
-                }
-                options={(["contains", "startsWith", "equals"] as const).map(
-                  (value) => ({
-                    value,
-                    label: x(`matchType_${value}`),
-                  }),
-                )}
-              />
-            </Field>
-            <div className="min-w-0">
-              <Field id="rule-value" label={x("ruleValue")}>
-                <Input
-                  maxLength={120}
-                  autoComplete="off"
-                  placeholder={x("ruleValuePlaceholder")}
-                  aria-invalid={issues.has("matchValue")}
-                  value={details.matchValue}
-                  onChange={(event) =>
-                    change("matchValue", event.currentTarget.value)
-                  }
-                />
-              </Field>
-              {fieldError("matchValue")}
-            </div>
-            <Field id="rule-account" label={x("ruleAccount")}>
-              <Select
-                value={details.accountId ?? ""}
-                onValueChange={(value) => change("accountId", value || null)}
-                options={[
+    <RecordForm<Rule>
+      record={rule}
+      name="rule"
+      url="/api/ledger/rules"
+      recordKey="rule"
+      change={{ action: undefined }}
+      answers={ruleAnswers}
+      data={(values) => {
+        const details = ruleDetailsOf(values);
+        return [
+          {
+            id: "matchValue",
+            question: x("ruleTextQuestion"),
+            help: x("rulesIntro"),
+            label: x("ruleTextLine"),
+            fields: [
+              {
+                name: "matchValue",
+                label: x("ruleValue"),
+                type: "text",
+                max: 120,
+                note: x("ruleValuePlaceholder"),
+              },
+            ],
+          },
+          {
+            id: "setCategoryId",
+            question: x("ruleCategoryQuestion"),
+            fields: [
+              {
+                name: "setCategoryId",
+                label: t("categoryId"),
+                type: "select",
+                options: [
+                  { value: "", label: x("ruleNoCategory") },
+                  ...labels
+                    .filter((label) => label.type === "category")
+                    .map((label) => ({
+                      value: label.id,
+                      label: label.name,
+                      icon: (
+                        <LabelIcon
+                          icon={label.icon ?? defaultLabelIcon(label.type)}
+                        />
+                      ),
+                    })),
+                ],
+              },
+            ],
+            show: details.setCategoryId
+              ? nameOf(details.setCategoryId)
+              : x("ruleNoCategory"),
+          },
+          {
+            id: "renameTo",
+            // Without a category the rule still has to do something.
+            question: values.setCategoryId
+              ? undefined
+              : x("ruleRenameQuestion"),
+            help: x("ruleRenameNote"),
+            label: x("ruleRenames"),
+            fields: [
+              {
+                name: "renameTo",
+                label: x("ruleRename"),
+                type: "text",
+                max: 120,
+                optional: true,
+                hint: x("ruleRenameNote"),
+              },
+            ],
+          },
+          {
+            id: "addTagIds",
+            fields: [
+              {
+                name: "addTagIds",
+                label: t("tags"),
+                type: "multi",
+                options: tags.map((tag) => ({
+                  value: tag.id,
+                  label: tag.name,
+                })),
+                when: () => tags.length > 0,
+              },
+            ],
+          },
+          {
+            id: "matchField",
+            fields: [
+              {
+                name: "matchField",
+                label: x("ruleField"),
+                type: "select",
+                options: (["any", "description", "payee"] as const).map(
+                  (value) => ({ value, label: x(`matchField_${value}`) }),
+                ),
+              },
+            ],
+          },
+          {
+            id: "matchType",
+            fields: [
+              {
+                name: "matchType",
+                label: x("ruleType"),
+                type: "select",
+                options: (["contains", "startsWith", "equals"] as const).map(
+                  (value) => ({ value, label: x(`matchType_${value}`) }),
+                ),
+              },
+            ],
+          },
+          {
+            id: "accountId",
+            show:
+              accounts.find(({ id }) => id === details.accountId)?.nickname ??
+              x("allAccounts"),
+            fields: [
+              {
+                name: "accountId",
+                label: x("ruleAccount"),
+                type: "select",
+                options: [
                   { value: "", label: x("allAccounts") },
                   ...accounts.map((account) => ({
                     value: account.id,
                     label: account.nickname,
                   })),
-                ]}
-              />
-            </Field>
-          </div>
-        </section>
-        <section
-          aria-labelledby="rule-then"
-          className="space-y-3 rounded-xl bg-subtle/60 p-3"
-        >
-          <h3 id="rule-then" className="text-[13px] leading-5 font-semibold">
-            {x("ruleThenTitle")}
-          </h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              id="rule-rename"
-              label={x("ruleRename")}
-              help={
-                <HelpPopover label={x("ruleRename")}>
-                  {x("ruleRenameNote")}
-                </HelpPopover>
-              }
-              className="min-w-0 sm:col-span-2"
-            >
-              <Input
-                maxLength={120}
-                autoComplete="off"
-                placeholder={x("ruleRenamePlaceholder")}
-                value={details.renameTo ?? ""}
-                onChange={(event) =>
-                  change("renameTo", event.currentTarget.value)
-                }
-              />
-            </Field>
-            <Field id="rule-category" label={t("categoryId")}>
-              <Select
-                value={details.setCategoryId ?? ""}
-                onValueChange={(value) =>
-                  change("setCategoryId", value || null)
-                }
-                options={[
-                  { value: "", label: x("ruleNoCategory") },
-                  ...labels
-                    .filter((label) => label.type === "category")
-                    .map(labelOption),
-                ]}
-              />
-            </Field>
-            {tags.length > 0 && (
-              <Field id="rule-tags" label={t("tags")}>
-                <MultiSelect
-                  label={t("tags")}
-                  options={tags.map(labelOption)}
-                  value={details.addTagIds}
-                  onChange={(value) => change("addTagIds", value)}
-                  placeholder={x("ruleNoTags")}
-                  unit={x("batchTagsUnit")}
-                  align="end"
-                />
-              </Field>
+                ],
+              },
+            ],
+          },
+          {
+            id: "name",
+            show: details.name || null,
+            start: { name: details.name },
+            fields: [
+              { name: "name", label: x("ruleName"), type: "text", max: 80 },
+            ],
+          },
+          {
+            id: "priority",
+            fields: [
+              {
+                name: "priority",
+                label: x("rulePriority"),
+                type: "integer",
+                min: 0,
+                max: 1000,
+                hint: x("rulePriorityNote"),
+              },
+            ],
+          },
+          {
+            id: "active",
+            label: x("ruleActiveLine"),
+            fields: [
+              { name: "active", label: x("ruleActive"), type: "checkbox" },
+            ],
+          },
+        ];
+      }}
+      details={ruleDetailsOf}
+      problems={ruleProblems}
+      message={(field) =>
+        field === "" || (ruleEffects as readonly string[]).includes(field)
+          ? x("ruleEffectError")
+          : undefined
+      }
+      summary={(values) => {
+        const { matchField, matchType, matchValue, ...effect } =
+          ruleDetailsOf(values);
+        const category = effect.setCategoryId && nameOf(effect.setCategoryId);
+        return (
+          <div className="mb-3 rounded-xl bg-subtle/60 p-3 text-sm leading-6 [overflow-wrap:anywhere]">
+            <p>
+              {x("ruleWhen", {
+                field: x(`matchWhen_${matchField}`),
+                type: x(`matchVerb_${matchType}`),
+                value: matchValue,
+              })}
+            </p>
+            {category && (
+              <p className="font-medium">
+                {x("ruleThenCategory", { category })}
+              </p>
+            )}
+            {effect.renameTo && (
+              <p className="font-medium">
+                {x("ruleThenRename", { name: effect.renameTo })}
+              </p>
+            )}
+            {effect.addTagIds.length > 0 && (
+              <p className="font-medium">
+                {x("ruleThenTags", {
+                  tags: effect.addTagIds.map(nameOf).join(", "),
+                })}
+              </p>
             )}
           </div>
-          {issues.has("effect") && (
-            <p role="alert" className="text-[13px] text-danger">
-              {x("ruleEffectError")}
-            </p>
-          )}
-        </section>
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-          <Field
-            id="rule-priority"
-            label={x("rulePriority")}
-            help={
-              <HelpPopover label={x("rulePriority")}>
-                {x("rulePriorityNote")}
-              </HelpPopover>
-            }
-            className="w-32"
-          >
-            <Input
-              type="number"
-              min={0}
-              max={1000}
-              step={1}
-              aria-invalid={issues.has("priority")}
-              value={Number.isNaN(details.priority) ? "" : details.priority}
-              onChange={(event) =>
-                change("priority", event.currentTarget.valueAsNumber)
-              }
-            />
-          </Field>
-
-          <Checkbox
-            className="w-full"
-            checked={details.active}
-            onChange={(event) => change("active", event.currentTarget.checked)}
-            label={x("ruleActive")}
-          />
-        </div>
-      </fieldset>
-      <MutationError
-        error={mutation.error}
-        reviewHref="/app/organization?tab=rules"
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3.5">
-        <div>
-          {rule && (
+        );
+      }}
+      submitLabel={x("ruleSave")}
+      savedLabel={x("ruleSaved")}
+      reviewHref="/app/organization?tab=rules"
+      onSaved={onSaved}
+      footer={
+        rule && (
+          <div className="mt-2 flex justify-end">
             <ConfirmDialog
               title={x("ruleDeleteTitle", { name: rule.name })}
               description={x("ruleDeleteNote")}
@@ -417,27 +359,10 @@ export function RuleEditor({
               }
               onComplete={onRemoved}
             />
-          )}
-        </div>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={mutation.pending}
-            onClick={dialog?.close}
-          >
-            {x("cancel")}
-          </Button>
-          <Button
-            type="submit"
-            disabled={mutation.pending}
-            aria-busy={mutation.pending}
-          >
-            <Check aria-hidden="true" />
-            {x("ruleSave")}
-          </Button>
-        </div>
-      </div>
-    </form>
+          </div>
+        )
+      }
+    />
   );
 }
 

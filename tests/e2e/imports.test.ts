@@ -97,10 +97,13 @@ it("lists imports from synced entities and shows a renamed destination without r
     page.getByRole("heading", { name: "Cartão original sintético" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Edit card", exact: true }).click();
+  await page.getByRole("button", { name: /^Name/u }).click();
   await page
     .getByLabel("Card name", { exact: true })
     .fill("Cartão revisado sintético");
-  await page.getByRole("button", { name: "Save card", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await ui(page.getByText("Card saved.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await ui(
     page.getByRole("heading", { name: "Cartão revisado sintético" }),
   ).toBeVisible();

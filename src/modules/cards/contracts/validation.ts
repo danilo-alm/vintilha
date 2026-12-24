@@ -124,8 +124,10 @@ export const obligationSchema = z
     note: text(160),
   })
   .strict()
-  .refine((v) => v.firstCycle > v.cycle)
-  .refine((v) => v.type !== "revolving" || v.installments === 1);
+  .refine((v) => v.firstCycle > v.cycle, { path: ["firstCycle"] })
+  .refine((v) => v.type !== "revolving" || v.installments === 1, {
+    path: ["installments"],
+  });
 export const termsPreviewSchema = z
   .object({
     closingDay: z.number().int().min(1).max(31),

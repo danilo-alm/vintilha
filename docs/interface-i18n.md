@@ -8,7 +8,7 @@ Regras de navegação, acessibilidade, idioma e campos (RF-23 a RF-25). A direç
 - Cada área tem página própria. A visão geral resume e encaminha para detalhes; Investimentos tem página dedicada.
 - Em telas estreitas, uma barra inferior com rótulos leva às áreas frequentes, e “Mais” abre o drawer com todos os módulos, fechado por padrão. Em tablet com espaço suficiente, pode-se usar a sidebar desktop.
 - Preserve área ativa, filtros e contexto ao navegar entre indicadores, listas e detalhes.
-- Formulários usam diálogo ou painel inferior conforme o viewport; fechamento restaura o foco e erros preservam os dados digitados.
+- Formulários usam diálogo ou painel inferior conforme o viewport; fechamento restaura o foco e erros preservam os dados digitados. Cadastro novo segue os [cadastros por fluxo](redesign-interface.md#cadastros-por-fluxo-d-66).
 - Tema Claro/Escuro/Sistema fica disponível na barra superior da aplicação, do login e da landing; na landing em celular, fica no rodapé, com o idioma; também permanece em Configurações → Exibição (D-48).
 - Ocultar valores é uma preferência visual. Ela acompanha navegação e recarga, mas não substitui autorização nem criptografia.
 
@@ -55,7 +55,7 @@ Uma coisa tem um nome só, igual no menu, na barra inferior, no título, no bot�
 | Tipo de um lançamento, em campo, filtro ou selo | Receita, Despesa (`kindOne_*`) | Income, Expense | Receitas, Despesas (só para somas) |
 | Área de tokens, API e MCP | Outros aplicativos | Other apps | API e MCP, no nome da aba |
 | Ação que abre um formulário | Nova conta, Novo lançamento | New account, New transaction | Criar, Adicionar, Cadastrar |
-| Botão final de um formulário | Salvar + a coisa | Save + the thing | Criar, Registrar, Record |
+| Botão final de um formulário | Salvar + a coisa; só “Salvar” na linha de um dado | Save + the thing; just “Save” on the line of one datum | Criar, Registrar, Record |
 
 “Criar conta” é só o cadastro da pessoa. Palavras do sistema (sandbox, servidor, sintético, nome de módulo ou de fornecedor) ficam na administração e na referência da API.
 

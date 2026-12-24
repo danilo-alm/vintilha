@@ -88,7 +88,7 @@ Direção (D-60): ver em vez de ler. Os detalhes de componentes e tokens estão 
 - O detalhe de um item mostra o que está ligado a ele. Não mostre histórico de revisões.
 - No desktop, prefira grade a linhas finas de largura total. No celular, uma ação sozinha não vira faixa.
 - Tudo funciona em celular, tablet e desktop, com teclado, toque e leitor de tela, nos temas claro e escuro. O modo privado oculta valores também em gráficos e textos acessíveis.
-- Logo de banco fica inalterado, com o nome visível, e a cor é só acento (D-38). Nenhuma instituição é prioritária.
+- Logo de banco fica inalterado, com o nome visível, e a cor é só acento (D-38). Nenhuma instituição é prioritária, exceto nas sugestões de banco do cadastro (D-67).
 - Componente novo: delegue desenho e implementação a um subagente capaz, orientado a pensar como designer de UI/UX sênior, e revise o resultado integrado. Se você já é esse subagente, faça o trabalho.
 - Antes de concluir, olhe capturas em celular, tablet e desktop com nomes longos, valores extremos e campos vazios. Lint e teste não veem espaço mal distribuído.
 

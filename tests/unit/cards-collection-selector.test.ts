@@ -19,7 +19,7 @@ const account = (id: string, nickname: string, archived: boolean) => ({
 });
 
 describe("cards collection", () => {
-  it("offers only active accounts, with just their name, and falls back to the current month", () => {
+  it("offers only active accounts, with their name and bank, and falls back to the current month", () => {
     const state = hydrate(emptyEntityState(), {
       cursor: 1,
       collections: {
@@ -31,7 +31,11 @@ describe("cards collection", () => {
     });
     const page = cardsCollectionOf(state, "2026-11", "2026-11-11");
     expect(page.accounts).toEqual([
-      { id: "synthetic-account", nickname: "Conta sintética" },
+      {
+        id: "synthetic-account",
+        nickname: "Conta sintética",
+        institutionId: "bb",
+      },
     ]);
     expect(page.overview).toEqual([]);
     expect(cardsCollectionOf(state, "inválido", "2026-11-11")).toEqual(page);

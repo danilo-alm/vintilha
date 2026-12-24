@@ -63,6 +63,12 @@ describe("first steps", () => {
     await page.goto(`${e2e().origin}/app/accounts`);
     await page.getByRole("button", { name: "Nova conta", exact: true }).click();
     await page
+      .getByRole("button", { name: "Outro banco", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Não está na lista", exact: true })
+      .click();
+    await page
       .getByLabel("Nome da conta", { exact: true })
       .fill("Conta sintética");
     await page.getByLabel(/^Saldo de hoje/u).pressSequentially("150000");

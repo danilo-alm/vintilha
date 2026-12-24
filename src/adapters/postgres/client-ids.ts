@@ -10,7 +10,16 @@ interface ClientIds {
   pending: string[];
   handed: Set<string>;
 }
-const scope = new AsyncLocalStorage<ClientIds>();
+/**
+ * One for the whole process: the services live in `globalThis` (`bootstrap/application.ts`), created
+ * by the first route that ran, and each route may have its own instance of this module. With a
+ * scope per instance, the ids of a request would never reach the command.
+ */
+const shared = globalThis as typeof globalThis & {
+  __vintilhaClientIds?: AsyncLocalStorage<ClientIds>;
+};
+const scope = (shared.__vintilhaClientIds ??=
+  new AsyncLocalStorage<ClientIds>());
 
 export function withClientIds<T>(ids: readonly string[], operation: () => T) {
   return scope.run({ pending: [...ids], handed: new Set() }, operation);

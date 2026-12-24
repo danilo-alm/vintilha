@@ -47,21 +47,15 @@ describe("contextual help (D-42)", () => {
       await trigger.click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });
       const help = dialog.getByRole("button", {
-        name: pt ? "Ajuda sobre Tipo" : "Help about Type",
+        name: pt
+          ? "Ajuda sobre Para que você quer guardar?"
+          : "Help about What do you want to save for?",
         exact: true,
       });
       const explanation = dialog.getByText(pt ? "Provisão:" : "Yearly bill:", {
         exact: false,
       });
       await ui(explanation).not.toBeVisible();
-      await dialog
-        .getByLabel(pt ? "Nome" : "Name", { exact: true })
-        .fill(
-          "Meta sintética com nome longo para conferir a largura disponível",
-        );
-      await dialog
-        .getByLabel(pt ? "Valor alvo" : "Target amount", { exact: true })
-        .fill("999999999999.99");
       await help.focus();
       await ui(explanation).not.toBeVisible();
       // The baseline must not be taken while the dialog is still sliding in.
@@ -70,7 +64,9 @@ describe("contextual help (D-42)", () => {
           element.getAnimations().map((animation) => animation.finished),
         ),
       );
-      const formBefore = await dialog.locator("form").boundingBox();
+      const formBefore = await dialog
+        .locator("[data-dialog-body]")
+        .boundingBox();
       await page.keyboard.press("Enter");
       await ui(explanation).toBeVisible();
       await ui(help).toHaveAttribute("aria-expanded", "true");
@@ -86,7 +82,9 @@ describe("contextual help (D-42)", () => {
       expect(bounds!.y).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height);
-      expect(await dialog.locator("form").boundingBox()).toEqual(formBefore);
+      expect(await dialog.locator("[data-dialog-body]").boundingBox()).toEqual(
+        formBefore,
+      );
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -119,11 +117,24 @@ describe("contextual help (D-42)", () => {
       await dialog.getByRole("heading", { name: title, exact: true }).click();
       await ui(explanation).not.toBeVisible();
       await dialog
-        .getByLabel(pt ? "Valor alvo" : "Target amount", { exact: true })
-        .fill("");
+        .getByRole("button", {
+          name: pt ? /^Juntar para algo/u : /^Save for something/u,
+        })
+        .click();
+      await dialog
+        .getByLabel(pt ? "Nome" : "Name", { exact: true })
+        .fill(
+          "Meta sintética com nome longo para conferir a largura disponível",
+        );
+      await page.keyboard.press("Enter");
+      expect(
+        await dialog.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      ).toBe(true);
       await dialog
         .getByRole("button", {
-          name: pt ? "Salvar meta" : "Save goal",
+          name: pt ? "Continuar" : "Continue",
           exact: true,
         })
         .click();
@@ -149,7 +160,7 @@ describe("contextual help (D-42)", () => {
     await phone.goto(`${origin}/app/planning/goals`);
     await phone.getByRole("button", { name: "Nova meta", exact: true }).tap();
     const touchHelp = phone.getByRole("button", {
-      name: "Ajuda sobre Tipo",
+      name: "Ajuda sobre Para que você quer guardar?",
       exact: true,
     });
     const target = await touchHelp.boundingBox();

@@ -1,10 +1,10 @@
 # Identidade das instituições brasileiras
 
-Detalha RF-26. Objetivo: reconhecer rapidamente cada instituição de uma conta ou cartão por **logo, cor e nome**. Todas as instituições cadastradas recebem o mesmo tratamento; nenhuma é padrão ou prioritária.
+Detalha RF-26. Objetivo: reconhecer rapidamente cada instituição de uma conta ou cartão por **logo, cor e nome**. Todas as instituições cadastradas recebem o mesmo tratamento; nenhuma é padrão ou prioritária. A única exceção são as sugestões ao cadastrar conta e cartão (D-67), abaixo.
 
 ## Regras de apresentação
 
-D-38: os logos ficam na própria aplicação, em `public/institutions/`, e valem também para contas e cartões criados manualmente. O logo aparece inalterado, sempre com o nome visível e sobre uma base branca fixa, para que marcas escuras continuem visíveis no tema escuro. A cor da instituição é só um acento: faixa no cartão, nunca fundo inteiro ou cor de texto. O layout do cartão é do Vintilha e não imita o cartão físico. O seletor das 18 instituições mostra o logo; isso não promete cobertura bancária.
+D-38: os logos ficam na própria aplicação, em `public/institutions/`, e valem também para contas e cartões criados manualmente. O logo aparece inalterado, sempre com o nome visível e sobre uma base branca fixa, para que marcas escuras continuem visíveis no tema escuro. A cor da instituição é só um acento: faixa no cartão, nunca fundo inteiro ou cor de texto. O layout do cartão é do Vintilha e não imita o cartão físico. A escolha de banco mostra o logo; isso não promete cobertura bancária.
 
 Logos em SVG copiados do repositório comunitário [Tgentil/Bancos-em-SVG](https://github.com/Tgentil/Bancos-em-SVG), somente para as 18 instituições deste catálogo. Os arquivos foram mantidos sem alterações e renomeados para identificadores estáveis da aplicação. A presença no repositório não confirma autoria, autorização de uso, atualidade ou caráter oficial; as condições de redistribuição de cada marca não foram verificadas.
 
@@ -12,7 +12,7 @@ As cores são referências de reconhecimento, não paleta oficial: algumas foram
 
 ## Catálogo
 
-A lista não é ranking nem promessa de cobertura pela Polp.
+A tabela não é ranking nem promessa de cobertura pela Polp.
 
 | Instituição | Nomes e variantes | Cor de referência | Arquivo local | Origem no repositório | Site oficial |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ Não confundir instituição emissora com bandeira de cartão. Mastercard e Visa
 
 ## Selecionar instituição ao criar conta ou cartão
 
-1. Buscar por nome ou alias, com resultados apresentando logo e nome legível.
+1. Tocar em uma sugestão ou buscar pelo nome, com logo e nome legível em cada resultado. Ver [sugestões do cadastro](#sugestões-do-cadastro-d-67).
 2. Selecionar instituição e produto/tipo, mantendo opção de cadastro manual.
 3. Aplicar identidade visual da instituição automaticamente. Em cartões, mostrar logo e nome do emissor e usar a cor como acento no layout do Vintilha (D-38).
 4. Permitir apelido, favorito, ícone/cor personalizados e distinção entre vários produtos; a personalização não altera a identidade institucional registrada.
@@ -64,6 +64,31 @@ Não confundir instituição emissora com bandeira de cartão. Mastercard e Visa
 Exemplos: cartão do Banco do Brasil usa o logo e o acento amarelo e azul do BB; cartão Nubank usa o logo e o acento roxo do Nubank. Ambos têm a mesma qualidade visual e não imitam o cartão físico. Não usar a paleta de uma instituição como tema padrão de cartões emitidos por outra. A bandeira do cartão é uma camada adicional à identidade do banco emissor.
 
 Uma conta importada deve receber associação automática quando houver identidade confiável; casos ambíguos pedem revisão. Não associar um banco apenas porque o texto de um favorecido contém seu nome.
+
+### Sugestões do cadastro (D-67)
+
+A primeira etapa não mostra o catálogo inteiro, e sim uma lista curta com a busca sempre à vista, sem foco automático:
+
+- **Cartão:** os bancos em que a pessoa tem conta ativa, sem repetir e em ordem alfabética. Sem nenhuma conta com banco, valem as sugestões da conta.
+- **Conta:** os bancos com mais clientes, na ordem do ranking, e “Dinheiro vivo”.
+- **Outro banco** abre a lista completa, em ordem alfabética, que termina em “Não está na lista”.
+- **Busca:** ignora acento e maiúsculas e acha pelo nome completo, pelo curto e por `aliases` do catálogo (BB, CEF). Enter escolhe quando sobra um só. Sem resultado, oferece seguir com outro banco.
+
+A lista dos mais usados é um dado em `src/modules/institutions/suggestions.ts`, sem consulta em tempo de execução. Vale só para essas sugestões; logo, cor e tamanho são iguais para todos.
+
+Fonte: Banco Central do Brasil, [ranking de reclamações de bancos e financeiras](https://www3.bcb.gov.br/rdrweb/rest/ext/ranking/arquivo?ano=2026&periodicidade=TRIMESTRAL&periodo=3&tipo=Bancos+e+financeiras), 3º trimestre de 2026, coluna “Quantidade total de clientes – CCS e SCR”, consultada em 23/12/2026.
+
+| Posição | Instituição | Clientes (milhões) | Sugerida |
+| --- | --- | --- | --- |
+| 1 | Caixa | 160,9 | sim |
+| 2 | Nubank | 119,6 | sim |
+| 3 | Bradesco | 110,7 | sim |
+| 4 | Itaú | 98,4 | sim |
+| 5 | Banco do Brasil | 85,1 | sim |
+| 6 | Mercado Pago | 77,5 | sim |
+| 7 | Santander | 72,9 | não |
+| 8 | PicPay | 72,2 | não |
+| 9 | Inter | 45,9 | não |
 
 ## Onde aplicar logo e cor
 

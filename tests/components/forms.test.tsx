@@ -379,61 +379,145 @@ describe("AccountForm", () => {
   };
   const submit = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: /salvar/iu }));
+  type User = ReturnType<typeof userEvent.setup>;
+  /** The place first; a bank out of the list is the one that asks for a name. */
+  const choose = async (user: User, place = "Não está na lista") => {
+    if (place === "Não está na lista")
+      await user.click(screen.getByRole("button", { name: "Outro banco" }));
+    await user.click(screen.getByRole("button", { name: place }));
+  };
+  const openLine = (user: User, name: RegExp) =>
+    user.click(screen.getByRole("button", { name }));
+  const rename = async (user: User, name: string) => {
+    await openLine(user, /^Nome/u);
+    await user.clear(screen.getByLabelText("Nome da conta"));
+    if (name) await user.type(screen.getByLabelText("Nome da conta"), name);
+    await submit(user);
+  };
   it("records today's balance with the new account", async () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
     const user = setup();
-    await user.type(screen.getByLabelText("Nome da conta"), "Conta");
+    await choose(user, "Nubank");
     await user.type(screen.getByLabelText(/Saldo de hoje/u), "123456");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(String(spy.mock.calls[0]![1]!.body))).not.toHaveProperty(
-      "openingBalance",
-    );
+    expect(sentBody(spy)).toMatchObject({
+      nickname: "Conta Nubank",
+      institutionId: "nubank",
+      type: "checking",
+    });
+    expect(sentBody(spy)).not.toHaveProperty("openingBalance");
     expect(spy.mock.calls[1]![0]).toBe("/api/accounts/acc-9/balance");
-    expect(JSON.parse(String(spy.mock.calls[1]![1]!.body))).toMatchObject({
+    expect(sentBody(spy, 1)).toMatchObject({
       version: null,
       amount: "1234.56",
       note: "",
     });
   });
+  it("records a balance below zero without needing a minus key", async () => {
+    const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
+    const user = setup();
+    await choose(user, "Nubank");
+    await user.click(screen.getByLabelText("Está no negativo"));
+    await user.type(screen.getByLabelText(/Saldo de hoje/u), "5000");
+    await submit(user);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(sentBody(spy, 1)).toMatchObject({ amount: "-50.00" });
+  });
+  it("says that the account exists when only the balance failed", async () => {
+    stubFetch(
+      jsonResponse({ account: { id: "acc-9" } }, 201),
+      jsonResponse({}, 503),
+    );
+    const complete = vi.fn();
+    renderUi(
+      <FormDialogContext
+        value={{
+          container: null,
+          pending: false,
+          preserveRoute: true,
+          close: vi.fn(),
+          setPending: vi.fn(),
+          complete,
+        }}
+      >
+        <AccountForm basePath="/app" apiPath="/api" />
+      </FormDialogContext>,
+    );
+    const user = userEvent.setup();
+    await choose(user, "Nubank");
+    await user.type(screen.getByLabelText(/Saldo de hoje/u), "100");
+    await submit(user);
+    await waitFor(() =>
+      expect(complete).toHaveBeenCalledWith(
+        expect.stringMatching(/^Conta criada, mas o saldo não foi salvo/u),
+      ),
+    );
+  });
   it("does not ask for a balance when editing or send one left empty", async () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
     const user = setup();
-    await user.type(screen.getByLabelText("Nome da conta"), "Conta");
+    await choose(user, "Nubank");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     cleanup();
     setup(account);
     expect(screen.queryByLabelText(/Saldo de hoje/u)).toBeNull();
   });
+  it("takes money in hand as an account of its own type", async () => {
+    const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
+    const user = setup();
+    await choose(user, "Dinheiro vivo");
+    await submit(user);
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy)).toMatchObject({
+      nickname: "Dinheiro vivo",
+      institutionId: null,
+      type: "cash",
+    });
+  });
   it("requires a nickname and does not send a blank one", async () => {
     const spy = stubFetch(jsonResponse({}));
     const user = setup();
+    await choose(user);
     await user.type(screen.getByLabelText("Nome da conta"), "   ");
     await submit(user);
     expect(await screen.findByText("Dê um nome à conta.")).toBeVisible();
-    expect(screen.getByLabelText("Nome da conta")).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Nome da conta")).toHaveFocus(),
+    );
     expect(spy).not.toHaveBeenCalled();
   });
-  it.each(["12a", "1", "1234567-8"])(
+  it.each(["12a", "1", "1234567-"])(
     "refuses %s as a masked identifier",
     async (value) => {
       const spy = stubFetch(jsonResponse({}));
-      const user = setup();
-      await user.type(screen.getByLabelText("Nome da conta"), "Conta");
-      await user.type(screen.getByPlaceholderText("1234-5"), value);
-      await submit(user);
-      await waitFor(() =>
-        expect(screen.getByPlaceholderText("1234-5")).toBeInvalid(),
+      const user = setup(account);
+      await openLine(user, /^Final da conta/u);
+      await user.type(
+        screen.getByLabelText("Finais da conta (opcional)"),
+        value,
       );
+      await submit(user);
+      expect(
+        await screen.findByText(/^Use só os finais: de 2 a 6 dígitos/u),
+      ).toBeVisible();
+      expect(screen.getByLabelText("Finais da conta (opcional)")).toBeInvalid();
       expect(spy).not.toHaveBeenCalled();
     },
   );
   it("creates with an idempotency key and normalized details", async () => {
     const spy = stubFetch(jsonResponse({ account: { id: "new" } }, 201));
     const user = setup();
+    await choose(user);
     await user.type(screen.getByLabelText("Nome da conta"), "  Poupança  ");
-    await user.type(screen.getByPlaceholderText("1234-5"), "1234-X");
+    await openLine(user, /^Final da conta/u);
+    await user.type(
+      screen.getByLabelText("Finais da conta (opcional)"),
+      "1234-X",
+    );
+    await user.click(screen.getByRole("button", { name: "Pronto" }));
+    await user.click(screen.getByRole("button", { name: "Favorita" }));
     await submit(user);
     await waitFor(() =>
       expect(navigation.router.push).toHaveBeenCalledWith("/app/accounts/new"),
@@ -444,11 +528,13 @@ describe("AccountForm", () => {
     expect(
       (init!.headers as Record<string, string>)["Idempotency-Key"],
     ).toBeTruthy();
-    expect(sentBody(spy)).toMatchObject({
+    expect(sentBody(spy)).toEqual({
       nickname: "Poupança",
       institutionId: null,
+      type: "checking",
       maskedIdentifier: "1234-X",
       currency: "BRL",
+      favorite: true,
     });
   });
   it("discards cached accounts and balances after a confirmed creation", async () => {
@@ -462,7 +548,7 @@ describe("AccountForm", () => {
     stubFetch(jsonResponse({ account: { id: "synthetic-new-account" } }, 201));
     renderUi(<AccountForm basePath="/app" apiPath="/api" />, { queryClient });
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Nome da conta"), "Conta nova");
+    await choose(user, "Nubank");
     await submit(user);
     await waitFor(() =>
       expect(navigation.router.push).toHaveBeenCalledWith(
@@ -481,7 +567,7 @@ describe("AccountForm", () => {
     renderUi(<AccountForm account={account} basePath="/app" apiPath="/api" />, {
       queryClient,
     });
-    await submit(userEvent.setup());
+    await rename(userEvent.setup(), "Renomeada");
     await screen.findByRole("alert");
     expect(queryClient.getQueryData(cachedRead("accounts"))).toEqual([
       { id: "acc-1", nickname: "Corrente" },
@@ -505,9 +591,7 @@ describe("AccountForm", () => {
       queryClient,
     });
     const user = userEvent.setup();
-    await user.clear(screen.getByLabelText("Nome da conta"));
-    await user.type(screen.getByLabelText("Nome da conta"), "Renomeada");
-    await submit(user);
+    await rename(user, "Renomeada");
     await waitFor(() => expect(navigation.router.refresh).toHaveBeenCalled());
     expect(queryClient.getQueryData(cachedRead("accounts"))).toBeUndefined();
     expect(queryClient.getQueryData(cachedRead("balances"))).toBeUndefined();
@@ -519,7 +603,7 @@ describe("AccountForm", () => {
       jsonResponse({ account: { id: "n" } }),
     );
     const user = setup();
-    await user.type(screen.getByLabelText("Nome da conta"), "Conta");
+    await choose(user, "Nubank");
     await submit(user);
     await screen.findByRole("alert");
     await submit(user);
@@ -533,9 +617,7 @@ describe("AccountForm", () => {
   it("edits with the version it read and cannot change the currency", async () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-1" } }));
     const user = setup(account);
-    await user.clear(screen.getByLabelText("Nome da conta"));
-    await user.type(screen.getByLabelText("Nome da conta"), "Renomeada");
-    await submit(user);
+    await rename(user, "Renomeada");
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe("/api/accounts/acc-1");
     expect(spy.mock.calls[0]![1]!.method).toBe("PATCH");
@@ -544,6 +626,36 @@ describe("AccountForm", () => {
       version: 3,
       details: { nickname: "Renomeada", currency: "USD" },
     });
+    expect(screen.getByText("Dólar americano")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Moeda/u })).toBeNull();
+  });
+  it("saves one line after another over the version the last one answered", async () => {
+    const spy = stubFetch(
+      jsonResponse({ account: { id: "acc-1", version: 4 } }),
+    );
+    const user = setup(account);
+    await rename(user, "Renomeada");
+    expect(await screen.findByText("Conta salva.")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Nome/u })).toHaveFocus(),
+    );
+    await user.click(screen.getByRole("button", { name: "Favorita" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(sentBody(spy, 1)).toMatchObject({
+      version: 4,
+      details: { favorite: true },
+    });
+  });
+  it("closes a line left as it was without sending anything", async () => {
+    const spy = stubFetch(jsonResponse({}));
+    const user = setup(account);
+    await openLine(user, /^Tipo/u);
+    await submit(user);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await openLine(user, /^Nome/u);
+    await user.keyboard("x{Escape}");
+    expect(screen.queryByLabelText("Nome da conta")).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
   });
   it.each([
     [409, /mudou/iu],
@@ -551,10 +663,12 @@ describe("AccountForm", () => {
   ])("shows a focused alert on HTTP %i", async (status, text) => {
     stubFetch(jsonResponse({}, status));
     const user = setup(account);
-    await submit(user);
+    await rename(user, "Renomeada");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(text);
-    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    await waitFor(() => expect(alert).toHaveFocus());
+    // What was typed is still in the open line.
+    expect(screen.getByLabelText("Nome da conta")).toHaveValue("Renomeada");
   });
 });
 
@@ -889,7 +1003,14 @@ describe("CardForm", () => {
     const spy = stubFetch(jsonResponse({}));
     renderUi(<CardForm accounts={[]} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Salvar cartão" }));
+    const tap = (name: string) =>
+      user.click(screen.getByRole("button", { name }));
+    await tap("Outro banco");
+    await tap("Não está na lista");
+    await tap("Dia 5");
+    await tap("Dia 28");
+    await tap("Pular por enquanto");
+    await tap("Salvar cartão");
     expect(await screen.findByText("Dê um nome ao cartão.")).toBeVisible();
     await waitFor(() =>
       expect(screen.getByLabelText("Nome do cartão")).toHaveFocus(),

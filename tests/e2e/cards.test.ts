@@ -20,9 +20,14 @@ it("creates a card and splits a purchase into exact installments", async () => {
     width: 1440,
   });
   await page.goto(`${origin}/app/cards/new`);
+  const tap = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await tap("Another bank");
+  await tap("Not on the list");
+  await tap("Day 17");
+  await tap("Day 10");
+  await tap("Skip for now");
   await page.getByLabel("Card name", { exact: true }).fill("Cartão sintético");
-  await page.getByLabel("Closing day", { exact: true }).fill("10");
-  await page.getByLabel("Due day", { exact: true }).fill("17");
   const created = page.waitForResponse(
     (response) =>
       response.url() === `${origin}/api/cards` &&

@@ -4764,6 +4764,67 @@ describe("pending modules on real PostgreSQL", () => {
       expect(fresh.id).toBe(otherId);
     });
 
+    it("refuses the same creation sent again, in every module a flow creates in", async () => {
+      const app = build();
+      const creations: Record<string, () => Promise<{ id: string }>> = {
+        "cards.cards": () =>
+          app.cards.create(s, {
+            nickname: "Cartão sintético repetido",
+            institutionId: null,
+            last4: null,
+            product: "",
+            closingDay: 10,
+            dueDay: 20,
+            creditLimit: "100.00",
+            payAccountId: null,
+            currency: "BRL",
+          }),
+        "planning.goals": () =>
+          app.planning.createGoal(s, {
+            kind: "goal",
+            name: "Meta sintética repetida",
+            target: "1200.00",
+            deadline: null,
+            priority: 1,
+            accountId: null,
+            categoryId: null,
+            emergencyMonths: null,
+            essentialCategoryIds: [],
+            essentialMonthly: null,
+          }),
+        "planning.budgets": () =>
+          app.planning.createBudget(s, {
+            name: "Limite sintético repetido",
+            categoryId: null,
+            limit: "100.00",
+            startMonth: "2026-11",
+            carryOver: "reset",
+            cardBase: "commitments",
+            alertPercent: 80,
+          }),
+        "investments.assets": () =>
+          app.investments.createAsset(s, {
+            name: "Ativo sintético repetido",
+            ticker: null,
+            assetClass: "other",
+            listed: false,
+            currency: "BRL",
+          }),
+      };
+      for (const [collection, create] of Object.entries(creations)) {
+        const id = randomUUID();
+        expect((await withClientIds([id], create)).id, collection).toBe(id);
+        // The answer was lost and the person sent it again: one item, and the id to reach it.
+        await expect(
+          withClientIds([id], create),
+          collection,
+        ).rejects.toMatchObject({
+          code: "conflict",
+          subject: { collection, id },
+        });
+      }
+    });
+
     it("every command of a scenario across modules writes what the same command does on a copy of the state", async () => {
       const failures: string[] = [];
       const pool200 = () => Array.from({ length: 200 }, () => randomUUID());

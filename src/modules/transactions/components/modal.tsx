@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
-import { DialogSurface } from "@/components/ui/form-dialog";
-import { FormDialogContext } from "@/components/ui/form-dialog-context";
+import { DialogSurface, useBackSteps } from "@/components/ui/form-dialog";
+import {
+  FormDialogContext,
+  type DialogFlow,
+} from "@/components/ui/form-dialog-context";
+import type { BackSteps } from "@/lib/back-steps";
 
 /** A dialog opened by the screen's own state, for flows that have no single trigger button. */
 export function Modal({
@@ -30,6 +34,13 @@ export function Modal({
   const close = useCallback(() => {
     if (!busy.current) setClosing(true);
   }, []);
+  const [flow, setFlow] = useState<DialogFlow | null>(null);
+  const steps = useRef<BackSteps | null>(null);
+  useBackSteps(steps, flow && !closing ? flow.depth + 1 : 0, {
+    flow,
+    busy,
+    close,
+  });
   return (
     <DialogSurface
       id={id}
@@ -40,6 +51,7 @@ export function Modal({
       size={size}
       pending={pending}
       onClose={close}
+      flow={flow}
       fallbackFocus={fallback}
     >
       {(container) => (
@@ -51,6 +63,7 @@ export function Modal({
             close,
             setPending: setBusy,
             complete: () => setClosing(true),
+            setFlow,
           }}
         >
           {children}

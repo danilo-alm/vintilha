@@ -135,6 +135,7 @@ export function BudgetsPageClient({
             <BudgetEditor
               categories={categories}
               defaultMonth={todayInBrazil().slice(0, 7)}
+              limited={view.items.map(({ budget }) => budget.categoryId)}
             />
           </FormDialog>
         }

@@ -385,7 +385,8 @@ html body[data-scroll-locked] {
     padding-inline: 0.5rem;
   }
   /* Three or more page actions stay on one line: the primary keeps its label and outlined
-     secondary actions show only their icon. font-size keeps the text as their accessible name. */
+     secondary actions show only their icon. font-size keeps the text as their accessible name.
+     The buttons of a dialog opened from here are not page actions. */
   .page-actions:has(> :nth-child(3)) {
     flex-wrap: nowrap;
   }
@@ -395,7 +396,8 @@ html body[data-scroll-locked] {
   }
   .page-actions:has(> :nth-child(3))
     [data-slot="button"][data-variant="outline"]:has(svg):not(
-      [data-keep-label]
+      [data-keep-label],
+      dialog *
     ),
   .page-action-compact {
     width: 2.75rem;
