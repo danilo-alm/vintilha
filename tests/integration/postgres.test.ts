@@ -66,7 +66,10 @@ import {
   type BalancesState,
 } from "@/modules/balances/domain/balance";
 import { balanceSummaries } from "@/modules/balances/read-models/balances";
-import { updateEntry } from "@/modules/transactions/commands/ledger";
+import {
+  entryCapacity,
+  updateEntry,
+} from "@/modules/transactions/commands/ledger";
 import {
   emptyLedgerState,
   entryFromRecord,
@@ -74,6 +77,7 @@ import {
   type Entry,
   type EntryDetails,
   type EntryRecord,
+  type LedgerState,
 } from "@/modules/transactions/domain/ledger";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import { filtersSchema } from "@/modules/transactions/contracts/validation";
@@ -5115,6 +5119,7 @@ describe("pending modules on real PostgreSQL", () => {
         return result;
       };
       let session = "";
+      let partial = 0;
       const readCapability: Record<string, AccountCapability> = {
         PostgresLedger: "ledger:read",
         PostgresBalances: "balances:read",
@@ -5141,9 +5146,10 @@ describe("pending modules on real PostgreSQL", () => {
               return (
                 context: AccessContext,
                 fn: (state: unknown) => unknown,
+                options?: { needs?: object },
               ) =>
                 check(
-                  name,
+                  `${name} ${JSON.stringify(options?.needs ?? "whole")}`,
                   async () =>
                     any.readLedger!.call(
                       target,
@@ -5152,7 +5158,10 @@ describe("pending modules on real PostgreSQL", () => {
                       ["imports"],
                     ),
                   fn,
-                  () => original.call(target, context, fn),
+                  () => {
+                    if (options?.needs) partial += 1;
+                    return original.call(target, context, fn, options);
+                  },
                 );
             if (property === "change" && "list" in target)
               return (
@@ -5191,6 +5200,7 @@ describe("pending modules on real PostgreSQL", () => {
                 context: AccessContext,
                 ledgerContext: AccessContext,
                 fn: (state: unknown, ledger: unknown) => unknown,
+                needs?: object,
               ) => {
                 const ledger = (target as unknown as { ledger: PostgresLedger })
                   .ledger;
@@ -5209,7 +5219,8 @@ describe("pending modules on real PostgreSQL", () => {
                   }),
                   (both: { sharing: unknown; ledger: unknown }) =>
                     fn(both.sharing, both.ledger),
-                  () => original.call(target, context, ledgerContext, fn),
+                  () =>
+                    original.call(target, context, ledgerContext, fn, needs),
                 );
               };
             return original.bind(target);
@@ -5454,7 +5465,447 @@ describe("pending modules on real PostgreSQL", () => {
         from: "2026-10-01",
         to: "2026-10-31",
       });
+      // Commands that load only part of the ledger, among records they must not touch or miss.
+      const refused = (attempt: Promise<unknown>, code: string) =>
+        expect(attempt).rejects.toMatchObject({ code });
+      await app.ledger.addStarterLabels(v, { locale: "pt-BR" });
+      const kept = await app.ledger.saveLabel(v, {
+        name: "Destino sintético",
+        type: "category",
+        icon: "shopping",
+        parentId: null,
+      });
+      const gone = await app.ledger.saveLabel(v, {
+        name: "Origem sintética",
+        type: "category",
+        icon: "shopping",
+        parentId: null,
+      });
+      const tag = await app.ledger.saveLabel(v, {
+        name: "Etiqueta sintética",
+        type: "tag",
+        parentId: null,
+      });
+      await refused(
+        app.ledger.saveLabel(v, {
+          name: "destino sintético",
+          type: "category",
+          icon: "shopping",
+          parentId: null,
+        }),
+        "conflict",
+      );
+      const add = (overrides: Record<string, unknown>) =>
+        app.ledger.create(v, {
+          requestId: randomUUID(),
+          details: entry(account.id, { date: "2026-10-20", ...overrides }),
+        });
+      const byCategory = await add({ categoryId: gone.id, tagIds: [tag.id] });
+      const byPart = await add({
+        amount: "30.00",
+        splits: [
+          { categoryId: gone.id, amount: "10.00", note: "" },
+          { categoryId: kept.id, amount: "20.00", note: "" },
+        ],
+      });
+      const untouched = await add({ description: "Padaria sintética" });
+      const rule = await app.ledger.saveRule(v, {
+        name: "Regra sintética",
+        matchField: "description",
+        matchType: "contains",
+        matchValue: "padaria",
+        accountId: null,
+        setCategoryId: gone.id,
+        addTagIds: [tag.id],
+        renameTo: null,
+        active: true,
+        priority: 1,
+      });
+      await app.ledger.applyRuleToHistory(v, rule.id);
+      const removal = await app.ledger.removeLabel(v, gone.id, {
+        version: gone.version,
+        replacementId: kept.id,
+      });
+      expect(removal.affected).toBe(3);
+      const tagRemoval = await app.ledger.removeLabel(v, tag.id, {
+        version: tag.version,
+      });
+      expect(tagRemoval.affected).toBe(2);
+      await refused(
+        app.ledger.removeLabel(v, gone.id, { version: 1 }),
+        "notFound",
+      );
+      await app.ledger.removeRule(v, rule.id);
+      const current = async (id: string) => app.ledger.get(v, id);
+      const batchId = randomUUID();
+      const selection = await Promise.all(
+        [byCategory, byPart, untouched].map(async ({ id }) => ({
+          id,
+          version: (await current(id)).version,
+        })),
+      );
+      const batch = {
+        requestId: batchId,
+        items: selection,
+        change: { payee: "Lote sintético" },
+      };
+      await app.ledger.batchApply(v, batch);
+      await app.ledger.batchApply(v, batch);
+      await refused(
+        app.ledger.batchApply(v, { ...batch, requestId: randomUUID() }),
+        "conflict",
+      );
+      await app.ledger.batchUndo(v, batchId);
+      await refused(app.ledger.batchUndo(v, batchId), "conflict");
+      await refused(app.ledger.batchUndo(v, "not-an-id"), "notFound");
+      // A repeated request answers the first entry, and a different one under it is refused.
+      const again = { requestId: randomUUID(), details: entry(account.id) };
+      const firstTry = await app.ledger.create(v, again);
+      // Storage never hands the answered requests to a reader, so the copy cannot replay these.
+      const direct = build();
+      expect((await direct.ledger.create(v, again)).id).toBe(firstTry.id);
+      await refused(
+        direct.ledger.create(v, {
+          ...again,
+          details: entry(account.id, { amount: "1.00" }),
+        }),
+        "conflict",
+      );
+      await refused(
+        app.ledger.update(v, firstTry.id, {
+          version: 99,
+          details: entry(account.id),
+        }),
+        "conflict",
+      );
+      for (const id of ["not-an-id", randomUUID()])
+        await refused(app.ledger.remove(v, id, { version: 1 }), "notFound");
+      // The invoice counts its own payments, and only those.
+      const pay = (amount: string, cycle: string) =>
+        app.ledger.createCardPayment(
+          v,
+          {
+            requestId: randomUUID(),
+            details: entry(account.id, { amount, date: "2026-11-20" }),
+          },
+          { cardId: card.id, cycle, invoiceTotal: "100.00" },
+        );
+      await pay("60.00", "2026-11");
+      await pay("100.00", "2026-12");
+      await refused(pay("40.01", "2026-11"), "invalid");
+      await pay("40.00", "2026-11");
+      // Conferring an account keeps to its period and to both ends of a transfer.
+      await app.ledger.create(v, {
+        requestId: randomUUID(),
+        details: entry(account.id, {
+          kind: "transfer",
+          amount: "7.00",
+          destinationAccountId: other.id,
+          date: "2026-11-30",
+          destinationDate: "2026-12-02",
+        }),
+      });
+      await app.balances.setReference(v, other.id, {
+        version: null,
+        date: "2026-11-30",
+        amount: "0.00",
+        note: "",
+      });
+      const opened = await app.reconciliations.start(v, {
+        requestId: randomUUID(),
+        accountId: other.id,
+        from: "2026-12-01",
+        to: "2026-12-31",
+        statementBalance: "10.00",
+      });
+      const difference = await app.reconciliations.get(v, opened.id);
+      expect(difference.movements).toHaveLength(1);
+      await app.reconciliations.adjust(v, opened.id, {
+        version: opened.version,
+        justification: "Ajuste sintético",
+      });
+      const ready = await app.reconciliations.get(v, opened.id);
+      const closed = await app.reconciliations.close(v, opened.id, {
+        version: ready.version,
+      });
+      expect(closed.entryIds).toHaveLength(2);
+      const reopened = await app.reconciliations.get(v, opened.id);
+      await app.reconciliations.reopen(v, opened.id, {
+        version: reopened.version,
+      });
+      for (const signature of ["1", "2"])
+        await app.review.dismiss(v, {
+          key: "duplicate:synthetic",
+          signature,
+        });
+      const attachment = await app.attachments.upload(v, untouched.id, {
+        name: "recibo.pdf",
+        type: "application/pdf",
+        bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]),
+      });
+      await app.attachments.remove(v, attachment.id);
+      const statement = {
+        requestId: randomUUID(),
+        format: "csv",
+        fileName: "fatura.csv",
+        target: { type: "card", id: card.id, cycle: "2026-11" },
+        content: "Data;Descricao;Valor\n01/11/2026;Compra importada;-9,90\n",
+        options: {
+          hasHeader: true,
+          dateFormat: "dd/mm/yyyy",
+          decimalSeparator: ",",
+          mapping: { date: 0, description: 1, amount: 2 },
+        },
+      };
+      await app.imports.commit(v, statement);
+      await app.imports.commit(v, statement);
       expect(failures).toEqual([]);
+      expect(partial).toBeGreaterThan(40);
+    });
+
+    it("sends the screen the same changes whether a command loads the whole ledger or its part", async () => {
+      const whole: Wrap = (repo) =>
+        new Proxy(repo, {
+          get(target, property) {
+            const original: unknown = Reflect.get(target, property, target);
+            if (typeof original !== "function") return original;
+            if (property !== "changeLedger") return original.bind(target);
+            return (
+              context: AccessContext,
+              change: unknown,
+              options?: { needs?: object },
+            ) =>
+              original.call(target, context, change, {
+                ...options,
+                needs: undefined,
+              });
+          },
+        });
+      const scenario = async (app: ReturnType<typeof build>) => {
+        const v = workspace.start().token;
+        const { tenantId, actorId } = await workspace.authorize(
+          v,
+          "accounts:read",
+        );
+        await admin.query(
+          "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+          [tenantId, actorId],
+        );
+        const sent: string[][] = [];
+        // What privateHttp answers with a write: each changed entity, its version and its body.
+        const step = async <T>(operation: () => Promise<T>) => {
+          const { result, committed } = await captureCommits(operation);
+          const { changes } = await app.sync.written(v, {
+            cursor: committed.cursor!,
+            changes: committed.changes,
+          });
+          sent.push([
+            String(committed.changes.length),
+            ...changes
+              .map((change) =>
+                JSON.stringify(change).replace(
+                  /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu,
+                  "id",
+                ),
+              )
+              .sort(),
+          ]);
+          return result;
+        };
+        const account = await app.accounts.create(v, details, randomUUID());
+        const other = await app.accounts.create(v, details, randomUUID());
+        const label = (name: string) =>
+          step(() =>
+            app.ledger.saveLabel(v, {
+              name,
+              type: "category",
+              icon: "shopping",
+              parentId: null,
+            }),
+          );
+        const from = await label("Origem"),
+          to = await label("Destino");
+        const add = (overrides: Record<string, unknown>) =>
+          step(() =>
+            app.ledger.create(v, {
+              requestId: randomUUID(),
+              details: entry(account.id, overrides),
+            }),
+          );
+        await add({ description: "Fica como está" });
+        const one = await add({ amount: "10.00", categoryId: from.id });
+        const two = await add({ amount: "20.00", categoryId: from.id });
+        const out = await add({ amount: "50.00" });
+        const inn = await add({
+          kind: "income",
+          amount: "50.00",
+          accountId: other.id,
+        });
+        const edited = await step(() =>
+          app.ledger.update(v, one.id, {
+            version: one.version,
+            details: entry(account.id, {
+              amount: "11.00",
+              categoryId: from.id,
+            }),
+          }),
+        );
+        await step(() =>
+          app.ledger.removeLabel(v, from.id, {
+            version: from.version,
+            replacementId: to.id,
+          }),
+        );
+        const batchId = randomUUID();
+        await step(() =>
+          app.ledger.batchApply(v, {
+            requestId: batchId,
+            items: [
+              { id: one.id, version: edited.version + 1 },
+              { id: two.id, version: two.version + 1 },
+            ],
+            change: { payee: "Lote" },
+          }),
+        );
+        await step(() => app.ledger.batchUndo(v, batchId));
+        const linked = await step(() =>
+          app.ledger.linkTransfer(v, {
+            outflowId: out.id,
+            inflowId: inn.id,
+            outflowVersion: out.version,
+            inflowVersion: inn.version,
+          }),
+        );
+        await step(() => app.ledger.unlinkTransfer(v, linked.id));
+        const last = await app.ledger.get(v, two.id);
+        await step(() =>
+          app.ledger.remove(v, two.id, { version: last.version }),
+        );
+        const summary = await app.ledger.query(v, {});
+        return { sent, totals: summary.totals };
+      };
+      const partial = await scenario(build());
+      const full = await scenario(build(pool, whole));
+      expect(partial).toEqual(full);
+      expect(partial.totals).toBeDefined();
+      expect(partial.sent.every((changes) => changes.length > 1)).toBe(true);
+    });
+
+    it("fails, writing nothing, when a command reads what it did not declare", async () => {
+      const app = build();
+      const account = await app.accounts.create(s, details, randomUUID());
+      const created = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id),
+      });
+      const write = await workspace.authorize(s, "ledger:write");
+      const read = await workspace.authorize(s, "ledger:read");
+      const before = await app.ledgerRepo.readLedger(read);
+      const attempts: ((state: LedgerState) => unknown)[] = [
+        (state) => state.labels,
+        (state) => state.entries.length,
+        (state) => state.entries.map((item) => item.id),
+        (state) => [...state.entries],
+        (state) => state.entries[0],
+        (state) => state.entries.filter((item) => item.amount === "1.00"),
+        (state) => state.entries.some((item) => item.payee === ""),
+        (state) => (state.imports = []),
+      ];
+      for (const attempt of attempts)
+        await expect(
+          app.ledgerRepo.changeLedger(
+            write,
+            (state) => {
+              state.entries.find((item) => item.id === created.id)!.notes =
+                "não pode ficar";
+              return attempt(state);
+            },
+            { needs: { entries: { ids: [created.id] } } },
+          ),
+        ).rejects.toThrow("Persistence unavailable");
+      expect(await app.ledgerRepo.readLedger(read)).toEqual(before);
+    });
+
+    it("counts every live entry for the limit, opening none of them", async () => {
+      const app = build();
+      const full = workspace.start().token;
+      const { tenantId, actorId } = await workspace.authorize(
+        full,
+        "accounts:read",
+      );
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [tenantId, actorId],
+      );
+      const account = await app.accounts.create(full, details, randomUUID());
+      const fill = (count: number, extra: object) =>
+        admin.query(
+          "INSERT INTO vintilha.ledger_entries(tenant_id, id, version, data, secret, account_id) SELECT $1, gen_random_uuid(), 1, $2::jsonb, 'cannot be opened', $3 FROM generate_series(1, $4)",
+          [
+            tenantId,
+            JSON.stringify({
+              accountId: account.id,
+              date: "2026-01-01",
+              ...extra,
+            }),
+            account.id,
+            count,
+          ],
+        );
+      await fill(entryCapacity - 1, {});
+      await fill(5, { deletedAt: "2026-01-02T00:00:00Z" });
+      const create = () =>
+        app.ledger.create(full, {
+          requestId: randomUUID(),
+          details: entry(account.id),
+        });
+      const last = await create();
+      await expect(create()).rejects.toMatchObject({ code: "capacity" });
+      await app.ledger.remove(full, last.id, { version: last.version });
+      await create();
+    });
+
+    it("keeps an invoice from being paid twice by requests at the same time", async () => {
+      const parallel = new Pool({ connectionString: webUrl, max: 4 });
+      pools.push(parallel);
+      const app = build(parallel);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const pay = () =>
+        app.ledger.createCardPayment(
+          s,
+          {
+            requestId: randomUUID(),
+            details: entry(account.id, { amount: "60.00" }),
+          },
+          { cardId: account.id, cycle: "2031-01", invoiceTotal: "100.00" },
+        );
+      const results = await Promise.allSettled([pay(), pay(), pay()]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    });
+
+    it("loads nothing of another tenant, whatever a command declares", async () => {
+      const app = build();
+      const account = await app.accounts.create(s, details, randomUUID());
+      const mine = await app.ledger.create(s, {
+        requestId: randomUUID(),
+        details: entry(account.id),
+      });
+      const foreign = workspace.start().token;
+      const context = await workspace.authorize(foreign, "ledger:write");
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id, owner_user_id) VALUES ($1, $2)",
+        [context.tenantId, context.actorId],
+      );
+      await expect(
+        app.ledger.update(foreign, mine.id, {
+          version: mine.version,
+          details: entry(account.id),
+        }),
+      ).rejects.toMatchObject({ code: "notFound" });
+      await expect(
+        app.ledger.remove(foreign, mine.id, { version: mine.version }),
+      ).rejects.toMatchObject({ code: "notFound" });
+      expect((await app.ledger.get(s, mine.id)).version).toBe(mine.version);
     });
 
     it("rebuilds from the synced collections exactly the state every read model receives on the server", async () => {

@@ -62,6 +62,7 @@ type Command<State, Input, Result> = (
 
 - Comando que envolve vários módulos (pagar fatura, liquidar acerto) recebe todas as coleções em um rascunho. A orquestração não fica na casca.
 - Em falha, o comando lança o código compartilhado e nada é gravado. O servidor traduz para HTTP.
+- No servidor, um comando de lançamentos pode declarar em `transactions/commands/needs.ts` o que lê. O adaptador abre só isso, e ler algo não declarado lança `UndeclaredRead` e desfaz a transação: nunca há lista parcial calada. Quem muda o que um comando lê muda a declaração. Sem declaração, o comando recebe o módulo inteiro. Detalhes em [módulos persistentes](modulos-persistentes.md#carga-parcial-na-escrita).
 - A web não executa comandos: confirma no servidor e aplica a resposta.
 - Modelo de leitura é função pura de estado, parâmetros, data e câmbio. Devolve `null` para valor ausente; D-37 é só apresentação.
 

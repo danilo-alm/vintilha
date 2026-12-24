@@ -1,4 +1,8 @@
 import {
+  addAttachmentNeeds,
+  removeAttachmentNeeds,
+} from "@/modules/transactions/commands/needs";
+import {
   ApplicationFailure,
   type AccessContext,
   type IdentityAccess,
@@ -81,19 +85,22 @@ export class Attachments {
     const objectKey = `tenants/${context.tenantId}/attachments/${id}`;
     const sealed = await this.cipher.seal(context, id, file.bytes);
     await storage.put(objectKey, sealed, "application/octet-stream");
-    return this.ledger.changeLedger(context, (state) =>
-      addAttachment(
-        state,
-        {
-          id,
-          entryId,
-          fileName: name,
-          contentType: file.type,
-          size: file.bytes.byteLength,
-          objectKey,
-        },
-        { now: this.runtime.now() },
-      ),
+    return this.ledger.changeLedger(
+      context,
+      (state) =>
+        addAttachment(
+          state,
+          {
+            id,
+            entryId,
+            fileName: name,
+            contentType: file.type,
+            size: file.bytes.byteLength,
+            objectKey,
+          },
+          { now: this.runtime.now() },
+        ),
+      { needs: addAttachmentNeeds({ entryId }) },
     );
   }
   async download(session: string | undefined, id: string) {
@@ -111,8 +118,10 @@ export class Attachments {
   async remove(session: string | undefined, id: string) {
     const storage = this.available();
     const context = await this.access.authorize(session, "ledger:write");
-    const removed = await this.ledger.changeLedger(context, (state) =>
-      removeAttachment(state, { id }),
+    const removed = await this.ledger.changeLedger(
+      context,
+      (state) => removeAttachment(state, { id }),
+      { needs: removeAttachmentNeeds() },
     );
     // The record is already gone; a failed cleanup leaves only an unreachable sealed object.
     await storage.delete(removed.objectKey).catch(() => undefined);

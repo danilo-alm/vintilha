@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { sql, type SQL } from "drizzle-orm";
 import type {
   AccessContext,
@@ -40,7 +41,11 @@ export interface RowFilter {
   removed?: boolean;
   /** Only rows whose readable field has this value. */
   where?: { field: string; value: string };
+  /** Condition over the table's readable columns, written by an adapter. */
+  matching?: SQL;
 }
+/** What a change loads of each collection; one left out is neither read nor written. */
+export type LoadPlan<S> = { [K in keyof S]?: "all" | RowFilter };
 /** Tombstones a change may bring back, by collection. */
 export type RemovedFilter<S> = {
   [K in keyof S]?: Pick<RowFilter, "ids" | "where">;
@@ -140,6 +145,7 @@ export async function loadRows(
     filters.push(
       sql`data->>${options.where.field}::text = ${options.where.value}`,
     );
+  if (options?.matching) filters.push(sql`(${options.matching})`);
   if (options?.ids)
     filters.push(
       options.ids.length
@@ -252,6 +258,29 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
           : await loadRows(tx, cipher, context, spec, options);
     return state as unknown as S;
   }
+  private async loadPlanned(
+    tx: Tx,
+    cipher: EncryptionService,
+    context: AccessContext,
+    plan: LoadPlan<S>,
+  ): Promise<S> {
+    const state: Partial<Record<keyof S, Versioned[]>> = {};
+    for (const [key, spec] of Object.entries(this.spec) as [
+      keyof S,
+      CollectionSpec,
+    ][]) {
+      const wanted = plan[key];
+      if (wanted)
+        state[key] = await loadRows(
+          tx,
+          cipher,
+          context,
+          spec,
+          wanted === "all" ? undefined : wanted,
+        );
+    }
+    return state as S;
+  }
   async read(context: AccessContext, options?: ReadOptions): Promise<S> {
     return this.database.run(context, this.capabilities.read, (tx) =>
       this.load(tx, this.cipher(tx, context), context, options, false),
@@ -272,28 +301,34 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
   }
   async change<T>(
     context: AccessContext,
-    change: (state: S, removed: Partial<S>) => T,
+    change: (state: S, removed: Partial<S>, tx: Tx) => T | Promise<T>,
     removed?: RemovedFilter<S>,
+    plan?: LoadPlan<S>,
   ): Promise<T> {
     return this.database.run(context, this.capabilities.write, (tx) =>
-      this.changeIn(tx, context, change, removed),
+      this.changeIn(tx, context, change, removed, plan),
     );
   }
   /**
    * Adapter composition only: caller authorizes all capabilities on this same transaction.
    * `removed` also hands `change` those tombstones; one it puts back in the state is revived.
+   * With a `plan`, `change` receives only the planned collections and rows. Rows it did not
+   * receive stay as they are: only what was loaded can be updated or removed.
    */
   async changeIn<T>(
     tx: Tx,
     context: AccessContext,
-    change: (state: S, removed: Partial<S>) => T | Promise<T>,
+    change: (state: S, removed: Partial<S>, tx: Tx) => T | Promise<T>,
     removed: RemovedFilter<S> = {},
+    plan?: LoadPlan<S>,
   ): Promise<T> {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${context.tenantId}:${this.lock}`}, 0))`,
     );
     const cipher = this.cipher(tx, context);
-    const state = await this.load(tx, cipher, context, undefined, true);
+    const state = plan
+      ? await this.loadPlanned(tx, cipher, context, plan)
+      : await this.load(tx, cipher, context, undefined, true);
     const next = structuredClone(state);
     const tombstones: Partial<Record<keyof S, Versioned[]>> = {};
     for (const [key, filter] of Object.entries(removed) as [
@@ -307,11 +342,13 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
     const result = await change(
       next,
       structuredClone(tombstones) as Partial<S>,
+      tx,
     );
     for (const [key, spec] of Object.entries(this.spec) as [
       keyof S & string,
       CollectionSpec,
     ][]) {
+      if (plan && !plan[key]) continue;
       const collection = syncCollectionOf(spec.table);
       const before = new Map(
         (state[key] as Versioned[]).map((item) => [item.id, item]),
@@ -385,7 +422,9 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
         if (
           previous &&
           !revived &&
-          fingerprint(previous) === fingerprint(item)
+          // Most rows are untouched, and comparing them as they are is far cheaper.
+          (isDeepStrictEqual(previous, item) ||
+            fingerprint(previous) === fingerprint(item))
         ) {
           item.version = previous.version;
           continue;

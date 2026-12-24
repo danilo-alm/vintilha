@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import type { CommandContext } from "@/modules/sync/contracts/command";
-import { entryCapacity } from "@/modules/transactions/commands/ledger";
+import { checkEntryRoom } from "@/modules/transactions/commands/ledger";
 import {
   presentEntry,
   type Entry,
@@ -76,8 +76,7 @@ export function adjustReconciliation(
 ) {
   const item = open(state, input.id, input.version);
   if (item.status !== "open") throw new ApplicationFailure("conflict");
-  if (state.entries.length >= entryCapacity)
-    throw new ApplicationFailure("capacity");
+  checkEntryRoom(state);
   const recordedAt = context.now;
   const details: EntryDetails = {
     kind: "adjustment",
@@ -142,8 +141,10 @@ export function reopenReconciliation(
   input: { id: string; version: number },
 ) {
   const item = open(state, input.id, input.version);
-  for (const entry of state.entries)
-    if (entry.reconciliationId === input.id) entry.reconciliationId = null;
+  const conferred = state.entries.filter(
+    (entry) => entry.reconciliationId === input.id,
+  );
+  for (const entry of conferred) entry.reconciliationId = null;
   item.status = "open";
   item.closedAt = null;
   item.entryIds = [];

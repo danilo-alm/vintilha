@@ -209,6 +209,8 @@ export interface LedgerState {
   rates: FxRate[];
   dismissals: Dismissal[];
   attachments: Attachment[];
+  /** Entries held, when storage loaded only some of them; absent when `entries` has them all. */
+  entryCount?: () => number;
 }
 /** A removed entry as its tombstone keeps it, with the attachments that left together with it. */
 export interface RemovedEntry {

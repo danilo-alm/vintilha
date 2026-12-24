@@ -23,6 +23,7 @@ import type {
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
 import { Money } from "@/modules/transactions/domain/ledger";
+import type { LedgerNeeds } from "@/modules/transactions/commands/needs";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 
 import type { SharingState } from "../commands/sharing";
@@ -39,6 +40,7 @@ export interface SharingRepository {
     context: AccessContext,
     ledgerContext: AccessContext,
     change: (state: SharingState, ledger: LedgerState) => T,
+    needs?: LedgerNeeds,
   ): Promise<T>;
 }
 /** Splits recorded in the user's own space. Nobody else gets access to anything (RF-13, D-29). */
@@ -117,6 +119,7 @@ export class Sharing {
           },
           movement.clock,
         ),
+      movement.needs,
     );
   }
   async remove(session: string | undefined, id: string) {

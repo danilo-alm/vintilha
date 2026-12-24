@@ -21,6 +21,7 @@ import {
   storeSharing,
   type StoredSharing,
 } from "@/modules/sharing/domain/sharing";
+import type { LedgerNeeds } from "@/modules/transactions/commands/needs";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import { PostgresLedger } from "./ledger";
 import { PostgresStateStore } from "./state-store";
@@ -77,18 +78,24 @@ export class PostgresSharing implements SharingRepository {
     context: AccessContext,
     ledgerContext: AccessContext,
     change: (state: SharingState, ledger: LedgerState) => T,
+    needs?: LedgerNeeds,
   ) {
     return this.database.run(
       context,
       "sharing:write",
       (tx) =>
         this.store.changeIn(tx, context, (rows) =>
-          this.ledger.changeLedgerIn(tx, ledgerContext, (ledger) => {
-            const state = this.state(rows);
-            const result = change(state, ledger);
-            this.publish(rows, state);
-            return result;
-          }),
+          this.ledger.changeLedgerIn(
+            tx,
+            ledgerContext,
+            (ledger) => {
+              const state = this.state(rows);
+              const result = change(state, ledger);
+              this.publish(rows, state);
+              return result;
+            },
+            needs,
+          ),
         ),
       [{ context: ledgerContext, capability: "ledger:write" }],
     );
