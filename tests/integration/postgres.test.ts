@@ -118,6 +118,7 @@ import { RedisLimitStore } from "@/adapters/limits/stores";
 import { Registration } from "@/modules/access/application/registration";
 import { MarketData } from "@/modules/market-data/application/market-data";
 import { Cards } from "@/modules/cards/application/cards";
+import { payOccurrence } from "@/modules/planning/commands/pay-occurrence";
 import { Planning } from "@/modules/planning/application/planning";
 import { Investments } from "@/modules/investments/application/investments";
 import type { AccountDetails } from "@/modules/accounts/domain/account";
@@ -1312,9 +1313,8 @@ describe("encrypted state store for cards, planning and investments", () => {
       workspace,
       new PostgresCards(database, enc),
       ledgerRepo,
-      ledger,
       accountRepo,
-      { id: randomUUID, today: () => "2026-11-12" },
+      { id: randomUUID, today: () => "2026-11-12", now: clock },
     );
     return {
       accounts: new Accounts(workspace, accountRepo),
@@ -1327,7 +1327,7 @@ describe("encrypted state store for cards, planning and investments", () => {
         accountRepo,
         cards,
         balances,
-        { id: randomUUID, today: () => "2026-11-12" },
+        { id: randomUUID, today: () => "2026-11-12", now: clock },
       ),
       investments: new Investments(
         workspace,
@@ -1557,9 +1557,8 @@ describe("tenant data keys for financial values", () => {
         workspace,
         new PostgresCards(database, tenantKeys),
         ledgerRepo,
-        ledger,
         accountRepo,
-        { id: randomUUID, today: () => "2026-11-12" },
+        { id: randomUUID, today: () => "2026-11-12", now: clock },
       ),
     };
   };
@@ -2613,6 +2612,41 @@ describe("operational provisioning failure reasons", () => {
 });
 
 type Wrap = <R extends object>(repo: R) => R;
+/** A card whose invoices, from 2026-11 on, owe `total` split in equal installments. */
+async function cardOwing(
+  app: { cards: Cards },
+  session: string,
+  total: string,
+  installments: number,
+) {
+  const card = await app.cards.create(session, {
+    nickname: "Cartão com fatura",
+    institutionId: null,
+    last4: null,
+    product: "",
+    closingDay: 10,
+    dueDay: 20,
+    creditLimit: null,
+    payAccountId: null,
+    currency: "BRL",
+  });
+  await app.cards.addCharge(session, card.id, {
+    requestId: randomUUID(),
+    details: {
+      kind: "purchase",
+      date: "2026-11-01",
+      description: "Compra faturada",
+      merchant: "",
+      amount: total,
+      installments,
+      installmentNumber: null,
+      firstCycle: "2026-11",
+      categoryId: null,
+      refundOf: null,
+    },
+  });
+  return card;
+}
 describe("pending modules on real PostgreSQL", () => {
   const g = workspace.start().token,
     h = workspace.start().token;
@@ -2664,17 +2698,11 @@ describe("pending modules on real PostgreSQL", () => {
     );
     const today = () => "2026-11-12";
     const cardRepo = wrap(new PostgresCards(database, enc));
-    const cards = new Cards(
-      workspace,
-      cardRepo,
-      ledgerRepo,
-      ledger,
-      accountRepo,
-      {
-        id: nextEntityId,
-        today,
-      },
-    );
+    const cards = new Cards(workspace, cardRepo, ledgerRepo, accountRepo, {
+      id: nextEntityId,
+      today,
+      now: clock,
+    });
     const investmentRepo = wrap(new PostgresInvestments(database, enc));
     const investments = new Investments(
       workspace,
@@ -2693,15 +2721,14 @@ describe("pending modules on real PostgreSQL", () => {
       accountRepo,
       cards,
       balances,
-      { id: nextEntityId, today },
-      ledger,
+      { id: nextEntityId, today, now: clock },
     );
     const imports = new Imports(
       workspace,
       ledgerRepo,
       balanceRepo,
       accountRepo,
-      cards,
+      cardRepo,
       investments,
       runtime,
     );
@@ -5671,19 +5698,57 @@ describe("pending modules on real PostgreSQL", () => {
       for (const id of ["not-an-id", randomUUID()])
         await refused(app.ledger.remove(v, id, { version: 1 }), "notFound");
       // The invoice counts its own payments, and only those.
-      const pay = (amount: string, cycle: string) =>
-        app.ledger.createCardPayment(
-          v,
-          {
-            requestId: randomUUID(),
-            details: entry(account.id, { amount, date: "2026-11-20" }),
-          },
-          { cardId: card.id, cycle, invoiceTotal: "100.00" },
-        );
+      const invoiced = await cardOwing(app, v, "200.00", 2);
+      const pay = (
+        amount: string,
+        cycle: string,
+        requestId: string = randomUUID(),
+      ) =>
+        app.cards.pay(v, invoiced.id, {
+          requestId,
+          cycle,
+          accountId: account.id,
+          date: "2026-11-20",
+          amount,
+        });
       await pay("60.00", "2026-11");
       await pay("100.00", "2026-12");
       await refused(pay("40.01", "2026-11"), "invalid");
-      await pay("40.00", "2026-11");
+      const settling = randomUUID();
+      const settled = await pay("40.00", "2026-11", settling);
+      expect(
+        (
+          await direct.cards.pay(v, invoiced.id, {
+            requestId: settling,
+            cycle: "2026-11",
+            accountId: account.id,
+            date: "2026-11-20",
+            amount: "40.00",
+          })
+        ).id,
+      ).toBe(settled.id);
+      // An expected occurrence is paid once, and again only after its movement is removed.
+      const occurrence = {
+        requestId: randomUUID(),
+        date: "2026-10-05",
+        amount: "1499.99",
+      };
+      const rent = await app.planning.payOccurrence(
+        v,
+        recurrence.id,
+        occurrence,
+      );
+      expect(
+        (await direct.planning.payOccurrence(v, recurrence.id, occurrence)).id,
+      ).toBe(rent.id);
+      const repay = () =>
+        app.planning.payOccurrence(v, recurrence.id, {
+          requestId: randomUUID(),
+          date: "2026-10-05",
+        });
+      await refused(repay(), "conflict");
+      await app.ledger.remove(v, rent.id, { version: rent.version });
+      expect((await repay()).amount).toBe("1500.00");
       // Conferring an account keeps to its period and to both ends of a transfer.
       await app.ledger.create(v, {
         requestId: randomUUID(),
@@ -5960,17 +6025,72 @@ describe("pending modules on real PostgreSQL", () => {
       pools.push(parallel);
       const app = build(parallel);
       const account = await app.accounts.create(s, details, randomUUID());
+      const card = await cardOwing(app, s, "100.00", 1);
       const pay = () =>
-        app.ledger.createCardPayment(
-          s,
-          {
-            requestId: randomUUID(),
-            details: entry(account.id, { amount: "60.00" }),
-          },
-          { cardId: account.id, cycle: "2031-01", invoiceTotal: "100.00" },
-        );
+        app.cards.pay(s, card.id, {
+          requestId: randomUUID(),
+          cycle: "2026-11",
+          accountId: account.id,
+          date: "2026-11-12",
+          amount: "60.00",
+        });
       const results = await Promise.allSettled([pay(), pay(), pay()]);
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    });
+
+    it("pays an expected occurrence once, whole or not at all, and only in its own space", async () => {
+      const parallel = new Pool({ connectionString: webUrl, max: 4 });
+      pools.push(parallel);
+      const app = build(parallel);
+      const account = await app.accounts.create(s, details, randomUUID());
+      const recurrence = await app.planning.createRecurrence(s, {
+        name: "Conta disputada",
+        kind: "expense",
+        amount: "80.00",
+        amountType: "fixed",
+        unit: "month",
+        interval: 1,
+        startDate: "2026-11-05",
+        endDate: null,
+        accountId: account.id,
+        categoryId: null,
+        active: true,
+      });
+      const pay = (session = s) =>
+        app.planning.payOccurrence(session, recurrence.id, {
+          requestId: randomUUID(),
+          date: "2026-11-05",
+        });
+      const written = async () =>
+        (await app.ledger.query(s, { accountId: account.id })).entries.length;
+      const context = await workspace.authorize(s, "planning:write");
+      await expect(
+        app.repos.planningRepo.changeWithLedger(
+          context,
+          await workspace.authorize(s, "ledger:write"),
+          (state, ledger) => {
+            payOccurrence(
+              state,
+              ledger,
+              {
+                id: recurrence.id,
+                body: { requestId: randomUUID(), date: "2026-11-05" },
+                accounts: [account],
+                tenantId: context.tenantId,
+              },
+              { now: "2026-11-10T12:00:00.000Z", newId: randomUUID },
+            );
+            throw new ApplicationFailure("conflict");
+          },
+        ),
+      ).rejects.toMatchObject({ code: "conflict" });
+      expect(await written()).toBe(0);
+      const results = await Promise.allSettled([pay(), pay(), pay()]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(await written()).toBe(1);
+      const { links } = await app.planning.getRecurrence(s, recurrence.id);
+      expect(links).toHaveLength(1);
+      await expect(pay(h)).rejects.toMatchObject({ code: "notFound" });
     });
 
     it("loads nothing of another tenant, whatever a command declares", async () => {

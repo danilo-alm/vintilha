@@ -32,7 +32,7 @@ import {
   type IncomeDetails,
   type Quote,
 } from "@/modules/investments/domain/portfolio";
-import { MemoryState } from "./memory-state";
+import { MemoryState, memoryRepository } from "./memory-state";
 
 const asset: Asset = {
   id: "a1",
@@ -344,11 +344,14 @@ async function setup() {
   });
   const cards = new Cards(
     workspace,
-    { read: () => cardState.read(), change: (c, f) => cardState.change(c, f) },
+    memoryRepository(cardState, workspace),
     workspace,
-    ledger,
     workspace,
-    { id: randomUUID, today: () => "2026-11-10" },
+    {
+      id: randomUUID,
+      now: () => "2026-11-10T12:00:00.000Z",
+      today: () => "2026-11-10",
+    },
   );
   const balanceState = new MemoryState<BalancesState>({ references: [] });
   const repo: BalanceRepository = {

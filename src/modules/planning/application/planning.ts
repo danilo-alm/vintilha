@@ -7,12 +7,10 @@ import type { AccountRepository } from "@/modules/accounts/application/accounts"
 import type { Balances } from "@/modules/balances/application/balances";
 import type { Cards } from "@/modules/cards/application/cards";
 import type {
-  Ledger,
+  ChangesWithLedger,
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
-import { Money } from "@/modules/transactions/domain/ledger";
 import { type Adjustment } from "../domain/projection";
-import { seriesDates } from "../domain/recurrence";
 import {
   liveState,
   recurrenceInsightsView,
@@ -49,8 +47,11 @@ import {
   createRecurrence,
   createScenario,
   dismissSuggestion,
-  linkPaidOccurrence,
 } from "../commands/planning";
+import {
+  occurrenceLedgerNeeds,
+  payOccurrence,
+} from "../commands/pay-occurrence";
 import {
   budgetChangeSchema,
   budgetDetailsSchema,
@@ -69,7 +70,7 @@ import {
 import type { PlanningState } from "../domain/state";
 export type { Dismissal, PlanningState, Scenario } from "../domain/state";
 
-export interface PlanningRepository {
+export interface PlanningRepository extends ChangesWithLedger<PlanningState> {
   read(context: AccessContext): Promise<PlanningState>;
   change<T>(
     context: AccessContext,
@@ -79,6 +80,7 @@ export interface PlanningRepository {
 export interface PlanningRuntime {
   id(): string;
   today(): string;
+  now(): string;
 }
 
 export class Planning {
@@ -90,12 +92,10 @@ export class Planning {
     private readonly cards: Cards,
     private readonly balances: Balances,
     private readonly runtime: PlanningRuntime,
-    /** Creates the movement when an occurrence is marked as paid. */
-    private readonly ledgerService?: Pick<Ledger, "create">,
   ) {}
-  /** New ids for the shared commands. */
+  /** Clock and new ids for the shared commands. */
   private context() {
-    return { newId: () => this.runtime.id() };
+    return { now: this.runtime.now(), newId: () => this.runtime.id() };
   }
 
   /** Only the values and rows shown on the planning home; detail remains in each area. */
@@ -434,55 +434,26 @@ export class Planning {
   }
 
   // ---- marking an occurrence as paid ----
-  /**
-   * Creates the movement and links it in one step. The request id makes a retry safe: the ledger
-   * returns the same entry and the occurrence is linked once.
-   */
+  /** The movement and its link are written together, so a failure leaves neither. */
   async payOccurrence(session: string | undefined, id: string, input: unknown) {
-    if (!this.ledgerService) throw new ApplicationFailure("serviceUnavailable");
     const parsed = payOccurrenceSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    const body = parsed.data;
-    const state = await this.liveState(session);
-    const recurrence = state.recurrences.find((item) => item.id === id);
-    if (!recurrence) throw new ApplicationFailure("notFound");
-    if (seriesDates(recurrence, body.date, body.date).length !== 1)
-      throw new ApplicationFailure("invalid");
-    const linked = recurrence.links.find((link) => link.date === body.date);
-    if (linked) throw new ApplicationFailure("conflict");
-    const exception = recurrence.exceptions.find((e) => e.date === body.date);
-    const amount =
-      body.amount ??
-      (exception?.action === "override" ? exception.amount : recurrence.amount);
-    const accountId = body.accountId ?? recurrence.accountId;
-    const account = await this.accounts.find(
-      await this.access.authorize(session, "accounts:read"),
-      accountId,
-    );
-    if (!account) throw new ApplicationFailure("notFound");
-    const entry = await this.ledgerService.create(session, {
-      requestId: body.requestId,
-      details: {
-        kind: recurrence.kind,
-        amount: new Money(amount).toFixed(2),
-        currency: account.currency,
-        accountId,
-        destinationAccountId: null,
-        date: body.paidOn ?? body.date,
-        destinationDate: null,
-        description: recurrence.name,
-        payee: "",
-        notes: "",
-        categoryId: recurrence.categoryId,
-        tagIds: [],
-        status: "posted",
-      },
-    });
+    const occurrence = { id, body: parsed.data };
+    const accounts = await this.accountList(session);
     const context = await this.access.authorize(session, "planning:write");
-    await this.repository.change(context, (draft) =>
-      linkPaidOccurrence(draft, { id, date: body.date, entryId: entry.id }),
+    const ledgerContext = await this.access.authorize(session, "ledger:write");
+    return this.repository.changeWithLedger(
+      context,
+      ledgerContext,
+      (state, ledger) =>
+        payOccurrence(
+          state,
+          ledger,
+          { ...occurrence, accounts, tenantId: context.tenantId },
+          this.context(),
+        ),
+      (state) => occurrenceLedgerNeeds(state, occurrence),
     );
-    return entry;
   }
 
   // ---- subscriptions ----

@@ -84,7 +84,6 @@ export function financialServices(
     access,
     cardRepository,
     ledgerRepository,
-    ledger,
     accountRepository,
     runtime,
   );
@@ -105,14 +104,13 @@ export function financialServices(
     cards,
     balances,
     runtime,
-    ledger,
   );
   const imports = new Imports(
     access,
     ledgerRepository,
     balanceRepository,
     accountRepository,
-    cards,
+    cardRepository,
     investments,
     runtime,
   );

@@ -174,18 +174,6 @@ export function changeRecurrence(
 }
 
 /** Links the movement that paid an occurrence, replacing a previous link on that date. */
-export function linkPaidOccurrence(
-  state: PlanningState,
-  input: { id: string; date: string; entryId: string },
-) {
-  const target = state.recurrences.find((item) => item.id === input.id);
-  if (!target) throw new ApplicationFailure("notFound");
-  target.links = [
-    ...target.links.filter((link) => link.date !== input.date),
-    { date: input.date, entryId: input.entryId },
-  ];
-}
-
 export function dismissSuggestion(
   state: PlanningState,
   input: z.infer<typeof dismissSchema>,

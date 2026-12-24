@@ -52,6 +52,17 @@ export const insertEntryNeeds = (input: {
   entryRoom: true,
   entries: { request: input.requestId, payment: input.payment },
 });
+/** Paying an expected occurrence also asks whether the entry linked to it still exists. */
+export const payOccurrenceNeeds = (input: {
+  requestId: string;
+  linkedId: string | undefined;
+}): LedgerNeeds => {
+  const needs = insertEntryNeeds({ ...input, payment: null });
+  return {
+    ...needs,
+    entries: { ...needs.entries, ids: input.linkedId ? [input.linkedId] : [] },
+  };
+};
 export const updateEntryNeeds = (input: { id: string }): LedgerNeeds => ({
   whole: ["labels"],
   entries: { ids: [input.id] },

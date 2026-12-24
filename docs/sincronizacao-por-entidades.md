@@ -62,7 +62,9 @@ type Command<State, Input, Result> = (
 ) => Result;
 ```
 
-- Comando que envolve vários módulos (pagar fatura, liquidar acerto) recebe todas as coleções em um rascunho. A orquestração não fica na casca.
+- Comando que envolve vários módulos recebe todas as coleções em um rascunho. A orquestração não fica na casca: pagar fatura (`cards/commands/pay-invoice.ts`), pagar ocorrência (`planning/commands/pay-occurrence.ts`), importar fatura (`importCardStatement`) e liquidar acerto (`sharing/commands/sharing.ts`).
+- Quando ele grava em um módulo e nos lançamentos, o servidor usa `changeWithLedger`: uma transação só, com o lock do módulo antes do lock dos lançamentos. Falha em qualquer parte desfaz tudo.
+- Lançamento criado por outro módulo passa por `movementOf` (`transactions/commands/movement.ts`), que aplica o mesmo esquema e a mesma conferência de conta e moeda de um lançamento digitado.
 - Em falha, o comando lança o código compartilhado e nada é gravado. O servidor traduz para HTTP.
 - No servidor, um comando de lançamentos pode declarar em `transactions/commands/needs.ts` o que lê. O adaptador abre só isso, e ler algo não declarado lança `UndeclaredRead` e desfaz a transação: nunca há lista parcial calada. Quem muda o que um comando lê muda a declaração. Sem declaração, o comando recebe o módulo inteiro. Detalhes em [módulos persistentes](modulos-persistentes.md#carga-parcial-na-escrita).
 - A web não executa comandos: confirma no servidor e aplica a resposta.

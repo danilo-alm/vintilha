@@ -27,7 +27,7 @@ O filtro por período do ledger roda em SQL (`readLedger(contexto, {from, to})`)
 Toda escrita pega a trava da pessoa e do módulo. Depois disso, o que é aberto depende do comando:
 
 - **Com declaração** (`LedgerNeeds`, em `transactions/commands/needs.ts`): `PostgresLedger` traduz a declaração em SQL sobre colunas legíveis e abre só aquelas linhas. O comando recebe um estado protegido (`partial-state.ts`), em que ler coleção, campo ou tamanho não declarado dá erro e desfaz a transação. O limite de lançamentos vem de uma contagem no banco.
-- **Sem declaração**: o módulo inteiro. É o caso de restaurar lançamento, aplicar regra ao histórico, importar para conta, reprocessar importação, Open Finance, cartões, planejamento e investimentos.
+- **Sem declaração**: o módulo inteiro. É o caso de restaurar lançamento, aplicar regra ao histórico, importar extrato ou fatura, reprocessar importação, Open Finance, cartões, planejamento e investimentos.
 
 Linhas novas de uma coleção são gravadas em blocos de até 500. O teste "every command of a scenario across modules" compara cada comando com o mesmo comando sobre o estado inteiro: comando novo com declaração entra nele.
 
@@ -75,6 +75,7 @@ As marcadas com (D-35) foram confirmadas pelo dono. As demais são **provisória
 - (D-35) **Dia de fechamento:** compra até o dia de fechamento, inclusive, é sugerida para a fatura daquele mês; depois, para a seguinte. É apenas sugestão: o ciclo é escolhido e guardado explicitamente em cada lançamento. Meses curtos usam o último dia. O vencimento cai no mês do ciclo se o dia de vencimento for posterior ao de fechamento; caso contrário, no mês seguinte.
 - (D-35) **Estornos:** reduzem a fatura do ciclo em que o crédito é lançado, ficam ligados à compra (limite: o total ainda não estornado) e não alteram retroativamente o consumo da data original. Em orçamentos, herdam a categoria da compra.
 - **Pagamento de fatura:** é um lançamento de despesa marcado `cardPayment`; entra no saldo da conta e nos totais como saída de caixa classificada com as transferências, nunca como despesa de consumo. Pagamentos não podem exceder o total da fatura do ciclo.
+- **Pagar ocorrência prevista:** cria o lançamento e o vínculo juntos. Repetir a mesma requisição devolve o mesmo lançamento; outra requisição para a mesma data é conflito, até o lançamento ser removido.
 - **Limite do cartão:** exibido como estimativa local (faturas não pagas + parcelas futuras conhecidas), identificada e separada do limite informado pelo emissor.
 - (D-35) **Dias úteis:** fins de semana, feriados nacionais fixos, Carnaval, Sexta-feira Santa e Corpus Christi. Feriados estaduais/municipais não são considerados.
 - **Sugestão de recorrência:** pelo menos três lançamentos efetivados da mesma origem/conta, com intervalo de 26 a 35 dias e variação de valor até 10%.

@@ -6,10 +6,10 @@ import {
 } from "@/modules/access/application/access";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import type { BalanceRepository } from "@/modules/balances/application/balances";
-import type { Cards } from "@/modules/cards/application/cards";
+import type { CardsRepository } from "@/modules/cards/application/cards";
 import type { Investments } from "@/modules/investments/application/investments";
 import { type LedgerRepository } from "@/modules/transactions/application/ledger";
-import { Money, normalized } from "@/modules/transactions/domain/ledger";
+import { normalized } from "@/modules/transactions/domain/ledger";
 import {
   importBatches,
   importPreview,
@@ -19,9 +19,8 @@ import {
 import {
   classifyLines,
   commitStatement,
+  importCardStatement,
   maxLines,
-  presentBatch,
-  recordCardImport,
   recordOperationsImport,
   reprocessBatch,
 } from "../commands/imports";
@@ -33,12 +32,7 @@ import {
   target,
 } from "../contracts/validation";
 import { savedCsvOptions } from "../domain/csv-layout";
-import {
-  installmentOf,
-  linesFromCsv,
-  parseOfx,
-  type ParsedLine,
-} from "../domain/parsers";
+import { linesFromCsv, parseOfx, type ParsedLine } from "../domain/parsers";
 
 export interface ImportRuntime {
   id(): string;
@@ -51,7 +45,7 @@ export class Imports {
     private readonly ledger: LedgerRepository,
     private readonly balances: BalanceRepository,
     private readonly accounts: AccountRepository,
-    private readonly cards: Cards,
+    private readonly cards: CardsRepository,
     private readonly investments: Investments,
     private readonly runtime: ImportRuntime,
   ) {}
@@ -90,7 +84,11 @@ export class Imports {
     input: z.infer<typeof target>,
   ) {
     if (input.type === "card") {
-      await this.cards.get(session, input.id);
+      const { cards } = await this.cards.read(
+        await this.access.authorize(session, "cards:read"),
+      );
+      if (!cards.some((card) => card.id === input.id))
+        throw new ApplicationFailure("notFound");
       return { accountId: null, currency: "BRL" as const };
     }
     const context = await this.access.authorize(session, "accounts:read");
@@ -160,50 +158,18 @@ export class Imports {
     lines: readonly ParsedLine[],
     decide: ReadonlyMap<number, "import" | "skip">,
   ) {
-    const context = await this.access.authorize(session, "ledger:write");
     if (rest.target.type !== "card") throw new ApplicationFailure("invalid");
     const { id: cardId, cycle } = rest.target;
-    const readContext = await this.access.authorize(session, "ledger:read");
-    const previous = await this.ledger.readLedger(readContext, undefined, [
-      "imports",
-    ]);
-    const done = previous.imports.find((batch) => batch.id === requestId);
-    if (done) return presentBatch(done);
-    const rows = classifyLines(lines, cardId, previous, null, null);
-    const accepted = rows.filter(
-      (line) => line.state === "new" && decide.get(line.line) !== "skip",
-    );
-    // Charges carry their fingerprint, so repeating this step cannot duplicate a line.
-    const created = await this.cards.importCharges(
-      session,
-      cardId,
-      accepted.map((line) => {
-        const value = new Money(line.amount!);
-        const plan = installmentOf(line.description);
-        return {
-          externalId: line.fingerprint!,
-          date: line.date!,
-          description: line.description,
-          merchant: line.payee,
-          amount: value.abs().toFixed(2),
-          // Lines are normalized so money out is negative. Statements that list purchases as
-          // positive values use `invertSign`, which the import screen turns on for cards.
-          credit: !value.isNegative(),
-          cycle,
-          installments: plan?.of ?? 1,
-          installmentNumber: plan?.number ?? null,
-        };
-      }),
-    );
-    return this.ledger.changeLedger(
-      context,
-      (state) =>
-        recordCardImport(
-          state,
-          { requestId, cardId, cycle, source: rest, rows, created },
+    return this.cards.changeWithLedger(
+      await this.access.authorize(session, "cards:write"),
+      await this.access.authorize(session, "ledger:write"),
+      (cards, ledger) =>
+        importCardStatement(
+          cards,
+          ledger,
+          { requestId, cardId, cycle, source: rest, lines, decide },
           this.context(),
         ),
-      { needs: recordImportNeeds({ requestId }) },
     );
   }
   /** Corrected lines enter the same batch; lines already imported are never touched. */

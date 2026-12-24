@@ -49,6 +49,7 @@ import {
   updateEntry,
 } from "../commands/ledger";
 
+import { checkEntryAccounts } from "../commands/movement";
 import {
   applyBatchNeeds,
   insertEntryNeeds,
@@ -92,6 +93,16 @@ export interface LedgerRepository {
       /** What the command reads, so storage opens only that. Absent: the whole ledger. */
       needs?: LedgerNeeds;
     },
+  ): Promise<T>;
+}
+/** A module whose commands also write movements: both commit or roll back together. */
+export interface ChangesWithLedger<S> {
+  changeWithLedger<T>(
+    context: AccessContext,
+    ledgerContext: AccessContext,
+    change: (state: S, ledger: LedgerState) => T,
+    /** What the command reads in the ledger, known from the module's state. Absent: all of it. */
+    needs?: LedgerNeeds | ((state: S) => LedgerNeeds),
   ): Promise<T>;
 }
 export interface LedgerRuntime {
@@ -146,18 +157,7 @@ export class Ledger {
     details: EntryDetails,
   ) {
     const context = await this.access.authorize(session, "accounts:read");
-    for (const id of [details.accountId, details.destinationAccountId].filter(
-      Boolean,
-    ) as string[]) {
-      const account = await this.accounts.find(context, id);
-      if (!account) throw new ApplicationFailure("notFound");
-      const expected =
-        id === details.destinationAccountId
-          ? (details.destinationCurrency ?? details.currency)
-          : details.currency;
-      if (account.currency !== expected)
-        throw new ApplicationFailure("invalid");
-    }
+    checkEntryAccounts(await this.accounts.list(context), details);
   }
   async inspectConnected(
     session: string | undefined,
@@ -229,22 +229,7 @@ export class Ledger {
     );
   }
   async create(session: string | undefined, input: unknown) {
-    return this.insert(session, input, null);
-  }
-  /** Used by the cards module only; the public schema never accepts `cardPayment`. */
-  async createCardPayment(
-    session: string | undefined,
-    input: unknown,
-    payment: { cardId: string; cycle: string; invoiceTotal: string },
-  ) {
-    return this.insert(session, input, payment);
-  }
-  private async insert(
-    session: string | undefined,
-    input: unknown,
-    payment: { cardId: string; cycle: string; invoiceTotal: string } | null,
-  ) {
-    const prepared = await this.prepareInsert(session, input, payment);
+    const prepared = await this.prepareInsert(session, input);
     return this.repository.changeLedger(prepared.context, prepared.apply, {
       needs: prepared.needs,
     });
@@ -254,47 +239,26 @@ export class Ledger {
     const parsed = createSchema.safeParse(input);
     if (!parsed.success || parsed.data.details.kind !== "reimbursement")
       throw new ApplicationFailure("invalid");
-    return this.prepareInsert(session, input, null);
+    return this.prepareInsert(session, input);
   }
-  private async prepareInsert(
-    session: string | undefined,
-    input: unknown,
-    payment: { cardId: string; cycle: string; invoiceTotal: string } | null,
-  ) {
+  private async prepareInsert(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "ledger:write");
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    const { requestId, details: plain } = parsed.data;
-    if (
-      payment &&
-      (plain.kind !== "expense" ||
-        plain.categoryId !== null ||
-        plain.status !== "posted")
-    )
-      throw new ApplicationFailure("invalid");
-    const provided = payment
-      ? {
-          ...plain,
-          cardPayment: { cardId: payment.cardId, cycle: payment.cycle },
-        }
-      : plain;
-    await this.accountReferences(session, provided as EntryDetails);
+    const { requestId } = parsed.data;
+    const details = parsed.data.details as EntryDetails;
+    await this.accountReferences(session, details);
     const apply = (state: LedgerState) =>
       insertEntry(
         state,
-        {
-          tenantId: context.tenantId,
-          requestId,
-          details: provided as EntryDetails,
-          payment,
-        },
+        { tenantId: context.tenantId, requestId, details, payment: null },
         this.context(),
       );
     return {
       context,
       apply,
       clock: this.context(),
-      needs: insertEntryNeeds({ requestId, payment }),
+      needs: insertEntryNeeds({ requestId, payment: null }),
     };
   }
   async update(session: string | undefined, id: string, input: unknown) {

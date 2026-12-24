@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
+import { importCharges } from "@/modules/cards/commands/cards";
+import type { CardsState } from "@/modules/cards/domain/card";
 import type { CommandContext } from "@/modules/sync/contracts/command";
 import { entryCapacity } from "@/modules/transactions/commands/ledger";
 import {
@@ -16,7 +18,12 @@ import {
 } from "@/modules/transactions/domain/ledger";
 import type { correction, source } from "../contracts/validation";
 import { savedCsvOptions } from "../domain/csv-layout";
-import { parseAmount, fingerprints, type ParsedLine } from "../domain/parsers";
+import {
+  parseAmount,
+  fingerprints,
+  installmentOf,
+  type ParsedLine,
+} from "../domain/parsers";
 
 type Context = Pick<CommandContext, "now" | "newId">;
 type Source = z.infer<typeof source>;
@@ -274,31 +281,64 @@ export function commitStatement(
   return presentBatch(batch);
 }
 
-/** Records the batch of a card statement whose charges the cards module already created. */
-export function recordCardImport(
-  state: LedgerState,
+/**
+ * Publishes a card statement: its lines become charges of the invoice and the batch records them,
+ * together. Charges carry their fingerprint, so the same line never enters twice.
+ */
+export function importCardStatement(
+  cards: CardsState,
+  ledger: LedgerState,
   input: {
     requestId: string;
     cardId: string;
     cycle: string;
     source: Source;
-    rows: readonly Classified[];
-    created: ReadonlyMap<string, string>;
+    lines: readonly ParsedLine[];
+    decide: ReadonlyMap<number, "import" | "skip">;
   },
-  context: Pick<CommandContext, "now">,
+  context: Context,
 ) {
-  const again = state.imports.find((batch) => batch.id === input.requestId);
-  if (again) return presentBatch(again);
-  const out = input.rows.map((line) =>
+  const done = ledger.imports.find((batch) => batch.id === input.requestId);
+  if (done) return presentBatch(done);
+  const { cardId, cycle } = input;
+  const rows = classifyLines(input.lines, cardId, ledger, null, null);
+  const accepted = rows.filter(
+    (line) => line.state === "new" && input.decide.get(line.line) !== "skip",
+  );
+  const created = importCharges(
+    cards,
+    {
+      cardId,
+      lines: accepted.map((line) => {
+        const value = new Money(line.amount!);
+        const plan = installmentOf(line.description);
+        return {
+          externalId: line.fingerprint!,
+          date: line.date!,
+          description: line.description,
+          merchant: line.payee,
+          amount: value.abs().toFixed(2),
+          // Lines are normalized so money out is negative. Statements that list purchases as
+          // positive values use `invertSign`, which the import screen turns on for cards.
+          credit: !value.isNegative(),
+          cycle,
+          installments: plan?.of ?? 1,
+          installmentNumber: plan?.number ?? null,
+        };
+      }),
+    },
+    context,
+  );
+  const out = rows.map((line) =>
     line.state === "rejected"
       ? importRow(line, "rejected", null, line.reason)
       : line.state === "duplicate"
         ? importRow(line, "duplicate", null, "alreadyImported")
-        : input.created.has(line.fingerprint ?? "")
+        : created.has(line.fingerprint ?? "")
           ? importRow(
               line,
               "imported",
-              input.created.get(line.fingerprint!) ?? null,
+              created.get(line.fingerprint!) ?? null,
               null,
             )
           : importRow(line, "skipped", null, "userSkipped"),
@@ -306,15 +346,15 @@ export function recordCardImport(
   const batch: ImportBatch = {
     id: input.requestId,
     version: 0,
-    target: { type: "card", id: input.cardId },
+    target: { type: "card", id: cardId },
     format: input.source.format,
     fileName: input.source.fileName,
     recordedAt: context.now,
-    options: { ...batchOptions(input.source), cycle: input.cycle },
+    options: { ...batchOptions(input.source), cycle },
     counts: countRows(out),
     rows: out,
   };
-  state.imports.push(batch);
+  ledger.imports.push(batch);
   return presentBatch(batch);
 }
 

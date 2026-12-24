@@ -19,7 +19,7 @@ import {
   splitFinanceConnection,
   joinFinanceConnection,
 } from "@/adapters/postgres/open-finance";
-import { MemoryState } from "./memory-state";
+import { MemoryState, memoryRepository } from "./memory-state";
 const now = "2026-11-07T12:00:00.000Z";
 const resource = (): FinanceResource => ({
   externalId: "accounts:synthetic-account",
@@ -67,11 +67,14 @@ async function setup() {
   });
   const cards = new Cards(
     workspace,
-    { read: () => cardState.read(), change: (c, f) => cardState.change(c, f) },
+    memoryRepository(cardState, workspace),
     workspace,
-    ledger,
     workspace,
-    { id: randomUUID, today: () => "2026-11-07" },
+    {
+      id: randomUUID,
+      now: () => "2026-11-10T12:00:00.000Z",
+      today: () => "2026-11-07",
+    },
   );
   const states = new Map<string, FinanceState>();
   const repository: FinanceRepository = {

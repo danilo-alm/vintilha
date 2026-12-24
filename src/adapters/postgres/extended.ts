@@ -27,6 +27,7 @@ import { PostgresLedger } from "./ledger";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
 import { collectionSpecs as specs } from "./collection-specs";
+import { changeWithLedger } from "./with-ledger";
 
 interface SharingRows {
   expenses: StoredSharing<SharedExpense>[];
@@ -78,26 +79,20 @@ export class PostgresSharing implements SharingRepository {
     context: AccessContext,
     ledgerContext: AccessContext,
     change: (state: SharingState, ledger: LedgerState) => T,
-    needs?: LedgerNeeds,
+    needs?: LedgerNeeds | ((state: SharingState) => LedgerNeeds),
   ) {
-    return this.database.run(
-      context,
+    return changeWithLedger(
+      { database: this.database, store: this.store, ledger: this.ledger },
       "sharing:write",
-      (tx) =>
-        this.store.changeIn(tx, context, (rows) =>
-          this.ledger.changeLedgerIn(
-            tx,
-            ledgerContext,
-            (ledger) => {
-              const state = this.state(rows);
-              const result = change(state, ledger);
-              this.publish(rows, state);
-              return result;
-            },
-            needs,
-          ),
-        ),
-      [{ context: ledgerContext, capability: "ledger:write" }],
+      context,
+      ledgerContext,
+      (rows, ledger) => {
+        const state = this.state(rows);
+        const result = change(state, ledger);
+        this.publish(rows, state);
+        return result;
+      },
+      typeof needs === "function" ? (rows) => needs(this.state(rows)) : needs,
     );
   }
 }

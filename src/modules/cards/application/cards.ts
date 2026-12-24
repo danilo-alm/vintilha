@@ -5,7 +5,7 @@ import {
 } from "@/modules/access/application/access";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import type {
-  Ledger,
+  ChangesWithLedger,
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
 import {
@@ -15,7 +15,6 @@ import {
   type Card,
   type CardDetails,
   type CardPayment,
-  type Invoice,
   type CardsState,
 } from "../domain/card";
 import {
@@ -32,7 +31,6 @@ import {
   addObligation,
   changeCard,
   createCard,
-  importCharges,
   importConnectedCharge,
   linkInstallments,
   removeCharge,
@@ -40,6 +38,8 @@ import {
   unlinkInstallments,
   updateCharge,
 } from "../commands/cards";
+import { payInvoice } from "../commands/pay-invoice";
+import { insertEntryNeeds } from "@/modules/transactions/commands/needs";
 import {
   cardChangeSchema,
   cardDetailsSchema,
@@ -54,7 +54,7 @@ import {
 } from "../contracts/validation";
 
 export type { CardsState } from "../domain/card";
-export interface CardsRepository {
+export interface CardsRepository extends ChangesWithLedger<CardsState> {
   read(context: AccessContext): Promise<CardsState>;
   /** Synchronous mutation of an isolated copy, published atomically; versions are managed by the adapter. */
   change<T>(
@@ -65,6 +65,7 @@ export interface CardsRepository {
 export interface CardsRuntime {
   id(): string;
   today(): string;
+  now(): string;
 }
 export type CardView = Card;
 
@@ -78,14 +79,14 @@ export class Cards {
     private readonly access: IdentityAccess,
     private readonly repository: CardsRepository,
     private readonly ledgerRepository: LedgerRepository,
-    private readonly ledger: Ledger,
     private readonly accounts: AccountRepository,
     private readonly runtime: CardsRuntime,
   ) {}
-  /** Business day and new ids for the shared commands. */
+  /** Business day, clock and new ids for the shared commands. */
   private context() {
     return {
       today: this.runtime.today(),
+      now: this.runtime.now(),
       newId: () => this.runtime.id(),
     };
   }
@@ -220,34 +221,27 @@ export class Cards {
     const parsed = paymentSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
     const body = parsed.data;
-    const { card, invoices } = await this.invoices(session, cardId);
-    const invoice: Invoice | undefined = invoices.find(
-      (item) => item.cycle === body.cycle,
+    const cards = await this.repository.read(
+      await this.access.authorize(session, "cards:read"),
     );
-    if (!invoice) throw new ApplicationFailure("notFound");
-    if (invoice.status === "future") throw new ApplicationFailure("invalid");
-    return this.ledger.createCardPayment(
-      session,
+    const accounts = await this.accounts.list(
+      await this.access.authorize(session, "accounts:read"),
+    );
+    const context = await this.access.authorize(session, "ledger:write");
+    return this.ledgerRepository.changeLedger(
+      context,
+      (ledger) =>
+        payInvoice(
+          ledger,
+          { cards, accounts, cardId, body, tenantId: context.tenantId },
+          this.context(),
+        ),
       {
-        requestId: body.requestId,
-        details: {
-          kind: "expense",
-          amount: body.amount,
-          currency: "BRL",
-          accountId: body.accountId,
-          destinationAccountId: null,
-          date: body.date,
-          destinationDate: null,
-          description:
-            body.description ?? `Fatura ${card.nickname} ${body.cycle}`,
-          payee: card.nickname,
-          notes: "",
-          categoryId: null,
-          tagIds: [],
-          status: "posted",
-        },
+        needs: insertEntryNeeds({
+          requestId: body.requestId,
+          payment: { cardId, cycle: body.cycle },
+        }),
       },
-      { cardId, cycle: body.cycle, invoiceTotal: invoice.total },
     );
   }
 
@@ -440,28 +434,6 @@ export class Cards {
         },
         this.context(),
       ),
-    );
-  }
-  // ---- statement import ----
-  /** Idempotent by line fingerprint; returns fingerprint → charge for every accepted line. */
-  async importCharges(
-    session: string | undefined,
-    cardId: string,
-    lines: readonly {
-      externalId: string;
-      date: string;
-      description: string;
-      merchant: string;
-      amount: string;
-      credit: boolean;
-      cycle: string;
-      installments: number;
-      installmentNumber: number | null;
-    }[],
-  ) {
-    const context = await this.access.authorize(session, "cards:write");
-    return this.repository.change(context, (state) =>
-      importCharges(state, { cardId, lines }, this.context()),
     );
   }
 }

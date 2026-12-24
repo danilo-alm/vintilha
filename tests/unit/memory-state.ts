@@ -1,4 +1,9 @@
-import { ApplicationFailure } from "@/modules/access/application/access";
+import {
+  ApplicationFailure,
+  type AccessContext,
+} from "@/modules/access/application/access";
+import type { LedgerRepository } from "@/modules/transactions/application/ledger";
+import type { LedgerState } from "@/modules/transactions/domain/ledger";
 
 interface Versioned {
   id: string;
@@ -14,9 +19,12 @@ export class MemoryState<S extends { [K in keyof S]: Versioned[] }> {
   async read(): Promise<S> {
     return structuredClone(this.state);
   }
-  async change<T>(_context: unknown, change: (state: S) => T): Promise<T> {
+  async change<T>(
+    _context: unknown,
+    change: (state: S) => T | Promise<T>,
+  ): Promise<T> {
     const next = structuredClone(this.state);
-    const result = change(next);
+    const result = await change(next);
     for (const key of Object.keys(next) as (keyof S)[]) {
       const before = new Map(
         (this.state[key] as Versioned[]).map((item) => [item.id, item]),
@@ -44,4 +52,24 @@ export class MemoryState<S extends { [K in keyof S]: Versioned[] }> {
     this.state = next;
     return result;
   }
+}
+
+/** A module's repository over memory; with the ledger, both are published or neither is. */
+export function memoryRepository<S extends { [K in keyof S]: Versioned[] }>(
+  memory: MemoryState<S>,
+  ledger: Pick<LedgerRepository, "changeLedger">,
+) {
+  return {
+    read: () => memory.read(),
+    change: <T>(context: AccessContext, change: (state: S) => T) =>
+      memory.change(context, change),
+    changeWithLedger: <T>(
+      context: AccessContext,
+      ledgerContext: AccessContext,
+      change: (state: S, ledger: LedgerState) => T,
+    ) =>
+      memory.change(context, (state) =>
+        ledger.changeLedger(ledgerContext, (entries) => change(state, entries)),
+      ),
+  };
 }

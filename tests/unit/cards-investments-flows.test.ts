@@ -4,12 +4,13 @@ import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Balances } from "@/modules/balances/application/balances";
 import { Cards, type CardsState } from "@/modules/cards/application/cards";
+import { importCharges } from "@/modules/cards/commands/cards";
 import {
   Investments,
   type InvestmentsState,
 } from "@/modules/investments/application/investments";
 import { Ledger } from "@/modules/transactions/application/ledger";
-import { MemoryState } from "./memory-state";
+import { MemoryState, memoryRepository } from "./memory-state";
 
 const today = "2026-11-12";
 const now = `${today}T12:00:00.000Z`;
@@ -36,11 +37,14 @@ async function setup() {
   );
   const cards = new Cards(
     workspace,
-    { read: () => memory.read(), change: (c, f) => memory.change(c, f) },
+    memoryRepository(memory, workspace),
     workspace,
-    ledger,
     workspace,
-    { id: randomUUID, today: () => today },
+    {
+      id: randomUUID,
+      now: () => "2026-11-10T12:00:00.000Z",
+      today: () => today,
+    },
   );
   return { workspace, session, accounts, ledger, cards, memory };
 }
@@ -402,19 +406,24 @@ describe("card corrections", () => {
       installmentNumber: null,
       ...extra,
     });
+    const importLines = (
+      memory: MemoryState<CardsState>,
+      cardId: string,
+      lines: ReturnType<typeof line>[],
+    ) =>
+      memory.change(null, (state) =>
+        importCharges(state, { cardId, lines }, { newId: randomUUID }),
+      );
     it("is idempotent by the line's fingerprint", async () => {
-      const { cards, session, card } = await withCard();
-      const first = await cards.importCharges(session, card.id, [line("a")]);
-      const second = await cards.importCharges(session, card.id, [
-        line("a"),
-        line("b"),
-      ]);
+      const { card, memory } = await withCard();
+      const first = await importLines(memory, card.id, [line("a")]);
+      const second = await importLines(memory, card.id, [line("a"), line("b")]);
       expect(second.get("a")).toBe(first.get("a"));
       expect(second.size).toBe(2);
     });
     it("records a credit as an unassociated refund", async () => {
-      const { cards, session, card, memory } = await withCard();
-      const created = await cards.importCharges(session, card.id, [
+      const { card, memory } = await withCard();
+      const created = await importLines(memory, card.id, [
         line("c", { credit: true, installments: 5, installmentNumber: 2 }),
       ]);
       const { charges } = await memory.read();
@@ -427,9 +436,9 @@ describe("card corrections", () => {
       });
     });
     it("refuses a card that is not in this space", async () => {
-      const { cards, session } = await withCard();
+      const { memory } = await withCard();
       await expect(
-        cards.importCharges(session, randomUUID(), [line("a")]),
+        importLines(memory, randomUUID(), [line("a")]),
       ).rejects.toEqual(code("notFound"));
     });
   });

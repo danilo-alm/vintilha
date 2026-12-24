@@ -18,7 +18,7 @@ import {
   type PlanningRepository,
   type PlanningState,
 } from "@/modules/planning/application/planning";
-import { MemoryState } from "./memory-state";
+import { MemoryState, memoryRepository } from "./memory-state";
 
 const TODAY = "2026-11-10";
 async function setup() {
@@ -36,11 +36,14 @@ async function setup() {
   });
   const cards = new Cards(
     workspace,
-    { read: () => cardState.read(), change: (c, f) => cardState.change(c, f) },
+    memoryRepository(cardState, workspace),
     workspace,
-    ledger,
     workspace,
-    { id: randomUUID, today: () => TODAY },
+    {
+      id: randomUUID,
+      now: () => "2026-11-10T12:00:00.000Z",
+      today: () => TODAY,
+    },
   );
   const balanceState = new MemoryState<BalancesState>({ references: [] });
   const balanceRepository: BalanceRepository = {
@@ -65,12 +68,12 @@ async function setup() {
   });
   const planning = new Planning(
     workspace,
-    { read: () => state.read(), change: (c, f) => state.change(c, f) },
+    memoryRepository(state, workspace),
     workspace,
     workspace,
     cards,
     balances,
-    { id: randomUUID, today: () => TODAY },
+    { id: randomUUID, today: () => TODAY, now: () => `${TODAY}T12:00:00.000Z` },
   );
   const account = await accounts.create(session, {
     nickname: "Conta Sintética",
@@ -254,6 +257,11 @@ describe("planning use cases", () => {
       read: (context) => stateFor(context.tenantId).read(),
       change: (context, change) =>
         stateFor(context.tenantId).change(context, change),
+      changeWithLedger: (context, ledgerContext, change) =>
+        memoryRepository(
+          stateFor(context.tenantId),
+          workspace,
+        ).changeWithLedger(context, ledgerContext, change),
     };
     const planning = new Planning(
       workspace,
@@ -262,7 +270,11 @@ describe("planning use cases", () => {
       workspace,
       cards,
       balances,
-      { id: randomUUID, today: () => TODAY },
+      {
+        id: randomUUID,
+        today: () => TODAY,
+        now: () => `${TODAY}T12:00:00.000Z`,
+      },
     );
     await planning.createBudget(session, {
       name: "Orçamento somente A",

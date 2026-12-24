@@ -19,7 +19,7 @@ import {
   type Charge,
 } from "@/modules/cards/domain/card";
 import { Money } from "@/modules/transactions/domain/ledger";
-import { MemoryState } from "./memory-state";
+import { MemoryState, memoryRepository } from "./memory-state";
 
 const cardInput = {
   nickname: "Cartão Sintético",
@@ -72,13 +72,11 @@ async function setup(today = "2026-11-12") {
     },
     ["charges"],
   );
-  const repository: CardsRepository = {
-    read: () => memory.read(),
-    change: (context, change) => memory.change(context, change),
-  };
-  const cards = new Cards(workspace, repository, workspace, ledger, workspace, {
+  const repository: CardsRepository = memoryRepository(memory, workspace);
+  const cards = new Cards(workspace, repository, workspace, workspace, {
     id: randomUUID,
     today: () => today,
+    now: () => "2026-11-12T12:00:00.000Z",
   });
   const account = await accounts.create(session, accountInput);
   return { workspace, session, accounts, ledger, cards, account, repository };

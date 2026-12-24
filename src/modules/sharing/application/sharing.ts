@@ -19,28 +19,20 @@ import {
   type IdentityAccess,
 } from "@/modules/access/application/access";
 import type {
+  ChangesWithLedger,
   Ledger,
   LedgerRepository,
 } from "@/modules/transactions/application/ledger";
 import { Money } from "@/modules/transactions/domain/ledger";
-import type { LedgerNeeds } from "@/modules/transactions/commands/needs";
-import type { LedgerState } from "@/modules/transactions/domain/ledger";
 
 import type { SharingState } from "../commands/sharing";
 import { sharingOverview } from "../read-models/sharing";
 export type { SharingState } from "../commands/sharing";
-export interface SharingRepository {
+export interface SharingRepository extends ChangesWithLedger<SharingState> {
   read(context: AccessContext): Promise<SharingState>;
   change<T>(
     context: AccessContext,
     change: (state: SharingState) => T,
-  ): Promise<T>;
-  /** Both collections and the cash movement commit or roll back together under tenant locks. */
-  changeWithLedger<T>(
-    context: AccessContext,
-    ledgerContext: AccessContext,
-    change: (state: SharingState, ledger: LedgerState) => T,
-    needs?: LedgerNeeds,
   ): Promise<T>;
 }
 /** Splits recorded in the user's own space. Nobody else gets access to anything (RF-13, D-29). */
