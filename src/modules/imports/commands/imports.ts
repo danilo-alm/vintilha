@@ -60,9 +60,18 @@ export function classifyLines(
 ): Classified[] {
   const known = knownFingerprints(state);
   const prints = fingerprints(lines, scope);
-  const manual = state.entries.filter(
-    (entry) => entry.accountId === accountId && !entry.origin.externalId,
-  );
+  // By day: a file of thousands of lines must not compare each one with the whole history.
+  const manual = new Map<number, { entry: Entry; order: number }[]>();
+  for (const [order, entry] of state.entries.entries()) {
+    if (entry.accountId !== accountId || entry.origin.externalId) continue;
+    const day = dayNumber(entry.date);
+    manual.set(day, [...(manual.get(day) ?? []), { entry, order }]);
+  }
+  const near = (date: string) =>
+    [-2, -1, 0, 1, 2]
+      .flatMap((apart) => manual.get(dayNumber(date) + apart) ?? [])
+      .sort((a, b) => a.order - b.order)
+      .map((item) => item.entry);
   return lines.map((line, index) => {
     const fingerprint = prints[index] ?? null;
     if (line.reason)
@@ -82,13 +91,12 @@ export function classifyLines(
         beforeReference: false,
       };
     const value = new Money(line.amount!);
-    const match = manual.find(
+    const match = near(line.date!).find(
       (entry) =>
         new Money(entry.amount).eq(value.abs()) &&
         (value.isNegative()
           ? entry.kind === "expense"
-          : entry.kind === "income") &&
-        Math.abs(dayNumber(entry.date) - dayNumber(line.date!)) <= 2,
+          : entry.kind === "income"),
     );
     return {
       ...line,

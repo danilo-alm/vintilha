@@ -2992,6 +2992,83 @@ describe("pending modules on real PostgreSQL", () => {
     ).toHaveLength(3);
   });
 
+  it("imports the largest file the product accepts, sealed in parts that cannot be dropped or reordered", async () => {
+    const app = build();
+    const account = await app.accounts.create(g, details, randomUUID());
+    const lines = Array.from(
+      { length: 5000 },
+      (_, index) =>
+        `${String((index % 28) + 1).padStart(2, "0")}/0${(index % 9) + 1}/2025;Compra sintética numero ${index} no comercio de exemplo;-${index + 1},07`,
+    );
+    const file = {
+      format: "csv",
+      fileName: "ano.csv",
+      target: { type: "account", id: account.id },
+      content: ["Data;Descricao;Valor", ...lines].join("\n"),
+      options: {
+        hasHeader: true,
+        dateFormat: "dd/mm/yyyy",
+        decimalSeparator: ",",
+        mapping: { date: 0, description: 1, amount: 2 },
+      },
+    };
+    const done = await app.imports.commit(g, {
+      ...file,
+      requestId: randomUUID(),
+    });
+    expect(done.counts).toMatchObject({ imported: 5000, rejected: 0 });
+    const batch = await app.imports.get(g, done.id);
+    expect(batch.rows).toHaveLength(5000);
+    expect(batch.rows[4999]).toMatchObject({ amount: "-5000.07" });
+    // Rows written together keep each one its own value, account, version and place in the log.
+    const { entries } = await app.ledgerRepo.readLedger(
+      await workspace.authorize(g, "ledger:read"),
+    );
+    const imported = entries.filter((item) => item.accountId === account.id);
+    expect(imported).toHaveLength(5000);
+    expect(
+      imported.every(
+        (item) =>
+          item.version === 1 &&
+          item.amount === `${Number(item.description.split(" ")[3]) + 1}.07`,
+      ),
+    ).toBe(true);
+    const logged = await admin.query(
+      "SELECT count(*)::int AS count FROM vintilha.sync_changes c JOIN vintilha.ledger_entries e ON e.tenant_id = c.tenant_id AND e.id = c.entity_id AND e.version = c.version WHERE e.account_id = $1 AND c.op = 'upsert'",
+      [account.id],
+    );
+    expect(logged.rows[0].count).toBe(5000);
+    const again = await app.imports.preview(g, file);
+    expect(again.counts).toMatchObject({ new: 0, duplicate: 5000 });
+
+    const { rows } = await admin.query(
+      "SELECT secret FROM vintilha.import_batches WHERE id = $1",
+      [done.id],
+    );
+    const sealed = String(rows[0].secret);
+    const { parts } = JSON.parse(sealed) as { parts: string[] };
+    expect(parts.length).toBeGreaterThan(1);
+    expect(sealed).not.toContain("5000.07");
+    const write = (value: string) =>
+      admin.query(
+        "UPDATE vintilha.import_batches SET secret = $1 WHERE id = $2",
+        [value, done.id],
+      );
+    for (const altered of [
+      parts.slice(0, -1),
+      [parts[1], parts[0], ...parts.slice(2)],
+      [parts[0], parts[0], ...parts.slice(2)],
+      [],
+    ]) {
+      await write(JSON.stringify({ parts: altered }));
+      await expect(app.imports.get(g, done.id)).rejects.toThrow(
+        "Protection integrity",
+      );
+    }
+    await write(sealed);
+    expect((await app.imports.get(g, done.id)).rows).toHaveLength(5000);
+  }, 60_000);
+
   it("corrects card charges, finances an invoice and imports a statement once", async () => {
     const app = build();
     const card = await app.cards.create(g, {

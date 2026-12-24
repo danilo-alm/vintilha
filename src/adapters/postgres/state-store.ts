@@ -60,6 +60,58 @@ const sealScope = (
   purpose: spec.purpose,
 });
 
+/** One sealed part; the largest plaintext a tenant cipher accepts is 1 MiB. */
+const partBytes = 1024 * 1024;
+/** A list of envelopes, for a value larger than one part (an import of thousands of lines). */
+const partsPrefix = '{"parts":[';
+/** Position and total are authenticated, so a part cannot be dropped, repeated or reordered. */
+const partScope = (
+  scope: ReturnType<typeof sealScope>,
+  index: number,
+  total: number,
+) => ({ ...scope, purpose: `${scope.purpose}-part-${index + 1}-of-${total}` });
+
+async function sealSecret(
+  cipher: EncryptionService,
+  scope: ReturnType<typeof sealScope>,
+  secret: Record<string, unknown>,
+) {
+  const plain = Buffer.from(JSON.stringify(secret));
+  if (plain.byteLength <= partBytes) return cipher.seal(scope, plain);
+  const total = Math.ceil(plain.byteLength / partBytes);
+  const parts: string[] = [];
+  for (let index = 0; index < total; index++)
+    parts.push(
+      await cipher.seal(
+        partScope(scope, index, total),
+        plain.subarray(index * partBytes, (index + 1) * partBytes),
+      ),
+    );
+  return JSON.stringify({ parts });
+}
+async function openSecret(
+  cipher: EncryptionService,
+  scope: ReturnType<typeof sealScope>,
+  sealed: string,
+) {
+  if (!sealed.startsWith(partsPrefix)) return cipher.open(scope, sealed);
+  let parts: unknown;
+  try {
+    ({ parts } = JSON.parse(sealed) as { parts: unknown });
+  } catch {
+    throw new ProtectionFailure("integrity");
+  }
+  if (!Array.isArray(parts) || parts.length < 2)
+    throw new ProtectionFailure("integrity");
+  return Buffer.concat(
+    await Promise.all(
+      parts.map((part, index) =>
+        cipher.open(partScope(scope, index, parts.length), String(part)),
+      ),
+    ),
+  );
+}
+
 /**
  * Reads the live rows of one collection, opening their sealed values. Shared by the state store
  * and entity sync, so both see exactly the same entity body.
@@ -120,7 +172,8 @@ export async function loadRows(
         version = Number(row.version);
       // Key or database failures propagate as they are; only malformed content is "integrity".
       const sealed = row.secret
-        ? await cipher.open(
+        ? await openSecret(
+            cipher,
             sealScope(context, spec, id, version),
             String(row.secret),
           )
@@ -345,9 +398,10 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
         if (hasSecret && !spec.secret?.length)
           throw new Error("Collection has no secret column");
         const envelope = hasSecret
-          ? await cipher.seal(
+          ? await sealSecret(
+              cipher,
               sealScope(context, spec, item.id, version),
-              Buffer.from(JSON.stringify(secret)),
+              secret,
             )
           : null;
         const json = JSON.stringify(data);
