@@ -25,7 +25,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && tsc -p tools/shared-code",
     "tokens": "tsx scripts/build-tokens.mts",
     "capture:landing": "node --import tsx scripts/capture-product.mts",
     "check:messages": "node scripts/check-messages.mjs",

@@ -12,7 +12,7 @@ import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { correctedAmount, looksLikeAmount } from "./csv-mapping";
+import { correctedAmount, looksLikeAmount } from "../read-models/csv-mapping";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";

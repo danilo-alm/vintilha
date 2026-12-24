@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   amountFromRaw,
   correctedAmount,
-  decodeFile,
   mappingComplete,
   suggestConfig,
   toCsvOptions,
-} from "@/modules/imports/components/csv-mapping";
+} from "@/modules/imports/read-models/csv-mapping";
+import { decodeFile } from "@/modules/imports/components/decode-file";
 import { linesFromCsv } from "@/modules/imports/domain/parsers";
 
 const bytes = (values: number[]) => new Uint8Array(values).buffer;

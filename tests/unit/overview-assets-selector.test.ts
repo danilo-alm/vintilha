@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assetDetailOf, overviewPageOf } from "@/lib/entity-selectors";
+import {
+  assetDetailOf,
+  overviewPageOf,
+} from "@/modules/sync/read-models/screens";
 import {
   emptyEntityState,
   hydrate,

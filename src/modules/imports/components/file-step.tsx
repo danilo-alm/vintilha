@@ -5,11 +5,11 @@ import { useFormatter, useTranslations } from "next-intl";
 import { FileInput } from "@/components/ui/file-input";
 import { Notice } from "@/components/ui/notice";
 import {
-  decodeFile,
   formatOfFile,
   maxFileBytes,
   type TargetKind,
-} from "./csv-mapping";
+} from "../read-models/csv-mapping";
+import { decodeFile } from "./decode-file";
 import type { LoadedFile } from "./wizard-types";
 
 type Problem = "tooLarge" | "wrongType" | "empty" | "unreadable";

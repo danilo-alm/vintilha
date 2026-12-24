@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022"],
+    "types": [],
+    "plugins": [],
+    "incremental": false,
+    "paths": { "@/*": ["../../src/*"] }
+  },
+  "include": [
+    "./globals.d.ts",
+    "../../src/modules/*/domain/**/*.ts",
+    "../../src/modules/*/contracts/**/*.ts",
+    "../../src/modules/*/commands/**/*.ts",
+    "../../src/modules/*/read-models/**/*.ts",
+    "../../src/modules/*/presentation/**/*.ts"
+  ]
+}

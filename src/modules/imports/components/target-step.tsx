@@ -8,7 +8,7 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
 import { Select } from "@/components/ui/select";
 import { addMonths } from "@/modules/cards/domain/card";
-import type { TargetKind } from "./csv-mapping";
+import type { TargetKind } from "../read-models/csv-mapping";
 import type { Destination } from "./wizard-types";
 import { Field, FieldLegend } from "@/components/ui/field";
 import { RadioCard } from "@/components/ui/radio";

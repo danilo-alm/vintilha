@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardsCollectionOf } from "@/lib/entity-selectors";
+import { cardsCollectionOf } from "@/modules/sync/read-models/screens";
 import {
   emptyEntityState,
   hydrate,

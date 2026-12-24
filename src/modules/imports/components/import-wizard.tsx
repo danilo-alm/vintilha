@@ -25,7 +25,7 @@ import {
   toOperationOptions,
   type MappingConfig,
   type TargetKind,
-} from "./csv-mapping";
+} from "../read-models/csv-mapping";
 import { savedCsvOptions } from "../domain/csv-layout";
 import type { RememberedLayout } from "../read-models/imports";
 import { FileStep } from "./file-step";

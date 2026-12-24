@@ -182,6 +182,30 @@ describe("entity store", () => {
     expect(store.getState().cursor).toBe(20);
   });
 
+  it("reads through the reader it was given, for the snapshot and the feed", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const paths: string[] = [];
+    const answers: unknown[] = [
+      { cursor: 1, collections: { "ledger.entries": [entity("a", 1)] } },
+      { cursor: 2, hasMore: false, changes: [upsert("a", 2, "2.00")] },
+    ];
+    const store = new EntityStore(undefined, async <T>(path: string) => {
+      paths.push(path);
+      return answers.shift() as T;
+    });
+    await store.ensure(["ledger.entries"]);
+    await store.catchUp();
+    expect(paths).toEqual([
+      "/api/sync/snapshot?collections=ledger.entries",
+      "/api/sync/changes?since=1",
+    ]);
+    expect(entitiesOf(store.getState(), "ledger.entries")).toEqual([
+      entity("a", 2, "2.00"),
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("reports a session failure and keeps nothing after being cleared", async () => {
     respond({ status: 401, error: "unauthenticated" });
     const failure = vi.fn();

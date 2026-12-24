@@ -19,7 +19,7 @@ import {
   type Field,
   type MappingConfig,
   type TargetKind,
-} from "./csv-mapping";
+} from "../read-models/csv-mapping";
 import { Field as FormField } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentedControl } from "@/components/ui/segmented-control";

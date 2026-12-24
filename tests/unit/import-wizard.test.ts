@@ -3,7 +3,6 @@ import {
   amountFromRaw,
   correctedAmount,
   dateExample,
-  decodeFile,
   formatOfFile,
   looksLikeAmount,
   mappingComplete,
@@ -12,7 +11,8 @@ import {
   suggestConfig,
   toCsvOptions,
   toOperationOptions,
-} from "@/modules/imports/components/csv-mapping";
+} from "@/modules/imports/read-models/csv-mapping";
+import { decodeFile } from "@/modules/imports/components/decode-file";
 import { refundablePurchases } from "@/modules/cards/read-models/cards";
 import type { Charge } from "@/modules/cards/domain/card";
 

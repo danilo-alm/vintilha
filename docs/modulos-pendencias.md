@@ -79,7 +79,7 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 
 ## Leitura do CSV
 
-- **Tabela:** `suggestConfig` (`components/csv-mapping.ts`) procura a linha de títulos nas primeiras 51 linhas não vazias. `skipRows` guarda quantas ficam acima dela, e `csvTable` (`domain/parsers.ts`) é a única função que separa títulos e dados, na tela, na API e em investimentos. A numeração das linhas conta as que ficaram de fora e ignora as vazias. Uma linha quebrada logo acima dos dados continua na tabela e aparece como rejeitada.
+- **Tabela:** `suggestConfig` (`read-models/csv-mapping.ts`) procura a linha de títulos nas primeiras 51 linhas não vazias. `skipRows` guarda quantas ficam acima dela, e `csvTable` (`domain/parsers.ts`) é a única função que separa títulos e dados, na tela, na API e em investimentos. A numeração das linhas conta as que ficaram de fora e ignora as vazias. Uma linha quebrada logo acima dos dados continua na tabela e aparece como rejeitada.
 - **Memória:** o lote guarda as escolhas e o layout do arquivo em `options` (`savedCsvOptions`, em `domain/csv-layout.ts`), sem tabela própria. `rememberedLayouts` devolve até 5 layouts por destino, do mais novo ao mais antigo, só de arquivos que tiveram alguma linha reconhecida.
 - **Quando vale:** mesmo destino e mesmos nomes de coluna, em qualquer linha do topo. Sem títulos, vale o mesmo número de colunas. Se as escolhas não lerem nenhuma linha, a tela volta a adivinhar.
 - **Cifra:** `options` fica legível no banco. Por isso os nomes das colunas são gravados sem dígitos: uma linha de dados escolhida por engano como título não deixa valor em claro.

@@ -1,5 +1,5 @@
 import type { Imports } from "../application/imports";
-import type { TargetKind } from "./csv-mapping";
+import type { TargetKind } from "../read-models/csv-mapping";
 
 /** One place a file can go, already resolved on the server with its institution's identity. */
 export interface Destination {

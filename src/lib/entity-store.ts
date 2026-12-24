@@ -24,7 +24,11 @@ export class EntitySyncError extends Error {
   }
 }
 
-async function getJson<T>(url: string): Promise<T> {
+/** Reads a sync route and returns its JSON; a refusal is an `EntitySyncError`. */
+export type SyncReader = <T>(path: string) => Promise<T>;
+
+/** The web's reader: same origin, with the session cookie. */
+const readSameOrigin: SyncReader = async <T>(url: string): Promise<T> => {
   const response = await fetch(url, {
     credentials: "same-origin",
     cache: "no-store",
@@ -37,7 +41,7 @@ async function getJson<T>(url: string): Promise<T> {
     );
   }
   return response.json() as Promise<T>;
-}
+};
 
 /**
  * Memory-only copy of the tenant's entities for one tab (never persisted in the browser). Screens
@@ -54,6 +58,8 @@ export class EntityStore {
 
   constructor(
     private readonly onFailure: (error: EntitySyncError) => void = () => {},
+    /** How the server is reached; an app gives its own address and credentials. */
+    private readonly read: SyncReader = readSameOrigin,
   ) {}
 
   getState = () => this.state;
@@ -85,7 +91,7 @@ export class EntityStore {
       .filter((item): item is Promise<void> => !!item);
     if (missing.length) {
       const generation = this.generation;
-      const load = getJson<SyncSnapshot>(
+      const load = this.read<SyncSnapshot>(
         `/api/sync/snapshot?collections=${missing.join(",")}`,
       )
         .then((snapshot) => this.set(hydrate(this.state, snapshot), generation))
@@ -118,7 +124,7 @@ export class EntityStore {
       for (;;) {
         const cursor = this.state.cursor;
         if (cursor === null || generation !== this.generation) return;
-        const page = await getJson<SyncChangesPage>(
+        const page = await this.read<SyncChangesPage>(
           `/api/sync/changes?since=${cursor}`,
         );
         if (page.reset) {

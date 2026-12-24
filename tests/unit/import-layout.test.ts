@@ -6,7 +6,7 @@ import {
   toOperationOptions,
   type MappingConfig,
   type TargetKind,
-} from "@/modules/imports/components/csv-mapping";
+} from "@/modules/imports/read-models/csv-mapping";
 import { savedCsvOptions } from "@/modules/imports/domain/csv-layout";
 import { linesFromCsv } from "@/modules/imports/domain/parsers";
 import { rememberedLayouts } from "@/modules/imports/read-models/imports";

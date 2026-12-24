@@ -36,7 +36,7 @@ import {
   ledgerStateOf,
   overviewPageOf,
   accountsOf,
-} from "@/lib/entity-selectors";
+} from "@/modules/sync/read-models/screens";
 import { filtersSchema } from "@/modules/transactions/contracts/validation";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
 import {
