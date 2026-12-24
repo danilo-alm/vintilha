@@ -6,6 +6,8 @@ Quem acessa o quê, o que é protegido e onde. Tabelas e roles: [RLS](rls.md). F
 
 - Cada pessoa tem um único tenant exclusivo (D-29). Toda operação privada exige autorização do titular e escopo explícito no caso de uso, no adaptador, na fila, no arquivo e no cache. ID ou tenant enviado pelo cliente não comprova autorização.
 - O login acontece antes de existir contexto de tenant. Estar autenticado não basta: o servidor revalida titularidade, papel, bloqueio, troca de senha pendente e capacidade em cada operação.
+- Dentro de um pedido HTTP, a sessão é conferida no começo e de novo antes de a resposta sair (`withRequestSession`); as leituras do meio reaproveitam a conferência por até 5 s. Toda escrita confere outra vez logo antes do commit. Sessão revogada ou conta bloqueada no meio do pedido não grava e não recebe a resposta. O reaproveitamento vale por credencial e só naquele pedido: não há cache de sessão no cookie, em Redis nem entre pedidos.
+- Leituras de identidade usam transação `REPEATABLE READ READ ONLY`, sem a trava global das escritas de identidade.
 - O administrador não tem tenant e não acessa finanças (D-31). Ver [administração](administracao-e-manutencao.md).
 - O worker reconstrói um acesso limitado ao proprietário, tenant e finalidade da tarefa, e revalida a elegibilidade antes de gravar.
 - Um token de API só lê, dentro dos seus escopos ([API pública](api-publica.md)).

@@ -8,6 +8,7 @@ import {
 } from "@/modules/access/application/access";
 import { requestLimit } from "@/modules/limits/limits";
 import { failureResponse, json } from "./http";
+import { withRequestSession } from "@/adapters/identity/request-session";
 import { captureCommits } from "@/adapters/postgres/committed-changes";
 import { parseEntityIds, withClientIds } from "@/adapters/postgres/client-ids";
 import { destination } from "@/modules/administration/application/administration";
@@ -61,21 +62,22 @@ export async function privateHttp(
         new URL(process.env.APP_URL ?? "").origin
     )
       throw new ApplicationFailure("forbidden");
-    app = await application();
-    const { tenantId } = await app.access.authorize(
-      cookie,
-      mutation ? "accounts:write" : "accounts:read",
-    );
-    await app.limits.take(requestLimit(request), tenantId);
-    if (!mutation) return await operation(app, cookie);
-    const ready = app;
-    // Ids a client generated when it ran the same command locally, in the order it used them.
-    const ids = parseEntityIds(request.headers.get("x-entity-ids"));
-    if (ids === null) throw new ApplicationFailure("invalid");
-    const { result, committed } = await withClientIds(ids, () =>
-      captureCommits(() => operation(ready, cookie)),
-    );
-    return await withSync(ready, cookie, result, committed);
+    const ready = (app = await application());
+    return await withRequestSession(async () => {
+      const { tenantId } = await ready.access.authorize(
+        cookie,
+        mutation ? "accounts:write" : "accounts:read",
+      );
+      await ready.limits.take(requestLimit(request), tenantId);
+      if (!mutation) return await operation(ready, cookie);
+      // Ids a client generated when it ran the same command locally, in the order it used them.
+      const ids = parseEntityIds(request.headers.get("x-entity-ids"));
+      if (ids === null) throw new ApplicationFailure("invalid");
+      const { result, committed } = await withClientIds(ids, () =>
+        captureCommits(() => operation(ready, cookie)),
+      );
+      return await withSync(ready, cookie, result, committed);
+    });
   } catch (error) {
     // A conflict answers with the entity as it is now, so both versions can be shown.
     if (

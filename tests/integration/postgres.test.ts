@@ -121,6 +121,7 @@ import { base32 } from "@better-auth/utils/base32";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import { createIdentityAuth } from "@/adapters/identity/better-auth";
 import { BetterAuthAccess } from "@/adapters/identity/access";
+import { withRequestSession } from "@/adapters/identity/request-session";
 import { Administration } from "@/modules/administration/application/administration";
 import { PostgresAdministration } from "@/adapters/identity/administration";
 import { Reconciliations } from "@/modules/reconciliation/application/reconciliations";
@@ -889,6 +890,181 @@ describe("Better Auth with protected identity and actual financial authorization
       .join("");
     expect(raw).not.toContain(secret);
     expect(raw).not.toContain(enrollment.backupCodes[0]);
+  });
+});
+
+describe("session checks of one request", () => {
+  const entryOf = (accountId: string) => ({
+    requestId: randomUUID(),
+    details: {
+      kind: "expense",
+      amount: "12.34",
+      currency: "BRL",
+      accountId,
+      destinationAccountId: null,
+      date: "2026-11-02",
+      destinationDate: null,
+      description: "Compra sintética",
+      payee: "",
+      notes: "",
+      categoryId: null,
+      tagIds: [],
+      status: "posted",
+    },
+  });
+  const signOut = (person: Awaited<ReturnType<typeof workerPerson>>) =>
+    admin.query(
+      "DELETE FROM vintilha_identity.records WHERE model = 'session' AND owner_id = $1",
+      [person.owner.actorId],
+    );
+  const block = (person: Awaited<ReturnType<typeof workerPerson>>) =>
+    admin.query(
+      "UPDATE vintilha_identity.access_accounts SET blocked = true WHERE user_id = $1",
+      [person.owner.actorId],
+    );
+  const entriesOf = async (tenantId: string) =>
+    (
+      await admin.query(
+        "SELECT id FROM vintilha.ledger_entries WHERE tenant_id = $1",
+        [tenantId],
+      )
+    ).rows.length;
+
+  it("checks at the start and at the end of a read, and again before each commit", async () => {
+    const person = await workerPerson();
+    const account = await person.services.accounts.create(
+      person.cookie,
+      details,
+    );
+    const identity = vi.spyOn(person.access, "identity");
+    await withRequestSession(async () => {
+      for (let round = 0; round < 4; round++)
+        await person.services.ledger.query(person.cookie);
+    });
+    expect(identity).toHaveBeenCalledTimes(2);
+    identity.mockClear();
+    await withRequestSession(() =>
+      person.services.ledger.create(person.cookie, entryOf(account.id)),
+    );
+    expect(identity).toHaveBeenCalledTimes(3);
+    identity.mockClear();
+    // Outside a request nothing is reused.
+    await person.services.ledger.query(person.cookie);
+    expect(identity.mock.calls.length).toBeGreaterThan(3);
+  });
+
+  it.each([
+    ["signed out", signOut, "unauthenticated"],
+    ["blocked", block, "forbidden"],
+  ] as const)(
+    "gives nothing to a person %s during a read",
+    async (_, revoke, code) => {
+      const person = await workerPerson();
+      await expect(
+        withRequestSession(async () => {
+          const before = await person.services.accounts.list(person.cookie);
+          await revoke(person);
+          return before;
+        }),
+      ).rejects.toMatchObject({ code });
+      await expect(
+        withRequestSession(() => person.services.accounts.list(person.cookie)),
+      ).rejects.toMatchObject({ code });
+    },
+  );
+
+  it.each([
+    ["signed out", signOut, "unauthenticated"],
+    ["blocked", block, "forbidden"],
+  ] as const)(
+    "saves nothing for a person %s before the commit",
+    async (_, revoke, code) => {
+      const person = await workerPerson();
+      const account = await person.services.accounts.create(
+        person.cookie,
+        details,
+      );
+      const context = await person.access.authorize(
+        person.cookie,
+        "ledger:write",
+      );
+      await expect(
+        withRequestSession(async () => {
+          await person.services.ledger.query(person.cookie);
+          await revoke(person);
+          return person.services.ledger.create(
+            person.cookie,
+            entryOf(account.id),
+          );
+        }),
+      ).rejects.toMatchObject({ code });
+      // Also when only the transaction itself is left to run.
+      await expect(
+        withRequestSession(() =>
+          person.database.run(context, "ledger:write", async () => undefined),
+        ),
+      ).rejects.toMatchObject({ code });
+      expect(await entriesOf(person.owner.tenantId)).toBe(0);
+    },
+  );
+
+  it("never shares a confirmed owner between two people served at the same time", async () => {
+    const [one, two] = [await workerPerson(), await workerPerson()];
+    const [first, second] = await Promise.all(
+      [one, two].map((person) =>
+        person.services.accounts.create(person.cookie, details),
+      ),
+    );
+    const lists = await Promise.all(
+      [one, two].map((person) =>
+        withRequestSession(async () => {
+          const context = await person.access.authorize(
+            person.cookie,
+            "accounts:read",
+          );
+          expect(context.tenantId).toBe(person.owner.tenantId);
+          return person.services.accounts.list(person.cookie);
+        }),
+      ),
+    );
+    expect(lists.map((list) => list.map((item) => item.id))).toEqual([
+      [first!.id],
+      [second!.id],
+    ]);
+    // A context confirmed for one person opens nothing for the other, even inside a request.
+    const context = await one.access.authorize(one.cookie, "accounts:read");
+    await expect(
+      withRequestSession(() =>
+        two.database.run(context, "accounts:read", async () => undefined),
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("checks a session while an identity write holds the line, and refuses to write there", async () => {
+    const person = await workerPerson();
+    const writer = await admin.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("SELECT pg_advisory_xact_lock(842715390124::bigint)");
+      expect(
+        (await person.access.authorize(person.cookie, "accounts:read"))
+          .tenantId,
+      ).toBe(person.owner.tenantId);
+    } finally {
+      await writer.query("ROLLBACK");
+      writer.release();
+    }
+    const store = new EncryptedIdentityStore(
+      identityPool,
+      new RecordEnvelope(keys),
+      randomBytes(32),
+      randomUUID(),
+    );
+    await expect(
+      store.reading((client) =>
+        client.query("DELETE FROM vintilha_identity.records WHERE false"),
+      ),
+    ).rejects.toThrow("Identity persistence unavailable");
   });
 });
 

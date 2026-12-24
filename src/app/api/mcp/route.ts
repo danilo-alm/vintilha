@@ -1,15 +1,14 @@
 import { failureResponse, json, readJson } from "@/entrypoints/http";
 import { tokenContext } from "@/entrypoints/public-api";
+import { withRequestSession } from "@/adapters/identity/request-session";
 import { handleMcp } from "@/modules/api-tokens/mcp";
 
 export async function POST(request: Request) {
   try {
     const { app, session, scopes } = await tokenContext(request);
-    const response = await handleMcp(
-      await readJson(request, 64000),
-      app as never,
-      session,
-      scopes,
+    const body = await readJson(request, 64000);
+    const response = await withRequestSession(() =>
+      handleMcp(body, app as never, session, scopes),
     );
     // A notification is accepted without a response body, as the protocol requires.
     return response ? json(response) : new Response(null, { status: 202 });

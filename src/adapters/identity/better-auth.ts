@@ -104,7 +104,7 @@ export function identityAdapter(store: EncryptedIdentityStore) {
           join,
         }: Parameters<CustomAdapter["findOne"]>[0]) {
           if (join) throw new Error("Identity joins disabled");
-          return store.transaction(
+          return store.reading(
             async (client) =>
               ((await selected(client, model, where))[0]?.data as T) ?? null,
           );
@@ -118,7 +118,7 @@ export function identityAdapter(store: EncryptedIdentityStore) {
           join,
         }: Parameters<CustomAdapter["findMany"]>[0]) {
           if (join) throw new Error("Identity joins disabled");
-          return store.transaction(async (client) => {
+          return store.reading(async (client) => {
             const rows = (await selected(client, model, where)).map(
               ({ data }) => data,
             );
@@ -177,7 +177,7 @@ export function identityAdapter(store: EncryptedIdentityStore) {
           });
         },
         async count({ model, where }) {
-          return store.transaction(
+          return store.reading(
             async (client) => (await selected(client, model, where)).length,
           );
         },
