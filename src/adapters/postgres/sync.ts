@@ -79,6 +79,10 @@ export class PostgresSync implements SyncRepository {
     );
     return rows[0] ? Number(rows[0].seq) : 0;
   }
+  /** Where the tenant's change log is now: it moves with every committed change. */
+  position(grant: SyncGrant) {
+    return this.run([grant], (tx, context) => this.cursor(tx, context));
+  }
   private async load(
     tx: TenantTransaction,
     context: AccessContext,

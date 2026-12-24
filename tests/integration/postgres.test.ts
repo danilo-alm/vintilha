@@ -14,6 +14,8 @@ import { readEmailPanel } from "@/adapters/email/panel";
 import { PostgresEmailOperations } from "@/adapters/email/operations";
 import { PostgresEmailOutbox } from "@/adapters/email/outbox";
 import { financialServices } from "@/bootstrap/financial-services";
+import { notificationRefresh } from "@/bootstrap/notification-refresh";
+import { RefreshMarks } from "@/modules/jobs/application/refresh-marks";
 import { objectStorageApplication } from "@/bootstrap/storage";
 import { WorkerAccess, type TaskType } from "@/modules/jobs/application/access";
 import { PostgresWorkerEligibility } from "@/adapters/jobs/authorization";
@@ -6593,6 +6595,96 @@ describe("persistent worker, service authorization and protected report files", 
       await worker.stop();
     }
   }, 30000);
+  it("recomputes alerts only when something changed, with the same alerts as reading every time", async () => {
+    const person = await workerPerson();
+    const { services, cookie, owner } = person;
+    const account = await services.accounts.create(cookie, {
+      ...details,
+      nickname: "Conta sintética de avisos",
+    });
+    await services.balances.setReference(cookie, account.id, {
+      version: null,
+      date: todayInBrazil(),
+      amount: "10.00",
+      note: "",
+    });
+    const spend = (amount: string) =>
+      services.ledger.create(cookie, {
+        requestId: randomUUID(),
+        details: {
+          kind: "expense",
+          amount,
+          currency: "BRL",
+          accountId: account.id,
+          destinationAccountId: null,
+          date: todayInBrazil(),
+          destinationDate: null,
+          description: "Despesa sintética sem categoria",
+          payee: "",
+          notes: "",
+          categoryId: null,
+          tagIds: [],
+          status: "posted",
+        },
+      });
+    await spend("50.00");
+    const clock = { now: 0, day: todayInBrazil() };
+    const marks = new RefreshMarks({
+      now: () => clock.now,
+      today: () => clock.day,
+    });
+    const run = () => {
+      const task = notificationRefresh(
+        owner,
+        workerPool,
+        eligibility,
+        taskKeys(),
+      );
+      return marks.run(owner.tenantId, task.position, task.refresh);
+    };
+    const alerts = async () =>
+      (
+        await services.repositories.notifications.read(
+          await person.access.authorize(cookie, "notifications:read"),
+        )
+      ).notifications
+        .map(({ key, type, signature, params, resolvedAt }) => ({
+          key,
+          type,
+          signature,
+          params,
+          open: !resolvedAt,
+        }))
+        .sort((a, b) => a.key.localeCompare(b.key));
+    expect(await run()).toBe("computed");
+    const first = await alerts();
+    expect(first.map((item) => item.key)).toEqual(
+      expect.arrayContaining(["review", "shortfall"]),
+    );
+    expect(await run()).toBe("skipped");
+    // Reading each area every time, as any other caller does, finds nothing different.
+    await scoped(owner, "notifications.refresh").services.notifications.refresh(
+      undefined,
+    );
+    expect(await alerts()).toEqual(first);
+    expect(await run()).toBe("skipped");
+    await spend("1.00");
+    expect(await run()).toBe("computed");
+    expect(
+      (await alerts()).find((item) => item.key === "review")!.signature,
+    ).not.toBe(first.find((item) => item.key === "review")!.signature);
+    clock.day = "2099-01-01";
+    expect(await run()).toBe("computed");
+    // A blocked person is refused even when there would be nothing to compute.
+    const block = (blocked: boolean) =>
+      admin.query(
+        "UPDATE vintilha_identity.access_accounts SET blocked=$2 WHERE user_id=$1",
+        [owner.actorId, blocked],
+      );
+    await block(true);
+    await expect(run()).rejects.toMatchObject({ code: "forbidden" });
+    await block(false);
+  });
   it("recovers a committed publication after its acknowledgement is lost without deleting the object", async () => {
     const storage = objectStorageApplication()!;
     const version = await first.services.reports.saveVersion(first.cookie, {
