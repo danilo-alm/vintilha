@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -35,10 +36,14 @@ const settings = {
 };
 
 let home: string, file: string, capture: string;
-const run = (action: string, env: Record<string, string> = {}) => {
+const run = (
+  action: string,
+  env: Record<string, string> = {},
+  ...rest: string[]
+) => {
   const result = spawnSync(
     process.execPath,
-    [join(root, "scripts/production.mjs"), action],
+    [join(root, "scripts/production.mjs"), action, ...rest],
     {
       env: { PATH: home, HOME: home, NODE_ENV: "test", ...env },
       encoding: "utf8",
@@ -114,9 +119,7 @@ describe("production host command", () => {
     expect(result.output).toContain(
       status ? "Services were not updated" : "Production migrations applied.",
     );
-    expect(JSON.parse(readFileSync(capture, "utf8")).args.slice(-7)).toEqual([
-      "--profile",
-      "migrations",
+    expect(JSON.parse(readFileSync(capture, "utf8")).args.slice(-5)).toEqual([
       "run",
       "--rm",
       "--no-deps",
@@ -170,7 +173,132 @@ describe("production host command", () => {
   });
 });
 
+describe("production deploy", () => {
+  const password = (digit: string) => digit.repeat(64);
+  const bundled = {
+    ...settings,
+    COMPOSE_PROFILES: "bundled",
+    POSTGRES_PASSWORD: password("d"),
+    DATABASE_URL: `postgresql://vintilha_web:${password("a")}@postgres:5432/vintilha`,
+    DATABASE_WORKER_URL: `postgresql://vintilha_worker:${password("b")}@postgres:5432/vintilha`,
+    DATABASE_MIGRATIONS_URL: `postgresql://vintilha_migrator:${password("c")}@postgres:5432/vintilha`,
+    VINTILHA_IMAGE_TAG: "0.0.9",
+  };
+  type Call = { args: string; tag?: string; web?: string; profiles?: string };
+  /** Records every call; one whose arguments contain `failing` exits with an error. */
+  const recorder = (failing = "\0") =>
+    writeFileSync(
+      join(home, "docker"),
+      `#!${process.execPath}
+const args = process.argv.slice(9).join(" ");
+const { VINTILHA_IMAGE_TAG: tag, BUNDLED_WEB_PASSWORD: web, COMPOSE_PROFILES: profiles } = process.env;
+require("node:fs").appendFileSync(${JSON.stringify(capture)}, JSON.stringify({ args, tag, web, profiles }) + "\\n");
+if (args.includes("pg_dump")) console.log("synthetic dump");
+process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
+`,
+      { mode: 0o700 },
+    );
+  const calls = () =>
+    readFileSync(capture, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Call);
+  const pinned = () => parseEnv(readFileSync(file, "utf8")).VINTILHA_IMAGE_TAG;
+  const dumps = () => readdirSync(join(dirname(file), "backups"));
+
+  it("dumps, migrates and only then starts the version it pins", () => {
+    configure(file, bundled);
+    run("keys");
+    recorder();
+    const result = run("deploy", {}, "0.1.0-beta");
+    expect(result.output).toContain("Version 0.1.0-beta is running.");
+    const made = calls();
+    expect(made.map(({ args }) => args)).toEqual([
+      "pull --quiet",
+      "up --detach --wait postgres",
+      "exec -T postgres pg_dump -U postgres -Fc vintilha",
+      "up --detach --wait postgres rustfs redis",
+      "run --rm --no-deps -T database-bootstrap",
+      "run --rm --no-deps -T storage-bootstrap",
+      "run --rm --no-deps -T migrate",
+      "up --detach --wait --remove-orphans",
+      "exec -T caddy caddy reload --config /etc/caddy/Caddyfile",
+    ]);
+    expect(new Set(made.map(({ tag }) => tag))).toEqual(
+      new Set(["0.1.0-beta"]),
+    );
+    expect(made[0]!.profiles).toBe("bundled,migrations,tools");
+    // Only the step that creates the roles receives their passwords.
+    expect(made.flatMap(({ args, web }) => (web ? [args] : []))).toEqual([
+      "run --rm --no-deps -T database-bootstrap",
+    ]);
+    expect(pinned()).toBe("0.1.0-beta");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(dumps()).toHaveLength(1);
+    const dump = join(dirname(file), "backups", dumps()[0]!);
+    expect(readFileSync(dump, "utf8")).toBe("synthetic dump\n");
+    expect(statSync(dump).mode & 0o777).toBe(0o600);
+  });
+  it.each(["pg_dump", "database-bootstrap", "-T migrate"])(
+    "keeps the running version when %s fails",
+    (step) => {
+      configure(file, bundled);
+      run("keys");
+      recorder(step);
+      const result = run("deploy", {}, "0.1.0-beta");
+      expect(result.status).toBe(1);
+      expect(result.output).toMatch(/services were not updated/iu);
+      expect(result.output).not.toContain(password("a"));
+      expect(calls().at(-1)!.args).toContain(step);
+      expect(pinned()).toBe("0.0.9");
+    },
+  );
+  it("keeps the last five dumps", () => {
+    configure(file, bundled);
+    run("keys");
+    recorder();
+    for (let index = 0; index < 6; index++) run("deploy", {}, `0.1.${index}`);
+    expect(dumps()).toHaveLength(5);
+    expect(dumps().join()).not.toContain("before-0.1.0.");
+  });
+  it("leaves external services alone", () => {
+    configure();
+    run("keys");
+    recorder();
+    expect(run("deploy", {}, "0.1.0-beta").status).toBe(0);
+    expect(calls().map(({ args }) => args)).toEqual([
+      "pull --quiet",
+      "run --rm --no-deps -T migrate",
+      "up --detach --wait --remove-orphans",
+      "exec -T caddy caddy reload --config /etc/caddy/Caddyfile",
+    ]);
+    expect(pinned()).toBe("0.1.0-beta");
+  });
+  it.each(["", "../x", "a b"])("refuses the version %j", (version) => {
+    configure();
+    run("keys");
+    recorder();
+    expect(run("deploy", {}, version).output).toContain("deploy <version>");
+    expect(() => statSync(capture)).toThrow();
+  });
+  it("asks for the bundled services' own credentials", () => {
+    configure(file, { ...bundled, POSTGRES_PASSWORD: "" });
+    expect(run("up").output).toContain("POSTGRES_PASSWORD");
+    configure(file, { ...bundled, DATABASE_URL: settings.DATABASE_URL });
+    run("keys");
+    const result = run("migrate");
+    expect(result.output).toContain("DATABASE_URL needs a password");
+    expect(result.output).not.toContain("synthetic-secret");
+  });
+});
+
 describe("production services", () => {
+  it("publishes only its own proxy", () => {
+    expect(compose.match(/^ {4}ports:/gmu)).toHaveLength(1);
+    expect(service("caddy")).toContain(
+      "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080",
+    );
+  });
   it("gives each service only its own credentials", () => {
     const [web, worker, migrate] = ["web", "worker", "migrate"].map(service);
     for (const runtime of [web, worker])
@@ -198,7 +326,9 @@ describe(".env.example", () => {
   it("lists every variable the production services receive", () => {
     const used = [...compose.matchAll(/\$\{([A-Z][A-Z0-9_]*)/gu)]
       .map((match) => match[1]!)
-      .filter((name) => !["HOME", "VINTILHA_CONFIG_DIR"].includes(name));
+      .filter((name) => !["HOME", "VINTILHA_CONFIG_DIR"].includes(name))
+      // Taken from the connection URLs by the launcher.
+      .filter((name) => !name.startsWith("BUNDLED_"));
     expect(used.length).toBeGreaterThan(30);
     expect(used.filter((name) => !(name in example))).toEqual([]);
   });

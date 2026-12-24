@@ -2,10 +2,15 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   accessSync,
+  closeSync,
   constants,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -24,8 +29,6 @@ const keys = ["kek.bin", "identity-index.bin"].map((name) =>
   join(directory, "keys", name),
 );
 const actions = {
-  migrate: ["run", "--rm", "--no-deps", "-T", "migrate"],
-  pull: ["pull"],
   up: ["up", "--detach", "--wait"],
   down: ["down"],
   status: ["ps", "--all"],
@@ -67,6 +70,19 @@ function createKeys() {
   );
 }
 
+/** Takes a role's password out of its URL: the file holds each secret once. */
+function rolePassword(values, name) {
+  let password;
+  try {
+    password = new URL(values[name]).password;
+  } catch {}
+  if (!/^[a-f0-9]{64}$/u.test(password ?? ""))
+    throw new Refusal(
+      `With COMPOSE_PROFILES=bundled, ${name} needs a password from: openssl rand -hex 32`,
+    );
+  return password;
+}
+
 function configuration() {
   let values;
   try {
@@ -83,52 +99,172 @@ function configuration() {
   );
   if (values.ENCRYPTION_KEY_PROVIDER === "gcp-kms" && !values.GCP_KMS_KEY_NAME)
     missing.push("GCP_KMS_KEY_NAME");
+  const bundled = (values.COMPOSE_PROFILES ?? "")
+    .split(",")
+    .includes("bundled");
+  if (bundled && !values.POSTGRES_PASSWORD) missing.push("POSTGRES_PASSWORD");
   if (missing.length)
     throw new Refusal(`Fill in ${file}: ${missing.join(", ")}`);
   if (statSync(file).mode & 0o077)
     console.warn(`Other users can read ${file}; run: chmod 600 ${file}`);
+  return { bundled, values };
+}
+
+/** Output of a quiet step can carry credentials, so it is never shown. */
+function compose(args, { quiet = false, env = {}, stdout } = {}) {
+  const result = spawnSync(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      file,
+      "--project-name",
+      "vintilha",
+      "--file",
+      "compose.production.yaml",
+      ...args,
+    ],
+    {
+      stdio: quiet
+        ? ["ignore", "pipe", "pipe"]
+        : ["inherit", stdout ?? "inherit", "inherit"],
+      encoding: "utf8",
+      env: { ...process.env, VINTILHA_CONFIG_DIR: directory, ...env },
+    },
+  );
+  return !result.error && result.status === 0;
+}
+
+function pull({ values }, env) {
+  // The tools images too: migrating and creating accounts must not depend on the registry later.
+  const profiles = [values.COMPOSE_PROFILES, "migrations", "tools"]
+    .filter(Boolean)
+    .join(",");
+  if (
+    !compose(["pull", "--quiet"], {
+      env: { ...env, COMPOSE_PROFILES: profiles },
+    })
+  )
+    throw new Refusal("Production pull failed; see the output above.");
+}
+
+function migrate({ bundled, values }, env) {
+  const run = (service, extra) =>
+    compose(["run", "--rm", "--no-deps", "-T", service], {
+      quiet: true,
+      env: { ...env, ...extra },
+    });
+  if (bundled) {
+    const passwords = {
+      BUNDLED_WEB_PASSWORD: rolePassword(values, "DATABASE_URL"),
+      BUNDLED_WORKER_PASSWORD: rolePassword(values, "DATABASE_WORKER_URL"),
+      BUNDLED_MIGRATOR_PASSWORD: rolePassword(
+        values,
+        "DATABASE_MIGRATIONS_URL",
+      ),
+    };
+    if (
+      !compose(["up", "--detach", "--wait", "postgres", "rustfs", "redis"], {
+        env,
+      })
+    )
+      throw new Refusal(
+        "PostgreSQL, storage or cache did not start; see the output above. Services were not updated.",
+      );
+    if (!run("database-bootstrap", passwords))
+      throw new Refusal(
+        "Database preparation failed; verify POSTGRES_PASSWORD and that the role passwords did not change after the first start. Services were not updated.",
+      );
+    if (!run("storage-bootstrap"))
+      throw new Refusal(
+        "Storage preparation failed; verify the OBJECT_STORAGE_* variables. Services were not updated.",
+      );
+  }
+  if (!run("migrate"))
+    throw new Refusal(
+      "Production migrations failed; verify DATABASE_MIGRATIONS_URL, Docker/GHCR access, migrator permissions and migration compatibility. Services were not updated.",
+    );
+  console.log("Production migrations applied.");
+}
+
+/** A dump of the bundled database before its schema changes; the last five are kept. */
+function dump(version, env) {
+  const folder = join(directory, "backups");
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const stamp = new Date().toISOString().replace(/[:.]/gu, "-");
+  const target = join(folder, `${stamp}-before-${version}.dump`);
+  const output = openSync(`${target}.partial`, "wx", 0o600);
+  const done = compose(
+    // prettier-ignore
+    ["exec", "-T", "postgres", "pg_dump", "-U", "postgres", "-Fc", "vintilha"],
+    { stdout: output, env },
+  );
+  closeSync(output);
+  if (!done) {
+    rmSync(`${target}.partial`);
+    throw new Refusal("Database dump failed; services were not updated.");
+  }
+  renameSync(`${target}.partial`, target);
+  const dumps = readdirSync(folder).filter((name) => name.endsWith(".dump"));
+  for (const old of dumps.sort().slice(0, -5)) rmSync(join(folder, old));
+}
+
+/** Pins the version in the file only after its migrations, so a manual "up" never goes back. */
+function pin(version) {
+  const line = `VINTILHA_IMAGE_TAG=${version}`;
+  const text = readFileSync(file, "utf8");
+  const next = /^VINTILHA_IMAGE_TAG=.*$/mu.test(text)
+    ? text.replace(/^VINTILHA_IMAGE_TAG=.*$/mu, line)
+    : `${text.replace(/\n?$/u, "\n")}${line}\n`;
+  writeFileSync(`${file}.next`, next, { mode: 0o600 });
+  renameSync(`${file}.next`, file);
+}
+
+function deploy(config, version) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(version ?? ""))
+    throw new Refusal("Use deploy <version>, for example 0.1.0-beta.");
+  const env = { VINTILHA_IMAGE_TAG: version };
+  pull(config, env);
+  if (config.bundled) {
+    if (!compose(["up", "--detach", "--wait", "postgres"], { env }))
+      throw new Refusal("PostgreSQL did not start; see the output above.");
+    dump(version, env);
+  }
+  migrate(config, env);
+  pin(version);
+  if (
+    !compose(["up", "--detach", "--wait", "--remove-orphans"], { env }) ||
+    // The proxy keeps running when only its file changed.
+    !compose(
+      // prettier-ignore
+      ["exec", "-T", "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile"],
+      { env },
+    )
+  )
+    throw new Refusal("Production deploy failed; see the output above.");
+  console.log(`Version ${version} is running.`);
 }
 
 try {
   const action = process.argv[2] ?? "up";
   if (action === "keys") createKeys();
   else {
-    if (!(action in actions))
-      throw new Refusal(`Use keys, ${Object.keys(actions).join(", ")}.`);
-    configuration();
+    const steps = { deploy, migrate, pull };
+    if (!(action in actions) && !(action in steps))
+      throw new Refusal(
+        `Use keys, ${[...Object.keys(steps), ...Object.keys(actions)].join(", ")}.`,
+      );
+    const config = configuration();
     // Compose would create a directory in place of a missing key file.
     if (keys.some((path) => !existsSync(path)))
       throw new Refusal(
         `Keys not found in ${dirname(keys[0])}; run npm run prod:keys, or restore them from the backup.`,
       );
-    const migrating = action === "migrate";
-    const result = spawnSync(
-      "docker",
-      [
-        "compose",
-        "--env-file",
-        file,
-        "--project-name",
-        "vintilha",
-        "--file",
-        "compose.production.yaml",
-        ...(migrating ? ["--profile", "migrations"] : []),
-        ...actions[action],
-      ],
-      {
-        // Migration failures can carry credentials, so that output is never shown.
-        stdio: migrating ? ["ignore", "pipe", "pipe"] : "inherit",
-        encoding: "utf8",
-        env: { ...process.env, VINTILHA_CONFIG_DIR: directory },
-      },
-    );
-    if (result.error || result.status !== 0)
+    if (action in steps) steps[action](config, process.argv[3]);
+    else if (!compose(actions[action]))
       throw new Refusal(
-        migrating
-          ? "Production migrations failed; verify DATABASE_MIGRATIONS_URL, Docker/GHCR access, migrator permissions and migration compatibility. Services were not updated."
-          : `Production ${action} failed; see the output above and check Docker.`,
+        `Production ${action} failed; see the output above and check Docker.`,
       );
-    if (migrating) console.log("Production migrations applied.");
   }
 } catch (error) {
   console.error(

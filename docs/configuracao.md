@@ -23,6 +23,8 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | DATABASE_URL | Conexão PostgreSQL da aplicação web e repositórios. |
 | DATABASE_WORKER_URL | Conexão opcional dedicada ao worker/fila; se ausente, usa DATABASE_URL. |
 | DATABASE_MIGRATIONS_URL | Conexão administrativa de schema, exigida explicitamente pelo processo de migração e ausente de web/worker. Sem fallback para DATABASE_URL. |
+| COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, RustFS e Redis. Vazio: serviços externos. |
+| POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco e a preparação das roles a recebem. |
 | DATABASE_ADMIN_URL | Conexão de manutenção, exigida pela ferramenta operacional que precisar dela e ausente de web/worker. Não usada no tráfego normal nem como fallback. |
 
 São URLs PostgreSQL completas. Copiar do serviço contratado as credenciais, host, parâmetros TLS e modo de conexão apropriados. Nunca substituir ausência de configuração de produção por uma URL local silenciosamente.

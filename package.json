@@ -31,6 +31,7 @@
     "check:messages": "node scripts/check-messages.mjs",
     "check:runtime": "node --experimental-strip-types scripts/check-runtime-config.mjs",
     "prod:keys": "node scripts/production.mjs keys",
+    "prod:deploy": "node scripts/production.mjs deploy",
     "prod:pull": "node scripts/production.mjs pull",
     "prod:migrate": "node scripts/production.mjs migrate",
     "prod:up": "node scripts/production.mjs up",

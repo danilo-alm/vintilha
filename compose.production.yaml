@@ -6,7 +6,7 @@ services:
   migrate:
     profiles: [migrations]
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: always
+    pull_policy: missing
     init: true
     restart: "no"
     command: [node, dist/homolog-tools/migrate-production.mjs]
@@ -23,7 +23,7 @@ services:
   provision-user:
     profiles: [tools]
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: always
+    pull_policy: missing
     init: true
     restart: "no"
     command: [node, dist/homolog-tools/provision-user.mjs]
@@ -49,7 +49,7 @@ services:
   provision-admin:
     profiles: [tools]
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: always
+    pull_policy: missing
     init: true
     restart: "no"
     command: [node, dist/homolog-tools/provision-admin.mjs]
@@ -74,11 +74,14 @@ services:
 
   web:
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: always
+    pull_policy: missing
     init: true
     restart: unless-stopped
-    ports:
-      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    # Absent when PostgreSQL and the object storage live elsewhere.
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+      rustfs: { condition: service_healthy, required: false }
+      redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
@@ -138,7 +141,7 @@ services:
 
   worker:
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-worker:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: always
+    pull_policy: missing
     init: true
     restart: unless-stopped
     stop_grace_period: 60s
@@ -149,6 +152,11 @@ services:
     shm_size: 256mb
     tmpfs:
       - /tmp:uid=1000,gid=1000,mode=1770,size=256m
+    # Absent when PostgreSQL and the object storage live elsewhere.
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+      rustfs: { condition: service_healthy, required: false }
+      redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
@@ -185,6 +193,150 @@ services:
       POLP_PRODUCTION_CLIENT_SECRET: ${POLP_PRODUCTION_CLIENT_SECRET:-}
     volumes:
       - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
+
+  # The only published port: plain HTTP on loopback, for the HTTPS proxy in front of this server.
+  caddy:
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080"
+    volumes:
+      # The folder, not the file: a checkout replaces the file, and a file mount keeps the old one.
+      - ./docker/caddy:/etc/caddy:ro
+    tmpfs:
+      - /data
+      - /config
+    read_only: true
+    # The binary carries the low-port capability and does not start without it.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # COMPOSE_PROFILES=bundled: PostgreSQL, object storage and cache on this same server, reachable
+  # only inside this Compose network.
+  postgres:
+    profiles: [bundled]
+    image: postgres:18.6-trixie@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vintilha
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, vintilha]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  rustfs:
+    profiles: [bundled]
+    image: rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      RUSTFS_ADDRESS: :9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_VOLUMES: /data
+      RUSTFS_OBS_LOGGER_LEVEL: error
+      RUSTFS_OBS_LOG_DIRECTORY: /var/log/rustfs
+    volumes:
+      - rustfs_data:/data
+    tmpfs:
+      - /var/log/rustfs:uid=10001,gid=10001,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:9000/health]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
+  # Quote cache and limit counters, volatile by design: losing it costs a PostgreSQL read.
+  redis:
+    profiles: [bundled]
+    image: redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - volatile-lru
+      # Reachable only from this Compose network, which publishes no Redis port.
+      - --protected-mode
+      - "no"
+    # The image's own redis user: without capabilities, root could not read its data directory.
+    user: "999:1000"
+    read_only: true
+    tmpfs:
+      - /data:uid=999,gid=1000,mode=0700,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  # Restricted roles and the private bucket, created once and checked again before each migration.
+  # The launcher takes the role passwords from the connection URLs. Same tools as homologation.
+  database-bootstrap:
+    profiles: [bootstrap]
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: missing
+    init: true
+    restart: "no"
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, database]
+    environment:
+      VINTILHA_LOCAL_BOOTSTRAP: "true"
+      DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-}@postgres:5432/vintilha
+      DEVELOPMENT_DATABASE_NAME: vintilha
+      DEVELOPMENT_WEB_PASSWORD: ${BUNDLED_WEB_PASSWORD:-}
+      DEVELOPMENT_WORKER_PASSWORD: ${BUNDLED_WORKER_PASSWORD:-}
+      DEVELOPMENT_MIGRATOR_PASSWORD: ${BUNDLED_MIGRATOR_PASSWORD:-}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  storage-bootstrap:
+    profiles: [bootstrap]
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: missing
+    init: true
+    restart: "no"
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, storage]
+    environment:
+      VINTILHA_LOCAL_BOOTSTRAP: "true"
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+volumes:
+  postgres_data:
+  rustfs_data:
 
 # Only the opt-in migration process can read this; never inject it into web/worker.
 secrets:
