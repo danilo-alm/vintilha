@@ -131,6 +131,8 @@ export default defineConfig([
     rules: { "no-restricted-imports": ["error", moneyArithmetic] },
   },
   globalIgnores([
+    // Checkouts of other sessions, with their own build output.
+    ".claude/**",
     ".next/**",
     "dist/**",
     "coverage/**",
