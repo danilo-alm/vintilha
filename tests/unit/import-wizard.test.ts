@@ -99,9 +99,9 @@ describe("reading a statement's shape", () => {
   });
   it("lets the user overrule the header guess", () => {
     const content = "01/10/2026;Mercado;-1,00\n02/10/2026;Padaria;-2,00";
-    expect(
-      suggestConfig(content, "account", { hasHeader: true }).hasHeader,
-    ).toBe(true);
+    expect(suggestConfig(content, "account", { headerRow: 0 }).hasHeader).toBe(
+      true,
+    );
     expect(
       suggestConfig(content, "account", { delimiter: "," }).delimiter,
     ).toBe(",");
@@ -148,6 +148,7 @@ describe("mapping before the preview", () => {
   const base = {
     delimiter: ";" as const,
     hasHeader: true,
+    skipRows: 0,
     dateFormat: "dd/mm/yyyy" as const,
     decimalSeparator: "," as const,
     invertSign: false,

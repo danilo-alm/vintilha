@@ -15,6 +15,7 @@ import {
   type LedgerState,
 } from "@/modules/transactions/domain/ledger";
 import type { correction, source } from "../contracts/validation";
+import { savedCsvOptions } from "../domain/csv-layout";
 import { parseAmount, fingerprints, type ParsedLine } from "../domain/parsers";
 
 type Context = Pick<CommandContext, "now" | "newId">;
@@ -175,6 +176,10 @@ export function countRows(rows: readonly ImportRow[]) {
   return counts;
 }
 
+/** CSV choices are kept with the file's layout, so the next file like it starts from them. */
+const batchOptions = ({ content, options }: Source) =>
+  options ? savedCsvOptions(content, options) : {};
+
 export function presentBatch(batch: ImportBatch) {
   return {
     ...batch,
@@ -253,7 +258,7 @@ export function commitStatement(
     format: input.source.format,
     fileName: input.source.fileName,
     recordedAt,
-    options: input.source.options ?? {},
+    options: batchOptions(input.source),
     counts: countRows(out),
     rows: out,
   };
@@ -297,7 +302,7 @@ export function recordCardImport(
     format: input.source.format,
     fileName: input.source.fileName,
     recordedAt: context.now,
-    options: { ...input.source.options, cycle: input.cycle },
+    options: { ...batchOptions(input.source), cycle: input.cycle },
     counts: countRows(out),
     rows: out,
   };
@@ -388,6 +393,7 @@ export function recordOperationsImport(
     requestId: string;
     accountId: string;
     fileName: string;
+    options: Record<string, unknown>;
     rows: readonly {
       line: number;
       date: string | null;
@@ -424,7 +430,7 @@ export function recordOperationsImport(
     format: "csv",
     fileName: input.fileName,
     recordedAt: context.now,
-    options: {},
+    options: input.options,
     counts: countRows(rows),
     rows,
   });

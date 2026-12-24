@@ -166,6 +166,8 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 ## RF-12 — Importação, exportação e portabilidade
 
 - Importar CSV e OFX com prévia, mapeamento de colunas, conta de destino, moeda, formato de data e separador decimal.
+- No CSV, achar a tabela mesmo com linhas acima dela (titular, período) e dizer quantas ficaram de fora; a pessoa pode escolher outra linha de títulos.
+- O próximo CSV da mesma conta, cartão ou corretora, com as mesmas colunas, começa das escolhas da última importação, e a tela avisa.
 - Repetir importação sem duplicar automaticamente registros já reconhecidos; resolver sobreposição com sincronização bancária.
 - Mostrar registros aceitos, rejeitados e causas; permitir corrigir e reprocessar sem perder o progresso válido.
 - Preservar origem e vínculo com o lote importado. Associar histórico anterior à data do saldo inicial de forma revisável.

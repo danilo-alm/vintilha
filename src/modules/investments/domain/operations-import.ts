@@ -1,5 +1,6 @@
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
+  csvTable,
   detectDelimiter,
   parseAmount,
   parseCsv,
@@ -30,6 +31,7 @@ export function linesFromCsvRows(
     accountId: string;
     delimiter?: "," | ";" | "\t" | "|";
     hasHeader: boolean;
+    skipRows?: number;
     dateFormat: DateFormat;
     decimalSeparator: "," | ".";
     mapping: {
@@ -48,8 +50,7 @@ export function linesFromCsvRows(
     input.content,
     input.delimiter ?? detectDelimiter(input.content),
   );
-  const data = input.hasHeader ? rows.slice(1) : rows;
-  const offset = input.hasHeader ? 2 : 1;
+  const { data, offset } = csvTable(rows, input);
   const known = new Set(existing.map((op) => op.externalId).filter(Boolean));
   const seen = new Map<string, number>();
   if (data.length > 5000) throw new Error("Too many lines");

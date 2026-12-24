@@ -19,12 +19,15 @@ import {
   mappingComplete,
   maxFileLines,
   readingCheck,
+  rememberedConfig,
   suggestConfig,
   toCsvOptions,
   toOperationOptions,
   type MappingConfig,
   type TargetKind,
 } from "./csv-mapping";
+import { savedCsvOptions } from "../domain/csv-layout";
+import type { RememberedLayout } from "../read-models/imports";
 import { FileStep } from "./file-step";
 import { MappingStep } from "./mapping-step";
 import { PreviewStep, type PreviewRow } from "./preview-step";
@@ -126,11 +129,14 @@ export function ImportWizard({
   accounts,
   cards,
   brokers,
+  layouts,
   initial,
 }: {
   accounts: Destination[];
   cards: Destination[];
   brokers: Destination[];
+  /** How earlier files of each destination were read, newest first. */
+  layouts: RememberedLayout[];
   initial: WizardInitial;
 }) {
   const t = useTranslations("Imports");
@@ -147,6 +153,8 @@ export function ImportWizard({
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [config, setConfig] = useState<MappingConfig | null>(null);
   const configKey = useRef("");
+  const [reused, setReused] = useState(false);
+  const [learned, setLearned] = useState<RememberedLayout[]>([]);
   const [ledger, setLedger] = useState<LedgerPreview | null>(null);
   const [operations, setOperations] = useState<OperationsResult | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
@@ -179,10 +187,15 @@ export function ImportWizard({
 
   const go = setStep;
   function openMapping(loaded: LoadedFile) {
-    const key = `${kind}:${loaded.key}`;
+    const key = `${kind}:${destination!.id}:${loaded.key}`;
     if (!config || configKey.current !== key) {
       configKey.current = key;
-      setConfig(suggestConfig(loaded.content, kind));
+      const earlier = rememberedConfig(loaded.content, kind, destination!.id, [
+        ...learned,
+        ...layouts,
+      ]);
+      setReused(earlier !== null);
+      setConfig(earlier ?? suggestConfig(loaded.content, kind));
     }
     go("mapping");
   }
@@ -230,6 +243,25 @@ export function ImportWizard({
       go("preview");
     }
   }
+  /** The next file of this visit already starts from what was just confirmed. */
+  function learn(counts: { imported: number; duplicate: number }) {
+    if (file!.format !== "csv" || counts.imported + counts.duplicate === 0)
+      return;
+    const options =
+      kind === "operations"
+        ? toOperationOptions(config!)
+        : toCsvOptions(config!);
+    setLearned((current) => [
+      {
+        target: { type: kind, id: destination!.id },
+        options: savedCsvOptions(
+          file!.content,
+          options,
+        ) as RememberedLayout["options"],
+      },
+      ...current,
+    ]);
+  }
   async function confirm() {
     if (kind === "operations") {
       const data: OperationsResult | null = await mutation.send(
@@ -238,6 +270,10 @@ export function ImportWizard({
         operationsBody(true),
       );
       if (data) {
+        learn({
+          imported: data.counts.new,
+          duplicate: data.counts.duplicate,
+        });
         setCommitted({
           counts: {
             imported: data.counts.new,
@@ -261,6 +297,7 @@ export function ImportWizard({
       },
     );
     if (data) {
+      learn(data.batch.counts);
       setCommitted({ counts: data.batch.counts, batchId: data.batch.id });
       go("result");
     }
@@ -503,6 +540,7 @@ export function ImportWizard({
             kind={kind}
             config={config}
             onConfig={setConfig}
+            reused={reused}
           />
         )}
         {step === "preview" && (

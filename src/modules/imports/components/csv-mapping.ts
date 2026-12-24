@@ -1,4 +1,8 @@
+import { maxSkippedRows } from "../contracts/validation";
+import { headerNames } from "../domain/csv-layout";
+import type { RememberedLayout } from "../read-models/imports";
 import {
+  csvTable,
   detectDelimiter,
   linesFromCsv,
   parseAmount,
@@ -30,6 +34,8 @@ export type AmountMode = "amount" | "debitCredit";
 export interface MappingConfig {
   delimiter: Delimiter;
   hasHeader: boolean;
+  /** Rows above the table that are left out. */
+  skipRows: number;
   dateFormat: DateFormat;
   decimalSeparator: "," | ".";
   mode: AmountMode;
@@ -220,9 +226,48 @@ function fromContent(
   return columns;
 }
 
-function detectHeader(rows: readonly string[][]) {
-  if (rows.length < 2) return false;
-  return !rows[0]!.some((cell) => anyDate(cell) || looksLikeAmount(cell));
+const filled = (row: readonly string[]) =>
+  row.filter((cell) => cell.trim() !== "").length;
+const hasValues = (row: readonly string[]) =>
+  row.some((cell) => anyDate(cell) || looksLikeAmount(cell));
+
+/** Where the table starts. Banks often write the holder, the account and the period above it. */
+function detectTable(
+  rows: readonly string[][],
+  fields: readonly Field[],
+): { hasHeader: boolean; skipRows: number } {
+  const top = rows.slice(0, maxSkippedRows + 1);
+  const named = top.findIndex((row, index) => {
+    if (hasValues(row)) return false;
+    const { date, amount, debit, credit, quantity } = fromHeader(row, fields);
+    if (date == null) return false;
+    if ([amount, debit, credit, quantity].every((column) => column == null))
+      return false;
+    return rows
+      .slice(index + 1, index + 4)
+      .some((next) => anyDate(next[date] ?? ""));
+  });
+  if (named >= 0) return { hasHeader: true, skipRows: named };
+  let first = top.findIndex(
+    (row) => row.some(anyDate) && row.some(looksLikeAmount),
+  );
+  if (first < 0)
+    return {
+      hasHeader: rows.length > 1 && !hasValues(rows[0]!),
+      skipRows: 0,
+    };
+  // A broken line right above still belongs to the table: it must be shown as rejected, not lost.
+  while (
+    first > 0 &&
+    hasValues(rows[first - 1]!) &&
+    rows[first - 1]!.length === rows[first]!.length &&
+    filled(rows[first - 1]!) > 2
+  )
+    first--;
+  const above = rows[first - 1];
+  return above && !hasValues(above) && filled(above) > 1
+    ? { hasHeader: true, skipRows: first - 1 }
+    : { hasHeader: false, skipRows: first };
 }
 /**
  * Day first is the Brazilian default. A count of parsed dates alone is not enough: every 01/10 also
@@ -258,14 +303,25 @@ function detectDecimal(
 export function suggestConfig(
   content: string,
   kind: TargetKind,
-  overrides: { delimiter?: Delimiter; hasHeader?: boolean } = {},
+  overrides: { delimiter?: Delimiter; headerRow?: number | null } = {},
 ): MappingConfig {
   const delimiter = overrides.delimiter ?? detectDelimiter(content);
   const rows = parseCsv(content, delimiter);
-  const hasHeader = overrides.hasHeader ?? detectHeader(rows);
-  const sample = (hasHeader ? rows.slice(1) : rows).slice(0, 20);
   const fields = kind === "operations" ? operationFields : ledgerFields;
-  const columns = hasHeader && rows[0] ? fromHeader(rows[0], fields) : {};
+  const { headerRow } = overrides;
+  const found = detectTable(rows, fields);
+  const { hasHeader, skipRows } =
+    headerRow === undefined
+      ? found
+      : headerRow === null
+        ? {
+            hasHeader: false,
+            skipRows: found.skipRows + (found.hasHeader ? 1 : 0),
+          }
+        : { hasHeader: true, skipRows: headerRow };
+  const { header, data } = csvTable(rows, { hasHeader, skipRows });
+  const sample = data.slice(0, 20);
+  const columns = header ? fromHeader(header, fields) : {};
   fromContent(sample, columns, fields);
   const values = (column: number | null | undefined) =>
     column === null || column === undefined
@@ -286,12 +342,59 @@ export function suggestConfig(
   return {
     delimiter,
     hasHeader,
+    skipRows,
     dateFormat: detectDateFormat(values(columns.date)),
     decimalSeparator: detectDecimal(money, delimiter),
     mode,
     invertSign: kind === "card" && mode === "amount",
     columns,
   };
+}
+
+/**
+ * The person's own choices for an earlier file of the same layout, when this file has it: the same
+ * column names anywhere near the top or, without a header, the same number of columns.
+ */
+export function rememberedConfig(
+  content: string,
+  kind: TargetKind,
+  targetId: string,
+  layouts: readonly RememberedLayout[],
+): MappingConfig | null {
+  for (const { target, options } of layouts) {
+    if (target.type !== kind || target.id !== targetId) continue;
+    const { delimiter, layout, mapping } = options;
+    const rows = parseCsv(content, delimiter);
+    let skipRows: number;
+    if (layout.header) {
+      const names = JSON.stringify(layout.header);
+      skipRows = rows
+        .slice(0, maxSkippedRows + 1)
+        .findIndex((row) => JSON.stringify(headerNames(row)) === names);
+      if (skipRows < 0) continue;
+    } else {
+      const guess = suggestConfig(content, kind, { delimiter });
+      if (guess.hasHeader || rows[guess.skipRows]?.length !== layout.width)
+        continue;
+      skipRows = guess.skipRows;
+    }
+    const config: MappingConfig = {
+      delimiter,
+      hasHeader: layout.header !== null,
+      skipRows,
+      dateFormat: options.dateFormat,
+      decimalSeparator: options.decimalSeparator,
+      mode:
+        kind !== "operations" && mapping.amount == null
+          ? "debitCredit"
+          : "amount",
+      invertSign: options.invertSign ?? false,
+      columns: { ...mapping },
+    };
+    // Choices that read nothing here are worse than a fresh guess.
+    if (readingCheck(content, config, kind)?.readable) return config;
+  }
+  return null;
 }
 
 /** Fields that must be chosen before the file can be read. */
@@ -316,6 +419,7 @@ export function toCsvOptions(config: MappingConfig): CsvOptions {
   return {
     delimiter: config.delimiter,
     hasHeader: config.hasHeader,
+    skipRows: config.skipRows,
     dateFormat: config.dateFormat,
     decimalSeparator: config.decimalSeparator,
     invertSign: config.invertSign,
@@ -335,6 +439,7 @@ export function toOperationOptions(config: MappingConfig) {
   return {
     delimiter: config.delimiter,
     hasHeader: config.hasHeader,
+    skipRows: config.skipRows,
     dateFormat: config.dateFormat,
     decimalSeparator: config.decimalSeparator,
     mapping: {
@@ -363,7 +468,7 @@ export function readingCheck(
     };
   }
   const rows = parseCsv(content, config.delimiter);
-  const data = config.hasHeader ? rows.slice(1) : rows;
+  const { data } = csvTable(rows, config);
   const { columns } = config;
   const cell = (row: string[], column: number | null | undefined) =>
     (row[column!] ?? "").trim();
@@ -385,7 +490,7 @@ export function readingCheck(
 export function dateExample(rows: readonly string[][], config: MappingConfig) {
   const column = config.columns.date;
   if (typeof column !== "number") return null;
-  for (const row of config.hasHeader ? rows.slice(1) : rows) {
+  for (const row of csvTable(rows, config).data) {
     const raw = (row[column] ?? "").trim();
     const date = parseDate(raw, config.dateFormat);
     if (date) return { raw, date };

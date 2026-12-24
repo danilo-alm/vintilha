@@ -4,6 +4,7 @@ import {
   type LedgerState,
 } from "@/modules/transactions/domain/ledger";
 import { presentBatch, type Classified } from "../commands/imports";
+import type { SavedCsvOptions } from "../domain/csv-layout";
 import { amountFromRaw, type OfxStatement } from "../domain/parsers";
 
 /** What a file would do, without writing anything; the first 500 lines are shown. */
@@ -48,6 +49,43 @@ export function importBatches(imports: readonly ImportBatch[]) {
   return [...imports]
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
     .map((batch) => presentBatch(batch));
+}
+
+export interface RememberedLayout {
+  target: { type: ImportBatch["target"]["type"]; id: string };
+  options: SavedCsvOptions;
+}
+const layoutsPerTarget = 5;
+/**
+ * How each destination's CSV files were read, newest first and once per layout: one account may
+ * receive files from two places. A file that gave no line teaches nothing.
+ */
+export function rememberedLayouts(
+  imports: readonly Pick<
+    ImportBatch,
+    "target" | "format" | "options" | "counts" | "recordedAt"
+  >[],
+): RememberedLayout[] {
+  const seen = new Set<string>();
+  const perTarget = new Map<string, number>();
+  return [...imports]
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+    .flatMap(({ target, format, options, counts }) => {
+      if (format !== "csv" || !target.id || !options.layout) return [];
+      if (counts.imported + counts.duplicate === 0) return [];
+      const place = `${target.type}:${target.id}`;
+      const key = `${place}:${JSON.stringify(options.layout)}`;
+      const kept = perTarget.get(place) ?? 0;
+      if (seen.has(key) || kept >= layoutsPerTarget) return [];
+      seen.add(key);
+      perTarget.set(place, kept + 1);
+      return [
+        {
+          target: { type: target.type, id: target.id },
+          options: options as unknown as SavedCsvOptions,
+        },
+      ];
+    });
 }
 
 type Destination = {

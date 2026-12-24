@@ -7,7 +7,7 @@ import { Notice } from "@/components/ui/notice";
 import { Select } from "@/components/ui/select";
 import { TableFrame } from "@/components/ui/table-frame";
 import { cn } from "@/lib/utils";
-import { parseCsv } from "../domain/parsers";
+import { csvTable, parseCsv } from "../domain/parsers";
 import {
   dateExample,
   dateFormats,
@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const sampleSize = 5;
+const headerChoices = 15;
 
 function Choice({
   id,
@@ -61,11 +62,14 @@ export function MappingStep({
   kind,
   config,
   onConfig,
+  reused,
 }: {
   content: string;
   kind: TargetKind;
   config: MappingConfig;
   onConfig: (config: MappingConfig) => void;
+  /** The choices came from an earlier file of this destination. */
+  reused: boolean;
 }) {
   const t = useTranslations("Imports");
   const format = useFormatter();
@@ -79,10 +83,12 @@ export function MappingStep({
     [content, config, kind],
   );
   const example = dateExample(rows, config);
-  const header = config.hasHeader ? rows[0] : undefined;
-  const data = config.hasHeader ? rows.slice(1) : rows;
+  const { header, data } = csvTable(rows, config);
   const sample = data.slice(0, sampleSize);
-  const width = Math.max(0, ...rows.slice(0, 50).map((row) => row.length));
+  const width = Math.max(
+    0,
+    ...[header ?? [], ...data.slice(0, 50)].map((row) => row.length),
+  );
   /** With privacy on, money in the file stays hidden too, here and in the column choices. */
   const shown = (cell: string) =>
     hidden && looksLikeAmount(cell) ? "••••" : cell;
@@ -131,6 +137,24 @@ export function MappingStep({
       },
     });
   const none = t("columnNone");
+  const headerOptions = [
+    { value: "none", label: t("headerNone") },
+    ...rows
+      .slice(0, Math.max(headerChoices, config.skipRows + 1))
+      .map((row, index) => {
+        const line = t("headerLine", { number: index + 1 });
+        const text = row
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .join(", ")
+          .slice(0, 60);
+        // The rows above the table may carry a balance inside a sentence.
+        return {
+          value: String(index),
+          label: hidden || !text ? line : `${line}: ${text}`,
+        };
+      }),
+  ];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section
@@ -142,6 +166,8 @@ export function MappingStep({
         </h3>
         <p className="text-xs leading-4 text-muted-foreground">
           {t("sampleNote", { shown: sample.length, total: data.length })}
+          {config.skipRows > 0 &&
+            ` ${t("skippedRows", { count: config.skipRows })}`}
           {hidden && ` ${t("sampleHidden")}`}
         </p>
         <div className="mt-1.5 overflow-hidden rounded-lg border border-divider">
@@ -217,6 +243,7 @@ export function MappingStep({
         )}
       </section>
       <div className="flex min-w-0 flex-col gap-4">
+        {reused && <Notice role="status">{t(`reusedLayout_${kind}`)}</Notice>}
         <fieldset className="min-w-0">
           <legend className="text-[13px] leading-5 font-semibold">
             {t("formatLegend")}
@@ -268,18 +295,19 @@ export function MappingStep({
                 })
               }
             />
-            <Checkbox
-              className="self-end"
-              checked={config.hasHeader}
-              onChange={(event) =>
+            <Choice
+              id="map-header"
+              label={t("headerRow")}
+              options={headerOptions}
+              value={config.hasHeader ? String(config.skipRows) : "none"}
+              onChange={(value) =>
                 onConfig(
                   suggestConfig(content, kind, {
                     delimiter: config.delimiter,
-                    hasHeader: event.currentTarget.checked,
+                    headerRow: value === "none" ? null : Number(value),
                   }),
                 )
               }
-              label={t("hasHeader")}
             />
           </div>
         </fieldset>

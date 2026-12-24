@@ -14,7 +14,7 @@ O que está implementado além de [saldos, lançamentos, cartões, planejamento 
 | Visão geral | RF-06 | `/app` | Resumo de períodos, faturas, agenda, orçamento, metas, patrimônio e itens para revisar |
 | Planejamento | RF-07/08 | `/app/planning/*` | Envelopes, calendário, recorrências, mudanças de preço/frequência e sugestões de assinaturas |
 | Investimentos e dívidas | RF-11 | `/app/investments/*` | Operações, custos, eventos, posições, evolução e alocação; ver [regras de investimentos](investimentos.md) |
-| Importação e exportação | RF-12 | `/app/imports` | CSV/OFX, prévia, mapeamento, repetição idempotente, correção de rejeições e [exportação integral](exportacao-integral.md) |
+| Importação e exportação | RF-12 | `/app/imports` | CSV/OFX, prévia, mapeamento com [leitura e memória das colunas](#leitura-do-csv), repetição idempotente, correção de rejeições e [exportação integral](exportacao-integral.md) |
 | Acertos | RF-13 | `/app/sharing` | Divisões, obrigações entre pessoas, pagamentos parciais, sem inflar receitas/despesas |
 | Multimoeda | RF-14 | Contas e câmbio | Valores originais, conversão com taxa/fonte/data e variação cambial explícita |
 | Notificações | RF-15 | `/app/notifications` | Central, preferências, agrupamento, revisão de hipóteses e contador atualizado pelo servidor |
@@ -76,3 +76,11 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 - Avisos em tempo real por SSE ([fase 5](sincronizacao-por-entidades.md#eventos-em-tempo-real)).
 - QR para configurar a verificação em duas etapas; hoje a chave é copiada.
 - Procedência das bandeiras de cartão; até lá, texto sem logotipo.
+
+## Leitura do CSV
+
+- **Tabela:** `suggestConfig` (`components/csv-mapping.ts`) procura a linha de títulos nas primeiras 51 linhas não vazias. `skipRows` guarda quantas ficam acima dela, e `csvTable` (`domain/parsers.ts`) é a única função que separa títulos e dados, na tela, na API e em investimentos. A numeração das linhas conta as que ficaram de fora e ignora as vazias. Uma linha quebrada logo acima dos dados continua na tabela e aparece como rejeitada.
+- **Memória:** o lote guarda as escolhas e o layout do arquivo em `options` (`savedCsvOptions`, em `domain/csv-layout.ts`), sem tabela própria. `rememberedLayouts` devolve até 5 layouts por destino, do mais novo ao mais antigo, só de arquivos que tiveram alguma linha reconhecida.
+- **Quando vale:** mesmo destino e mesmos nomes de coluna, em qualquer linha do topo. Sem títulos, vale o mesmo número de colunas. Se as escolhas não lerem nenhuma linha, a tela volta a adivinhar.
+- **Cifra:** `options` fica legível no banco. Por isso os nomes das colunas são gravados sem dígitos: uma linha de dados escolhida por engano como título não deixa valor em claro.
+- **Limite:** a memória não passa de uma conta para outra, mesmo no mesmo banco.

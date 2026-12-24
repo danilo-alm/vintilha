@@ -5,6 +5,8 @@ export type DateFormat =
 export interface CsvOptions {
   delimiter?: "," | ";" | "\t" | "|";
   hasHeader: boolean;
+  /** Rows above the table, such as the holder's name and the period, left out of the reading. */
+  skipRows?: number;
   dateFormat: DateFormat;
   decimalSeparator: "," | ".";
   /** Column indexes. Amount comes from one signed column or from debit and credit columns. */
@@ -33,7 +35,7 @@ export interface ParsedLine {
 }
 
 export function detectDelimiter(content: string): "," | ";" | "\t" | "|" {
-  const sample = content.split(/\r?\n/u).slice(0, 10).join("\n");
+  const sample = content.split(/\r?\n/u).slice(0, 30).join("\n");
   const score = (delimiter: string) => {
     let quoted = false,
       total = 0;
@@ -78,6 +80,19 @@ export function parseCsv(content: string, delimiter: string): string[][] {
   flush();
   if (row.some((value) => value.trim() !== "")) rows.push(row);
   return rows;
+}
+/** The table inside the file: its header, its data rows and the file line of the first of them. */
+export function csvTable(
+  rows: readonly string[][],
+  shape: Pick<CsvOptions, "hasHeader" | "skipRows">,
+) {
+  const start = shape.skipRows ?? 0;
+  const first = shape.hasHeader ? start + 1 : start;
+  return {
+    header: shape.hasHeader ? rows[start] : undefined,
+    data: rows.slice(first),
+    offset: first + 1,
+  };
 }
 const validDay = (value: string) => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -164,8 +179,7 @@ export function linesFromCsv(
 ): ParsedLine[] {
   const delimiter = options.delimiter ?? detectDelimiter(content);
   const rows = parseCsv(content, delimiter);
-  const data = options.hasHeader ? rows.slice(1) : rows;
-  const offset = options.hasHeader ? 2 : 1;
+  const { data, offset } = csvTable(rows, options);
   const { mapping } = options;
   return data.map((raw, index) => {
     const cell = (column?: number | null) =>

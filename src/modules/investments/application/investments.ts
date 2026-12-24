@@ -390,6 +390,7 @@ export class Investments {
       apply: boolean;
       delimiter?: "," | ";" | "\t" | "|";
       hasHeader: boolean;
+      skipRows?: number;
       dateFormat: "yyyy-mm-dd" | "dd/mm/yyyy" | "mm/dd/yyyy" | "dd-mm-yyyy";
       decimalSeparator: "," | ".";
       mapping: {

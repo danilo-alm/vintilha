@@ -2,10 +2,14 @@ import { z } from "zod";
 import { day } from "@/modules/transactions/contracts/validation";
 
 export const column = z.number().int().min(0).max(200);
+/** Rows a bank may write above the table before its header. */
+export const maxSkippedRows = 50;
+const skipRows = z.number().int().min(0).max(maxSkippedRows).optional();
 export const csvOptions = z
   .object({
     delimiter: z.enum([",", ";", "\t", "|"]).optional(),
     hasHeader: z.boolean(),
+    skipRows,
     dateFormat: z.enum([
       "yyyy-mm-dd",
       "dd/mm/yyyy",
@@ -90,6 +94,7 @@ export const operationsSchema = z
     apply: z.boolean(),
     delimiter: z.enum([",", ";", "\t", "|"]).optional(),
     hasHeader: z.boolean(),
+    skipRows,
     dateFormat: csvOptions.shape.dateFormat,
     decimalSeparator: z.enum([",", "."]),
     mapping: z

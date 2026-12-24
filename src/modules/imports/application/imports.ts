@@ -13,6 +13,7 @@ import {
   importBatches,
   importPreview,
   incompleteImports,
+  rememberedLayouts,
 } from "../read-models/imports";
 import {
   classifyLines,
@@ -30,6 +31,7 @@ import {
   source,
   target,
 } from "../contracts/validation";
+import { savedCsvOptions } from "../domain/csv-layout";
 import {
   installmentOf,
   linesFromCsv,
@@ -236,6 +238,14 @@ export class Imports {
     ]);
     return importBatches(imports);
   }
+  /** The column choices of earlier files, for the import screen to start from. */
+  async layouts(session: string | undefined) {
+    const context = await this.access.authorize(session, "ledger:read");
+    const { imports } = await this.ledger.readLedger(context, undefined, [
+      "imports",
+    ]);
+    return rememberedLayouts(imports);
+  }
   async get(session: string | undefined, id: string) {
     const context = await this.access.authorize(session, "ledger:read");
     const { imports } = await this.ledger.readLedger(context, undefined, [
@@ -269,6 +279,14 @@ export class Imports {
     }
     const result = await this.investments.importOperations(session, body);
     if (!body.apply) return result;
+    const {
+      delimiter,
+      hasHeader,
+      skipRows,
+      dateFormat,
+      decimalSeparator,
+      mapping,
+    } = body;
     // Recorded like any other file, so the list shows it and its causes stay readable.
     const context = await this.access.authorize(session, "ledger:write");
     await this.ledger.changeLedger(context, (state) =>
@@ -278,6 +296,14 @@ export class Imports {
           requestId: body.requestId,
           accountId: body.accountId,
           fileName: body.fileName,
+          options: savedCsvOptions(body.content, {
+            delimiter,
+            hasHeader,
+            skipRows,
+            dateFormat,
+            decimalSeparator,
+            mapping,
+          }),
           rows: result.rows,
         },
         this.context(),

@@ -2966,6 +2966,18 @@ describe("pending modules on real PostgreSQL", () => {
     });
     expect(first.counts).toMatchObject({ imported: 2, rejected: 1 });
     expect(await rowText("import_batches", first.id)).not.toContain("12.34");
+    // The next file of this account starts from these choices, in this person's space only.
+    expect(await app.imports.layouts(g)).toContainEqual(
+      expect.objectContaining({
+        target: { type: "account", id: account.id },
+        options: expect.objectContaining({
+          layout: { header: ["data", "descricao", "valor"], width: 3 },
+        }),
+      }),
+    );
+    expect(JSON.stringify(await app.imports.layouts(h))).not.toContain(
+      account.id,
+    );
     const second = await app.imports.commit(g, {
       ...file,
       requestId: randomUUID(),

@@ -13,10 +13,11 @@ export default async function NewImportPage({
   searchParams: Promise<{ target?: string; id?: string; cycle?: string }>;
 }) {
   const query = await searchParams;
-  const { accounts, cards, cookie } = await privatePage();
-  const [accountList, cardList] = await Promise.all([
+  const { accounts, cards, imports, cookie } = await privatePage();
+  const [accountList, cardList, layouts] = await Promise.all([
     accounts.list(cookie),
     cards.list(cookie),
+    imports.layouts(cookie),
   ]);
   const t = await getTranslations("Imports");
   const a = await getTranslations("PersistentAccounts");
@@ -78,6 +79,7 @@ export default async function NewImportPage({
         accounts={destinations.account}
         cards={destinations.card}
         brokers={destinations.operations}
+        layouts={layouts}
         initial={{
           kind,
           ids: known && query.id ? { [kind]: query.id } : {},
