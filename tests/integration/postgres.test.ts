@@ -4638,11 +4638,22 @@ describe("pending modules on real PostgreSQL", () => {
       const stored = after.snapshot.collections["ledger.entries"]!.find(
         (item) => item.id === created.id,
       );
-      expect(stored).toEqual(
-        entryToRecord(
+      // Revisions stay on the server: the copy receives an empty list, and nothing else differs.
+      expect(stored).toEqual({
+        ...entryToRecord(
           before.state.entries.find((item) => item.id === expected.id)!,
         ),
-      );
+        history: [],
+      });
+      expect(
+        after.snapshot.collections["ledger.entries"]!.every(
+          (item) => (item.history as unknown[]).length === 0,
+        ),
+      ).toBe(true);
+      expect((await app.ledger.get(s, created.id)).history).toMatchObject([
+        { version: 1, details: { amount: "40.40" } },
+        { version: 2, details: { amount: "41.41" } },
+      ]);
 
       const filters = { accountId: account.id };
       const accounts = (
@@ -4650,9 +4661,13 @@ describe("pending modules on real PostgreSQL", () => {
       ).collections["accounts.accounts"]!.sort((x, y) =>
         x.id.localeCompare(y.id),
       ) as never;
+      const answer = await app.ledger.query(s, filters);
       expect(
         ledgerQuery(after.state, accounts, filtersSchema.parse(filters)),
-      ).toEqual(await app.ledger.query(s, filters));
+      ).toEqual({
+        ...answer,
+        entries: answer.entries.map((item) => ({ ...item, history: [] })),
+      });
     });
 
     it("cards: commands on a synced copy match the stored entities, and the collection read model matches the server", async () => {
@@ -5936,8 +5951,13 @@ describe("pending modules on real PostgreSQL", () => {
         undefined,
         ["imports"],
       );
-      const { requests, ...ledgerState } = ledger;
+      const { requests, ...stored } = ledger;
       void requests;
+      // Revisions are the one thing the copy does not receive.
+      const ledgerState = {
+        ...stored,
+        entries: stored.entries.map((item) => ({ ...item, history: [] })),
+      };
       expect(
         sorted({
           entries: (synced["ledger.entries"] as unknown as EntryRecord[]).map(

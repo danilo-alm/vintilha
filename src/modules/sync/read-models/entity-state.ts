@@ -70,46 +70,50 @@ export function applyChanges(
   state: EntityState,
   changes: readonly SyncEntityChange[],
 ): EntityState {
-  let next: EntityState | null = null;
+  const collections = { ...state.collections };
+  const removed = { ...state.removed };
+  const revisions = { ...state.revisions };
+  // Each collection is copied once, on its first change: a page of changes in a long history
+  // must not copy the whole history per change.
+  const lists = new Map<SyncCollection, Map<string, SyncEntity>>();
+  const tombs = new Map<SyncCollection, Map<string, number>>();
+  const listOf = (name: SyncCollection) => {
+    let list = lists.get(name);
+    if (!list) {
+      list = new Map(collections[name]);
+      lists.set(name, list);
+      collections[name] = list;
+    }
+    return list;
+  };
+  const tombsOf = (name: SyncCollection) => {
+    let list = tombs.get(name);
+    if (!list) {
+      list = new Map(removed[name]);
+      tombs.set(name, list);
+      removed[name] = list;
+    }
+    return list;
+  };
   for (const change of changes) {
-    const current: EntityState = next ?? state;
-    const list = current.collections[change.collection];
-    if (!list) continue;
-    const local = list.get(change.id);
-    const gone = current.removed[change.collection]?.get(change.id) ?? 0;
+    const { collection, id } = change;
+    const local = collections[collection]?.get(id);
+    if (!collections[collection]) continue;
+    const gone = removed[collection]?.get(id) ?? 0;
     if (change.op === "delete") {
       if (gone >= change.version || (local && local.version >= change.version))
         continue;
-      const without = new Map(list);
-      without.delete(change.id);
-      const removed = new Map(current.removed[change.collection] ?? []);
-      removed.set(change.id, change.version);
-      next = {
-        ...current,
-        collections: { ...current.collections, [change.collection]: without },
-        removed: { ...current.removed, [change.collection]: removed },
-        revisions: {
-          ...current.revisions,
-          [change.collection]: bump(current, change.collection),
-        },
-      };
-      continue;
+      listOf(collection).delete(id);
+      tombsOf(collection).set(id, change.version);
+    } else {
+      const entity = change.entity;
+      if (!entity || gone >= entity.version) continue;
+      if (local && local.version >= entity.version) continue;
+      listOf(collection).set(id, entity);
     }
-    const entity = change.entity;
-    if (!entity || gone >= entity.version) continue;
-    if (local && local.version >= entity.version) continue;
-    const updated = new Map(list);
-    updated.set(change.id, entity);
-    next = {
-      ...current,
-      collections: { ...current.collections, [change.collection]: updated },
-      revisions: {
-        ...current.revisions,
-        [change.collection]: bump(current, change.collection),
-      },
-    };
+    revisions[collection] = (revisions[collection] ?? 0) + 1;
   }
-  return next ?? state;
+  return lists.size ? { ...state, collections, removed, revisions } : state;
 }
 
 /** Moves the cursor after a feed page; the feed is contiguous, so its cursor is safe. */

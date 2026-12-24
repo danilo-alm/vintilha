@@ -43,6 +43,41 @@ describe("entity state", () => {
     ).toEqual([entity("a", 3, "3.00")]);
   });
 
+  it("answers for many changes together what it answers one at a time", () => {
+    // A fixed sequence, so a failure repeats.
+    let seed = 7;
+    const next = (limit: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % limit;
+    };
+    const changes = Array.from({ length: 400 }, () => {
+      const id = "abcdefgh"[next(8)]!;
+      const version = 1 + next(60);
+      return next(4) === 0
+        ? {
+            collection: "ledger.entries" as const,
+            id,
+            version,
+            op: "delete" as const,
+          }
+        : upsert(id, version, `${version}.00`);
+    });
+    const start = loaded();
+    const frozen = structuredClone(start);
+    const oneByOne = changes.reduce(
+      (state, change) => applyChanges(state, [change]),
+      start,
+    );
+    const together = applyChanges(start, changes);
+    expect(together).toEqual(oneByOne);
+    expect(together.revisions["ledger.entries"]).toBeGreaterThan(5);
+    expect([...together.collections["ledger.entries"]!.keys()]).toEqual([
+      ...oneByOne.collections["ledger.entries"]!.keys(),
+    ]);
+    // The copy a screen still holds never changes under it.
+    expect(start).toEqual(frozen);
+  });
+
   it("never brings back a removed entity with an older upsert", () => {
     const removed = applyChanges(loaded(), [
       { collection: "ledger.entries", id: "a", version: 2, op: "delete" },

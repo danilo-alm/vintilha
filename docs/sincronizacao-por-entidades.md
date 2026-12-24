@@ -86,6 +86,7 @@ type Command<State, Input, Result> = (
 
 - Uma entidade só é aplicada se a `version` for maior que a local, o que torna a aplicação idempotente.
 - `409` devolve a entidade atual.
+- `ledger.entries.history` sai sempre como lista vazia. As revisões de um lançamento pertencem ao servidor: continuam no banco, na consulta do próprio lançamento e na exportação integral. O campo existe na cópia porque os comandos acrescentam a ele; o que um comando local acrescentar é descartado quando chega a resposta do servidor.
 - Tokens de API e MCP não acessam `/api/sync`. As regras de acesso e de limpeza estão em [segurança](seguranca-multitenant.md#dados-no-navegador).
 - Fora da sincronização: conteúdo de relatório, PDFs, binários de anexo, dados de mercado, Open Finance, IA, administração e exportação integral.
 

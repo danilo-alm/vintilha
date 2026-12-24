@@ -65,6 +65,29 @@ const sealScope = (
   purpose: spec.purpose,
 });
 
+interface NewRow {
+  id: string;
+  version: number;
+  data: unknown;
+  secret: string | null;
+  parent: string | null;
+}
+/** New rows go together in one statement, up to this many rows or characters. */
+const insertedRows = 500;
+const insertedBytes = 4 * 1024 * 1024;
+async function insertRows(
+  tx: Tx,
+  context: AccessContext,
+  spec: CollectionSpec,
+  rows: readonly NewRow[],
+) {
+  const sealed = !!spec.secret?.length;
+  const parent = spec.parent && sql.identifier(spec.parent.column);
+  await tx.execute(
+    sql`INSERT INTO vintilha.${sql.identifier(spec.table)} (tenant_id, id, version, data${sealed ? sql`, secret` : sql``}${parent ? sql`, ${parent}` : sql``}) SELECT ${context.tenantId}::uuid, r.id, r.version, r.data${sealed ? sql`, r.secret` : sql``}${parent ? sql`, r.parent` : sql``} FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r(id uuid, version integer, data jsonb, secret text, parent uuid)`,
+  );
+}
+
 /** One sealed part; the largest plaintext a tenant cipher accepts is 1 MiB. */
 const partBytes = 1024 * 1024;
 /** A list of envelopes, for a value larger than one part (an import of thousands of lines). */
@@ -378,11 +401,13 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
             ? { collection, id: after.find((i) => isClientId(i.id))!.id }
             : undefined,
         );
-      for (const item of clientNew) {
-        const { rows: taken } = await tx.execute(
-          sql`SELECT 1 FROM vintilha.${sql.identifier(spec.table)} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid`,
+      if (clientNew.length) {
+        const { rows } = await tx.execute(
+          sql`SELECT id::text AS id FROM vintilha.${sql.identifier(spec.table)} WHERE tenant_id = ${context.tenantId}::uuid AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(clientNew.map((item) => item.id))}::jsonb))`,
         );
-        if (taken.length)
+        const taken = new Set(rows.map((row) => String(row.id)));
+        const item = clientNew.find(({ id }) => taken.has(id.toLowerCase()));
+        if (item)
           throw new ApplicationFailure(
             "conflict",
             collection ? { collection, id: item.id } : undefined,
@@ -415,6 +440,14 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
               )
             : value,
         );
+      };
+      let created: NewRow[] = [];
+      let size = 0;
+      const flush = async () => {
+        if (!created.length) return;
+        await insertRows(tx, context, spec, created);
+        created = [];
+        size = 0;
       };
       for (const item of after) {
         const revived = before.has(item.id) ? undefined : gone.get(item.id);
@@ -450,9 +483,16 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
                 (item as unknown as Record<string, unknown>)[spec.parent.field],
               )
             : null;
-          await tx.execute(
-            sql`INSERT INTO vintilha.${sql.identifier(spec.table)} (tenant_id, id, version, data${spec.secret?.length ? sql`, secret` : sql``}${spec.parent ? sql`, ${sql.identifier(spec.parent.column)}` : sql``}) VALUES (${context.tenantId}::uuid, ${item.id}::uuid, ${version}, ${json}::jsonb${spec.secret?.length ? sql`, ${envelope}` : sql``}${parent ? sql`, ${parent}::uuid` : sql``})`,
-          );
+          created.push({
+            id: item.id,
+            version,
+            data,
+            secret: envelope,
+            parent,
+          });
+          size += json.length + (envelope?.length ?? 0);
+          if (created.length === insertedRows || size > insertedBytes)
+            await flush();
         } else {
           const { rows } = await tx.execute(
             sql`UPDATE vintilha.${sql.identifier(spec.table)} SET version = ${version}, data = ${json}::jsonb${spec.secret?.length ? sql`, secret = ${envelope}` : sql``} WHERE tenant_id = ${context.tenantId}::uuid AND id = ${item.id}::uuid AND version = ${previous.version}${revived ? sql` AND data->>'deletedAt' IS NOT NULL` : sql``} RETURNING id`,
@@ -472,6 +512,7 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
             op: "upsert",
           });
       }
+      await flush();
     }
     return result;
   }

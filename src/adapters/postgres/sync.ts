@@ -29,6 +29,13 @@ import type { TenantDatabase, TenantTransaction } from "./tenant-database";
 const omitted: Partial<Record<SyncCollection, readonly string[]>> = {
   "reports.versions": ["document"],
 };
+/**
+ * Lists sent empty. No screen shows a movement's revisions, but commands append to them, so the
+ * field stays. The revisions remain stored, in the movement's own read and in the full export.
+ */
+const emptied: Partial<Record<SyncCollection, readonly string[]>> = {
+  "ledger.entries": ["history"],
+};
 
 const idFilter = (ids: readonly string[] | undefined) =>
   ids
@@ -120,6 +127,7 @@ export class PostgresSync implements SyncRepository {
     return rows.map((row) => {
       const entity = { ...row } as SyncEntity;
       for (const key of hidden) delete entity[key];
+      for (const key of emptied[collection] ?? []) entity[key] = [];
       return entity;
     });
   }
