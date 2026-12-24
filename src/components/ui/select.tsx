@@ -234,7 +234,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                     value={encode(option.value)}
                     disabled={option.disabled}
                     textValue={option.label}
-                    className="relative flex min-h-11 cursor-default items-center gap-2.5 rounded-md py-1.5 ps-2.5 pe-9 pointer-fine:min-h-8 text-sm leading-5 break-words outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:font-medium data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground"
+                    className="relative flex min-h-11 cursor-default items-center gap-2.5 rounded-md py-1.5 ps-2.5 pe-9 pointer-fine:min-h-8 text-sm leading-5 [overflow-wrap:anywhere] outline-none [&>span]:min-w-0 select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:font-medium data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground"
                   >
                     <SelectPrimitive.ItemText>
                       <span className="inline-flex min-w-0 items-center gap-3">
@@ -243,7 +243,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                             {option.icon}
                           </span>
                         )}
-                        {option.label}
+                        <span className="min-w-0">{option.label}</span>
                       </span>
                     </SelectPrimitive.ItemText>
                     <SelectPrimitive.ItemIndicator className="absolute end-3 flex items-center">
