@@ -77,8 +77,8 @@ describe("process configuration boundaries", () => {
       }
     }
   });
-  it("never allows a local or missing provider in production or falls back when KMS is invalid", () => {
-    for (const provider of [undefined, "local", "other"]) {
+  it("accepts a key file in production, and never falls back from a missing provider or invalid KMS", () => {
+    for (const provider of [undefined, "other"]) {
       expect(() =>
         keyProviderConfiguration({
           NODE_ENV: "production",
@@ -87,6 +87,13 @@ describe("process configuration boundaries", () => {
         }),
       ).toThrow("ENCRYPTION_KEY_PROVIDER");
     }
+    expect(
+      keyProviderConfiguration({
+        NODE_ENV: "production",
+        ENCRYPTION_KEY_PROVIDER: "local",
+        LOCAL_KEK_PATH: "/synthetic/key",
+      }),
+    ).toEqual({ provider: "local", path: "/synthetic/key" });
     expect(() =>
       keyProviderConfiguration({
         ENCRYPTION_KEY_PROVIDER: "gcp-kms",

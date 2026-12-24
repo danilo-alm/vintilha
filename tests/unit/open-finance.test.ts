@@ -93,6 +93,8 @@ async function setup() {
   const externalId = randomUUID();
   const connector: OpenFinanceConnector = {
     id: "open-finance",
+    provider: "polp",
+    linkage: "consent",
     mode: "sandbox",
     configured: true,
     status: async () => ({ available: true }),
@@ -183,6 +185,7 @@ async function setup() {
     investments,
     states,
     workspace,
+    repository,
     setResources: (value: FinanceResource[]) => {
       resources = value;
     },
@@ -200,20 +203,108 @@ describe("Open Finance configuration", () => {
         VINTILHA_HOMOLOGATION: "true",
         POLP_PRODUCTION_CLIENT_ID: "real-unused",
         POLP_PRODUCTION_CLIENT_SECRET: "real-unused",
+        OPEN_FINANCE_PROVIDER: "polp",
       }),
-    ).toEqual({ mode: "sandbox", clientId: null, clientSecret: null });
+    ).toEqual({
+      provider: "polp",
+      mode: "sandbox",
+      clientId: null,
+      clientSecret: null,
+      returnUrl: null,
+    });
     expect(
       openFinanceConfiguration({
+        OPEN_FINANCE_PROVIDER: "polp",
         POLP_MODE: "sandbox",
         POLP_SANDBOX_CLIENT_ID: "synthetic",
       }),
-    ).toEqual({ mode: "sandbox", clientId: "synthetic", clientSecret: null });
+    ).toMatchObject({
+      mode: "sandbox",
+      clientId: "synthetic",
+      clientSecret: null,
+    });
   });
-  it.each(["production", "other", "", "SANDBOX", "https://evil.invalid"])(
+  it("reads only the production credentials in production", () => {
+    expect(
+      openFinanceConfiguration({
+        OPEN_FINANCE_PROVIDER: "polp",
+        APP_URL: "https://vintilha.example",
+        POLP_MODE: "production",
+        POLP_SANDBOX_CLIENT_ID: "sandbox-unused",
+        POLP_SANDBOX_CLIENT_SECRET: "sandbox-unused",
+        POLP_PRODUCTION_CLIENT_ID: "synthetic",
+      }),
+    ).toEqual({
+      provider: "polp",
+      mode: "production",
+      clientId: "synthetic",
+      clientSecret: null,
+      returnUrl: "https://vintilha.example/app/connections",
+    });
+  });
+  it("stays off, without credentials, until a provider is chosen", () => {
+    expect(
+      openFinanceConfiguration({
+        OPEN_FINANCE_PROVIDER: "",
+        POLP_MODE: "production",
+        POLP_PRODUCTION_CLIENT_ID: "unused",
+        POLP_PRODUCTION_CLIENT_SECRET: "unused",
+      }),
+    ).toEqual({
+      provider: null,
+      mode: "production",
+      clientId: null,
+      clientSecret: null,
+    });
+    expect(() =>
+      openFinanceConfiguration({ OPEN_FINANCE_PROVIDER: "other" }),
+    ).toThrow("Invalid configuration: OPEN_FINANCE_PROVIDER");
+  });
+  const itemA = "a1000000-0000-4000-a000-000000000001",
+    itemB = "a1000000-0000-4000-a000-000000000002";
+  const pluggy = {
+    NODE_ENV: "production",
+    OPEN_FINANCE_PROVIDER: "pluggy",
+    PLUGGY_CLIENT_ID: "synthetic-id",
+    PLUGGY_CLIENT_SECRET: "synthetic-secret",
+    PLUGGY_OWNER_EMAIL: " Dona@Example.test ",
+    PLUGGY_ITEMS: `Banco Azul:${itemA}, Itaú: Conta:${itemB}`,
+  };
+  it("reads the named Pluggy items and the owner", () => {
+    expect(openFinanceConfiguration(pluggy)).toEqual({
+      provider: "pluggy",
+      mode: "production",
+      clientId: "synthetic-id",
+      clientSecret: "synthetic-secret",
+      ownerEmail: "dona@example.test",
+      items: [
+        { id: itemA, name: "Banco Azul" },
+        { id: itemB, name: "Itaú: Conta" },
+      ],
+    });
+  });
+  it.each([itemA, "Banco:not-an-id", `A:${itemA},B:${itemA}`])(
+    "rejects the malformed item list %s without echoing it",
+    (PLUGGY_ITEMS) => {
+      expect(() =>
+        openFinanceConfiguration({ ...pluggy, PLUGGY_ITEMS }),
+      ).toThrow("Invalid configuration: PLUGGY_ITEMS");
+    },
+  );
+  it.each([
+    { NODE_ENV: "development" },
+    { VINTILHA_HOMOLOGATION: "true", VINTILHA_SYNTHETIC_DATABASE: "true" },
+  ])("refuses Pluggy, which has real data only, in %j", (extra) => {
+    expect(() => openFinanceConfiguration({ ...pluggy, ...extra })).toThrow(
+      "Invalid configuration: OPEN_FINANCE_PROVIDER",
+    );
+  });
+  it.each(["other", "", "SANDBOX", "https://evil.invalid"])(
     "rejects %s with a sanitized configuration error",
     (mode) => {
       expect(() =>
         openFinanceConfiguration({
+          OPEN_FINANCE_PROVIDER: "polp",
           POLP_MODE: mode,
           POLP_PRODUCTION_CLIENT_SECRET: "secret-do-not-leak",
         }),
@@ -468,8 +559,6 @@ describe("consent, preview and application import", () => {
     await expect(s.create()).rejects.toEqual(failure("serviceUnavailable"));
     const pending = (await s.service.overview(s.session)).connections[0]!;
     expect(pending.status).toBe("pending");
-    await s.create();
-    expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
     vi.mocked(s.connector.findConsent).mockResolvedValue({
       externalId: "recovered",
       institutionId: "synthetic-bank",
@@ -481,7 +570,137 @@ describe("consent, preview and application import", () => {
       status: "authorised",
     });
     expect(s.connector.findConsent).toHaveBeenCalledWith(pending.id);
+    expect(await s.create()).toEqual({
+      id: pending.id,
+      status: "authorised",
+      authorizationUrl: null,
+    });
+    expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
     expect(JSON.stringify([...s.states.values()])).not.toContain("12345678900");
+  });
+  it("hands the bank link to the person without storing it, and renews an unused one in the same record", async () => {
+    const s = await setup();
+    const consent = {
+      externalId: "bank-consent",
+      institutionId: "synthetic-bank",
+      status: "pending" as const,
+      partial: false,
+      awaitingResources: false,
+    };
+    vi.mocked(s.connector.createConsent)
+      .mockResolvedValueOnce({
+        ...consent,
+        authorizationUrl: "https://bank.invalid/c/first",
+      })
+      .mockResolvedValueOnce({
+        ...consent,
+        authorizationUrl: "https://bank.invalid/c/second",
+      });
+    const first = await s.create();
+    expect(first.authorizationUrl).toBe("https://bank.invalid/c/first");
+    expect(JSON.stringify([...s.states.values()])).not.toContain(
+      "bank.invalid",
+    );
+    expect(await s.create()).toEqual({
+      ...first,
+      authorizationUrl: "https://bank.invalid/c/second",
+    });
+    expect((await s.service.overview(s.session)).connections).toHaveLength(1);
+  });
+  it("tells an active authorization elsewhere apart from an outage and leaves no pending record", async () => {
+    const s = await setup();
+    vi.mocked(s.connector.createConsent).mockRejectedValueOnce(
+      new FinanceFailure("consent-conflict"),
+    );
+    await expect(s.create()).rejects.toEqual(failure("conflict"));
+    expect((await s.service.overview(s.session)).connections[0]).toMatchObject({
+      status: "rejected",
+    });
+  });
+  it("reconnects a revoked bank through a new preview without duplicating its history", async () => {
+    const s = await setup(),
+      { id, body } = await s.confirm();
+    const before = (await s.ledger.query(s.session, {})).entries;
+    await s.service.revoke(s.session, id);
+    s.setStatus("authorised");
+    expect(await s.create()).toMatchObject({ id, status: "authorised" });
+    await expect(s.service.sync(s.session, id)).rejects.toEqual(
+      failure("conflict"),
+    );
+    const { revision } = await s.service.preview(s.session, id);
+    await s.service.confirm(s.session, id, { ...body, revision });
+    expect((await s.ledger.query(s.session, {})).entries).toEqual(before);
+    expect(await s.accounts.list(s.session)).toHaveLength(1);
+  });
+  it("keeps connections of another provider out of reach until it is chosen again", async () => {
+    const s = await setup(),
+      { id } = await s.confirm();
+    Object.assign(s.connector, { provider: "pluggy" });
+    expect((await s.service.overview(s.session)).connections).toEqual([]);
+    await expect(s.service.sync(s.session, id)).rejects.toEqual(
+      failure("notFound"),
+    );
+    vi.mocked(s.connector.consent).mockClear();
+    await s.service.runDue(s.session);
+    expect(s.connector.consent).not.toHaveBeenCalled();
+    Object.assign(s.connector, { provider: "polp" });
+    expect((await s.service.overview(s.session)).connections).toHaveLength(1);
+  });
+  it("links a bank without CPF, refuses one that is sent, and shows it to its owner only", async () => {
+    const s = await setup();
+    Object.assign(s.connector, { linkage: "linked" });
+    const owner = await s.workspace.authorize(s.session, "accounts:read");
+    const service = new OpenFinance(
+      s.workspace,
+      s.repository,
+      s.connector,
+      {
+        accounts: s.accounts,
+        ledger: s.ledger,
+        cards: s.cards,
+        investments: s.investments,
+      },
+      { id: randomUUID, now: () => now, referenceId: financeReferenceId },
+      async (context) => context.actorId === owner.actorId,
+    );
+    const input = {
+      institutionId: "synthetic-bank",
+      products: ["accounts"],
+      acceptedTerms: true,
+    };
+    await expect(
+      service.create(s.session, { ...input, cpf: "12345678900" }),
+    ).rejects.toEqual(failure("invalid"));
+    await expect(service.create(s.other, input)).rejects.toEqual(
+      failure("forbidden"),
+    );
+    expect(await service.overview(s.other)).toMatchObject({
+      configured: false,
+      institutions: [],
+      connections: [],
+    });
+    expect(await service.create(s.session, input)).toMatchObject({
+      status: "authorised",
+    });
+    expect(await service.overview(s.session)).toMatchObject({
+      configured: true,
+      linkage: "linked",
+    });
+  });
+  it("leaves no record when linking fails before reading the bank", async () => {
+    const s = await setup();
+    Object.assign(s.connector, { linkage: "linked" });
+    vi.mocked(s.connector.createConsent).mockRejectedValueOnce(
+      new FinanceFailure("network"),
+    );
+    await expect(
+      s.service.create(s.session, {
+        institutionId: "synthetic-bank",
+        products: ["accounts"],
+        acceptedTerms: true,
+      }),
+    ).rejects.toEqual(failure("serviceUnavailable"));
+    expect((await s.service.overview(s.session)).connections).toEqual([]);
   });
   it("does not silently reuse a consent for a different set of requested products", async () => {
     const s = await setup();

@@ -1,6 +1,6 @@
 # Arquitetura técnica
 
-O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entradas distintas que compartilham domínio, casos de uso e composição de serviços. Desenvolvimento e homologação usam dados financeiros pessoais sintéticos; produção privada continua bloqueada até cumprir os [critérios de aceite](entrega-e-aceite.md).
+O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entradas distintas que compartilham domínio, casos de uso e composição de serviços. Desenvolvimento e homologação usam dados financeiros pessoais sintéticos; a produção é usada só pelo dono (D-69), e abri-la a outras pessoas depende dos [critérios de aceite](entrega-e-aceite.md).
 
 ## Stack
 
@@ -12,7 +12,7 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 | Localização e tabelas | next-intl, TanStack Table/Query | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio. |
 | Persistência | PostgreSQL, Drizzle e migrations SQL versionadas | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação. |
 | Isolamento | Autorização por tenant e PostgreSQL RLS | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md). |
-| Criptografia | AES-256-GCM e envelope; Google Cloud KMS aprovado para produção | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
+| Criptografia | AES-256-GCM e envelope; chave em arquivo ou Google Cloud KMS | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
 | Fila e processamento | pg-boss no PostgreSQL | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md). |
 | Arquivos | S3 compatível; RustFS local | Anexos e PDFs são cifrados antes de persistir no storage. |
 | Precisão financeira | decimal.js e strings decimais nos contratos | Não usar ponto flutuante binário para valores financeiros. |
@@ -52,4 +52,4 @@ Jobs precisam ser idempotentes, carregar somente referências e metadados mínim
 
 ## Ambientes
 
-[Desenvolvimento](ambiente-desenvolvimento.md) e [homologação](ambiente-homologacao.md) têm Compose próprio, com todos os serviços e só dados sintéticos. [Produção](operacao.md) usa PostgreSQL e storage externos, sem alternativa local, e hoje serve apenas o site público. Variáveis em [configuração](configuracao.md).
+[Desenvolvimento](ambiente-desenvolvimento.md) e [homologação](ambiente-homologacao.md) têm Compose próprio, com todos os serviços e só dados sintéticos. [Produção](operacao.md) sobe web e worker; PostgreSQL e storage são fornecidos pelo operador. Variáveis em [configuração](configuracao.md).

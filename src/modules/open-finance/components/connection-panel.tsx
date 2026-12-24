@@ -50,6 +50,9 @@ interface Connection {
 }
 export interface ConnectionsView {
   configured: boolean;
+  mode: "sandbox" | "production";
+  /** `linked`: the banks were authorized at the provider, so no CPF or bank screen is involved. */
+  linkage: "consent" | "linked";
   institutions: {
     id: string;
     name: string;
@@ -135,7 +138,16 @@ async function request<T>(
   return result;
 }
 
-export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
+/** Same tab: the bank link is single use and expires in about a minute, so nothing may block it. */
+const openBank = (url: string) => window.location.assign(url);
+
+export function ConnectionPanel({
+  selectedId,
+  navigate = openBank,
+}: {
+  selectedId?: string;
+  navigate?: (url: string) => void;
+}) {
   const t = useTranslations("OpenFinance");
   const locale = useLocale();
   const queryClient = useQueryClient();
@@ -176,7 +188,10 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
     };
   }, [requestWithCache, t]);
 
-  async function run(operation: () => Promise<void>) {
+  async function run(
+    operation: () => Promise<void>,
+    conflict: "conflict" | "createConflict" = "conflict",
+  ) {
     if (lock.current) return false;
     lock.current = true;
     setWorking(true);
@@ -189,7 +204,7 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
       setError(
         t(
           failure instanceof Error && failure.message === "conflict"
-            ? "conflict"
+            ? conflict
             : "requestError",
         ),
       );
@@ -255,6 +270,8 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
           .join(" "),
       ).includes(normalize(search)),
   );
+  const linked = view?.linkage === "linked";
+  const real = view?.mode === "production";
   const current = view?.connections.find(
     (item) => item.id === (selectedId ?? previewConsent),
   );
@@ -265,19 +282,25 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
     const cpf = String(data.get("cpf") ?? "").replace(/\D/gu, "");
     form.reset();
     await run(async () => {
-      const created = await requestWithCache<{ id: string; status: string }>(
-        "",
-        {
-          institutionId,
-          products: requested.filter((product) => available.includes(product)),
-          cpf,
-          acceptedTerms: true,
-        },
-      );
+      const created = await requestWithCache<{
+        id: string;
+        status: string;
+        authorizationUrl?: string | null;
+      }>("", {
+        institutionId,
+        products: requested.filter((product) => available.includes(product)),
+        ...(linked ? {} : { cpf }),
+        acceptedTerms: true,
+      });
+      if (created.authorizationUrl) {
+        setMessage(t("openingBank"));
+        navigate(created.authorizationUrl);
+        return;
+      }
       await reload();
-      setMessage(t("consentCreated"));
+      setMessage(t(linked ? "linkedCreated" : "consentCreated"));
       setPreviewConsent(created.id);
-    });
+    }, "createConflict");
   }
   async function readPreview(id: string) {
     await run(async () => {
@@ -347,7 +370,9 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
   }
   return (
     <div className="space-y-5">
-      {view?.configured && <Notice role="note">{t("sandbox")}</Notice>}
+      {view?.configured && view.mode === "sandbox" && (
+        <Notice role="note">{t("sandbox")}</Notice>
+      )}
       {error && (
         <Notice tone="danger" role="alert">
           {error}
@@ -396,56 +421,63 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
             className="rounded-xl border border-outline bg-card"
           >
             <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-              {t("newConsent")}
+              {t(linked ? "linkedNew" : "newConsent")}
             </summary>
             <div className="px-4 pb-4">
               <form onSubmit={create} className="space-y-4">
                 <p className="max-w-prose text-sm leading-6">
-                  {t.rich("terms", {
-                    terms: (chunks) => (
-                      <a
-                        className="font-medium text-primary underline"
-                        href={termsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {chunks}
-                      </a>
-                    ),
-                    privacy: (chunks) => (
-                      <a
-                        className="font-medium text-primary underline"
-                        href={privacyUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {chunks}
-                      </a>
-                    ),
-                    compliance: (chunks) => (
-                      <a
-                        className="font-medium text-primary underline"
-                        href={complianceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {chunks}
-                      </a>
-                    ),
-                  })}
+                  {linked
+                    ? t("linkedIntro")
+                    : t.rich("terms", {
+                        terms: (chunks) => (
+                          <a
+                            className="font-medium text-primary underline"
+                            href={termsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                        privacy: (chunks) => (
+                          <a
+                            className="font-medium text-primary underline"
+                            href={privacyUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                        compliance: (chunks) => (
+                          <a
+                            className="font-medium text-primary underline"
+                            href={complianceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                      })}
                 </p>
                 <fieldset
                   disabled={working}
                   className="grid gap-4 sm:grid-cols-2"
                 >
-                  <Field label={t("institutionSearch")}>
-                    <Input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      autoComplete="off"
-                    />
-                  </Field>
-                  <Field label={t("institution")} hint={t("institutionHint")}>
+                  {!linked && (
+                    <Field label={t("institutionSearch")}>
+                      <Input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
+                  <Field
+                    label={t(linked ? "linkedInstitution" : "institution")}
+                    hint={linked ? undefined : t("institutionHint")}
+                  >
                     <Select
                       value={institutionId}
                       onValueChange={setInstitutionId}
@@ -458,16 +490,21 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                       ]}
                     />
                   </Field>
-                  <Field label={t("cpf")} hint={t("cpfHint")}>
-                    <Input
-                      name="cpf"
-                      required
-                      pattern="[0-9]{11}"
-                      maxLength={11}
-                      inputMode="numeric"
-                      autoComplete="off"
-                    />
-                  </Field>
+                  {!linked && (
+                    <Field
+                      label={t(real ? "cpfReal" : "cpf")}
+                      hint={t("cpfHint")}
+                    >
+                      <Input
+                        name="cpf"
+                        required
+                        pattern="[0-9]{11}"
+                        maxLength={11}
+                        inputMode="numeric"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
                   <fieldset className="min-w-0">
                     <FieldLegend>{t("products")}</FieldLegend>
                     {products
@@ -489,17 +526,19 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                       ))}
                   </fieldset>
                 </fieldset>
-                <div className="space-y-2 text-sm leading-6">
-                  <p>{t("purpose")}</p>
-                  <p>{t("duration")}</p>
-                  <p>{t("newResources")}</p>
-                  <p>{t("authoriseNotice")}</p>
-                </div>
+                {!linked && (
+                  <div className="space-y-2 text-sm leading-6">
+                    <p>{t("purpose")}</p>
+                    <p>{t("duration")}</p>
+                    <p>{t("newResources")}</p>
+                    <p>{t(real ? "authoriseNoticeReal" : "authoriseNotice")}</p>
+                  </div>
+                )}
                 <Checkbox
                   name="acceptedTerms"
                   required
                   disabled={working}
-                  label={t("accept")}
+                  label={t(linked ? "linkedAccept" : "accept")}
                 />
                 <Button
                   type="submit"
@@ -514,9 +553,11 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
               </form>
             </div>
           </details>
-          <Section title={t("connections")}>
+          <Section title={t(linked ? "linkedConnections" : "connections")}>
             {view.connections.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("empty")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t(linked ? "linkedEmpty" : "empty")}
+              </p>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {view.connections.map((connection) => (
@@ -563,8 +604,12 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
               }
             >
               <div className="space-y-3 text-sm leading-6">
-                <p>{t("duration")}</p>
-                <p>{t("purpose")}</p>
+                {!linked && (
+                  <>
+                    <p>{t("duration")}</p>
+                    <p>{t("purpose")}</p>
+                  </>
+                )}
                 {current && (
                   <p>
                     {current.products.map((product) => t(product)).join(" · ")}{" "}
@@ -580,7 +625,18 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                 )}
                 <p>{t("localQuery")}</p>
                 {current?.status === "pending" && (
-                  <Notice>{t("pendingNotice")}</Notice>
+                  <Notice>
+                    {t(
+                      linked
+                        ? "linkedAction"
+                        : real
+                          ? "pendingNoticeReal"
+                          : "pendingNotice",
+                    )}
+                  </Notice>
+                )}
+                {linked && current?.status === "expired" && (
+                  <Notice tone="warning">{t("linkedAction")}</Notice>
                 )}
                 {current?.revokePending && (
                   <Notice tone="warning">{t("revocationPendingNotice")}</Notice>
@@ -644,10 +700,14 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                     </Button>
                   )}
                   <ConfirmDialog
-                    title={t("revoke")}
-                    description={t("revokeNotice")}
-                    triggerLabel={t("revoke")}
-                    confirmLabel={t("confirmRevoke")}
+                    title={t(linked ? "linkedRevoke" : "revoke")}
+                    description={t(
+                      linked ? "linkedRevokeNotice" : "revokeNotice",
+                    )}
+                    triggerLabel={t(linked ? "linkedRevoke" : "revoke")}
+                    confirmLabel={t(
+                      linked ? "linkedConfirmRevoke" : "confirmRevoke",
+                    )}
                     variant="danger"
                     triggerDisabled={working || current?.status === "revoked"}
                     onConfirm={async () =>
@@ -663,7 +723,9 @@ export function ConnectionPanel({ selectedId }: { selectedId?: string }) {
                         }
                         await reload();
                         setPreview(null);
-                        setMessage(t("revokedMessage"));
+                        setMessage(
+                          t(linked ? "linkedRevoked" : "revokedMessage"),
+                        );
                       })
                     }
                   />

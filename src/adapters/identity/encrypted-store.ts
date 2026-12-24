@@ -5,7 +5,6 @@ import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import { z } from "zod";
 import { ProvisioningFailure } from "@/modules/access/application/provisioning";
 import { provisioningPersistenceFailure } from "./provisioning-errors";
-import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 import {
   ApplicationFailure,
   isApplicationFailure,
@@ -39,8 +38,7 @@ export class EncryptedIdentityStore {
   ) {
     if (
       indexKey.length !== 32 ||
-      !z.string().uuid().safeParse(installationId).success ||
-      !privateRuntimeAllowed(process.env)
+      !z.string().uuid().safeParse(installationId).success
     )
       throw new Error("Identity protection configuration unavailable");
   }
@@ -304,6 +302,15 @@ export class EncryptedIdentityStore {
       ]);
       if (!user || user.data.blocked === true) return null;
       return { actorId: userId, tenantId: user.row.tenant_id };
+    });
+  }
+  /** Server-side configuration names a person by e-mail; everything else uses the identifier. */
+  async isUser(userId: string, email: string) {
+    return this.reading(async (client) => {
+      const [user] = await this.read(client, "user", [
+        { field: "email", value: email },
+      ]);
+      return user?.data.id === userId;
     });
   }
   async createUser(

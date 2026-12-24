@@ -7,19 +7,15 @@ import {
   type WrappedKey,
 } from "@/modules/protection/application/encryption";
 import { decode, openBytes, sealBytes } from "./aes-gcm";
-import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
-/** Synthetic development/homologation only. A key must be explicitly generated outside the repo. */
+/** A KEK in a private file of the host. It must be explicitly generated outside the repo. */
 export class LocalKeyProvider implements KeyProvider {
   private constructor(private readonly kek: Buffer) {}
   static async fromFile(path: string) {
-    return new LocalKeyProvider(await readDevelopmentKeyFile(path));
+    return new LocalKeyProvider(await readKeyFile(path));
   }
   async wrap(key: Uint8Array, aad: Uint8Array) {
-    if (
-      !privateRuntimeAllowed(process.env) ||
-      this.kek.every((byte) => byte === 0)
-    )
+    if (this.kek.every((byte) => byte === 0))
       throw new ProtectionFailure("unavailable");
     const nonce = randomBytes(12);
     const { ciphertext, tag } = sealBytes(this.kek, nonce, aad, key);
@@ -29,11 +25,7 @@ export class LocalKeyProvider implements KeyProvider {
     };
   }
   async unwrap(key: WrappedKey, aad: Uint8Array) {
-    if (
-      !privateRuntimeAllowed(process.env) ||
-      key.reference !== "local-v1" ||
-      this.kek.every((byte) => byte === 0)
-    )
+    if (key.reference !== "local-v1" || this.kek.every((byte) => byte === 0))
       throw new ProtectionFailure("unavailable");
     const bytes = decode(key.ciphertext, 60);
     return openBytes(
@@ -49,9 +41,8 @@ export class LocalKeyProvider implements KeyProvider {
   }
 }
 
-export async function readDevelopmentKeyFile(path: string) {
-  if (!privateRuntimeAllowed(process.env) || !path.startsWith("/"))
-    throw new ProtectionFailure("unavailable");
+export async function readKeyFile(path: string) {
+  if (!path.startsWith("/")) throw new ProtectionFailure("unavailable");
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {

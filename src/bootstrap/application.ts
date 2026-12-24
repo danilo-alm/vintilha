@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { z } from "zod";
-import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
+import { readKeyFile } from "@/adapters/crypto/local-key-provider";
 import {
   databaseConfiguration,
   keyProviderConfiguration,
@@ -45,14 +45,10 @@ import {
 } from "@/adapters/platform/probes";
 import { JobQueueProbe } from "@/adapters/jobs/probe";
 import { EmailServiceProbe } from "@/adapters/email/panel";
-import { privateRuntimeAllowed } from "./private-runtime";
 import packageManifest from "../../package.json";
 
 async function composeApplication() {
-  if (
-    process.env.VINTILHA_APP_ENABLED !== "true" ||
-    !privateRuntimeAllowed(process.env)
-  )
+  if (process.env.VINTILHA_APP_ENABLED !== "true")
     throw new Error("Private application unavailable");
   const { connectionString } = databaseConfiguration("web", process.env);
   const config = z
@@ -75,7 +71,7 @@ async function composeApplication() {
     max: 3,
     connectionTimeoutMillis: 5000,
   });
-  const key = await readDevelopmentKeyFile(config.AUTH_INDEX_KEY_PATH);
+  const key = await readKeyFile(config.AUTH_INDEX_KEY_PATH);
   const store = new EncryptedIdentityStore(
     identityPool,
     encryption,
@@ -104,7 +100,15 @@ async function composeApplication() {
     database,
     tenantKeys,
   );
-  const finance = composeOpenFinance(access, database, tenantKeys, services);
+  const finance = composeOpenFinance(
+    access,
+    database,
+    tenantKeys,
+    services,
+    process.env,
+    fetch,
+    (actorId, email) => store.isUser(actorId, email),
+  );
   const connectors = {
     ...unavailableConnectors,
     marketData,

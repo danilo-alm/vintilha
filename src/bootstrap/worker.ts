@@ -1,6 +1,4 @@
-import { composeOpenFinance } from "./open-finance";
-import { openFinanceConfiguration } from "./open-finance-config";
-import { PolpOpenFinanceConnector } from "@/adapters/connectors/polp-open-finance";
+import { composeOpenFinance, createOpenFinanceConnector } from "./open-finance";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -33,19 +31,16 @@ import { BrapiTickerCatalog } from "@/adapters/connectors/brapi-ticker-catalog";
 import { PostgresMarketArchive } from "@/adapters/postgres/market-archive";
 import { MarketTickerCatalogSync } from "@/modules/market-data/application/ticker-catalog";
 import { marketTickerCatalogConfiguration } from "./runtime-config";
-import { privateRuntimeAllowed } from "./private-runtime";
 
 export async function startWorker(
   env = process.env,
   options: { financeTransport?: typeof fetch } = {},
 ) {
-  if (!privateRuntimeAllowed(env) || env.VINTILHA_APP_ENABLED !== "true")
+  if (env.VINTILHA_APP_ENABLED !== "true")
     throw new Error("Private worker unavailable");
   const { connectionString } = databaseConfiguration("worker", env);
-  const financeConfig = openFinanceConfiguration(env);
-  const financeRevoker = new PolpOpenFinanceConnector(
-    financeConfig.mode,
-    financeConfig,
+  const financeRevoker = createOpenFinanceConnector(
+    env,
     options.financeTransport,
   );
   const catalogConfig = marketTickerCatalogConfiguration(env);
@@ -194,7 +189,8 @@ export async function startWorker(
           }
           // Keep re-erasing prefixes for a bounded period, including uploads completed after a crash.
         }
-        if (financeRevoker.configured) {
+        // Every queued revocation is of a Polp consent: another provider must never receive its ID.
+        if (financeRevoker.configured && financeRevoker.provider === "polp") {
           const revocations = await operationalPool.query<{
             id: string;
             external_id: string;

@@ -1,12 +1,12 @@
 # Investimentos
 
-Este documento detalha RF-11 e suas relações com contas, lançamentos, conciliação, importação, multimoeda e relatórios. O estado entregue e as pendências estão em [módulos persistentes](modulos-persistentes.md) e [módulos complementares](modulos-pendencias.md). O módulo persiste posições, cotações e operações manuais; dados públicos de mercado usam a [brapi](dados-de-mercado.md). Produção privada continua bloqueada pelo gate operacional.
+Este documento detalha RF-11 e suas relações com contas, lançamentos, conciliação, importação, multimoeda e relatórios. O estado entregue e as pendências estão em [módulos persistentes](modulos-persistentes.md) e [módulos complementares](modulos-pendencias.md). O módulo persiste posições, cotações e operações manuais; dados públicos de mercado usam a [brapi](dados-de-mercado.md).
 
 ## Estado e limites atuais
 
 O módulo permite acompanhar posições e operações manuais sem depender de Open Finance. A cotação pública de mercado usa a integração brapi descrita em [dados de mercado](dados-de-mercado.md).
 
-**Decisão confirmada: brapi como provedor inicial de dados de mercado, encapsulado em conector substituível.** Valide termos, capacidades e condições antes de ampliar distribuição. Polp/Celcoin v2 tem adaptador Open Finance exclusivamente sandbox, com posições datadas e operações cujos campos/custos estejam completos, após prévia e confirmação. Lacunas e eventos sem equivalência ficam para revisão; produção depende de validação de cobertura e aceite operacional. A stack está na [arquitetura](arquitetura-tecnica.md).
+**Decisão confirmada: brapi como provedor inicial de dados de mercado, encapsulado em conector substituível.** Valide termos, capacidades e condições antes de ampliar distribuição. O [Open Finance](open-finance.md) traz posições datadas e operações cujos campos/custos estejam completos, após prévia e confirmação. Lacunas e eventos sem equivalência ficam para revisão; produção depende de validação de cobertura e aceite operacional. A stack está na [arquitetura](arquitetura-tecnica.md).
 
 Cotações e custódia usam interfaces internas distintas, MarketDataConnector e InvestmentPositionsConnector. SDKs/HTTP ficam nos adaptadores. Posições, custos, operações, relatórios e documentos privados respeitam multi-tenancy e criptografia da persistência; os valores são cifrados conforme D-36; o mapa físico está em [módulos persistentes](modulos-persistentes.md).
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
   FinanceFailure,
+  type CreatedFinanceConsent,
   type FinanceConsent,
   type FinanceInstitution,
   type FinancePage,
@@ -39,6 +40,7 @@ const consentSchema = z.object({
   status: z.enum([
     "AUTHORISED",
     "AWAITING_AUTHORIZATION",
+    "AUTHORIZATION_STARTED",
     "EXPIRED",
     "REVOKED",
     "REJECTED",
@@ -50,6 +52,7 @@ function normalizeConsent(input: unknown): FinanceConsent {
   const statuses = {
     AUTHORISED: "authorised",
     AWAITING_AUTHORIZATION: "pending",
+    AUTHORIZATION_STARTED: "pending",
     EXPIRED: "expired",
     REVOKED: "revoked",
     REJECTED: "rejected",
@@ -61,6 +64,16 @@ function normalizeConsent(input: unknown): FinanceConsent {
     partial: v.execution_status === "PARTIAL_SUCCESS",
     awaitingResources: v.execution_status === "AWAITING_RESOURCES",
   };
+}
+/** Only the provider's own short link may receive the person: anything else is discarded. */
+function authorizationUrl(value: unknown) {
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.origin === new URL(endpoints.production).origin &&
+    /^\/c\/[\w-]+$/u.test(url.pathname) &&
+    !url.username
+    ? url.href
+    : null;
 }
 const paths: Record<FinanceProduct, string[]> = {
   accounts: ["accounts"],
@@ -120,12 +133,15 @@ const transactionSchema = z.object({
 });
 export class PolpOpenFinanceConnector implements OpenFinanceConnector {
   readonly id = "open-finance" as const;
+  readonly provider = "polp" as const;
+  readonly linkage = "consent" as const;
   readonly configured: boolean;
   constructor(
     readonly mode: "sandbox" | "production",
     private readonly credentials: {
       clientId: string | null;
       clientSecret: string | null;
+      returnUrl?: string | null;
     },
     private readonly transport: typeof fetch = fetch,
   ) {
@@ -163,6 +179,8 @@ export class PolpOpenFinanceConnector implements OpenFinanceConnector {
                 "x-api-client": this.credentials.clientId!,
                 "x-api-secret": this.credentials.clientSecret!,
               }),
+          // v3 reuses the consent of the same person and bank, so repeating a creation is safe.
+          ...(method === "POST" ? { "x-consent-version": "3" } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -186,7 +204,9 @@ export class PolpOpenFinanceConnector implements OpenFinanceConnector {
               ? "plan-restricted"
               : response.status === 404
                 ? "not-found"
-                : "provider-unavailable",
+                : response.status === 409
+                  ? "consent-conflict"
+                  : "provider-unavailable",
         delay,
       );
     }
@@ -227,8 +247,8 @@ export class PolpOpenFinanceConnector implements OpenFinanceConnector {
       return { data: v.data.map(normalize), nextCursor: v.meta.next_cursor };
     });
   }
-  institutions(cursor?: string | null) {
-    return this.page(
+  async institutions(cursor?: string | null) {
+    const page = await this.page(
       "institutions",
       (row) => {
         const v = z
@@ -236,39 +256,62 @@ export class PolpOpenFinanceConnector implements OpenFinanceConnector {
             id,
             name: text.min(1),
             type: z.enum(["PERSONAL", "BUSINESS", "BOTH"]),
+            status: text.nullish(),
             organizationName: text.nullish(),
             parentOrganizationName: text.nullish(),
           })
           .parse(row);
-        return {
+        const institution: FinanceInstitution = {
           id: v.id,
           name: v.name,
           organizationName: v.organizationName ?? null,
           parentOrganizationName: v.parentOrganizationName ?? null,
-          type: v.type.toLowerCase(),
+          type: v.type.toLowerCase() as FinanceInstitution["type"],
           products: ["accounts", "cards", "investments"],
-        } as FinanceInstitution;
+        };
+        return {
+          institution,
+          operational: !v.status || v.status === "OPERATIONAL",
+        };
       },
       cursor,
       true,
     );
+    // The provider refuses real authorizations while a bank is unstable; the sandbox does not.
+    return {
+      nextCursor: page.nextCursor,
+      data: page.data
+        .filter((item) => this.mode === "sandbox" || item.operational)
+        .map((item) => item.institution),
+    };
   }
   async createConsent(input: {
     institutionId: string;
     products: FinanceProduct[];
-    cpf: string;
+    cpf: string | null;
     ownerReference: string;
-  }) {
+  }): Promise<CreatedFinanceConsent> {
+    if (!input.cpf) throw new FinanceFailure("invalid-response");
     const v = await this.call("consents", "POST", {
       institution_id: input.institutionId,
       cpf: input.cpf,
       cliente_user_id: input.ownerReference,
       products: input.products.map((p) => productCodes[p]),
-      avoidDuplicates: false,
+      ...(this.credentials.returnUrl
+        ? { redirectUrl: this.credentials.returnUrl }
+        : {}),
     });
-    return this.parse(() =>
-      normalizeConsent(z.object({ data: z.unknown() }).parse(v).data),
-    );
+    return this.parse(() => {
+      const { data } = z.object({ data: z.looseObject({}) }).parse(v);
+      const consent = normalizeConsent(data);
+      return {
+        ...consent,
+        authorizationUrl:
+          this.mode === "production" && consent.status === "pending"
+            ? authorizationUrl(data.url_to_authenticate)
+            : null,
+      };
+    });
   }
   async consent(externalId: string) {
     const v = await this.call(`consents/${encodeURIComponent(externalId)}`);

@@ -36,6 +36,8 @@ const connection = {
 };
 const view: ConnectionsView = {
   configured: true,
+  mode: "sandbox",
+  linkage: "consent",
   institutions: [
     {
       id: "institution-synthetic",
@@ -110,6 +112,17 @@ describe("Open Finance consent and initial preview", () => {
       screen.queryByRole("button", { name: "Continuar" }),
     ).not.toBeInTheDocument();
   });
+  it.each(["sandbox", "production"] as const)(
+    "warns about made-up data only in the sandbox (%s)",
+    async (mode) => {
+      stubFetch(jsonResponse({ ...view, mode }));
+      renderUi(<ConnectionPanel />);
+      await screen.findByRole("button", { name: "Continuar" });
+      expect(screen.queryAllByText(/Ambiente de teste/u)).toHaveLength(
+        mode === "sandbox" ? 1 : 0,
+      );
+    },
+  );
   it("keeps the page usable without credentials and has no mode selector", async () => {
     stubFetch(jsonResponse({ ...view, configured: false }));
     renderUi(<ConnectionPanel />, { locale: "en" });
@@ -161,6 +174,79 @@ describe("Open Finance consent and initial preview", () => {
       "href",
       expect.stringContaining("drive.google.com/file/d/"),
     );
+  });
+  it("goes straight to the bank in production and never shows its link", async () => {
+    const link = "https://api.polp.com.br/c/synthetic";
+    stubFetch(
+      jsonResponse({ ...view, mode: "production", connections: [] }),
+      jsonResponse({
+        id: connection.id,
+        status: "pending",
+        authorizationUrl: link,
+      }),
+    );
+    const navigate = vi.fn();
+    const { container } = renderUi(<ConnectionPanel navigate={navigate} />);
+    const user = userEvent.setup();
+    await choose("Instituição de origem dos dados", "Instituição sintética");
+    await user.type(
+      screen.getByRole("textbox", { name: "CPF do titular da conta" }),
+      "12345678909",
+    );
+    await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(link));
+    expect(container.innerHTML).not.toContain(link);
+  });
+  it("explains an authorization that already exists instead of blaming the preview", async () => {
+    stubFetch(
+      jsonResponse({ ...view, connections: [] }),
+      jsonResponse({}, 409),
+    );
+    renderUi(<ConnectionPanel />);
+    const user = userEvent.setup();
+    await choose("Instituição de origem dos dados", "Instituição sintética");
+    await user.type(
+      screen.getByRole("textbox", { name: "CPF de teste" }),
+      "12345678909",
+    );
+    await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /já tem uma autorização ativa/u,
+    );
+  });
+  it("adds a bank connected at the provider without asking for a CPF", async () => {
+    const linked = {
+      ...view,
+      mode: "production" as const,
+      linkage: "linked" as const,
+    };
+    const spy = stubFetch(
+      jsonResponse({ ...linked, connections: [] }),
+      jsonResponse({ id: connection.id, status: "authorised" }),
+      jsonResponse(linked),
+    );
+    renderUi(<ConnectionPanel />);
+    const user = userEvent.setup();
+    await choose("Banco conectado no Pluggy", "Instituição sintética");
+    expect(
+      screen.queryByRole("textbox", { name: /CPF/u }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Celcoin/u)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("checkbox", { name: /Estes dados são meus/u }),
+    );
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    await screen.findByText(/Banco adicionado/u);
+    expect(sentBody(spy, 1)).toEqual({
+      institutionId: "institution-synthetic",
+      products: ["accounts"],
+      acceptedTerms: true,
+    });
+    expect(
+      screen.getByRole("button", { name: "Desconectar banco" }),
+    ).toBeEnabled();
   });
   it("searches institution and organization names without accents", async () => {
     stubFetch(jsonResponse({ ...view, connections: [] }));

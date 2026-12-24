@@ -21,6 +21,8 @@ const openFinance: OpenFinanceConnector = {
   id: "open-finance",
   status,
   configured: false,
+  provider: "polp",
+  linkage: "consent",
   mode: "sandbox",
   institutions: unavailable,
   createConsent: unavailable,

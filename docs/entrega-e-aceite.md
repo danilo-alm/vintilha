@@ -14,13 +14,13 @@ O catálogo completo está em [requisitos funcionais](requisitos-funcionais.md).
 
 As camadas e comandos de validação obrigatórios estão na [estratégia de testes](estrategia-de-testes.md). Correções e features devem seguir as instruções de `AGENTS.md`; evidências de uma camada não substituem as demais afetadas.
 
-## Gate para dados financeiros pessoais reais em produção
+## Gate para dados financeiros de outras pessoas
 
-**Ainda não aceito.** Desenvolvimento e homologação usam dados pessoais sintéticos, inclusive nos builds otimizados. A habilitação exige concluir e revisar todos os itens:
+O dono usa a própria instalação com os dados dele, sem este gate e por conta e risco dele (D-69). Nada no código impede o uso real: o gate é uma regra de operação. **Ainda não aceito** para abrir o serviço a outras pessoas, o que exige concluir e revisar todos os itens:
 
-- KMS/IAM de produção com KEK fora do banco, `.env`, web e worker; rotação, revogação e recuperação definidas e testadas.
+- Guarda da chave mestra definida para o serviço vendido (KMS ou arquivo no servidor); rotação, revogação e recuperação definidas e testadas.
 - Backup/restauração ponta a ponta, incluindo dados, objetos, políticas, chaves e recuperação para o tenant correto.
-- PostgreSQL e object storage externos validados, roles mínimas, sem credenciais privilegiadas nos processos normais.
+- PostgreSQL e object storage validados, roles mínimas, sem credenciais privilegiadas nos processos normais.
 - Testes com múltiplos tenants cobrindo web, API/MCP, worker, arquivos, exportações, IA habilitada e exclusão por cascata.
 - Operação, retenção, logs sanitizados, alertas, restauração e resposta a falhas aceitos pelo operador.
 - Condições atuais dos provedores e eventual uso comercial confirmados para cada integração que será habilitada.

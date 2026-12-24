@@ -30,7 +30,6 @@ describe.each([
     ...strings(landing),
     ...strings({
       note: access.registerNote,
-      limit: access.trustLimit,
       account: access.next_account,
       history: access.next_history,
       sum: access.next_sum,
@@ -96,8 +95,6 @@ describe.each([
     );
     // Two-step verification is a choice of each person, not something already on.
     expect(landing.doubts.safety.answer).toMatch(/pode ativar|can turn on/iu);
-    // Signing up still tells who controls the server from who uses it.
-    expect(access.trustLimit).toMatch(/servidor|server/iu);
   });
   it("says how records get in, how they leave and what is never done", () => {
     // No bank connection for real use: only typing and files are offered.

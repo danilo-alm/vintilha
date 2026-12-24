@@ -1,97 +1,75 @@
 # Operação e produção
 
-Como o serviço é distribuído, atualizado e o que falta para operar com dados reais. Homologação tem [guia próprio](ambiente-homologacao.md); variáveis estão em [configuração](configuracao.md).
+Como o serviço é distribuído, instalado e atualizado em um servidor real. Homologação tem [guia próprio](ambiente-homologacao.md); variáveis estão em [configuração](configuracao.md).
 
 ## Serviços e distribuição
 
 - O CI (`.github/workflows/ci.yml`) valida e publica no GHCR três imagens com a mesma tag, após push em `main` ou em tag `v*`: web, `-worker` e `-tools`. Pull request só valida o build. Publicar imagem não implanta nada.
-- **Produção hoje:** `compose.production.yaml` inicia só a web, com a área financeira bloqueada. PostgreSQL e object storage são externos; não há alternativa local. O worker está no perfil `private-worker`, preparado e bloqueado: não o habilite.
-- As flags e as chaves de homologação não são atalho para produção.
-- Web e worker usam roles restritas. Migração, criação de contas administrativas e manutenção rodam em processos separados, com credenciais próprias ([administração](administracao-e-manutencao.md)).
+- `compose.production.yaml` inicia web e worker, com a área financeira ligada (D-69). PostgreSQL e object storage S3 são fornecidos pelo operador, no mesmo servidor ou fora dele; este Compose não os cria.
+- Web e worker usam roles restritas. Migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
-## Subir e atualizar a web de produção
+## Instalar no servidor
 
-Crie `.env.production` no servidor, fora do Git:
+Pré-requisitos: checkout do repositório, Docker com Compose, Node.js na versão de `package.json`, acesso ao GHCR (`docker login ghcr.io` se o pacote for privado), PostgreSQL, um bucket S3 privado e um proxy com HTTPS. Não rode `npm ci`: os comandos `prod:*` usam só módulos nativos.
 
-```dotenv
-APP_URL=https://vintilha.seudominio.com
-WEB_BIND_ADDRESS=127.0.0.1
-WEB_PORT=3000
-VINTILHA_IMAGE_REPOSITORY=ghcr.io/danilo-alm/vintilha
-VINTILHA_IMAGE_TAG=sha-<commit>
-```
-
-A porta fica em loopback, para um proxy TLS no host. Fixe um `sha-<commit>` publicado, no mesmo commit do checkout. A cada atualização:
-
-1. Faça cópia protegida da configuração e dos dados. Não remova chaves usadas por dados persistidos.
-2. Rode `npm run prod:migrate` e só siga se o código de saída for zero.
-3. Rode `pull` e `up`:
+**1. Configuração.** Tudo fica em um arquivo, fora do checkout:
 
 ```sh
-docker compose --env-file .env.production --project-name vintilha \
-  --file compose.production.yaml pull
-docker compose --env-file .env.production --project-name vintilha \
-  --file compose.production.yaml up --detach
+mkdir -p -m 700 ~/.config/vintilha
+install -m 600 .env.example ~/.config/vintilha/vintilha.env
 ```
 
-Com os mesmos parâmetros, use `config` para conferir, `ps` para o estado, `logs --follow web` para os logs e `down` para parar.
+Preencha a seção "Obrigatórias no servidor". Para outro caminho, defina `VINTILHA_ENV_FILE`. Valor com `$` vai entre aspas simples. Um serviço no próprio servidor é alcançado pelo host `host.docker.internal`, e não por `localhost`, que dentro do container é o próprio container.
 
-## Migrações de produção sob demanda
-
-O serviço `migrate` em `compose.production.yaml` usa a imagem GHCR `${VINTILHA_IMAGE_REPOSITORY}-tools:${VINTILHA_IMAGE_TAG}`, já publicada pelo CI. O perfil `migrations` é opt-in: `pull`/`up` normais não o iniciam e web/worker não dependem dele. Não há imagem operacional adicional, bootstrap de infraestrutura ou provisionamento automático de usuários neste comando.
-
-### Pré-requisitos e credencial
-
-- Checkout e as três imagens na mesma versão publicada, preferencialmente `sha-<commit>`. A tag precisa incluir o runner `dist/homolog-tools/migrate-production.mjs`.
-- Docker Engine e Compose com acesso ao GHCR; Node na versão suportada pelo `package.json` para o lançador. Não execute `npm ci`: o lançador só usa módulos nativos e todas as dependências de migração estão na imagem.
-- PostgreSQL externo acessível pelo container, com TLS/configuração de conexão exigidos pelo provedor. O operador provisiona previamente as roles `vintilha_migrator`, `vintilha_web` e `vintilha_worker`, com logins/credenciais distintos. Migrator deve poder conectar, criar schemas no banco de destino e administrar os objetos das migrações, sem superuser, `BYPASSRLS` ou `CREATEROLE`; não use a credencial administrativa do provedor. Runtime não deve ser membro de migrator nem ter ownership/DDL. Veja [RLS](rls.md) e [administração](administracao-e-manutencao.md).
-- Cópia protegida e procedimento de restauração compatível com a versão anterior, incluindo objetos e chaves quando aplicável. A disponibilidade do comando não constitui aceite de recuperação.
-
-Na raiz do checkout, prepare um arquivo privado **contendo somente a URL PostgreSQL de `vintilha_migrator`**, em uma linha, sem `DATABASE_MIGRATIONS_URL=` ou aspas de arquivo dotenv. Não digite a URL em comandos, argumentos ou histórico de shell. Use um editor seguro ou o gerenciador de segredos adotado na instalação:
+**2. Chaves.**
 
 ```sh
-(umask 077; touch .env.production.migrations)
-chmod 600 .env.production.migrations
-${EDITOR:-vi} .env.production.migrations
+npm run prod:keys
+sudo chown 1000:1000 ~/.config/vintilha/keys/*.bin
 ```
 
-O arquivo está ignorado pelo Git (`.env.*`). Ele deve ser legível pelo usuário `node` (UID 1000) dentro do container, sem tornar a credencial pública; ajuste ownership/ACL no host ou use um arquivo de secret materializado pelo gerenciador da instalação. Compose local monta secrets por arquivo; não há promessa de armazenamento cifrado pelo Docker. Proteja também backups desse arquivo. Nunca use `chmod 644` como atalho para resolver acesso.
+Cria `kek.bin` e `identity-index.bin` em `keys/`, ao lado do arquivo de configuração. O comando nunca substitui uma chave existente. O `chown` é necessário quando o usuário do servidor não é o UID 1000, que é o do processo nos containers. **Guarde uma cópia das chaves e de `INSTALLATION_ID` fora do servidor**: sem elas os dados não podem ser lidos ([limites](criptografia-e-chaves.md)).
 
-O caminho padrão é `.env.production.migrations`. Para usar um arquivo privado fora do checkout, adicione apenas seu caminho absoluto em `.env.production`:
+**3. Banco.** Crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
 
-```dotenv
-DATABASE_MIGRATIONS_SECRET_FILE=/caminho/privado/database-migrations-url
-```
-
-Mantenha nessa configuração `VINTILHA_IMAGE_REPOSITORY` e `VINTILHA_IMAGE_TAG` conforme a [seção anterior](#subir-e-atualizar-a-web-de-produção). Não coloque a URL de migração em `.env.production`, em `DATABASE_URL`, em `DATABASE_WORKER_URL` ou nos ambientes de web/worker. Somente `migrate` recebe o secret em `/run/secrets/database_migrations_url`. O runner não usa URL do ambiente como fallback, não precisa de KMS/storage e não aceita `migrate-synthetic` como modo de produção.
-
-### Execução e atualização
-
-Na raiz do checkout correspondente à nova tag, com `.env.production` preparado, execute:
+**4. Subir e criar as contas.**
 
 ```sh
+npm run prod:pull
 npm run prod:migrate
+npm run prod:up
+npm run prod:provision-admin < /caminho/privado/admin.json
+npm run prod:provision < /caminho/privado/pessoa.json
 ```
 
-O lançador equivale a:
+O formato do JSON está em [administração](administracao-e-manutencao.md). O cadastro público fica fechado; `REGISTRATION=open` o abre. A web escuta em loopback (`WEB_BIND_ADDRESS`, `WEB_PORT`), para o proxy.
 
-```sh
-docker compose --env-file .env.production --project-name vintilha \
-  --file compose.production.yaml --profile migrations \
-  run --rm --no-deps -T migrate
-```
+## Comandos
 
-Prefira o lançador, que também suprime diagnósticos brutos do Docker para evitar exposição de segredos. O serviço baixa a imagem `-tools` da tag configurada, força `NODE_ENV=production`, valida a conexão dedicada e a role efetiva, aplica as migrações versionadas e instala/atualiza a fila com os grants existentes. Não inicia web/worker, não precisa do modo sintético e não libera o runtime privado. Não rode duas migrações simultaneamente nem use `up --profile migrations` como fluxo de atualização; o comando operacional é `run --rm`.
+| Comando | Efeito |
+| --- | --- |
+| `npm run prod:keys` | Cria as chaves, se nenhuma existir |
+| `npm run prod:pull` | Baixa as imagens da tag configurada |
+| `npm run prod:migrate` | Aplica as migrações |
+| `npm run prod:up` / `prod:down` | Sobe e espera ficar saudável / para |
+| `npm run prod:status` / `prod:logs` | Estado / logs |
+| `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com JSON na entrada padrão |
 
-Sucesso: código de saída **0** e `Production migrations applied. Private production data remains blocked.` O container é removido ao encerrar, sem serviço permanente. Migrações já registradas não são reaplicadas. Somente após sucesso, atualize os serviços.
+Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
 
-Executar as migrações prepara o schema, não autoriza dados financeiros pessoais reais: o [aceite operacional/recuperação](entrega-e-aceite.md) permanece obrigatório.
+## Atualizar
 
-Falha: código **1** e mensagem sanitizada. Não atualize os serviços. Verifique arquivo/montagem/permissões, tag publicada, acesso Docker/GHCR, conectividade/TLS, role e privilégios com ferramentas operacionais protegidas. Não publique URLs, saídas brutas de banco ou conteúdo de secrets em logs/chats. Nunca tente resolver a falha usando `DATABASE_URL`, credencial administrativa ou flags sintéticas. As migrações SQL e a preparação da fila não constituem uma única transação global; uma falha pode ocorrer após o schema ter avançado. Corrija a causa, avalie compatibilidade/recuperação e repita o mesmo comando; não apague o registro de migrações nem suponha rollback automático.
+Fixe `VINTILHA_IMAGE_TAG=sha-<commit>`, com o checkout no mesmo commit. A cada atualização: faça cópia protegida do banco, da configuração e das chaves; rode `prod:pull`; rode `prod:migrate` e só siga se o código de saída for zero; rode `prod:up`.
+
+## Migrações
+
+O serviço `migrate` usa a imagem `-tools` e é opt-in: `prod:up` não o inicia. Só ele recebe `DATABASE_MIGRATIONS_URL`, como secret em `/run/secrets/database_migrations_url`, sem fallback para outra conexão. Ele confere a role efetiva, aplica as migrações versionadas e instala a fila. Migrações já registradas não são reaplicadas. Não rode duas ao mesmo tempo.
+
+Em falha, o código de saída é **1** e a mensagem é sanitizada, porque a saída do Docker e do banco pode trazer credenciais. Não atualize os serviços: verifique tag publicada, acesso ao GHCR, conectividade, TLS e privilégios da role. As migrações SQL e a preparação da fila não são uma transação única; uma falha pode ocorrer com o schema já avançado. Corrija a causa e repita o comando, sem apagar o registro de migrações.
 
 ## Backup e recuperação
 
-Backup/restauração de produção, retenção e recuperação conjunta de banco, objetos e chaves **não estão aceitos como operação pronta**. Um dump do banco não basta. Validar em ambiente limpo a restauração de associações, permissões, objetos e DEKs protegidas antes de habilitar dados reais.
+Backup/restauração de produção, retenção e recuperação conjunta de banco, objetos e chaves **não estão aceitos como operação pronta**. Um dump do banco não basta. Copie juntos o banco, os objetos, `vintilha.env` e, em lugar separado, as chaves. Valide em ambiente limpo a restauração de associações, permissões, objetos e DEKs protegidas antes de depender dela.
 
 ## Indisponibilidade de fornecedor
 

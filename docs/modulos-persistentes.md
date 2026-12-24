@@ -1,6 +1,6 @@
 # Módulos persistentes: saldos, lançamentos, cartões, planejamento e investimentos
 
-O que está implementado nos módulos centrais, o mapa do que é cifrado e as escolhas de cálculo. Os outros módulos estão em [módulos complementares](modulos-pendencias.md); o requisito completo, em [requisitos funcionais](requisitos-funcionais.md). Funciona com dados sintéticos; dados reais dependem do [aceite](entrega-e-aceite.md).
+O que está implementado nos módulos centrais, o mapa do que é cifrado e as escolhas de cálculo. Os outros módulos estão em [módulos complementares](modulos-pendencias.md); o requisito completo, em [requisitos funcionais](requisitos-funcionais.md). Dados reais, só na instalação do dono (D-69); abrir a outras pessoas depende do [aceite](entrega-e-aceite.md).
 
 ## Cobertura atual
 

@@ -20,6 +20,11 @@ export interface FinanceConsent {
   partial: boolean;
   awaitingResources: boolean;
 }
+export type FinanceProvider = "polp" | "pluggy";
+/** The link to the bank is single use and short lived: it goes to the browser and is never stored. */
+export type CreatedFinanceConsent = FinanceConsent & {
+  authorizationUrl?: string | null;
+};
 /** Whitelisted data only: no documents, account numbers, vendor errors or raw JSON. */
 export interface FinanceTransaction {
   externalId: string;
@@ -31,6 +36,8 @@ export interface FinanceTransaction {
   status: "posted" | "pending";
   categoryHint: string | null;
   cycle: string | null;
+  /** The provider names no bill: the card's own closing day places the charge by its date. */
+  cycleFromDate?: boolean;
   installments: number;
   installmentNumber: number | null;
   review: boolean;
@@ -63,6 +70,9 @@ export interface FinancePage<T> {
 export interface OpenFinanceConnector extends Connector {
   readonly id: "open-finance";
   readonly configured: boolean;
+  readonly provider: FinanceProvider;
+  /** `consent`: the person authorizes here. `linked`: the bank was authorized at the provider. */
+  readonly linkage: "consent" | "linked";
   readonly mode: "sandbox" | "production";
   institutions(
     cursor?: string | null,
@@ -70,9 +80,10 @@ export interface OpenFinanceConnector extends Connector {
   createConsent(input: {
     institutionId: string;
     products: FinanceProduct[];
-    cpf: string;
+    /** Null when the connector is `linked`. */
+    cpf: string | null;
     ownerReference: string;
-  }): Promise<FinanceConsent>;
+  }): Promise<CreatedFinanceConsent>;
   consent(externalId: string): Promise<FinanceConsent>;
   /** Recover an ambiguous creation by the opaque local reference; never by CPF or shared credentials. */
   findConsent(ownerReference: string): Promise<FinanceConsent | null>;
@@ -95,7 +106,9 @@ export type FinanceFailureCode =
   | "provider-unavailable"
   | "timeout"
   | "network"
-  | "plan-restricted";
+  | "plan-restricted"
+  /** The provider refuses a second authorization: one is active, or its link is still unused. */
+  | "consent-conflict";
 export class FinanceFailure extends Error {
   constructor(
     readonly code: FinanceFailureCode,
@@ -118,6 +131,8 @@ export interface FinanceConnection extends FinanceConsent {
   version: number;
   institutionName: string;
   products: FinanceProduct[];
+  /** Absent on connections made before there was a second provider: Polp. */
+  provider?: FinanceProvider;
   mode: "sandbox" | "production";
   termsVersion: string;
   acceptedAt: string;

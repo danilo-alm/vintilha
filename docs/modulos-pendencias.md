@@ -1,6 +1,6 @@
 # Módulos complementares
 
-O que está implementado além de [saldos, lançamentos, cartões, planejamento e investimentos](modulos-persistentes.md), as escolhas provisórias e o que falta. O requisito completo está em [requisitos funcionais](requisitos-funcionais.md). Funciona com dados sintéticos; dados reais dependem do [aceite](entrega-e-aceite.md).
+O que está implementado além de [saldos, lançamentos, cartões, planejamento e investimentos](modulos-persistentes.md), as escolhas provisórias e o que falta. O requisito completo está em [requisitos funcionais](requisitos-funcionais.md). Dados reais, só na instalação do dono (D-69); abrir a outras pessoas depende do [aceite](entrega-e-aceite.md).
 
 ## Estado atual
 
@@ -22,7 +22,7 @@ O que está implementado além de [saldos, lançamentos, cartões, planejamento 
 | Cadastro e acesso | RF-28 | `/register`, `/login` | Cadastro aberto que cria só participante (D-59), [limites de tentativa](limites-de-requisicao.md) e verificação em duas etapas opcional |
 | Conta | RF-25/28 | `/app/settings` | Dados de acesso, senha, verificação em duas etapas e [tokens de API](api-publica.md) |
 | API e MCP | RF-30 | `/api/v1/*`, `/api/mcp` | Leitura autorizada, tokens com escopo e revogação |
-| Conectores | RF-16 a 20, 22 | `/app/connections`, `/app/assistant` | Polp sandbox com prévia/confirmação e sync; produção real bloqueada. OpenAI indisponível por falta de adaptador. Serviço desligado some do menu ([interface](interface-i18n.md#acessibilidade-e-estados)) |
+| Conectores | RF-16 a 20, 22 | `/app/connections`, `/app/assistant` | Pluggy ou Polp, [escolhido no servidor](open-finance.md#escolha-do-provedor), com prévia/confirmação e sync; falta exercitar com conta real. OpenAI indisponível por falta de adaptador. Serviço desligado some do menu ([interface](interface-i18n.md#acessibilidade-e-estados)) |
 
 ## Persistência e proteção
 
@@ -72,7 +72,7 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 - Chamadas de IA: adaptador, consentimento, configuração e limites de uso ([IA](ia-insights-relatorios.md)).
 - Cobrança da assinatura: preço, planos e meio de pagamento em aberto (D-58).
 - Confirmação de e-mail, recuperação de senha, termos de uso e política de privacidade, antes de publicar (D-59).
-- Operação de produção: KMS/IAM, backup, restauração e retenção ([aceite](entrega-e-aceite.md)).
+- Operação de produção: backup, restauração e retenção ([aceite](entrega-e-aceite.md)).
 - Avisos em tempo real por SSE ([fase 5](sincronizacao-por-entidades.md#eventos-em-tempo-real)).
 - QR para configurar a verificação em duas etapas; hoje a chave é copiada.
 - Procedência das bandeiras de cartão; até lá, texto sem logotipo.

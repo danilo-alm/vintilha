@@ -234,6 +234,8 @@ async function workerPerson() {
   const access = new BetterAuthAccess(auth, store);
   const database = new TenantDatabase(pool, access);
   return {
+    email,
+    store,
     owner: { tenantId: result.tenantId!, actorId: result.userId },
     cookie,
     access,
@@ -353,7 +355,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await migratorPool.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(21);
+    expect(rows[0].count).toBe(22);
     for (const connectionString of [webUrl, workerUrl]) {
       await expect(
         migrateProductionDatabase(
@@ -374,7 +376,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(21);
+    expect(rows[0].count).toBe(22);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
@@ -395,6 +397,20 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
         resolve("migrations"),
       ),
     ).rejects.toThrow("NODE_ENV");
+  });
+  it("signs in and keeps private data in production with the key in a file", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const { cookie, services } = await workerPerson();
+      const account = await services.accounts.create(
+        cookie,
+        details,
+        randomUUID(),
+      );
+      expect(await services.accounts.get(cookie, account.id)).toEqual(account);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it("persists readable accounts across adapter recreation, with exclusive ownership", async () => {
     const account = await accounts.create(a, details, randomUUID());
@@ -8068,6 +8084,7 @@ describe("Open Finance PostgreSQL integration", () => {
       financialKeys,
       services,
       {
+        OPEN_FINANCE_PROVIDER: "polp",
         POLP_MODE: "sandbox",
         POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
         POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
@@ -8195,6 +8212,7 @@ describe("Open Finance PostgreSQL integration", () => {
           DATABASE_WORKER_URL: workerUrl,
           ENCRYPTION_KEY_PROVIDER: "local",
           LOCAL_KEK_PATH: keyFile,
+          OPEN_FINANCE_PROVIDER: "polp",
           POLP_MODE: "sandbox",
           POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
           POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
@@ -8228,6 +8246,54 @@ describe("Open Finance PostgreSQL integration", () => {
       await fake.close();
     }
   }, 30000);
+  it("queues a revocation at erasure only for consents this service created, not for a linked bank", async () => {
+    const seed = async (provider?: string) => {
+      const tenantId = randomUUID(),
+        id = randomUUID();
+      await admin.query(
+        "INSERT INTO vintilha.tenants(id,owner_user_id) VALUES($1,$2)",
+        [tenantId, randomUUID()],
+      );
+      await admin.query(
+        "INSERT INTO vintilha.open_finance_connections(tenant_id,id,version,data,secret) VALUES($1,$2,1,$3,'synthetic')",
+        [
+          tenantId,
+          id,
+          {
+            externalId: randomUUID(),
+            mode: "production",
+            status: "authorised",
+            ...(provider ? { provider } : {}),
+          },
+        ],
+      );
+      await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [tenantId]);
+      const { rowCount } = await admin.query(
+        "DELETE FROM vintilha_jobs.finance_revocations WHERE id=$1",
+        [id],
+      );
+      return rowCount;
+    };
+    expect(await seed("pluggy")).toBe(0);
+    expect(await seed("polp")).toBe(1);
+    expect(await seed()).toBe(1);
+  });
+  it("recognizes the person behind a configured e-mail and nobody else", async () => {
+    const person = await workerPerson(),
+      other = await workerPerson();
+    const { email } = person;
+    expect(await person.store.isUser(person.owner.actorId, email)).toBe(true);
+    expect(
+      await person.store.isUser(person.owner.actorId, email.toUpperCase()),
+    ).toBe(true);
+    expect(await person.store.isUser(other.owner.actorId, email)).toBe(false);
+    expect(
+      await person.store.isUser(
+        person.owner.actorId,
+        "ninguem@example.invalid",
+      ),
+    ).toBe(false);
+  });
   it("synchronizes a confirmed consent autonomously with a task-bound tenant and keeps manual corrections", async () => {
     const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
       await import("../e2e/support/fake-polp");
@@ -8244,6 +8310,7 @@ describe("Open Finance PostgreSQL integration", () => {
       financialKeys,
       services,
       {
+        OPEN_FINANCE_PROVIDER: "polp",
         POLP_MODE: "sandbox",
         POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
         POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
@@ -8311,6 +8378,7 @@ describe("Open Finance PostgreSQL integration", () => {
           DATABASE_WORKER_URL: workerUrl,
           ENCRYPTION_KEY_PROVIDER: "local",
           LOCAL_KEK_PATH: join(directory, "key"),
+          OPEN_FINANCE_PROVIDER: "polp",
           POLP_MODE: "sandbox",
           POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
           POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",

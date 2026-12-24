@@ -41,9 +41,7 @@ describe("production migration image entry", () => {
       expect.stringMatching(/\/migrations$/u),
     );
     expect(process.exitCode).toBeUndefined();
-    expect(console.log).toHaveBeenCalledWith(
-      "Production migrations applied. Private production data remains blocked.",
-    );
+    expect(console.log).toHaveBeenCalledWith("Production migrations applied.");
   });
   it.each(["read", "migrate"] as const)(
     "sanitizes %s failures without falling back to environment credentials",

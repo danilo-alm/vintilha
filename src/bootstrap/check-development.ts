@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { databaseConfiguration } from "./runtime-config";
 import { checkDevelopmentStorage } from "@/adapters/storage/development";
-import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
+import { readKeyFile } from "@/adapters/crypto/local-key-provider";
 
 /** Every table of the financial schema must be listed here and protected by forced RLS. */
 export const protectedTables = [
@@ -80,8 +80,8 @@ export async function checkDevelopment(env: NodeJS.ProcessEnv) {
       "SELECT vintilha_jobs.healthy() AS healthy",
     );
     if (worker.rows[0]?.healthy !== true) throw new Error();
-    await readDevelopmentKeyFile(env.LOCAL_KEK_PATH ?? "");
-    await readDevelopmentKeyFile(env.AUTH_INDEX_KEY_PATH ?? "");
+    await readKeyFile(env.LOCAL_KEK_PATH ?? "");
+    await readKeyFile(env.AUTH_INDEX_KEY_PATH ?? "");
     await checkDevelopmentStorage(env);
     const base = env.DEVELOPMENT_WEB_ENDPOINT,
       origin = env.APP_URL;

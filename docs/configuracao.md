@@ -2,7 +2,9 @@
 
 Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [desenvolvimento](ambiente-desenvolvimento.md), [homologação](ambiente-homologacao.md) e [operação](operacao.md). A lista pública é [.env.example](../.env.example).
 
-`npm run dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose.
+`npm run dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
+
+**No servidor, tudo fica em `~/.config/vintilha/vintilha.env`**, uma cópia preenchida de `.env.example`. Os comandos `npm run prod:*` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
 
 ## Princípios
 
@@ -53,14 +55,18 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | Variável | Finalidade |
 | --- | --- |
 | APP_URL | Origem da aplicação, usada pelo bootstrap de autenticação e construção controlada de links. |
-| VINTILHA_HOMOLOGATION | `true` somente no Compose separado, acompanhado de `VINTILHA_SYNTHETIC_DATABASE=true`; libera o runtime privado otimizado de web/worker e a KEK local, sem escolher o target de build ou classificar os dados. |
+| VINTILHA_HOMOLOGATION | `true` somente no Compose de homologação, acompanhado de `VINTILHA_SYNTHETIC_DATABASE=true`; abre o cadastro por padrão e permite desligar os limites de requisição. Não classifica os dados. |
 | AUTH_SECRET | Segredo da autenticação, mapeado ao adaptador Better Auth. |
 | AI_ENABLED | Habilitação explícita da integração inicial com IA. |
 | OPENAI_API_KEY | Chave própria, somente no servidor. |
 | OPENAI_MODEL | Modelo a escolher; sem seleção implícita na documentação. |
-| POLP_MODE | `sandbox` (padrão) ou `production`, com seleção apenas no bootstrap. Valores diferentes falham com erro sanitizado. `production` é reconhecido, mas permanece bloqueado até aceite operacional/recuperação, inclusive fora de desenvolvimento. Não depende de `NODE_ENV`. |
+| OPEN_FINANCE_PROVIDER | Provedor de Open Finance, um por vez: vazio (desligado, padrão), `pluggy` ou `polp`. Ver [escolha do provedor](open-finance.md#escolha-do-provedor). `pluggy` só inicia em produção, porque não tem dados fictícios. |
+| PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET | Credenciais pessoais do Pluggy Passport, lidas por web/worker. |
+| PLUGGY_ITEMS | Bancos conectados no Passport, no formato `Nome:<itemId>,Nome:<itemId>`. O nome é o que aparece na tela. Formato inválido ou item repetido impede o início. |
+| PLUGGY_OWNER_EMAIL | E-mail da conta do Vintilha dona desses bancos. Só ela os vê e importa. Sem qualquer variável `PLUGGY_*`, o conector fica não configurado. |
+| POLP_MODE | `sandbox` (padrão) ou `production`, com seleção apenas no bootstrap. Valores diferentes falham com erro sanitizado. Não depende de `NODE_ENV`. Só vale com `OPEN_FINANCE_PROVIDER=polp`. |
 | POLP_SANDBOX_CLIENT_ID, POLP_SANDBOX_CLIENT_SECRET | Credenciais exclusivas do sandbox, lidas por web/worker. Se qualquer uma faltar, o conector fica não configurado e os módulos locais continuam utilizáveis. |
-| POLP_PRODUCTION_CLIENT_ID, POLP_PRODUCTION_CLIENT_SECRET | Nomes reservados para produção, isolados do sandbox. Não são usados como fallback; não configurar antes dos gates de produção. |
+| POLP_PRODUCTION_CLIENT_ID, POLP_PRODUCTION_CLIENT_SECRET | Credenciais de `POLP_MODE=production`, isoladas do sandbox e nunca usadas como fallback. |
 | MARKET_DATA_PROVIDER | Seleção do adaptador de mercado registrado; valor inicial `brapi`. Não aceita URL/código arbitrário como implementação. |
 | EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_REPLY_TO, BREVO_API_BASE_URL | [E-mail transacional](email-transacional.md#configuração). Somente no worker; a web recusa iniciar com `BREVO_API_KEY`. |
 | BRAPI_API_TOKEN | Token da brapi, somente na web, nunca na URL nem no navegador. Vazio = mercado não configurado: ações de mercado mostram "Serviço indisponível", sem impedir cadastro de posições/proventos manuais. |
@@ -75,16 +81,16 @@ Não crie chave mestra padrão nem flag que permita persistência privada sem cr
 
 ## Criptografia e Google Cloud KMS
 
-Modelo em [criptografia e chaves](criptografia-e-chaves.md). O provedor `local` funciona em desenvolvimento e homologação; `gcp-kms` tem adaptador, mas ainda não tem configuração nem aceite de produção.
+Modelo em [criptografia e chaves](criptografia-e-chaves.md). `local` funciona em qualquer ambiente e é o padrão da produção; `gcp-kms` tem adaptador, sem projeto configurado.
 
 | Variável | Finalidade |
 | --- | --- |
-| ENCRYPTION_KEY_PROVIDER | Adaptador registrado: `gcp-kms` em produção; `local` em desenvolvimento ou na homologação sintética explicitamente marcada. |
+| ENCRYPTION_KEY_PROVIDER | Adaptador: `local` (chave em arquivo) ou `gcp-kms`. |
 | GCP_KMS_KEY_NAME | Recurso CryptoKey completo: `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`. É referência, não chave em claro. |
 | GOOGLE_APPLICATION_CREDENTIALS | Opcional: caminho de configuração ADC/federação ou credencial montada quando exigida pelo ambiente. Omitir quando a identidade vinculada fornecer ADC. Nunca colocar JSON de credencial na variável. |
-| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com chave de proteção local. Obrigatório para adaptador local; só é permitido em desenvolvimento ou no runtime privado de homologação explicitamente habilitado. |
+| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com chave de proteção local. Obrigatório para o adaptador local. Os Composes definem o caminho dentro do container. |
 
-Produção deve rejeitar provedor local, recurso KMS ausente ou configuração inválida. Usar identidade de execução via ADC, preferindo conta de serviço vinculada no Google Cloud ou federação quando a aplicação estiver fora dele. Configuração e referências podem vir de `.env`/ambiente; KEK de produção permanece no KMS. [Google ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
+Provedor ausente, recurso KMS ausente ou configuração inválida são recusados. Com o KMS, usar identidade de execução via ADC, preferindo conta de serviço vinculada no Google Cloud ou federação quando a aplicação estiver fora dele. Configuração e referências podem vir de `.env`/ambiente; KEK de produção permanece no KMS. [Google ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
 
 Outras variáveis públicas:
 
@@ -101,7 +107,7 @@ O cookie `vintilha-visual-privacy` guarda só a preferência de ocultar valores;
 
 ## Idioma do provisionamento operacional
 
-`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
+`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `prod:provision-admin`, `prod:provision`, `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
 
 ## Open Finance
 
@@ -109,4 +115,4 @@ Não há variável de URL da Polp: o adaptador usa constantes por modo e recusa 
 
 ## Migração explícita de produção
 
-`npm run prod:migrate` usa somente o secret `DATABASE_MIGRATIONS_URL` (arquivo de URL pura, padrão `.env.production.migrations`) no serviço opt-in `migrate` da imagem `-tools`. `DATABASE_MIGRATIONS_SECRET_FILE` em `.env.production` permite configurar o caminho privado; não contém a credencial. Não há fallback para conexões de runtime/manutenção nem migração automática no Compose. Veja [pré-requisitos, configuração e falhas](operacao.md#migrações-de-produção-sob-demanda). Produção financeira privada permanece bloqueada.
+`npm run prod:migrate` usa somente `DATABASE_MIGRATIONS_URL`, que o Compose entrega como secret ao serviço opt-in `migrate` da imagem `-tools`. Web e worker não a recebem, e não há fallback para as conexões deles nem migração automática. Veja [migrações](operacao.md#migrações).

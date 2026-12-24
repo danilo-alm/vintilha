@@ -19,7 +19,6 @@ import {
 import { syncCollectionOf } from "./sync-collections";
 import { isClientId } from "./client-ids";
 import type { CollectionSpec } from "./collection-specs";
-import { privateRuntimeAllowed } from "@/bootstrap/private-runtime";
 
 export interface Versioned {
   id: string;
@@ -243,8 +242,6 @@ export class PostgresStateStore<S extends { [K in keyof S]: Versioned[] }> {
     },
     private readonly lock: string,
   ) {
-    if (!privateRuntimeAllowed(process.env))
-      throw new Error("Synthetic persistence disabled in production");
     for (const item of Object.values(spec) as CollectionSpec[]) {
       if (
         !identifier.test(item.table) ||

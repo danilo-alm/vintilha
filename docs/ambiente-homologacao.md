@@ -2,7 +2,7 @@
 
 Instalação separada, em servidor próprio, para o beta **só com dados sintéticos**. `compose.homolog.yaml` baixa do GHCR as imagens de web, worker e ferramentas e usa PostgreSQL, RustFS e Redis locais, com volumes, credenciais e chaves próprios.
 
-**As flags não detectam dado real.** `VINTILHA_HOMOLOGATION=true` com `VINTILHA_SYNTHETIC_DATABASE=true` só libera o runtime privado e a chave local nesse Compose. "Sintético" é regra de operação: pessoas de teste autorizadas e valores inventados, sem extrato, credencial bancária ou saldo real. Este ambiente não substitui o [aceite de produção](entrega-e-aceite.md).
+**As flags não detectam dado real.** `VINTILHA_HOMOLOGATION=true` com `VINTILHA_SYNTHETIC_DATABASE=true` só abre o cadastro por padrão e permite desligar limites nesse Compose. "Sintético" é regra de operação: pessoas de teste autorizadas e valores inventados, sem extrato, credencial bancária ou saldo real. Este ambiente não substitui o [aceite de produção](entrega-e-aceite.md).
 
 ## Preparar e iniciar
 

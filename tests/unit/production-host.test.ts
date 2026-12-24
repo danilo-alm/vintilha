@@ -1,0 +1,222 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { parseEnv } from "node:util";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const root = resolve(import.meta.dirname, "../..");
+const compose = readFileSync(join(root, "compose.production.yaml"), "utf8");
+const service = (name: string) =>
+  compose.match(
+    new RegExp(`^ {2}${name}:\\n(?:(?: {3,}.*| *)\\n)+`, "mu"),
+  )?.[0] ?? "";
+const settings = {
+  APP_URL: "https://synthetic.example.invalid",
+  AUTH_SECRET: "synthetic-secret-auth",
+  INSTALLATION_ID: "00000000-0000-4000-8000-000000000001",
+  DATABASE_URL: "postgres://web:synthetic-secret@example.invalid/db",
+  DATABASE_WORKER_URL: "postgres://worker:synthetic-secret@example.invalid/db",
+  DATABASE_MIGRATIONS_URL:
+    "postgres://migrator:synthetic-secret@example.invalid/db",
+  OBJECT_STORAGE_ENDPOINT: "https://storage.example.invalid",
+  OBJECT_STORAGE_REGION: "synthetic",
+  OBJECT_STORAGE_BUCKET: "synthetic",
+  OBJECT_STORAGE_ACCESS_KEY_ID: "synthetic",
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: "synthetic-secret",
+};
+
+let home: string, file: string, capture: string;
+const run = (action: string, env: Record<string, string> = {}) => {
+  const result = spawnSync(
+    process.execPath,
+    [join(root, "scripts/production.mjs"), action],
+    {
+      env: { PATH: home, HOME: home, NODE_ENV: "test", ...env },
+      encoding: "utf8",
+    },
+  );
+  return { status: result.status, output: result.stdout + result.stderr };
+};
+const configure = (path = file, values: Record<string, string> = settings) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    Object.entries(values)
+      .map(([name, value]) => `${name}=${value}`)
+      .join("\n"),
+    { mode: 0o600 },
+  );
+};
+const docker = (status = 0) =>
+  writeFileSync(
+    join(home, "docker"),
+    `#!${process.execPath}
+require("node:fs").writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ args: process.argv.slice(2), directory: process.env.VINTILHA_CONFIG_DIR }));
+console.error("postgres://synthetic-secret@example.invalid/db");
+process.exit(${status});
+`,
+    { mode: 0o700 },
+  );
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "vintilha-production-"));
+  file = join(home, ".config/vintilha/vintilha.env");
+  capture = join(home, "call.json");
+  docker();
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe("production host command", () => {
+  it("reads ~/.config/vintilha/vintilha.env by default", () => {
+    configure();
+    expect(run("keys").status).toBe(0);
+    expect(run("up").status).toBe(0);
+    expect(JSON.parse(readFileSync(capture, "utf8"))).toEqual({
+      args: [
+        "compose",
+        "--env-file",
+        file,
+        "--project-name",
+        "vintilha",
+        "--file",
+        "compose.production.yaml",
+        "up",
+        "--detach",
+        "--wait",
+      ],
+      directory: dirname(file),
+    });
+  });
+  it("accepts another file through VINTILHA_ENV_FILE", () => {
+    const other = join(home, "other/settings.env");
+    configure(other);
+    const env = { VINTILHA_ENV_FILE: other };
+    run("keys", env);
+    expect(run("status", env).status).toBe(0);
+    expect(JSON.parse(readFileSync(capture, "utf8")).args).toContain(other);
+  });
+  it.each([0, 1])("hides the migration's output (exit %s)", (status) => {
+    configure();
+    run("keys");
+    docker(status);
+    const result = run("migrate");
+    expect(result.status).toBe(status);
+    expect(result.output).not.toContain("synthetic-secret");
+    expect(result.output).toContain(
+      status ? "Services were not updated" : "Production migrations applied.",
+    );
+    expect(JSON.parse(readFileSync(capture, "utf8")).args.slice(-7)).toEqual([
+      "--profile",
+      "migrations",
+      "run",
+      "--rm",
+      "--no-deps",
+      "-T",
+      "migrate",
+    ]);
+  });
+  it("names what is missing, never a value, before calling Docker", () => {
+    expect(run("up").output).toContain(`Cannot read ${file}`);
+    configure(file, {
+      ...settings,
+      AUTH_SECRET: "",
+      OBJECT_STORAGE_REGION: "<region>",
+    });
+    const result = run("up");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("AUTH_SECRET, OBJECT_STORAGE_REGION");
+    expect(result.output).not.toContain("synthetic-secret");
+    expect(() => statSync(capture)).toThrow();
+  });
+  it("warns when other users can read the file", () => {
+    configure();
+    run("keys");
+    chmodSync(file, 0o644);
+    expect(run("status").output).toContain(`chmod 600 ${file}`);
+  });
+  it("creates private keys once and never replaces one", () => {
+    configure();
+    expect(run("up").output).toContain("prod:keys");
+    run("keys");
+    const kek = join(dirname(file), "keys/kek.bin");
+    const index = join(dirname(file), "keys/identity-index.bin");
+    const original = readFileSync(kek);
+    expect(original).toHaveLength(32);
+    expect(statSync(kek).mode & 0o777).toBe(0o600);
+    expect(readFileSync(index).equals(original)).toBe(false);
+    expect(run("keys").output).toContain("not changed");
+    rmSync(index);
+    const partial = run("keys");
+    expect(partial.status).toBe(1);
+    expect(partial.output).toContain("restore the other");
+    expect(readFileSync(kek).equals(original)).toBe(true);
+  });
+  it("sanitizes a missing Docker", () => {
+    configure();
+    run("keys");
+    const result = run("migrate", { PATH: "" });
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("Production migrations failed");
+    expect(result.output).not.toContain("ENOENT");
+  });
+});
+
+describe("production services", () => {
+  it("gives each service only its own credentials", () => {
+    const [web, worker, migrate] = ["web", "worker", "migrate"].map(service);
+    for (const runtime of [web, worker])
+      expect(runtime).not.toMatch(/DATABASE_MIGRATIONS|database_migrations/iu);
+    expect(web).not.toMatch(/BREVO|DATABASE_WORKER_URL/u);
+    expect(worker).not.toMatch(
+      /AUTH_SECRET|BRAPI|identity-index| DATABASE_URL/u,
+    );
+    expect(migrate).toContain("- database_migrations_url");
+    expect(migrate).toContain("profiles: [migrations]");
+    expect(migrate).not.toMatch(/AUTH_SECRET|kek\.bin/u);
+  });
+  it("starts web and worker with the private area and the server's own key", () => {
+    for (const name of ["web", "worker"]) {
+      expect(service(name)).not.toContain("profiles:");
+      expect(service(name)).toContain("${VINTILHA_APP_ENABLED:-true}");
+      expect(service(name)).toContain("${ENCRYPTION_KEY_PROVIDER:-local}");
+      expect(service(name)).toContain("kek.bin:ro");
+    }
+  });
+});
+
+describe(".env.example", () => {
+  const example = parseEnv(readFileSync(join(root, ".env.example"), "utf8"));
+  it("lists every variable the production services receive", () => {
+    const used = [...compose.matchAll(/\$\{([A-Z][A-Z0-9_]*)/gu)]
+      .map((match) => match[1]!)
+      .filter((name) => !["HOME", "VINTILHA_CONFIG_DIR"].includes(name));
+    expect(used.length).toBeGreaterThan(30);
+    expect(used.filter((name) => !(name in example))).toEqual([]);
+  });
+  it("lists every variable the server code reads", () => {
+    const sources = spawnSync(
+      "grep",
+      ["-rhoE", "\\benv\\.[A-Z][A-Z0-9_]+", "src"],
+      { cwd: root, encoding: "utf8" },
+    ).stdout;
+    const internal = [
+      "NODE_ENV",
+      "NEXT_RUNTIME",
+      "VINTILHA_LOCAL_BOOTSTRAP",
+      "DEVELOPMENT_WEB_ENDPOINT",
+    ];
+    const missing = [...new Set(sources.trim().split("\n"))]
+      .map((name) => name.replace("env.", ""))
+      .filter((name) => !(name in example) && !internal.includes(name));
+    expect(missing).toEqual([]);
+  });
+});

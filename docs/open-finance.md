@@ -1,8 +1,39 @@
-# Open Finance e Polp
+# Open Finance
 
-Regras e contrato de RF-16 e RF-17 com a Polp (API v2, baseada em Celcoin). Consentimento, prévia, associação, confirmação e sincronização funcionam **só no sandbox**, com dados fictícios. Nenhuma conexão real está autorizada.
+Regras e contrato de RF-16 e RF-17, com dois conectores: Pluggy, para os bancos do próprio dono, e Polp (API v2, baseada em Celcoin), para clientes. Consentimento, prévia, associação, confirmação e sincronização são os mesmos casos de uso nos dois. Nenhum foi exercitado com conta real.
 
 A integração usa a porta interna `OpenFinanceConnector` de `src/modules/open-finance/ports.ts`; chamadas Polp ficam no adaptador. Domínio, web e worker não acessam API externa diretamente. Cada vínculo, importação e tarefa preserva contexto de tenant e proteção dos dados. A seleção `sandbox`/`production` ocorre no bootstrap por configuração fechada do servidor, com credenciais distintas e sem opção controlável pelo cliente ou fallback silencioso. Testes automatizados usam servidor falso em loopback, não a internet. Ver [arquitetura](arquitetura-tecnica.md) e [segurança](seguranca-multitenant.md).
+
+## Escolha do provedor
+
+`OPEN_FINANCE_PROVIDER` escolhe um provedor por vez, no servidor (D-70):
+
+| Valor | Uso | Custo |
+| --- | --- | --- |
+| vazio | Desligado: a tela sugere importar extrato e nada é consultado. | Nenhum |
+| `pluggy` | Só os bancos do dono da instalação. | Grátis para dados próprios e uso pessoal |
+| `polp` | Clientes, com autorização no banco dentro do Vintilha. | Plano mensal mais consentimento ativo |
+
+Cada vínculo guarda o provedor que o criou. Trocar ou desligar preserva o histórico importado e esconde os vínculos do outro provedor, que voltam se ele for escolhido de novo. **Desligar não revoga consentimentos da Polp nem encerra a cobrança deles:** revogue antes de trocar; a fila de revogações também só anda com `polp` ligado.
+
+### Pluggy (Passport)
+
+- O dono conecta os bancos em [passport.pluggy.ai](https://passport.pluggy.ai), cria o acesso à API e copia o Client ID, o Client Secret (mostrado uma vez) e o `itemId` de cada banco para o arquivo de configuração. O acesso pessoal não lista itens, por isso eles são informados à mão.
+- As credenciais são de uma pessoa e o serviço tem várias contas. Só a conta de `PLUGGY_OWNER_EMAIL` vê, vincula e sincroniza esses bancos; para as outras, Open Finance aparece desligado. O worker continua somente o que essa conta já vinculou.
+- Não há CPF nem tela de banco no Vintilha. Desconectar só interrompe a leitura: a autorização termina no Pluggy.
+- Números são lidos do texto do JSON, sem ponto flutuante, com até 8 casas.
+- Compra de cartão entra na fatura pela data e pelo dia de fechamento do cartão, porque o provedor não garante a fatura. Parcela sem data própria, crédito que não seja estorno, pagamento de fatura, aplicação, resgate e transferência entre contas da mesma pessoa vão para revisão.
+- O Pluggy pode trocar o ID de uma transação de cartão no fechamento da fatura; a repetição com mesma data, valor e descrição vai para revisão, sem duplicar.
+- Endpoints usados: `/auth`, `/items/{id}`, `/accounts`, `/v2/transactions`, `/v2/investments` e `/v2/investments/{id}/transactions`. O guia pessoal só confirma `/accounts`; se `/items/{id}` for negado (403), poder ler as contas vale como autorizado.
+- O Client Secret vence 180 dias depois de gerado. ([guia do Passport](https://passport.pluggy.ai/en/api-guide), [referência](https://docs.pluggy.ai), consultados em 24/12/2026.)
+
+### Polp em produção
+
+`POLP_MODE=production` usa `POLP_PRODUCTION_*` e o endpoint real. A criação envia `x-consent-version: 3` e devolve `url_to_authenticate`, que a tela abre na hora: o banco aceita o link por cerca de um minuto e ele só abre uma vez. O endereço precisa ser o link curto da própria Polp, não é gravado e não aparece na resposta de outras rotas. Só entram na lista instituições `OPERATIONAL`.
+
+- Link vencido: autorizar a mesma instituição de novo gera outro no mesmo vínculo. Enquanto o anterior vale, a Polp responde 409 e a tela explica.
+- `redirectUrl` leva de volta a `/app/connections` e só tem efeito nos planos Pro e Ultra. Nos outros, a pessoa volta sozinha e usa "Consultar autorização".
+- Exige plano ativo e conta aprovada; não há conexão real gratuita. ([consentimento](https://polp.com.br/docs/open-finance/v3/consents/create), [estados](https://polp.com.br/docs/open-finance/consent-status), consultados em 24/12/2026.)
 
 ## Provedor e sandbox
 
@@ -10,7 +41,7 @@ Conforme a [API v2/Celcoin](https://polp.com.br/docs/celcoin), consultada em 07/
 
 As fontes comerciais publicam plano Starter de R$ 159/mês mais consentimentos ativos. Faixas e regras podem mudar; confirmar custo com a Polp para a frequência de sincronização pretendida antes de ativar produção. Os termos informam uso de parceiros regulados, incluindo Celcoin; revisar contrato, DPA, SLA e subprocessadores antes de processar dados reais.
 
-`POLP_MODE` escolhe `sandbox` (padrão) ou `production` só no servidor, com credenciais separadas por modo ([configuração](configuracao.md)). `production` é reconhecido e sempre recusado, mesmo com credenciais. Sem credencial de sandbox, o conector fica não configurado e o resto do aplicativo funciona.
+`POLP_MODE` escolhe `sandbox` (padrão) ou `production` só no servidor, com credenciais separadas por modo ([configuração](configuracao.md)). Não há troca pela interface nem fallback de um modo para o outro.
 
 ## RF-16 — Configurar e vincular
 
@@ -72,7 +103,7 @@ Os rótulos abaixo são estados do produto, não uma reprodução literal de tod
 ## Validação
 
 - Testar no sandbox os produtos, paginação, repetição, respostas parciais, webhooks, revogação e reconciliação, sem rede externa nas suítes automatizadas.
-- Antes de produção, confirmar com Polp/Celcoin cobertura por instituição e produto, frequência/limites de sincronização, campos, histórico, faturas, investimentos, custos e suporte contratual. Não usar dados bancários reais antes do aceite operacional e de recuperação.
+- Antes de produção, confirmar com Polp/Celcoin cobertura por instituição e produto, frequência/limites de sincronização, campos, histórico, faturas, investimentos, custos e suporte contratual. Conectar bancos de outras pessoas depende do [aceite](entrega-e-aceite.md).
 - Exercitar resposta vazia, autorização vencida, importação parcial e reconexão com IDs diferentes usando fixtures de teste.
 - Registrar limitações reais em vez de completar dados ausentes com inferências silenciosas.
 
@@ -81,19 +112,19 @@ A integração é somente de leitura. Iniciação de pagamentos, Pix e movimenta
 ## Fluxo implementado
 
 1. `GET /api/open-finance` retorna instituições pessoais, produtos solicitáveis, vínculos locais e destinos autorizados. As categorias da API não provam cobertura da instituição; a prévia mostra o que foi efetivamente retornado.
-2. `POST /api/open-finance` exige aceite explícito, instituição, produtos e CPF fictício efêmero. O registro local guarda referência opaca própria, modo, produtos, versão dos termos e instante do aceite; não guarda CPF ou URL/token bancário. Um consentimento ativo da mesma instituição só é reutilizado se o conjunto de produtos for igual.
+2. `POST /api/open-finance` exige aceite explícito, instituição, produtos e CPF efêmero (só na Polp; no Pluggy ele é recusado). O registro local guarda referência opaca própria, modo, produtos, versão dos termos e instante do aceite; não guarda CPF ou URL/token bancário. Há um vínculo por instituição: um consentimento ativo só é reutilizado se o conjunto de produtos for igual, e um pendente, vencido ou revogado é renovado no mesmo registro, com nova prévia, sem duplicar o que já foi importado.
 3. `POST /api/open-finance/{id}/refresh` consulta estado. `preview` reúne páginas de recursos e movimentos, guarda checkpoint por página, separa dados financeiros cifrados e devolve somente resumo autorizado. Não cria contas, cartões, lançamentos ou posições. Cancelar a prévia mantém o consentimento por escolha explícita; revogação é uma ação separada.
 4. `confirm` recebe revisão válida da prévia (30 minutos), recursos selecionados e associações. Destinos de outro tenant, arquivados, moedas incompatíveis e contas comuns para investimentos são recusados antes da primeira gravação financeira. Para cartão novo, fechamento e vencimento são informados pela pessoa; não vêm de inferência.
 5. Após a confirmação, os casos de uso internos criam/associam contas e cartões, importam lançamentos/charges e declaram posições datadas. Movimentações de investimentos com tipo, quantidade, preço e custos conhecidos usam `Investments.importConnectedOperation`; lacunas ficam para revisão, sem inventar custos zero, compras ou rendimentos. As operações e declarações compartilham as regras existentes de posição, sem dupla contagem. Cotações pessoais não são criadas automaticamente.
 6. O resultado informa criados, associados, atualizados, duplicados, revisão e falhas/parcial. As correções manuais e os tombstones locais prevalecem. Identidade financeira local não é substituída pelo ID externo.
 7. `sync` e o worker usam os mesmos casos de aplicação. O worker consulta o espelho no máximo a cada três horas por vínculo confirmado (backoff maior quando informado pelo provedor); não força coleta no banco. Persistem última consulta, referência do saldo, atualização do recurso e até 100 resultados operacionais por vínculo. Resposta vazia/incompleta jamais remove registros ou transforma ausência em saldo zero.
-8. `revoke` marca pendência antes da chamada e só conclui após validar a resposta de confirmação do DELETE documentada pelo provedor. O histórico local permanece. Exclusão do tenant copia somente ID do consentimento/modo para `vintilha_jobs.finance_revocations`; o worker tenta revogar sem ler dados financeiros e mantém retry horário sanitizado até confirmar. A fila sobrevive ao tenant; confirmações são removidas após sete dias.
+8. `revoke` marca pendência antes da chamada e só conclui após validar a resposta de confirmação do DELETE documentada pelo provedor. O histórico local permanece. Exclusão do tenant copia, só para consentimentos da Polp, ID do consentimento/modo para `vintilha_jobs.finance_revocations`; o worker tenta revogar sem ler dados financeiros e mantém retry horário sanitizado até confirmar. A fila sobrevive ao tenant; confirmações são removidas após sete dias.
 
 ### Mapeamento físico e fronteiras
 
 `vintilha.open_finance_connections` tem `tenant_id REFERENCES vintilha.tenants ON DELETE CASCADE`, PK composta, RLS forçada e grants SELECT/INSERT/UPDATE para web/worker. `data` guarda vínculo, instituição, produtos, consentimento, modo, estados, datas, nomes/descrições/categorias sugeridas, referências locais, contagens, seleção, metadados do snapshot e cursores de retomada. `secret` cifra os mapas de saldos, valores, preços, quantidades e custos de prévia/checkpoint pelo envelope existente. Não há coluna CPF, documento de contraparte, número integral de conta, senha bancária ou credencial Polp. Unicidade de modo/referência externa impede apropriação do mesmo consentimento por outro tenant.
 
-Criação grava a intenção antes do POST externo. Se houver resposta perdida, conserva `pending:<referência-local>` e recupera pela listagem de consentimentos comparando apenas `cliente_user_id` opaco, sem repetir criação nem usar CPF. Exclusão durante esse estado conserva a mesma referência para recuperação/revogação pelo worker.
+Criação grava a intenção antes do POST externo. Se houver resposta perdida, conserva `pending:<referência-local>` e recupera pela listagem de consentimentos comparando apenas `cliente_user_id` opaco. Se a pessoa autorizar de novo e nada for encontrado, a criação é repetida: a versão 3 devolve o mesmo consentimento em vez de criar outro. Exclusão durante esse estado conserva a mesma referência para recuperação/revogação pelo worker.
 
 A tabela operacional de revogação guarda somente `id`, `external_id`, `mode`, `attempts`, `next_attempt_at`, `confirmed_at`; não tem relação com tenant vivo, dados pessoais ou financeiros. Um trigger de cascata a alimenta sem expor o conteúdo financeiro ao administrador. Não declarar revogação concluída enquanto `confirmed_at` estiver ausente.
 
@@ -106,8 +137,8 @@ A tabela operacional de revogação guarda somente `id`, `external_id`, `mode`, 
 - Transferências/carteiras/resgates/pagamentos de fatura reconhecíveis como candidatos ficam para revisão para não gerar consumo duplicado. Sugestão de categoria do provedor não vira categoria manual. Regras locais confirmadas continuam sendo aplicadas.
 - O adaptador espaça chamadas em 600 ms por processo (web/worker atuais), com timeout de 15 s, sem seguir redirects. Escala horizontal exige limitador compartilhado antes de produção; 429/Retry-After ficam sanitizados e adiam a próxima sync. Não há retry automático do POST de criação.
 - Webhooks foram pesquisados, mas o receptor público não é habilitado. Validar autenticação de entrega/replay com o provedor antes de expor esse receptor. As URLs e query strings de webhook nunca são seguidas como destino remoto.
-- Reautorização real, aprovação da jornada regulatória e os disclaimers literais completos do manual são gates de produção. No sandbox a autorização já nasce concedida e não há autenticação bancária. Para consentimento revogado, iniciar um novo vínculo e associar os destinos após prévia. Não usar `recreate` automaticamente: no sandbox ele gera novos IDs.
-- Confirmar contrato, preços, DPA, cobertura por instituição/produto, frequência do plano, limites regulatórios, histórico, SLA e Celcoin como destinatária regulada antes de liberar dados reais. Concluir também KMS/IAM, backup/restauração e aceite operacional/recuperação do Vintilha. Nenhum desses gates foi validado.
+- Reautorização real, aprovação da jornada regulatória e os disclaimers literais completos do manual são gates de produção. No sandbox a autorização já nasce concedida e não há autenticação bancária. Não usar `recreate` automaticamente: no sandbox ele gera novos IDs.
+- Confirmar contrato, preços, DPA, cobertura por instituição/produto, frequência do plano, limites regulatórios, histórico, SLA e Celcoin como destinatária regulada antes de liberar dados de outras pessoas. Concluir também guarda da chave, backup/restauração e aceite operacional/recuperação do Vintilha. Nenhum desses gates foi validado.
 
 ### Fontes oficiais consultadas em 07/11/2026
 

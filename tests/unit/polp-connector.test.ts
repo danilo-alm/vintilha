@@ -79,7 +79,9 @@ describe("Polp v2 loopback contract", () => {
   });
   it("creates consent with explicitly chosen products, drops returned documents, errors and authorization URLs", async () => {
     let body: Record<string, unknown> = {};
+    let version: unknown;
     handler = async (request, response) => {
+      version = request.headers["x-consent-version"];
       let text = "";
       for await (const chunk of request) text += chunk;
       body = JSON.parse(text);
@@ -111,15 +113,81 @@ describe("Polp v2 loopback contract", () => {
       products: ["ACCOUNT", "INVESTMENTS"],
       cpf: "12345678900",
       cliente_user_id: "opaque-owner",
-      avoidDuplicates: false,
     });
+    expect(version).toBe("3");
     expect(result).toEqual({
       externalId: "consent",
       institutionId: "bank",
       status: "authorised",
       partial: true,
       awaitingResources: false,
+      authorizationUrl: null,
     });
+  });
+  it.each([
+    [
+      "https://api.polp.com.br/c/Synthetic_token-1",
+      "https://api.polp.com.br/c/Synthetic_token-1",
+    ],
+    ["https://evil.invalid/c/token", null],
+    ["https://api.polp.com.br.evil.invalid/c/token", null],
+    ["https://api.polp.com.br/other", null],
+    ["javascript:alert(1)", null],
+    [null, null],
+  ])(
+    "in production returns only the provider's own bank link (%s)",
+    async (url, expected) => {
+      const production = new PolpOpenFinanceConnector(
+        "production",
+        {
+          clientId: "synthetic-client",
+          clientSecret: "synthetic-secret",
+          returnUrl: "https://vintilha.example/app/connections",
+        },
+        fakePolpTransport(origin),
+      );
+      let body: Record<string, unknown> = {};
+      handler = async (request, response) => {
+        let text = "";
+        for await (const chunk of request) text += chunk;
+        body = JSON.parse(text);
+        expect(request.url).toBe("/api/v2/consents");
+        json(response, {
+          data: {
+            id: "consent",
+            institution_id: "bank",
+            status: "AUTHORIZATION_STARTED",
+            execution_status: null,
+            url_to_authenticate: url,
+          },
+        });
+      };
+      expect(
+        await production.createConsent({
+          institutionId: "bank",
+          products: ["accounts"],
+          cpf: "12345678900",
+          ownerReference: "opaque-owner",
+        }),
+      ).toMatchObject({ status: "pending", authorizationUrl: expected });
+      expect(body.redirectUrl).toBe("https://vintilha.example/app/connections");
+    },
+  );
+  it("offers only institutions able to authorize now, except in the sandbox", async () => {
+    handler = (_request, response) =>
+      page(response, [
+        { id: "up", name: "A", type: "PERSONAL", status: "OPERATIONAL" },
+        { id: "down", name: "B", type: "PERSONAL", status: "MAJOR_OUTAGE" },
+      ]);
+    const production = new PolpOpenFinanceConnector(
+      "production",
+      { clientId: "synthetic-client", clientSecret: "synthetic-secret" },
+      fakePolpTransport(origin),
+    );
+    expect((await production.institutions()).data.map((i) => i.id)).toEqual([
+      "up",
+    ]);
+    expect((await connector.institutions()).data).toHaveLength(2);
   });
   it("normalizes exact financial strings and drops personal counterparty identifiers", async () => {
     handler = (_request, response) =>
@@ -172,6 +240,7 @@ describe("Polp v2 loopback contract", () => {
   it.each([
     [401, "authentication"],
     [402, "plan-restricted"],
+    [409, "consent-conflict"],
     [429, "rate-limited"],
     [500, "provider-unavailable"],
     [404, "not-found"],

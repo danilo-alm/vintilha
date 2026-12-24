@@ -173,20 +173,39 @@ export class KeyProviderProbe implements ServiceProbe {
 }
 
 const connectorDetails: Record<
-  ProductConnectorId,
+  Exclude<ProductConnectorId, "open-finance">,
   { provider: string; variables: readonly string[] }
 > = {
-  "open-finance": {
-    provider: "Polp / Celcoin v2",
-    variables: [
-      "POLP_MODE",
-      "POLP_SANDBOX_CLIENT_ID",
-      "POLP_SANDBOX_CLIENT_SECRET",
-    ],
-  },
   "market-data": { provider: "brapi", variables: ["BRAPI_API_TOKEN"] },
   ai: { provider: "OpenAI", variables: ["OPENAI_API_KEY", "OPENAI_MODEL"] },
 };
+/** Names what the chosen provider needs; with none chosen, the choice itself is what is missing. */
+function openFinanceDetails(env: Environment) {
+  const provider = env.OPEN_FINANCE_PROVIDER?.trim();
+  if (provider === "pluggy")
+    return {
+      provider: "Pluggy",
+      variables: [
+        "OPEN_FINANCE_PROVIDER",
+        "PLUGGY_CLIENT_ID",
+        "PLUGGY_CLIENT_SECRET",
+        "PLUGGY_ITEMS",
+        "PLUGGY_OWNER_EMAIL",
+      ],
+    };
+  if (provider !== "polp")
+    return { provider: "Open Finance", variables: ["OPEN_FINANCE_PROVIDER"] };
+  const mode = env.POLP_MODE === "production" ? "PRODUCTION" : "SANDBOX";
+  return {
+    provider: "Polp / Celcoin v2",
+    variables: [
+      "OPEN_FINANCE_PROVIDER",
+      "POLP_MODE",
+      `POLP_${mode}_CLIENT_ID`,
+      `POLP_${mode}_CLIENT_SECRET`,
+    ],
+  };
+}
 /** Asks the same port the product uses, so this screen cannot disagree with the "unavailable" notices. */
 export class ConnectorProbe implements ServiceProbe {
   constructor(
@@ -194,7 +213,10 @@ export class ConnectorProbe implements ServiceProbe {
     private readonly env: Environment,
   ) {}
   async check(): Promise<ServiceCheck> {
-    const details = connectorDetails[this.connector.id];
+    const details =
+      this.connector.id === "open-finance"
+        ? openFinanceDetails(this.env)
+        : connectorDetails[this.connector.id];
     const base = {
       id: this.connector.id,
       group: "external",

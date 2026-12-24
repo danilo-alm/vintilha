@@ -1,6 +1,8 @@
 # Criptografia e gestão de chaves
 
-AES-256-GCM com envelope protege valores financeiros, identidade e arquivos. Está implementado e em uso com provedor de chave local, que só vale em desenvolvimento e homologação sintética. O adaptador Google Cloud KMS existe, mas a configuração de produção (projeto, IAM, recuperação) ainda não foi feita nem aceita.
+AES-256-GCM com envelope protege valores financeiros, identidade e arquivos. O provedor de chave é escolhido por instalação: `local`, um arquivo privado no servidor, usado em desenvolvimento, homologação e na produção do dono (D-69); ou `gcp-kms`, com adaptador pronto e sem projeto configurado.
+
+**Limite da chave em arquivo.** Ela protege cópias isoladas do banco e do storage. Não protege contra quem controla o servidor, porque a chave está nele. Perder `kek.bin` torna todos os valores, anexos e PDFs ilegíveis, sem recuperação; perder `identity-index.bin` impede localizar as contas de acesso. Guarde uma cópia das duas fora do servidor e separada do backup do banco.
 
 O que é cifrado em cada tabela está em [módulos persistentes](modulos-persistentes.md#política-de-cifra-d-36); o que é protegido fora delas, em [segurança](seguranca-multitenant.md#o-que-é-protegido). Não implemente algoritmo criptográfico próprio.
 
@@ -14,7 +16,7 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 
 ## Valores financeiros
 
-- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: Google Cloud KMS em produção, arquivo local em desenvolvimento/homologação sintética).
+- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: arquivo local ou Google Cloud KMS).
 - **Granularidade:** uma DEK por tenant, finalidade e versão. Valores financeiros usam `values`; arquivos e e-mail têm finalidades próprias. A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
 - **Envelope de valores (formato 2):** `format`, `algorithm` (`A256GCM`), `keyId`, `nonce`, `tag`, `ciphertext`; sem DEK embutida. AAD: tenant, entidade, finalidade da coleção, versão do registro e ID/finalidade/versão da chave. AAD do wrap da DEK: tenant, finalidade, versão e ID da chave.
 - **Valor maior que 1 MiB:** o segredo de um registro (na prática, um arquivo importado com milhares de linhas) é dividido em partes de até 1 MiB, uma por envelope, guardadas no mesmo campo como `{"parts":[...]}`. Posição e total entram na finalidade do AAD (`<finalidade>-part-1-of-3`): tirar, repetir ou trocar uma parte dá erro de integridade.
@@ -32,15 +34,15 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 ## Interfaces e adaptadores
 
 - EncryptionService controla envelope de conteúdo, autenticidade, contexto e versões; não conhece SDK Google no domínio.
-- KeyProvider encapsula proteção/abertura das chaves de dados. Adaptador de produção: Google Cloud KMS, usando biblioteca oficial no servidor.
-- Adaptador local: chave de proteção de desenvolvimento em arquivo montado e restrito, configurado por caminho. Somente dados sintéticos; nunca uma chave fixa no repositório.
+- KeyProvider encapsula proteção/abertura das chaves de dados. O adaptador Google Cloud KMS usa a biblioteca oficial no servidor.
+- Adaptador local: chave de proteção de 32 bytes em arquivo montado, `0600` e do usuário do processo, configurado por caminho. Nunca uma chave fixa no repositório.
 - Repositórios, ObjectStorage e casos de uso passam por essas fronteiras antes de persistir conteúdo privado. SDK de KMS não é chamado por componentes de UI ou regras financeiras.
 
 ## Hierarquia e granularidade
 
 | Elemento | Função | Localização |
 | --- | --- | --- |
-| KEK — chave de proteção | Proteger as chaves de dados; não cifrar extratos/PDFs inteiros remotamente. | Google Cloud KMS em produção, separado dos dados Supabase. |
+| KEK — chave de proteção | Proteger as chaves de dados; não cifrar extratos/PDFs inteiros remotamente. | Arquivo no servidor ou Google Cloud KMS, sempre fora do banco. |
 | DEK — chave de dados | Cifrar o conteúdo privado com AES-256-GCM. | Em claro somente na memória autorizada; persistida apenas protegida pela KEK. |
 | Registro de chave | Identificar tenant, propósito, versão, KEK de referência e DEK protegida. | PostgreSQL, com metadados mínimos e acesso controlado. |
 | Envelope de conteúdo | Identificar formato/algoritmo, versão de chave, nonce, tag e ciphertext. | Registro ou objeto correspondente. |
@@ -77,7 +79,9 @@ O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a 
 
 Cloud KMS exige o mesmo AAD na abertura do conteúdo protegido por esse contexto. [Referência](https://docs.cloud.google.com/kms/docs/additional-authenticated-data)
 
-## Identidade de produção e permissões
+## Identidade e permissões com o Google Cloud KMS
+
+Vale só para `ENCRYPTION_KEY_PROVIDER=gcp-kms`.
 
 - Configurar o recurso CryptoKey por nome completo em variável de ambiente; nenhuma KEK de produção é colocada no `.env`, no Supabase ou na imagem Docker.
 - Autenticar o adaptador por Application Default Credentials. Em ambiente Google Cloud, preferir identidade de serviço vinculada; fora dele, avaliar Workload Identity Federation. Não depender de chave JSON de longa duração como padrão.
@@ -117,6 +121,6 @@ O Google distingue rotação de recriptografia dos dados e preserva a necessidad
 - Definir alertas para falhas, uso de chaves fora do padrão e exportações excessivas, sem logar os dados exportados. Regras e limiares serão ajustados ao uso real.
 - Proteger deploy, host, dependências, sessões administrativas, comunicação TLS e acesso ao storage. Esses controles reduzem risco e alcance; não alteram a fronteira de confiança do backend.
 
-## Falta antes de dados reais
+## Falta antes de abrir a outras pessoas
 
-Política, comando e agenda de rotação; recifragem após comprometimento de uma DEK e rewrap após rotação da KEK; projeto Google, IAM e ADC; custo e latência medidos do KMS, com ajuste do cache; retenção, backup e recuperação testados. O gate completo está em [critérios de aceite](entrega-e-aceite.md).
+Política, comando e agenda de rotação; recifragem após comprometimento de uma DEK e rewrap após rotação da KEK; se o KMS for usado, projeto Google, IAM, ADC, custo e latência medidos; retenção, backup e recuperação testados. O gate completo está em [critérios de aceite](entrega-e-aceite.md).

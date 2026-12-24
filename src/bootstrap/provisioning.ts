@@ -1,25 +1,19 @@
 import { Pool } from "pg";
 import { z } from "zod";
-import { ProvisioningFailure } from "@/modules/access/application/provisioning";
 import { validateProvisioningInput } from "./provisioning-input";
 import { provisioningFailure } from "./provisioning-diagnostics";
 import { hashPassword } from "better-auth/crypto";
 import { ConfigurationFailure, databaseConfiguration } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
-import { readDevelopmentKeyFile } from "@/adapters/crypto/local-key-provider";
+import { readKeyFile } from "@/adapters/crypto/local-key-provider";
 import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 
 /** Dedicated operational entrypoint. Never imported by web/worker composition. */
-export async function provisionDevelopmentAccess(
+export async function provisionAccess(
   env: NodeJS.ProcessEnv,
   input: unknown,
   administrator = false,
 ) {
-  if (
-    env.NODE_ENV === "production" ||
-    env.VINTILHA_SYNTHETIC_DATABASE !== "true"
-  )
-    throw new ProvisioningFailure(["environmentDisabled"]);
   const user = validateProvisioningInput(input);
   const { connectionString } = databaseConfiguration("migrations", env);
   const result = z
@@ -46,7 +40,7 @@ export async function provisionDevelopmentAccess(
     const store = new EncryptedIdentityStore(
       pool,
       encryption,
-      await readDevelopmentKeyFile(config.AUTH_INDEX_KEY_PATH),
+      await readKeyFile(config.AUTH_INDEX_KEY_PATH),
       config.INSTALLATION_ID,
     );
     return await store.provision(

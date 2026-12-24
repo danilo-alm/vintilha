@@ -1,6 +1,6 @@
 # Worker: execução e operação
 
-O worker é uma entrada Node.js do monólito, com os mesmos casos de uso financeiros da web e pg-boss. Roda em desenvolvimento e homologação, só com dados pessoais sintéticos. Em produção é recusado: o perfil `private-worker` está preparado e bloqueado.
+O worker é uma entrada Node.js do monólito, com os mesmos casos de uso financeiros da web e pg-boss. Roda em desenvolvimento, homologação e [produção](operacao.md).
 
 ## Tarefas
 

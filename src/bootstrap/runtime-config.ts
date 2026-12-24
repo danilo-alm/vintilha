@@ -1,8 +1,5 @@
 /** Process boundaries only. No connection, provisioning or implicit local defaults. */
-import {
-  isProductionHomologation,
-  privateRuntimeAllowed,
-} from "./private-runtime";
+import { isProductionHomologation } from "./private-runtime";
 
 export type ProcessKind = "web" | "worker" | "migrations" | "maintenance";
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -65,7 +62,7 @@ export function keyProviderConfiguration(env: Environment) {
       throw new ConfigurationFailure(["GCP_KMS_KEY_NAME"]);
     return { provider: "gcp-kms" as const, keyName: env.GCP_KMS_KEY_NAME! };
   }
-  if (env.ENCRYPTION_KEY_PROVIDER !== "local" || !privateRuntimeAllowed(env))
+  if (env.ENCRYPTION_KEY_PROVIDER !== "local")
     throw new ConfigurationFailure(["ENCRYPTION_KEY_PROVIDER"]);
   // A path is configuration, never a supplied/default master key.
   if (!env.LOCAL_KEK_PATH?.startsWith("/"))
@@ -182,7 +179,9 @@ export function requestLimitsEnabled(env: Environment) {
 /** Anyone may sign up. Real production opens it only on an explicit word, like a shop its door. */
 export function registrationOpen(env: Environment) {
   const choice = env.REGISTRATION?.trim();
-  return privateRuntimeAllowed(env) ? choice !== "closed" : choice === "open";
+  return env.NODE_ENV !== "production" || isProductionHomologation(env)
+    ? choice !== "closed"
+    : choice === "open";
 }
 /**
  * The header in which the proxy in front writes the caller's address. Unset, no address is trusted:

@@ -208,6 +208,7 @@ export default async function setup(project: TestProject) {
       LOCAL_KEK_PATH: keyPath,
       AUTH_INDEX_KEY_PATH: indexPath,
       INSTALLATION_ID: installationId,
+      OPEN_FINANCE_PROVIDER: "polp",
       POLP_MODE: "sandbox",
       POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
       POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",

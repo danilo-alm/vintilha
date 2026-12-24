@@ -38,6 +38,6 @@ Integração, navegador e o que testar em cada caso: [estratégia de testes](doc
 | Ambiente | Estado | Guia |
 | --- | --- | --- |
 | Homologação | Beta com dados sintéticos, imagens do GHCR | [Homologação](docs/ambiente-homologacao.md) |
-| Produção | Só o site público; a área financeira está bloqueada | [Operação](docs/operacao.md) e [critérios de aceite](docs/entrega-e-aceite.md) |
+| Produção | Instalação completa em servidor próprio, configurada em `~/.config/vintilha/vintilha.env` | [Operação](docs/operacao.md) e [critérios de aceite](docs/entrega-e-aceite.md) |
 
 Licenças de terceiros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

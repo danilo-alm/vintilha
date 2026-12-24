@@ -150,8 +150,13 @@ describe("record envelope and key boundaries", () => {
       new RecordEnvelope(keys).open(scope, serialized),
     ).rejects.toThrow(/^Protection unavailable$/);
   });
-  it("requires a private owned regular key file, rejects symlinks and production", async () => {
+  it("requires a private owned regular key file and rejects symlinks, in production too", async () => {
+    vi.stubEnv("NODE_ENV", "production");
     const { keys, path, directory } = await local();
+    const wrapped = await keys.wrap(randomBytes(32), Buffer.alloc(0));
+    await expect(keys.unwrap(wrapped, Buffer.alloc(0))).resolves.toHaveLength(
+      32,
+    );
     await chmod(path, 0o644);
     await expect(LocalKeyProvider.fromFile(path)).rejects.toThrow(
       "Protection unavailable",
@@ -166,13 +171,6 @@ describe("record envelope and key boundaries", () => {
       LocalKeyProvider.fromFile(join(directory, "absent")),
     ).rejects.toThrow("Protection unavailable");
     await writeFile(path, Buffer.alloc(31));
-    await expect(LocalKeyProvider.fromFile(path)).rejects.toThrow(
-      "Protection unavailable",
-    );
-    vi.stubEnv("NODE_ENV", "production");
-    await expect(keys.wrap(randomBytes(32), Buffer.alloc(0))).rejects.toThrow(
-      "Protection unavailable",
-    );
     await expect(LocalKeyProvider.fromFile(path)).rejects.toThrow(
       "Protection unavailable",
     );

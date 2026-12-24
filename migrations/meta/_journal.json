@@ -148,6 +148,13 @@
       "when": 1793577600020,
       "tag": "0021_sync_retention",
       "breakpoints": false
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793577600021,
+      "tag": "0022_finance_revocation_provider",
+      "breakpoints": false
     }
   ]
 }

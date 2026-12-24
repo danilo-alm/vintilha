@@ -1,6 +1,6 @@
 # Administração e manutenção
 
-O painel `/admin`, a conta administrativa e as credenciais operacionais (D-23, D-26, D-31, D-39, D-49). Funciona em desenvolvimento e homologação sintética.
+O painel `/admin`, a conta administrativa e as credenciais operacionais (D-23, D-26, D-31, D-39, D-49). Funciona em todos os ambientes.
 
 **A conta admin do aplicativo não é credencial do banco nem do KMS, e não abre dado financeiro.** O admin cuida de contas de acesso e da operação. Não lê, exporta, edita nem assume o espaço de alguém; não há personificação, console SQL, agregado financeiro entre tenants ou edição de segredo pela tela. Um campo ser legível no banco (D-36) não o torna visível ao admin.
 
@@ -45,11 +45,12 @@ Existe um único administrador, garantido por índice no banco. Não há senha p
 ```sh
 npm run dev:provision-admin < /caminho/privado/admin-sintetico.json
 npm run homolog:provision-admin < /caminho/privado/admin-sintetico.json
+npm run prod:provision-admin < /caminho/privado/admin.json
 ```
 
 3. Entre em `/login`, que leva a `/admin`, e descarte o JSON.
 
-`dev:provision` e `homolog:provision` criam um participante no mesmo formato ([exemplo](../examples/provision-user.json.example)), com troca de senha obrigatória. Fora do Compose, `access:provision-admin` e `access:provision` exigem configuração sintética, chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
+`dev:provision`, `homolog:provision` e `prod:provision` criam um participante no mesmo formato ([exemplo](../examples/provision-user.json.example)), com troca de senha obrigatória. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
 
 ### Diagnóstico do provisionamento
 

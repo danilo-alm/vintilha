@@ -16,7 +16,7 @@ if (!["web", "worker", "migrations", "maintenance"].includes(kind)) {
     if (kind === "web" || kind === "worker")
       keyProviderConfiguration(process.env);
     console.log(
-      `Configuration syntax valid: ${kind} (${source}). No connection tested; private production data remains blocked.`,
+      `Configuration syntax valid: ${kind} (${source}). No connection tested.`,
     );
   } catch (error) {
     console.error(

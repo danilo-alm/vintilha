@@ -104,7 +104,7 @@ A migration [0016_market_data](../migrations/0016_market_data.sql) cria o schema
 - **Preço em claro.** São cotações públicas de bolsa, não valores financeiros da pessoa (D-36). Quando registrado como cotação própria, o preço vai para `invest_quotes`, no tenant, como as cotações manuais já iam.
 - **Privilégios.** A web tem `SELECT, INSERT, UPDATE` apenas nas tabelas de cotações/histórico e somente `SELECT` no catálogo. O worker pode `SELECT, INSERT, UPDATE` o catálogo, sem acesso às tabelas de preço, e não pode excluir linhas. A atualização troca o conjunto ativo em uma transação depois de validar a lista completa.
 - **Exclusão de conta (D-49).** Não toca no cache, que não pertence a ninguém. As cotações registradas pela pessoa saem com o tenant, por cascata.
-- **Redis.** Guarda só as mesmas respostas públicas, sem dado de tenant. No Compose de desenvolvimento roda como usuário `redis`, sem capabilities, com disco somente leitura, sem persistência e sem porta publicada (só a rede interna). Por isso usa `--protected-mode no` sem senha. Fora desse ambiente use `rediss://` com autenticação. A produção continua bloqueada.
+- **Redis.** Guarda só as mesmas respostas públicas, sem dado de tenant. No Compose de desenvolvimento roda como usuário `redis`, sem capabilities, com disco somente leitura, sem persistência e sem porta publicada (só a rede interna). Por isso usa `--protected-mode no` sem senha. Fora desse ambiente use `rediss://` com autenticação.
 
 ## Configuração
 
@@ -127,7 +127,7 @@ Configuração inválida nunca derruba a web: o painel administrativo mostra a i
 - Plano gratuito: 15.000 requisições/mês, 1 ticker por requisição, 1 simultânea, atraso de cerca de 30 min, histórico de até 3 meses e só intervalo `1d`, sem dividendos. Os quatro tickers de teste (PETR4, MGLU3, VALE3, ITUB4) funcionam sem token. O código não usa esse modo.
 - Proventos e eventos do provedor não estão ligados (`events` responde indisponível). Proventos manuais não dependem disso.
 - A busca de tickers cobre só o que `/api/v2/tickers` lista (ações, FIIs, ETFs, BDRs, units e fundos listados). Cripto, Tesouro, opções e fundos fora da bolsa continuam com cadastro manual.
-- A brapi permite consultar a lista sem token, mas seus termos restringem redistribuição/sublicenciamento de dados. A exibição em produto multiusuário e a licença necessária ainda precisam de validação antes de ampliar o uso para além do desenvolvimento sintético.
+- **Uso no produto.** O [FAQ da brapi](https://brapi.dev/faq/a-brapi-e-distribuidora-licenciada-da-b3) permite mostrar os dados aos usuários, guardar em cache, calcular e cobrar pelas próprias funções; os [termos](https://brapi.dev/terms-of-use) proíbem revender ou redistribuir os dados e oferecer proxy ou API com eles. A carteira do Vintilha usa os dados desse modo permitido. Restam dois pontos antes de vender: os termos, que prevalecem sobre o FAQ, não citam carteiras de clientes, e a brapi declara não ser distribuidora licenciada da B3, deixando eventual licença por conta de quem usa. Peça a confirmação por escrito. (Consultados em 24/12/2026.)
 - A série acumulada pode juntar pregões de dias diferentes de consulta sem reajuste detectado se a revisão do provedor estiver abaixo de 0,1%.
 - O fechamento é o último preço do pregão (`regularMarketPrice` com `regularMarketTime` em dia anterior). A documentação não diz quando a barra diária fica definitiva.
 

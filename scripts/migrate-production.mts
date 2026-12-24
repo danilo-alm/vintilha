@@ -15,9 +15,7 @@ try {
     },
     resolve("migrations"),
   );
-  console.log(
-    "Production migrations applied. Private production data remains blocked.",
-  );
+  console.log("Production migrations applied.");
 } catch {
   console.error(
     "Production migrations failed; verify the dedicated DATABASE_MIGRATIONS_URL secret, production mode, migrator role and migration compatibility. No runtime fallback.",

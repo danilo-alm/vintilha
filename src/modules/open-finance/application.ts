@@ -2,12 +2,14 @@ import { z } from "zod";
 import {
   ApplicationFailure,
   isApplicationFailure,
+  type AccessContext,
   type IdentityAccess,
 } from "@/modules/access/application/access";
 import type { Accounts } from "@/modules/accounts/application/accounts";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { Cards } from "@/modules/cards/application/cards";
 import type { Investments } from "@/modules/investments/application/investments";
+import { suggestCycle } from "@/modules/cards/domain/card";
 import { day } from "@/modules/transactions/contracts/validation";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
@@ -28,7 +30,11 @@ const createSchema = z
       .min(1)
       .max(3)
       .refine((v) => new Set(v).size === v.length),
-    cpf: z.string().regex(/^\d{11}$/),
+    /** Required by a `consent` connector and refused by a `linked` one. */
+    cpf: z
+      .string()
+      .regex(/^\d{11}$/)
+      .optional(),
     acceptedTerms: z.literal(true),
   })
   .strict();
@@ -52,7 +58,12 @@ const confirmSchema = z
       .refine((v) => new Set(v.map((s) => s.externalId)).size === v.length),
   })
   .strict();
-export const financeTermsVersion = "2026-11-07-sandbox-v1";
+/** Each text the person accepts has its own version; changing one changes only its line. */
+export const financeTermsVersions = {
+  sandbox: "2026-11-07-sandbox-v1",
+  production: "2026-12-24-production-v1",
+  linked: "2026-12-24-linked-v1",
+} as const;
 const emptyResult = (): FinanceResult => ({
   created: 0,
   associated: 0,
@@ -79,7 +90,15 @@ export class OpenFinance {
       now(): string;
       referenceId(value: string): string;
     },
+    /** Credentials of one person: nobody else may see or link what they reach. */
+    private readonly allowed?: (context: AccessContext) => Promise<boolean>,
   ) {}
+  private belongs(connection: FinanceConnection) {
+    return (
+      (connection.provider ?? "polp") === this.connector.provider &&
+      connection.mode === this.connector.mode
+    );
+  }
   private async lock<T>(
     session: string | undefined,
     action: (
@@ -89,17 +108,21 @@ export class OpenFinance {
   ): Promise<T> {
     const write = await this.access.authorize(session, "accounts:write");
     const read = await this.access.authorize(session, "accounts:read");
+    if (this.allowed && !(await this.allowed(write)))
+      throw new ApplicationFailure("forbidden");
     try {
       return await this.repository.exclusive(write, read, action);
     } catch (error) {
       if (error instanceof FinanceFailure)
-        throw new ApplicationFailure("serviceUnavailable");
+        throw new ApplicationFailure(
+          error.code === "consent-conflict" ? "conflict" : "serviceUnavailable",
+        );
       throw error;
     }
   }
   private find(state: { connections: FinanceConnection[] }, id: string) {
     const connection = state.connections.find(
-      (c) => c.id === id && c.mode === this.connector.mode,
+      (c) => c.id === id && this.belongs(c),
     );
     if (!connection) throw new ApplicationFailure("notFound");
     return connection;
@@ -127,7 +150,10 @@ export class OpenFinance {
     let institutions: Awaited<
       ReturnType<OpenFinanceConnector["institutions"]>
     >["data"] = [];
-    if (this.connector.configured) {
+    const configured =
+      this.connector.configured &&
+      (!this.allowed || (await this.allowed(context)));
+    if (configured) {
       try {
         institutions = (
           await this.all((cursor) => this.connector.institutions(cursor))
@@ -137,10 +163,12 @@ export class OpenFinance {
       }
     }
     return {
-      configured: this.connector.configured,
+      configured,
+      linkage: this.connector.linkage,
+      mode: this.connector.mode,
       institutions,
       connections: state.connections
-        .filter((c) => c.mode === this.connector.mode)
+        .filter((c) => configured && this.belongs(c))
         .map(
           ({
             id,
@@ -173,71 +201,116 @@ export class OpenFinance {
   async create(session: string | undefined, input: unknown) {
     const parsed = createSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
+    const linked = this.connector.linkage === "linked";
+    const { institutionId, products, cpf = null } = parsed.data;
+    if (linked === (cpf !== null)) throw new ApplicationFailure("invalid");
     await this.access.authorize(session, "accounts:write");
-    return this.lock<{ id: string; status: string }>(
-      session,
-      async (read, save) => {
-        const state = await read();
-        if (state.connections.length >= 30)
-          throw new ApplicationFailure("capacity");
-        const institutions = await this.all((cursor) =>
-          this.connector.institutions(cursor),
-        );
-        const institution = institutions.find(
-          (i) => i.id === parsed.data.institutionId && i.type !== "business",
-        );
-        if (!institution) throw new ApplicationFailure("invalid");
-        // One active consent per institution in a personal space; no cross-tenant provider reuse.
-        const previous = state.connections.find(
-          (c) =>
-            c.mode === this.connector.mode &&
-            c.institutionId === institution.id &&
-            ["authorised", "pending"].includes(c.status),
-        );
-        if (previous) {
-          if (
-            [...previous.products].sort().join() !==
-            [...parsed.data.products].sort().join()
-          )
-            throw new ApplicationFailure("conflict");
-          return { id: previous.id, status: previous.status };
+    return this.lock<{
+      id: string;
+      status: string;
+      authorizationUrl: string | null;
+    }>(session, async (read, save) => {
+      const state = await read();
+      const institutions = await this.all((cursor) =>
+        this.connector.institutions(cursor),
+      );
+      const institution = institutions.find(
+        (i) => i.id === institutionId && i.type !== "business",
+      );
+      if (!institution) throw new ApplicationFailure("invalid");
+      // One record per institution in a personal space: the provider also gives the same consent back.
+      const same = state.connections.filter(
+        (c) => this.belongs(c) && c.institutionId === institution.id,
+      );
+      const previous =
+        same.find((c) => c.status === "authorised") ??
+        same.find((c) => c.status === "pending") ??
+        same.at(-1);
+      if (previous?.revokePending) throw new ApplicationFailure("conflict");
+      if (
+        previous?.status === "pending" &&
+        previous.externalId.startsWith("pending:")
+      ) {
+        // The answer to an earlier creation was lost: adopt it when the provider has it.
+        const recovered = await this.connector.findConsent(previous.id);
+        if (recovered?.institutionId === institution.id) {
+          Object.assign(previous, recovered);
+          await save(state);
         }
-        const id = this.runtime.id();
-        const connection: FinanceConnection = {
-          externalId: `pending:${id}`,
-          institutionId: institution.id,
-          status: "pending",
-          partial: false,
-          awaitingResources: false,
-          id,
-          version: 0,
-          institutionName: institution.name,
-          products: parsed.data.products,
-          mode: this.connector.mode,
-          termsVersion: financeTermsVersion,
-          acceptedAt: this.runtime.now(),
-          confirmedAt: null,
-          lastConsultedAt: null,
-          lastResult: null,
-          nextSyncAt: null,
-          revokePending: false,
-          selections: [],
-          preview: null,
-          runs: [],
+      }
+      if (previous?.status === "authorised") {
+        if (
+          [...previous.products].sort().join() !== [...products].sort().join()
+        )
+          throw new ApplicationFailure("conflict");
+        return {
+          id: previous.id,
+          status: previous.status,
+          authorizationUrl: null,
         };
-        state.connections.push(connection);
-        await save(state); // Intent survives a lost response; retries must recover, never repeat POST.
-        const consent = await this.connector.createConsent({
-          ...parsed.data,
+      }
+      if (!previous && state.connections.length >= 30)
+        throw new ApplicationFailure("capacity");
+      const id = previous?.id ?? this.runtime.id();
+      const connection: FinanceConnection = {
+        externalId: previous?.externalId ?? `pending:${id}`,
+        institutionId: institution.id,
+        status: "pending",
+        partial: false,
+        awaitingResources: false,
+        id,
+        version: previous?.version ?? 0,
+        institutionName: institution.name,
+        products,
+        provider: this.connector.provider,
+        mode: this.connector.mode,
+        termsVersion:
+          financeTermsVersions[linked ? "linked" : this.connector.mode],
+        acceptedAt: this.runtime.now(),
+        // A new authorization is previewed again; what was imported keeps its identity by this ID.
+        confirmedAt: null,
+        lastConsultedAt: previous?.lastConsultedAt ?? null,
+        lastResult: null,
+        nextSyncAt: null,
+        revokePending: false,
+        selections: [],
+        preview: null,
+        collection: null,
+        runs: previous?.runs ?? [],
+      };
+      if (previous)
+        state.connections[state.connections.indexOf(previous)] = connection;
+      else state.connections.push(connection);
+      // Intent survives a lost response. Linking only reads, so it leaves nothing to recover.
+      if (!linked) await save(state);
+      let created;
+      try {
+        created = await this.connector.createConsent({
+          institutionId,
+          products,
+          cpf,
           ownerReference: id,
         });
-        if (consent.institutionId !== institution.id)
-          throw new FinanceFailure("invalid-response");
-        Object.assign(connection, consent);
-        await save(state);
-        return { id, status: consent.status };
-      },
-    );
+      } catch (error) {
+        if (
+          !previous &&
+          !linked &&
+          error instanceof FinanceFailure &&
+          error.code === "consent-conflict"
+        ) {
+          // Refused, not lost: nothing was created for this record.
+          connection.status = "rejected";
+          await save(state);
+        }
+        throw error;
+      }
+      const { authorizationUrl = null, ...consent } = created;
+      if (consent.institutionId !== institution.id)
+        throw new FinanceFailure("invalid-response");
+      Object.assign(connection, consent);
+      await save(state);
+      return { id, status: consent.status, authorizationUrl };
+    });
   }
   async refresh(session: string | undefined, id: string) {
     return this.lock(session, async (read, save) => {
@@ -622,6 +695,10 @@ export class OpenFinance {
         continue;
       }
       try {
+        const card =
+          resource.kind === "card"
+            ? await this.services.cards.get(session, selection.localId)
+            : null;
         if (resource.kind === "investment") {
           const date = resource.balanceAt?.slice(0, 10);
           const positionAvailable =
@@ -730,7 +807,12 @@ export class OpenFinance {
           }
           const externalId = `${connection.id}:${resource.externalId}:${transaction.externalId}`;
           if (resource.kind === "card") {
-            if (transaction.status === "pending" || !transaction.cycle) {
+            const cycle =
+              transaction.cycle ??
+              (card && transaction.cycleFromDate
+                ? suggestCycle(card, transaction.date)
+                : null);
+            if (transaction.status === "pending" || !cycle) {
               result.review += 1;
               continue;
             }
@@ -744,7 +826,7 @@ export class OpenFinance {
                   description: transaction.description,
                   amount: transaction.amount,
                   credit: transaction.credit,
-                  cycle: transaction.cycle,
+                  cycle,
                   installments: transaction.installments,
                   installmentNumber: transaction.installmentNumber,
                 },
@@ -833,7 +915,7 @@ export class OpenFinance {
     const context = await this.access.authorize(session, "accounts:read");
     const state = await this.repository.read(context);
     for (const connection of state.connections) {
-      if (connection.mode !== this.connector.mode) continue;
+      if (!this.connector.configured || !this.belongs(connection)) continue;
       try {
         if (
           connection.revokePending &&

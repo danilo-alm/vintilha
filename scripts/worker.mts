@@ -2,7 +2,7 @@ import { startWorker } from "../src/bootstrap/worker";
 
 try {
   const worker = await startWorker();
-  console.log("Worker ready. Private production data remains blocked.");
+  console.log("Worker ready.");
   let stopping = false;
   for (const signal of ["SIGTERM", "SIGINT"] as const)
     process.once(signal, () => {
