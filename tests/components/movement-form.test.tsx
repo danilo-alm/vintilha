@@ -1,6 +1,12 @@
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
 import { EntityStore } from "@/lib/entity-store";
@@ -248,6 +254,21 @@ describe("EntryForm", () => {
       splits: null,
     });
   });
+  it("keeps the focus in the opened field when the menu gives it back after typing started", async () => {
+    const user = setup();
+    await choose(user, "Mais", "Notas");
+    const notes = screen.getByLabelText("Notas");
+    await waitFor(() => expect(notes).toHaveFocus());
+    await user.keyboard("Com");
+    act(() => screen.getByRole("combobox", { name: "Mais" }).focus());
+    expect(notes).toHaveFocus();
+    await user.keyboard(" recibo");
+    expect(notes).toHaveValue("Com recibo");
+    // Leaving on purpose still works.
+    await user.tab();
+    expect(notes).not.toHaveFocus();
+  });
+
   // One test of six menus: each opens over the whole form.
   it("keeps every detail within reach", async () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));

@@ -508,7 +508,15 @@ export function MovementForm({
         noValidate
         className="@container"
         onPointerDownCapture={() => settled(true)}
-        onKeyDownCapture={() => settled(false)}
+        onKeyDownCapture={(event) => {
+          // Typing in the field just opened is not leaving it: a slow menu may still take the focus.
+          const typing =
+            event.key !== "Tab" &&
+            (event.target as Element)
+              .closest("[data-focus]")
+              ?.getAttribute("data-focus") === wanted.current;
+          if (!typing) settled(false);
+        }}
         onSubmit={(event) => void save(event)}
       >
         {resumed && (
