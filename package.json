@@ -1,6 +1,6 @@
 {
   "name": "vintilha",
-  "version": "0.1.0-beta",
+  "version": "0.1.0-beta.1",
   "private": true,
   "engines": {
     "node": "22.x || 24.x || 26.x"

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.0-beta.1](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta...v0.1.0-beta.1) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* /app/assistant, /api/external/ask, /api/external/suggest-category and the AI variables no longer exist.
+* **provisioning:** the provision commands no longer accept a JSON document on standard input. They ask for e-mail, name and password; a script can pipe one answer per line.
+
+### What's New
+
+* **provisioning:** ask for the account in the terminal instead of reading JSON ([2d70714](https://github.com/danilo-alm/vintilha/commit/2d70714ec7c19e15d89943022f6182cfb17b00d8))
+
+
+### Performance
+
+* **deploy:** check the production stores rarely once they are up ([7865ffd](https://github.com/danilo-alm/vintilha/commit/7865ffd7f88baeba9cd3c3cd83c661e5551dee37))
+
+
+### Refactoring
+
+* remove the unused AI placeholder ([8893755](https://github.com/danilo-alm/vintilha/commit/88937551033c2cc994e1fcaed2dd3a02c80b8732))
+
 ## [0.1.0-beta](https://github.com/danilo-alm/vintilha/compare/v0.0.1...v0.1.0-beta) (2026-12-24)
 
 
