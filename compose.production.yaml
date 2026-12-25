@@ -230,12 +230,14 @@ services:
       - postgres_data:/var/lib/postgresql
     security_opt:
       - no-new-privileges:true
+    # Each check starts a process inside the container: every second only while it starts, then rarely.
     healthcheck:
       test: [CMD, pg_isready, -U, postgres, -d, vintilha]
-      interval: 3s
+      interval: 30s
       timeout: 3s
-      retries: 20
-      start_period: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
 
   rustfs:
     profiles: [bundled]
@@ -257,10 +259,11 @@ services:
       - no-new-privileges:true
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://127.0.0.1:9000/health]
-      interval: 3s
+      interval: 30s
       timeout: 3s
-      retries: 30
-      start_period: 15s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
 
   # Quote cache and limit counters, volatile by design: losing it costs a PostgreSQL read.
   redis:
@@ -290,10 +293,11 @@ services:
       - no-new-privileges:true
     healthcheck:
       test: [CMD, redis-cli, ping]
-      interval: 3s
+      interval: 30s
       timeout: 3s
-      retries: 20
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
 
   # Restricted roles and the private bucket, created once and checked again before each migration.
   # The launcher takes the role passwords from the connection URLs. Same tools as homologation.

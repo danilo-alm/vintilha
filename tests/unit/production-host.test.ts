@@ -80,6 +80,24 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
+describe("production store healthchecks", () => {
+  it("checks often only while starting, so an idle server stays idle", () => {
+    const checks = compose
+      .split("    healthcheck:\n")
+      .slice(1)
+      .filter((block) =>
+        /pg_isready|rustfs|9000\/health|redis-cli/u.test(block.split("\n")[0]!),
+      );
+    expect(checks).toHaveLength(3);
+    for (const check of checks) {
+      expect(check).toMatch(/^ {6}test: .*\n {6}interval: 30s\n/u);
+      expect(check.split("\n").slice(1, 6)).toContain(
+        "      start_interval: 1s",
+      );
+    }
+  });
+});
+
 describe("production host command", () => {
   it("reads ~/.config/vintilha/vintilha.env by default", () => {
     configure();
