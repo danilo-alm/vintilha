@@ -47,6 +47,7 @@ function projectEntry(entry: EntryView) {
     reconciliationId: Boolean(entry.reconciliationId),
     ruleId: entry.ruleId ?? null,
     origin: {
+      method: entry.origin.method ?? null,
       original: {
         payee: entry.origin.original.payee,
         description: entry.origin.original.description,

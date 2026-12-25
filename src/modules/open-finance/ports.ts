@@ -1,3 +1,4 @@
+import type { PaymentMethod } from "@/modules/transactions/domain/ledger";
 import type { Connector } from "@/modules/connectors/ports";
 import type { AccessContext } from "@/modules/access/application/access";
 import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
@@ -33,6 +34,11 @@ export interface FinanceTransaction {
   amount: string | null;
   currency: string;
   description: string;
+  /** Who paid or was paid, when the bank tells. */
+  payee?: string;
+  /** The bank's own text, when `description` is only the name taken from it. */
+  statement?: string;
+  method?: PaymentMethod;
   credit: boolean;
   status: "posted" | "pending";
   categoryHint: string | null;

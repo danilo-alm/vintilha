@@ -3492,7 +3492,13 @@
     "ruleThenCategory": "Entra na categoria {category}.",
     "ruleThenRename": "Aparece como “{name}”.",
     "ruleThenTags": "Recebe: {tags}.",
-    "ruleActiveLine": "Ativa"
+    "ruleActiveLine": "Ativa",
+    "method": "Forma",
+    "method_pix": "Pix",
+    "method_boleto": "Boleto",
+    "method_transfer": "Transferência bancária",
+    "method_debit": "Cartão de débito",
+    "statementText": "No extrato: {text}"
   },
   "Settings": {
     "title": "Configurações",

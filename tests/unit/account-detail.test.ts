@@ -166,6 +166,7 @@ describe("account detail screen", () => {
       splits: [{ categoryId: "synthetic-category" }],
       cardPayment: false,
       reconciliationId: false,
+      origin: { method: null },
     });
     expect(JSON.stringify(body)).not.toContain("private-history-value");
     expect(JSON.stringify(body)).not.toContain("private-split");

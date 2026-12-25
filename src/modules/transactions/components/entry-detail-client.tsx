@@ -378,6 +378,19 @@ export function EntryDetailClient({
                 )}
               </Stat>
             )}
+            {entry.origin.method && (
+              <Stat
+                label={x("method")}
+                className="break-words"
+                hint={
+                  original.description !== entry.description
+                    ? x("statementText", { text: original.description })
+                    : undefined
+                }
+              >
+                {x(`method_${entry.origin.method}`)}
+              </Stat>
+            )}
             {entry.notes && (
               <Stat label={t("notes")} className="break-words">
                 {entry.notes}

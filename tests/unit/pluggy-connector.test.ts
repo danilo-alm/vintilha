@@ -208,6 +208,51 @@ describe("Pluggy personal connector", () => {
     expect(data[0]!.role).toBe(role);
     expect(JSON.stringify(data)).not.toContain("111");
   });
+  it("tells the person, the method and the bank's text apart", async () => {
+    const pix = (id: string, description: string, extra = "") =>
+      `{"id":"${id}","accountId":"${account}","description":"${description}","currencyCode":"BRL","date":"2026-11-01T00:00:00.000Z","status":"POSTED","amount":-10,"type":"DEBIT","operationType":"PIX"${extra}}`;
+    const to = (name: string) =>
+      `,"paymentData":{"paymentMethod":"PIX","receiver":{"name":"${name}"}}`;
+    replies[transactions] = [
+      list(
+        pix("text", "Transferência enviada pelo Pix|Ana Souza"),
+        pix("dated", "Pix - Enviado 01/11 10:30 ANA SOUZA"),
+        pix("coded", "Pix - Recebido 01/11 10:30 123 ANA SOUZA"),
+        pix("field", "Transferência enviada", to("Bruno Lima")),
+        pix("both", "Texto do banco", to("Bruno Lima")),
+        pix("nobody", "Transferência enviada"),
+        pix(
+          "own",
+          "Transferência enviada pelo Pix|Dona Sintética",
+          ',"categoryId":"04000000"',
+        ),
+        row(
+          '"id":"boleto","description":"Pagamento efetuado|Escola","amount":-10,"type":"DEBIT","operationType":"BOLETO"',
+        ),
+        row(
+          '"id":"plain","amount":-10,"type":"DEBIT","operationType":"OUTROS"',
+        ),
+      ),
+    ];
+    const { data } = await create().transactions(
+      resource(`accounts:${account}`),
+    );
+    expect(
+      data.map((t) => [t.externalId, t.description, t.payee, t.method]),
+    ).toEqual([
+      ["text", "Ana Souza", "Ana Souza", "pix"],
+      ["dated", "ANA SOUZA", "ANA SOUZA", "pix"],
+      ["coded", "ANA SOUZA", "ANA SOUZA", "pix"],
+      ["field", "Bruno Lima", "Bruno Lima", "pix"],
+      ["both", "Texto do banco", "Bruno Lima", "pix"],
+      ["nobody", "Transferência enviada", undefined, "pix"],
+      ["own", "Transferência enviada pelo Pix", undefined, "pix"],
+      ["boleto", "Escola", "Escola", "boleto"],
+      ["plain", "Compra sintética", undefined, undefined],
+    ]);
+    expect(data[0]!.statement).toBe("Transferência enviada pelo Pix|Ana Souza");
+    expect(data[4]!.statement).toBeUndefined();
+  });
   it("treats dividends as income and suggests a subject only where one is clear", async () => {
     const of = (id: string, category: string, type: string, extra = "") =>
       row(

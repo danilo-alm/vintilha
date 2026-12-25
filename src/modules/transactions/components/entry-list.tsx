@@ -60,6 +60,7 @@ type MinimalEntryListItem = Pick<
   | "status"
   | "direction"
 > & {
+  origin?: Pick<EntryView["origin"], "method">;
   splits?: Array<Pick<EntrySplit, "categoryId">> | null;
   cardPayment?: EntryView["cardPayment"] | boolean;
   reconciliationId?: EntryView["reconciliationId"] | boolean;
@@ -238,7 +239,12 @@ export function EntryList({
                     {category?.name ?? t("uncategorized")}
                   </span>
                 )}
-              {entry.payee && (
+              {entry.origin?.method && (
+                <span className="hidden shrink-0 sm:inline">
+                  {x(`method_${entry.origin.method}`)}
+                </span>
+              )}
+              {entry.payee && entry.payee !== entry.description && (
                 <span
                   className="hidden min-w-0 truncate sm:inline sm:max-w-56"
                   title={entry.payee}

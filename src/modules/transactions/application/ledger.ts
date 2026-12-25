@@ -10,6 +10,8 @@ import {
   type RemovedEntry,
   presentEntry,
   transferCandidates,
+  sameText,
+  type PaymentMethod,
 } from "../domain/ledger";
 import {
   batchApplySchema,
@@ -169,6 +171,7 @@ export class Ledger {
       amount: string | null;
       date: string;
       description: string;
+      statement?: string;
       status: "posted" | "pending";
     }[],
   ) {
@@ -192,7 +195,7 @@ export class Ledger {
                   !listed.has(e.origin.externalId ?? "") &&
                   e.date === candidate.date &&
                   e.amount === candidate.amount &&
-                  e.description === candidate.description,
+                  sameText(e, candidate.description, candidate.statement),
               )
             ? "review"
             : "create";
@@ -216,6 +219,8 @@ export class Ledger {
       consultedAt: string;
       details: EntryDetails;
       suggestedCategoryId?: string | null;
+      statement?: string;
+      method?: PaymentMethod | null;
     }[],
   ): Promise<("created" | "updated" | "duplicates" | "review")[]> {
     if (!inputs.length) return [];

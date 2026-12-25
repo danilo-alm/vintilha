@@ -3,7 +3,12 @@
 import type { AccountView } from "@/modules/accounts/domain/account";
 import type { AttachmentItem } from "./attachments-panel";
 import type { EntryFormRecord } from "./entry-form";
-import type { Label, EntryDetails, EntryView } from "../domain/ledger";
+import type {
+  Label,
+  EntryDetails,
+  EntryView,
+  PaymentMethod,
+} from "../domain/ledger";
 import type { ledgerQuery } from "../read-models/query";
 import type { CurrencyCode } from "@/modules/currencies/domain/fx";
 
@@ -18,7 +23,10 @@ export type EntryDetailRecord = EntryFormRecord &
       EntryView,
       "id" | "description" | "accountId" | "date" | "amount" | "currency"
     > | null;
-    origin: { original: Pick<EntryDetails, "payee" | "description"> };
+    origin: {
+      method?: PaymentMethod | null;
+      original: Pick<EntryDetails, "payee" | "description">;
+    };
   };
 
 export type EntryLegDetail = {

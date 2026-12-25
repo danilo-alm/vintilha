@@ -1040,6 +1040,8 @@ export class OpenFinance {
                     resourceId: resource.externalId,
                     consultedAt: preview.queriedAt,
                     suggestedCategoryId: categoryOf(transaction),
+                    statement: transaction.statement,
+                    method: transaction.method,
                     details: {
                       ...movementOf(
                         transaction,
@@ -1050,7 +1052,7 @@ export class OpenFinance {
                       currency: "BRL" as const,
                       date: transaction.date,
                       description: transaction.description,
-                      payee: "",
+                      payee: transaction.payee ?? "",
                       notes: "",
                       categoryId: null,
                       tagIds: [],

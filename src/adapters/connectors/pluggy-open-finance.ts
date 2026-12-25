@@ -1,3 +1,4 @@
+import type { PaymentMethod } from "@/modules/transactions/domain/ledger";
 import { z } from "zod";
 import { Money } from "@/modules/transactions/domain/ledger";
 import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
@@ -86,7 +87,10 @@ const investmentSchema = z.object({
   updatedAt: text.nullish(),
 });
 const party = z
-  .object({ documentNumber: z.object({ value: text.nullish() }).nullish() })
+  .object({
+    name: text.nullish(),
+    documentNumber: z.object({ value: text.nullish() }).nullish(),
+  })
   .nullish();
 const transactionSchema = z.object({
   id,
@@ -101,7 +105,9 @@ const transactionSchema = z.object({
   status: text.nullish(),
   type: z.enum(["DEBIT", "CREDIT"]),
   operationType: text.nullish(),
-  paymentData: z.object({ payer: party, receiver: party }).nullish(),
+  paymentData: z
+    .object({ payer: party, receiver: party, paymentMethod: text.nullish() })
+    .nullish(),
   creditCardMetadata: z
     .object({
       installmentNumber: decimal.nullish(),
@@ -160,6 +166,48 @@ function roleOf(v: Movement, card: boolean): FinanceTransaction["role"] {
   )
     return "own-transfer";
   return undefined;
+}
+const methods: Record<string, PaymentMethod> = {
+  PIX: "pix",
+  BOLETO: "boleto",
+  TED: "transfer",
+  DOC: "transfer",
+  TEF: "transfer",
+  TRANSFERENCIA_MESMA_INSTITUICAO: "transfer",
+  CARTAO: "debit",
+};
+/** Generic text the banks put before the name: "Transferência enviada pelo Pix|Ana", "Pix - Enviado 01/11 10:30 ANA". */
+const leads = [
+  /^(transfer[êe]ncia (?:enviada|recebida)(?: pelo pix)?|pagamento efetuado|compra no d[ée]bito)(?:\s*\|\s*(.+))?$/iu,
+  /^(pix(?: - (?:enviado|recebido)| [\p{L} ]+?)?) \d{1,2}\/\d{1,2} \d{1,2}:\d{2}(?:\s+(?:\d+\s+)?(.+))?$/iu,
+];
+/** Who is on the other side and how the money moved, apart from the text that repeats both. */
+function describe(
+  v: Movement,
+  role: FinanceTransaction["role"],
+): Pick<FinanceTransaction, "description" | "payee" | "statement" | "method"> {
+  const statement =
+    clean(v.description || v.descriptionRaw || "", 160) || "Pluggy";
+  const method =
+    methods[v.operationType ?? ""] ??
+    methods[v.paymentData?.paymentMethod ?? ""];
+  if (!method) return { description: statement };
+  const lead = leads
+    .map((pattern) => pattern.exec(statement))
+    .find((found) => found);
+  const other =
+    v.type === "DEBIT" ? v.paymentData?.receiver : v.paymentData?.payer;
+  // The text always has the name; the bank fills its own field only sometimes.
+  const payee = clean(lead?.[2] || other?.name || "", 120);
+  // Between the person's own accounts the name is theirs and says nothing.
+  const own = role === "own-transfer";
+  const description = lead ? (own || !payee ? lead[1]! : payee) : statement;
+  return {
+    description,
+    ...(payee && !own ? { payee } : {}),
+    ...(description !== statement ? { statement } : {}),
+    method,
+  };
 }
 /** Longest prefix first. Categories without a clear subject, such as "Transfers", say nothing. */
 const spending: readonly (readonly [string, LabelIconKey])[] = [
@@ -640,8 +688,13 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
             v.amountInAccountCurrency != null
               ? resource.currency
               : (v.currencyCode ?? resource.currency),
-          description:
-            clean(v.description || v.descriptionRaw || "", 160) || "Pluggy",
+          ...(card
+            ? {
+                description:
+                  clean(v.description || v.descriptionRaw || "", 160) ||
+                  "Pluggy",
+              }
+            : describe(v, role)),
           credit,
           status: v.status === "PENDING" ? "pending" : "posted",
           categoryHint: v.categoryId ?? null,

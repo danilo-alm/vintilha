@@ -57,6 +57,9 @@ export interface Revision {
   recordedAt: string;
   details: EntryDetails;
 }
+/** How the money moved, when the bank says it apart from the text. */
+export const paymentMethods = ["pix", "boleto", "transfer", "debit"] as const;
+export type PaymentMethod = (typeof paymentMethods)[number];
 export interface EntryOrigin {
   type: "manual" | "import" | "reconciliation";
   connectionId?: string;
@@ -64,7 +67,9 @@ export interface EntryOrigin {
   institutionId?: string;
   consultedAt?: string;
   recordedAt: string;
+  /** As the source sent it; its description is the bank's own text. */
   original: EntryDetails;
+  method?: PaymentMethod | null;
   batchId?: string | null;
   /** Identifier given by the source (FITID) or the fingerprint of the imported line. */
   externalId?: string | null;
@@ -434,6 +439,15 @@ export function ruleMatches(
   });
 }
 /** First matching rule by priority. Transfers and card payments are outside categorization. */
+/** The same line under either of its texts: the readable one or the one in the statement. */
+export const sameText = (
+  entry: Pick<Entry, "description" | "origin">,
+  description: string,
+  statement = description,
+) =>
+  [entry.description, entry.origin.original.description].some(
+    (text) => text === description || text === statement,
+  );
 export function matchingRule<T extends RuleDetails>(
   rules: readonly T[],
   entry: Pick<

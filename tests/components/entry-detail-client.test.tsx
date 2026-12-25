@@ -74,6 +74,36 @@ it("does not repeat the description under the title that already says it", async
   expect(screen.getAllByText("Compra sintética do detalhe")).toHaveLength(1);
 });
 
+it("tells who was paid, how, and what the statement says", async () => {
+  const base = collections();
+  const [entry] = base["ledger.entries"];
+  const statement = "Transferência enviada pelo Pix|Ana Souza";
+  serveEntities({
+    ...base,
+    "ledger.entries": [
+      {
+        ...entry!,
+        description: "Ana Souza",
+        payee: "Ana Souza",
+        origin: {
+          ...entry!.origin,
+          type: "import",
+          method: "pix",
+          original: { ...entry!.origin.original, description: statement },
+        },
+      },
+    ],
+  });
+  renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await screen.findByRole("heading", { name: "Ana Souza" });
+  expect(screen.getByText("Pix")).toBeVisible();
+  // Behind the help button, like the original name of a payee.
+  expect(screen.getByText(`No extrato: ${statement}`)).toBeInTheDocument();
+});
+
 it("hides the amount in privacy mode", async () => {
   serveEntities(collections());
   renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {

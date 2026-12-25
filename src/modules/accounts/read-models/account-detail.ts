@@ -75,6 +75,7 @@ export function accountDetailPage(
         direction: entry.direction,
         splits: entry.splits?.map(({ categoryId }) => ({ categoryId })) ?? null,
         cardPayment: Boolean(entry.cardPayment),
+        origin: { method: entry.origin.method ?? null },
         reconciliationId: Boolean(entry.reconciliationId),
       })),
       evidence: result.evidence.filter((item) => entryIds.has(item.entryId)),

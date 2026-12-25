@@ -30,6 +30,8 @@ import {
   type RemovedEntry,
   type Rule,
   type SavedView,
+  sameText,
+  type PaymentMethod,
 } from "../domain/ledger";
 import {
   categoryIconsInUse,
@@ -272,10 +274,17 @@ export function importConnectedEntry(
     details: EntryDetails;
     /** From the bank's own classification: used only where the person's rules say nothing. */
     suggestedCategoryId?: string | null;
+    /** The bank's own text, when `details` carries a clearer description. */
+    statement?: string;
+    method?: PaymentMethod | null;
   },
   context: Context,
 ): "created" | "updated" | "duplicates" | "review" {
   const request = state.requests[input.requestId];
+  const original = {
+    ...structuredClone(input.details),
+    description: input.statement ?? input.details.description,
+  };
   const existing = state.entries.find(
     (e) => e.origin.externalId === input.externalId,
   );
@@ -307,7 +316,7 @@ export function importConnectedEntry(
       }
     }
     if (!changed) return "duplicates";
-    existing.origin.original = structuredClone(input.details);
+    existing.origin.original = original;
     existing.origin.consultedAt = input.consultedAt;
     existing.version += 1;
     existing.history.push({
@@ -329,7 +338,7 @@ export function importConnectedEntry(
         e.accountId === input.details.accountId &&
         e.date === input.details.date &&
         e.amount === input.details.amount &&
-        e.description === input.details.description,
+        sameText(e, input.details.description, input.statement),
     )
   )
     return "review";
@@ -351,7 +360,8 @@ export function importConnectedEntry(
     origin: {
       type: "import",
       recordedAt,
-      original: structuredClone(input.details),
+      original,
+      ...(input.method ? { method: input.method } : {}),
       externalId: input.externalId,
       connectionId: input.connectionId,
       resourceId: input.resourceId,

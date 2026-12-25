@@ -1160,6 +1160,36 @@ describe("a whole bank, as it arrives", () => {
       own.id,
     );
   });
+  it("keeps the name, the method and the bank's text, and knows the line from a file", async () => {
+    const s = await setup();
+    const line = resource();
+    Object.assign(line.transactions[0]!, {
+      description: "Ana Souza",
+      payee: "Ana Souza",
+      statement: "Transferência enviada pelo Pix|Ana Souza",
+      method: "pix",
+    });
+    s.setResources([line]);
+    await s.confirm();
+    const [entry] = (await s.ledger.query(s.session, {})).entries;
+    expect(entry).toMatchObject({
+      description: "Ana Souza",
+      payee: "Ana Souza",
+      origin: {
+        method: "pix",
+        original: { description: "Transferência enviada pelo Pix|Ana Souza" },
+      },
+    });
+    // The same line under the bank's text, as a statement file writes it.
+    const known = line.transactions[0]!;
+    const other = { ...known, externalId: "elsewhere" };
+    for (const description of [known.description, known.statement!])
+      expect(
+        await s.ledger.inspectConnected(s.session, [
+          { ...other, statement: undefined, description },
+        ]),
+      ).toEqual({ elsewhere: "review" });
+  });
   it("encrypts limits and invoice totals like every other value", async () => {
     const s = await imported();
     const connection = [...s.states.values()][0]!.connections[0]!;

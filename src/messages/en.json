@@ -3492,7 +3492,13 @@
     "ruleThenCategory": "It goes in the {category} category.",
     "ruleThenRename": "It shows as “{name}”.",
     "ruleThenTags": "It gets: {tags}.",
-    "ruleActiveLine": "Active"
+    "ruleActiveLine": "Active",
+    "method": "Method",
+    "method_pix": "Pix",
+    "method_boleto": "Boleto",
+    "method_transfer": "Bank transfer",
+    "method_debit": "Debit card",
+    "statementText": "On the statement: {text}"
   },
   "Settings": {
     "title": "Settings",
