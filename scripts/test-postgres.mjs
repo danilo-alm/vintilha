@@ -177,6 +177,8 @@ try {
       "CI",
       "PLAYWRIGHT_CHANNEL",
       "VINTILHA_E2E_PRODUCTION",
+      "VINTILHA_E2E_WORKERS",
+      "VINTILHA_E2E_DEV",
     ]
       .filter((name) => process.env[name])
       .map((name) => [name, process.env[name]]),

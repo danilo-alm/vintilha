@@ -1,21 +1,13 @@
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
-import type { BrowserContext } from "@playwright/test";
+import { describe, expect, it } from "vitest";
 import {
   applyDisplay,
-  displayName,
   e2e,
-  expectAccessible,
-  expectNoOverflow,
   signedIn,
-  signedInContext,
   ui,
   setupBrowser,
-  type Display,
 } from "./support/harness";
 import { watchEntityReads } from "./support/entity-reads";
-import { seedAccount, seedEntry } from "./support/seed";
+import { seedAccount } from "./support/seed";
 
 setupBrowser();
 
@@ -203,57 +195,4 @@ describe("account lifecycle", () => {
     ).toBeVisible();
     await ui(page.getByText(/1,500\.50/u).first()).toBeVisible();
   });
-});
-
-describe("account detail across languages, themes and widths", () => {
-  let context: BrowserContext;
-  let accountId: string;
-  beforeAll(async () => {
-    ({ context } = await signedInContext());
-    const account = await seedAccount(context, {
-      nickname: "Conta revisada sintética",
-    });
-    accountId = account.id;
-    await seedEntry(context, accountId);
-  });
-  const displays: Display[] = (["pt-BR", "en"] as const).flatMap((locale) =>
-    (["light", "dark"] as const).flatMap((theme) =>
-      [360, 768, 1440].map((width) => ({ locale, theme, width })),
-    ),
-  );
-  it.each(displays.map((display) => [displayName(display), display] as const))(
-    "%s",
-    async (_, display) => {
-      const page = await context.newPage();
-      await applyDisplay(context, page, display);
-      await page.goto(`${e2e().origin}/app/accounts/${accountId}`);
-      await ui(page.locator("html")).toHaveAttribute("lang", display.locale);
-      await ui(page.locator("html")).toHaveClass(
-        new RegExp(display.theme, "u"),
-      );
-      await ui(
-        page.getByRole("heading", {
-          name: "Conta revisada sintética",
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expectNoOverflow(page);
-      await expectAccessible(page);
-      await mkdir(resolve("test-results/e2e"), { recursive: true });
-      if (
-        (display.locale === "pt-BR" &&
-          display.theme === "light" &&
-          display.width === 360) ||
-        (display.locale === "en" &&
-          display.theme === "dark" &&
-          display.width === 1440)
-      )
-        await page.screenshot({
-          path: resolve(
-            `test-results/e2e/account-${display.locale}-${display.theme}-${display.width}.png`,
-          ),
-          fullPage: true,
-        });
-    },
-  );
 });

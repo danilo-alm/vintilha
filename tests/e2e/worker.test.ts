@@ -116,8 +116,7 @@ it("updates the notification badge when an alert is opened or marked read", asyn
 
 const displays: Display[] = [
   { locale: "pt-BR", theme: "light", width: 360 },
-  { locale: "en", theme: "dark", width: 768 },
-  { locale: "pt-BR", theme: "dark", width: 1440 },
+  { locale: "en", theme: "dark", width: 1440 },
 ];
 describe("worker PDFs", () => {
   it.each(

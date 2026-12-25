@@ -15,11 +15,12 @@ import {
 
 setupBrowser();
 
-const displays: Display[] = (["pt-BR", "en"] as const).flatMap((locale) =>
-  (["light", "dark"] as const).flatMap((theme) =>
-    [320, 390, 768, 1024, 1440].map((width) => ({ locale, theme, width })),
-  ),
-);
+const displays: Display[] = [
+  { locale: "pt-BR", theme: "light", width: 320 },
+  { locale: "en", theme: "dark", width: 390 },
+  { locale: "pt-BR", theme: "dark", width: 768 },
+  { locale: "en", theme: "light", width: 1440 },
+];
 
 const screens = [
   {

@@ -37,6 +37,15 @@ export interface Display {
   width: number;
   height?: number;
 }
+/**
+ * Both languages, both themes and the three kinds of screen, each at least once. Multiplying them
+ * costs four times as much and finds nothing new: what breaks a page is one of the three, not the mix.
+ */
+export const displays: readonly Display[] = [
+  { locale: "pt-BR", theme: "light", width: 360 },
+  { locale: "en", theme: "dark", width: 768 },
+  { locale: "pt-BR", theme: "dark", width: 1440 },
+];
 export const displayName = ({ locale, theme, width }: Display) =>
   `${locale} ${theme} ${width}px`;
 

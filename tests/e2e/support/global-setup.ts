@@ -29,6 +29,9 @@ declare module "vitest" {
   }
 }
 
+/** Slower per page, with React's development warnings: for looking into one failure. */
+const development = process.env.VINTILHA_E2E_DEV === "true";
+
 async function freePort() {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
@@ -74,7 +77,7 @@ async function waitUntilServing(
   server: ChildProcess,
   logPath: string,
 ) {
-  for (let attempt = 0; attempt < 240; attempt++) {
+  for (let attempt = 0; attempt < 600; attempt++) {
     if (server.exitCode !== null || server.signalCode !== null) break;
     try {
       if ((await fetch(`${origin}/login`)).ok) return;
@@ -199,6 +202,15 @@ export default async function setup(project: TestProject) {
       NODE_ENV: "test",
       // That flag is for the public landing's own server: this one needs the private runtime.
       VINTILHA_E2E_PRODUCTION: undefined,
+      // A production build with made-up data is what homologation is.
+      ...(development
+        ? {}
+        : {
+            VINTILHA_E2E_COMPILED: "true",
+            VINTILHA_HOMOLOGATION: "true",
+            VINTILHA_SYNTHETIC_DATABASE: "true",
+            REQUEST_LIMITS: "off",
+          }),
       PLAYWRIGHT_PORT: String(port),
       VINTILHA_APP_ENABLED: "true",
       APP_URL: origin,
@@ -253,7 +265,7 @@ export default async function setup(project: TestProject) {
   };
   try {
     await waitUntilServing(origin, server, logPath);
-    await warm(origin);
+    if (development) await warm(origin);
   } catch (error) {
     await teardown();
     throw error;

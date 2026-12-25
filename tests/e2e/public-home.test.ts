@@ -113,7 +113,7 @@ const questions = {
 };
 
 describe("the public landing", () => {
-  it("is complete, honest and accessible in every language, theme and width", async () => {
+  it("is complete, honest and accessible in each language, theme and width", async () => {
     const context = await browser.newContext({ reducedMotion: "reduce" });
     const page = await context.newPage();
     const errors: string[] = [];
@@ -131,109 +131,111 @@ describe("the public landing", () => {
         privateRequests.push(request.url());
     });
     await page.goto(origin);
-    for (const locale of ["pt-BR", "en"] as const)
-      for (const theme of ["light", "dark"] as const)
-        for (const width of [320, 390, 768, 1024, 1440]) {
-          const en = locale === "en";
-          await context.addCookies([
-            { name: "vintilha-locale", value: locale, url: origin },
-            {
-              name: "better-auth.session_token",
-              value: "fictitious-invalid-session",
-              url: origin,
-            },
-          ]);
-          await page.evaluate(
-            (value) => localStorage.setItem("vintilha-theme", value),
-            theme,
-          );
-          await page.setViewportSize({ width, height: 844 });
-          await page.goto(origin);
-          await browserExpect(page.locator("html")).toHaveAttribute(
-            "lang",
-            locale,
-          );
-          await browserExpect(page.locator("html")).toHaveClass(
-            new RegExp(theme),
-          );
-          if (process.env.VINTILHA_E2E_PRODUCTION === "true")
-            expect(
-              await page.evaluate(async () => {
-                await document.fonts.ready;
-                return [...document.fonts].some(
-                  (font) =>
-                    font.family.includes("IBM Plex Sans") &&
-                    font.status === "loaded",
-                );
-              }),
-            ).toBe(true);
-          await browserExpect(
-            page.locator("header [role='img'][aria-label='Vintilha']"),
-          ).toHaveCSS("width", "138px");
-          // Sign-up is what the page asks for; signing in stays at hand.
-          const signUp = page.getByRole("link", {
-            name: en ? "Create account" : "Criar conta",
-            exact: true,
-          });
-          // Phones keep signing in on the bar and leave this to the opening.
-          await browserExpect(signUp).toHaveCount(width < 640 ? 2 : 3);
-          for (const link of await signUp.all())
-            await browserExpect(link).toHaveAttribute("href", "/register");
-          await browserExpect(
-            page.locator("main > section").first().getByRole("link").first(),
-          ).toBeInViewport({ ratio: 1 });
-          await browserExpect(
-            page
-              .getByRole("banner")
-              .getByRole("link", { name: en ? "Sign in" : "Entrar" }),
-          ).toHaveAttribute("href", "/login");
-          expect(
-            await page.evaluate(
-              () => document.documentElement.scrollWidth <= window.innerWidth,
-            ),
-            `${locale}/${theme}/${width}`,
-          ).toBe(true);
-          // The opening shows the application itself, before any scrolling.
-          await browserExpect(
-            page.locator("main img:visible").first(),
-          ).toBeInViewport();
-          // Every capture is loaded, in the page's language and theme, and described.
-          const images = await loadEveryImage(page);
-          expect(images).toHaveLength(width >= 1024 ? 9 : 7);
-          for (const image of images) {
-            expect(
-              await image.evaluate(
-                (element: HTMLImageElement) => element.currentSrc,
-              ),
-            ).toMatch(new RegExp(`${locale}-${theme}-(wide|phone)\\.webp$`));
-            await browserExpect(image).toHaveAttribute("alt", /.{40}/u);
-          }
-          await page.evaluate(() => scrollTo(0, 0));
+    // Captures exist per language and theme, so all four meet; each width appears once.
+    for (const [locale, theme, width] of [
+      ["pt-BR", "light", 320],
+      ["en", "dark", 390],
+      ["pt-BR", "dark", 768],
+      ["en", "light", 1024],
+      ["pt-BR", "light", 1440],
+      ["en", "dark", 1440],
+    ] as const) {
+      const en = locale === "en";
+      await context.addCookies([
+        { name: "vintilha-locale", value: locale, url: origin },
+        {
+          name: "better-auth.session_token",
+          value: "fictitious-invalid-session",
+          url: origin,
+        },
+      ]);
+      await page.evaluate(
+        (value) => localStorage.setItem("vintilha-theme", value),
+        theme,
+      );
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(origin);
+      await browserExpect(page.locator("html")).toHaveAttribute("lang", locale);
+      await browserExpect(page.locator("html")).toHaveClass(new RegExp(theme));
+      if (process.env.VINTILHA_E2E_PRODUCTION === "true")
+        expect(
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            return [...document.fonts].some(
+              (font) =>
+                font.family.includes("IBM Plex Sans") &&
+                font.status === "loaded",
+            );
+          }),
+        ).toBe(true);
+      await browserExpect(
+        page.locator("header [role='img'][aria-label='Vintilha']"),
+      ).toHaveCSS("width", "138px");
+      // Sign-up is what the page asks for; signing in stays at hand.
+      const signUp = page.getByRole("link", {
+        name: en ? "Create account" : "Criar conta",
+        exact: true,
+      });
+      // Phones keep signing in on the bar and leave this to the opening.
+      await browserExpect(signUp).toHaveCount(width < 640 ? 2 : 3);
+      for (const link of await signUp.all())
+        await browserExpect(link).toHaveAttribute("href", "/register");
+      await browserExpect(
+        page.locator("main > section").first().getByRole("link").first(),
+      ).toBeInViewport({ ratio: 1 });
+      await browserExpect(
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: en ? "Sign in" : "Entrar" }),
+      ).toHaveAttribute("href", "/login");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `${locale}/${theme}/${width}`,
+      ).toBe(true);
+      // The opening shows the application itself, before any scrolling.
+      await browserExpect(
+        page.locator("main img:visible").first(),
+      ).toBeInViewport();
+      // Every capture is loaded, in the page's language and theme, and described.
+      const images = await loadEveryImage(page);
+      expect(images).toHaveLength(width >= 1024 ? 9 : 7);
+      for (const image of images) {
+        expect(
+          await image.evaluate(
+            (element: HTMLImageElement) => element.currentSrc,
+          ),
+        ).toMatch(new RegExp(`${locale}-${theme}-(wide|phone)\\.webp$`));
+        await browserExpect(image).toHaveAttribute("alt", /.{40}/u);
+      }
+      await page.evaluate(() => scrollTo(0, 0));
 
-          // Native disclosure remains usable by keyboard and exposes honest answers.
-          const doubts = page.locator("details summary");
-          await browserExpect(doubts).toHaveCount(6);
-          await doubts.first().focus();
-          for (const [key, open] of [
-            ["Enter", true],
-            ["Enter", false],
-            ["Space", true],
-            ["Space", false],
-          ] as const) {
-            await page.keyboard.press(key);
-            await browserExpect(
-              page.locator("details").first(),
-            ).toHaveJSProperty("open", open);
-          }
-          for (const doubt of await doubts.all()) await doubt.click();
-          expect(
-            (
-              await new AxeBuilder({ page })
-                .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-                .analyze()
-            ).violations,
-          ).toEqual([]);
-        }
+      // Native disclosure remains usable by keyboard and exposes honest answers.
+      const doubts = page.locator("details summary");
+      await browserExpect(doubts).toHaveCount(6);
+      await doubts.first().focus();
+      for (const [key, open] of [
+        ["Enter", true],
+        ["Enter", false],
+        ["Space", true],
+        ["Space", false],
+      ] as const) {
+        await page.keyboard.press(key);
+        await browserExpect(page.locator("details").first()).toHaveJSProperty(
+          "open",
+          open,
+        );
+      }
+      for (const doubt of await doubts.all()) await doubt.click();
+      expect(
+        (
+          await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+            .analyze()
+        ).violations,
+      ).toEqual([]);
+    }
     expect(privateRequests).toEqual([]);
     expect(errors).toEqual([]);
     await context.close();

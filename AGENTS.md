@@ -120,7 +120,7 @@ npm run test:e2e -- tests/e2e/<a>.test.ts tests/e2e/<b>.test.ts          # um po
 npm run typecheck && npm run lint && npm run format:check                # antes de concluir
 ```
 
-- Rode só o que a mudança afeta. Suíte completa, só em mudança compartilhada ou a pedido. O CI não roda E2E: rode os pertinentes aqui, vários arquivos na mesma execução, porque compilar as rotas toma a maior parte do tempo.
+- Rode só o que a mudança afeta. Suíte completa, só em mudança compartilhada ou a pedido. O CI não roda E2E: rode os pertinentes aqui, vários arquivos na mesma execução, porque cada uma compila o app antes de começar. Em matriz de telas, use `displays` do harness, sem multiplicar idioma, tema e largura.
 - Formate apenas os arquivos que editou (`npx prettier --write <arquivos>`). `docs/*.md` fica fora do `format:check`: não passe prettier neles.
 - Não reduza limite de cobertura, não enfraqueça teste e não use `skip`. Defeito conhecido fica como `it.fails`, com o motivo.
 - Relate os comandos executados e o resultado de cada um.

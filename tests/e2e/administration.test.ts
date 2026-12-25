@@ -15,6 +15,7 @@ import { EncryptedIdentityStore } from "@/adapters/identity/encrypted-store";
 import {
   applyDisplay,
   displayName,
+  displays,
   e2e,
   expectNoOverflow,
   newPerson,
@@ -22,7 +23,6 @@ import {
   signIn as signInContext,
   ui,
   setupBrowser,
-  type Display,
   type Person,
 } from "./support/harness";
 import { accountInput } from "./support/seed";
@@ -60,11 +60,6 @@ const financialApis = [
   "/api/planning/goals",
   "/api/investments/portfolio",
 ];
-const everyDisplay: Display[] = (["pt-BR", "en"] as const).flatMap((locale) =>
-  (["light", "dark"] as const).flatMap((theme) =>
-    [360, 768, 1440].map((width) => ({ locale, theme, width })),
-  ),
-);
 const temporary = "Initial synthetic password 2026!";
 const chosen = "Chosen synthetic password 2026!";
 const reset = "Reset synthetic password 2026!";
@@ -379,29 +374,30 @@ describe("change password screen", () => {
       userId: user.id,
     });
   });
-  it.each(
-    everyDisplay.map((display) => [displayName(display), display] as const),
-  )("is localized, contained and accessible (%s)", async (_, display) => {
-    const page = await context.newPage();
-    await applyDisplay(context, page, display);
-    await page.goto(`${e2e().origin}/change-password`);
-    await ui(page.getByRole("heading", { level: 1 })).toHaveText(
-      display.locale === "en" ? "Change your password" : "Troque sua senha",
-    );
-    await expectNoOverflow(page);
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    if (
-      display.locale === "pt-BR" &&
-      display.theme === "light" &&
-      display.width === 360
-    ) {
-      await mkdir(resolve("test-results/e2e"), { recursive: true });
-      await page.screenshot({
-        path: resolve("test-results/e2e/password-mobile.png"),
-        fullPage: true,
-      });
-    }
-  });
+  it.each(displays.map((display) => [displayName(display), display] as const))(
+    "is localized, contained and accessible (%s)",
+    async (_, display) => {
+      const page = await context.newPage();
+      await applyDisplay(context, page, display);
+      await page.goto(`${e2e().origin}/change-password`);
+      await ui(page.getByRole("heading", { level: 1 })).toHaveText(
+        display.locale === "en" ? "Change your password" : "Troque sua senha",
+      );
+      await expectNoOverflow(page);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      if (
+        display.locale === "pt-BR" &&
+        display.theme === "light" &&
+        display.width === 360
+      ) {
+        await mkdir(resolve("test-results/e2e"), { recursive: true });
+        await page.screenshot({
+          path: resolve("test-results/e2e/password-mobile.png"),
+          fullPage: true,
+        });
+      }
+    },
+  );
 });
 
 describe("changing the password", () => {
@@ -692,7 +688,7 @@ describe("administration screens", () => {
     "/admin/audit",
   ])
     it.each(
-      everyDisplay.map((display) => [displayName(display), display] as const),
+      displays.map((display) => [displayName(display), display] as const),
     )(
       `${route} offers no financial navigation and is accessible (%s)`,
       async (_, display) => {

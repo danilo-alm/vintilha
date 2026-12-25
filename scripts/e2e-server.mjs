@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { injectPolpTestTransport } from "./e2e-polp-transport.mjs";
 
@@ -19,6 +19,9 @@ import { injectPolpTestTransport } from "./e2e-polp-transport.mjs";
 const directory = mkdtempSync(join(tmpdir(), "vintilha-e2e-"));
 const require = createRequire(import.meta.url);
 const production = process.env.VINTILHA_E2E_PRODUCTION === "true";
+// Builds the disposable copy and serves the result: the same code people get, and much faster per
+// page than the development server, which works again on every request.
+const compiled = process.env.VINTILHA_E2E_COMPILED === "true";
 try {
   for (const source of [
     "src",
@@ -92,15 +95,30 @@ try {
     `import config from "./next.test-base.config";
 export default {
   ...config,
-  ${production ? "output: undefined," : "onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 256 },"}
+  ${production || compiled ? "output: undefined," : "onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 256 },"}
 };
 `,
   );
+  const next = require.resolve("next/dist/bin/next");
+  if (compiled) {
+    const started = Date.now();
+    const build = spawnSync(process.execPath, [next, "build", "--webpack"], {
+      cwd: directory,
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+      stdio: "inherit",
+    });
+    if (build.status !== 0) throw new Error("The test build failed");
+    console.info(`Built in ${Math.round((Date.now() - started) / 1000)}s`);
+  }
   const child = spawn(
     process.execPath,
     [
-      require.resolve("next/dist/bin/next"),
-      ...(production ? ["start"] : ["dev", "--webpack"]),
+      next,
+      ...(production || compiled ? ["start"] : ["dev", "--webpack"]),
       "--hostname",
       "127.0.0.1",
       "--port",
@@ -112,7 +130,7 @@ export default {
       // here. Next's own default is half of the machine's memory; this suite needs a bit more.
       env: {
         ...process.env,
-        NODE_ENV: production ? "production" : process.env.NODE_ENV,
+        NODE_ENV: production || compiled ? "production" : process.env.NODE_ENV,
         NODE_OPTIONS: `--max-old-space-size=${Math.floor((totalmem() / 1048576) * 0.65)}`,
       },
       stdio: "inherit",
