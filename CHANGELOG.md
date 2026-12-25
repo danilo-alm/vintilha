@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.0-beta.2](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.1...v0.1.0-beta.2) (2026-12-25)
+
+
+### What's New
+
+* **open-finance:** tell the person and the payment method apart from the bank's text ([998347b](https://github.com/danilo-alm/vintilha/commit/998347be9f6800f403ab2b6d6795f8be148d0622))
+
+
+### Fixes
+
+* **open-finance:** bring in a whole bank at once and record it for what it is ([89c1c4e](https://github.com/danilo-alm/vintilha/commit/89c1c4e9edee8b9193b3b1645732cdaa5e703a83))
+* **transactions:** keep what is typed in a detail while its menu closes ([64e2925](https://github.com/danilo-alm/vintilha/commit/64e29257e279db6f95d95d3e362a97f878c5d4b5))
+
 ## [0.1.0-beta.1](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta...v0.1.0-beta.1) (2026-12-25)
 
 
