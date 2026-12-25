@@ -91,7 +91,7 @@ Orçamento dentro do limite mostra “R$ 48,10 disponíveis de R$ 400,00”; dep
 
 - `DateField` e `MonthField` apresentam datas em ordem local e mantêm valores canônicos `YYYY-MM-DD` e `YYYY-MM`. Em um valor completo, digitar no fim recomeça o campo e digitar no meio substitui os dígitos à frente. Valor incompleto permanece vazio; datas inválidas ou fora dos limites bloqueiam o envio no cliente e no servidor.
 - `MoneyInput` preserva strings decimais exatas e vazio. Nos campos de duas casas, digitar `300` resulta em `3,00` em pt-BR e `3.00` em inglês; `399` resulta em `3,99`/`3.99`. Não converta dinheiro para ponto flutuante binário. Taxas, percentuais, pesos, quantidades e preços unitários mantêm sua precisão própria.
-- Limites de texto são validados no cliente e no servidor, sem truncar registros existentes. Justificativas da conciliação aceitam até 300 caracteres; notas e fechamento até 500; pergunta do assistente até 1.000; buscas até 160. Áreas de texto mantêm altura definida e usam rolagem interna.
+- Limites de texto são validados no cliente e no servidor, sem truncar registros existentes. Justificativas da conciliação aceitam até 300 caracteres; notas e fechamento até 500; buscas até 160. Áreas de texto mantêm altura definida e usam rolagem interna.
 - Para CSV/importação, confirme formato quando `1.234,56` e `1,234.56` puderem ser ambíguos.
 
 ## Responsividade e identidade

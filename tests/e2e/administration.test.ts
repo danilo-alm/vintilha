@@ -1049,15 +1049,12 @@ describe("administration console", () => {
       });
     await ui(card("Banco de dados").last()).toContainText("Operacional");
     await ui(card("Chaves de cifragem").last()).toContainText("Operacional");
-    // The worker harness now provides a real private RustFS bucket; connectors still have no adapter.
+    // The worker harness now provides a real private RustFS bucket.
     await ui(card("Armazenamento de arquivos").last()).toContainText(
       "Operacional",
     );
     // The harness configures the Polp sandbox against a loopback double.
     await ui(card("Open Finance").last()).toContainText("Operacional");
-    await ui(card("Inteligência artificial").last()).toContainText(
-      "Não implementado",
-    );
     // The harness configures brapi against a loopback double; its status spends no request.
     await ui(card("Preços de mercado").last()).toContainText("Operacional");
     await page.getByRole("button", { name: "Verificar agora" }).click();

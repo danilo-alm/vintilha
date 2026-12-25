@@ -23,15 +23,13 @@ export class ExternalServices {
     session: string | undefined,
   ): Promise<Record<ProductConnectorId, boolean>> {
     await this.guard(session);
-    const [openFinance, marketData, ai] = await Promise.all([
+    const [openFinance, marketData] = await Promise.all([
       this.connectors.openFinance.status(),
       this.connectors.marketData.status(),
-      this.connectors.ai.status(),
     ]);
     return {
       "open-finance": openFinance.available,
       "market-data": marketData.available,
-      ai: ai.available,
     };
   }
   /** Legacy endpoint stays closed; consent creation requires the explicit v2 journey. */
@@ -42,27 +40,5 @@ export class ExternalServices {
   async connections(session: string | undefined) {
     await this.guard(session);
     throw new ApplicationFailure("serviceUnavailable");
-  }
-  async suggestCategories(
-    session: string | undefined,
-    items: Parameters<Connectors["ai"]["suggestCategories"]>[0],
-    categories: Parameters<Connectors["ai"]["suggestCategories"]>[1],
-  ) {
-    await this.guard(session);
-    return this.connectors.ai.suggestCategories(items, categories);
-  }
-  async ask(session: string | undefined, question: string) {
-    await this.guard(session);
-    if (!question.trim() || question.length > 1000)
-      throw new ApplicationFailure("invalid");
-    return this.connectors.ai.answer(question, []);
-  }
-  async insights(session: string | undefined) {
-    await this.guard(session);
-    return this.connectors.ai.insights([]);
-  }
-  async aiUsage(session: string | undefined) {
-    await this.guard(session);
-    return this.connectors.ai.usage();
   }
 }

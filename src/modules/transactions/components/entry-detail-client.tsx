@@ -3,12 +3,9 @@
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ShieldCheck, Sparkles } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { BalanceIcon } from "@/components/icons";
-import {
-  isCategorized,
-  type EntryView,
-} from "@/modules/transactions/domain/ledger";
+import { type EntryView } from "@/modules/transactions/domain/ledger";
 import type { CurrencyCode } from "@/modules/currencies/domain/fx";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -34,7 +31,6 @@ import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, Section } from "@/components/ui/panel";
-import { ServiceUnavailableAction } from "@/components/ui/service-unavailable";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { payeeHref } from "../presentation/payee-href";
 import { hasPayee } from "../read-models/payees";
@@ -343,20 +339,7 @@ export function EntryDetailClient({
           </ul>
           <StatGrid className="mt-3 sm:grid-cols-2">
             {classifiable && !divided && (
-              <Stat
-                label={t("categoryId")}
-                hint={
-                  !isCategorized(entry) ? (
-                    <ServiceUnavailableAction
-                      service="ai"
-                      size="sm"
-                      className="mt-1"
-                      label={x("aiSuggest")}
-                      icon={<Sparkles aria-hidden="true" />}
-                    />
-                  ) : undefined
-                }
-              >
+              <Stat label={t("categoryId")}>
                 {category ? (
                   <LabelDisplay label={category} />
                 ) : (

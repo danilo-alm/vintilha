@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   AccountsIcon,
-  AssistantIcon,
   CardsIcon,
   ConnectionsIcon,
   ImportsIcon,
@@ -30,8 +29,7 @@ export function PersistentWorkspaceShell({
 }) {
   const a = useTranslations("Areas");
   // A destination that cannot work yet takes no room; its address still explains itself.
-  const assistant = useServiceOffered("ai"),
-    connections = useServiceOffered("open-finance");
+  const connections = useServiceOffered("open-finance");
   const daily = a("section_daily"),
     plans = a("section_plans"),
     analysis = a("section_analysis"),
@@ -114,17 +112,6 @@ export function PersistentWorkspaceShell({
           matchPrefix: true,
           section: analysis,
         },
-        ...(assistant
-          ? [
-              {
-                href: "/app/assistant",
-                label: a("assistant"),
-                icon: AssistantIcon,
-                matchPrefix: true,
-                section: analysis,
-              },
-            ]
-          : []),
         {
           href: "/app/organization",
           label: a("organization"),

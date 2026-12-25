@@ -22,7 +22,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 | Marca, voz, post, vídeo | repositório irmão `../vintilha-social`, a partir do `CLAUDE.md` dele |
 | Logo ou cor de banco | [identidade das instituições](docs/identidade-instituicoes.md) |
 | Investimentos | [investimentos](docs/investimentos.md); cotações e tickers em [dados de mercado](docs/dados-de-mercado.md) |
-| Fornecedor externo | [conectores](docs/conectores-externos.md), depois [Open Finance](docs/open-finance.md), [IA e relatórios](docs/ia-insights-relatorios.md) ou [e-mail](docs/email-transacional.md) |
+| Fornecedor externo | [conectores](docs/conectores-externos.md), depois [Open Finance](docs/open-finance.md) ou [e-mail](docs/email-transacional.md) |
 | Agenda, notificação, PDF, fila | [worker](docs/worker.md) |
 | Painel `/admin`, contas de acesso, credenciais do banco | [administração](docs/administracao-e-manutencao.md) |
 | Exportação completa | [exportação integral](docs/exportacao-integral.md) |
@@ -37,7 +37,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 
 - Só dados pessoais sintéticos, em código, testes, logs, exemplos e documentação. O Danilo usa a instalação de produção sozinho, com os dados reais dele (D-69): nunca copie nada de lá para cá. Abrir para outras pessoas depende do [aceite](docs/entrega-e-aceite.md).
 - Não versione `.env` real nem segredo. Conexões e credenciais vêm do ambiente, sem valor fixo no código; variável nova entra em `.env.example` e, se for de produção, em `compose.production.yaml`, só no serviço que a usa.
-- D-50: **nenhum fluxo envia e-mail** até o Danilo autorizar. Em desenvolvimento e homologação, Open Finance só no sandbox. OpenAI não é chamada.
+- D-50: **nenhum fluxo envia e-mail** até o Danilo autorizar. Em desenvolvimento e homologação, Open Finance só no sandbox. O produto não tem IA (D-73).
 
 **Tenant (D-29, D-31)**
 
@@ -56,7 +56,6 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 - Use os tipos decimais do domínio, nunca ponto flutuante. Valor desconhecido é `null` e não entra em total como zero.
 - Transferência própria, pagamento de fatura, parcela, pendência e estorno não contam duas vezes ([RF-03 e RF-05](docs/requisitos-funcionais.md)).
 - Edição da pessoa prevalece sobre importação e sincronização. Resposta externa vazia nunca apaga histórico.
-- IA explica resultado já calculado; não inventa valor.
 
 **Código único**
 

@@ -6,11 +6,9 @@ import {
   type ServiceAvailability,
 } from "@/lib/service-availability";
 import { AccountsPageClient } from "@/modules/accounts/components/accounts-page-client";
-import { AssistantConversation } from "@/modules/assistant/components/assistant-conversation";
-import { jsonResponse, renderUi, serveEntities, stubFetch } from "./render";
+import { renderUi, serveEntities } from "./render";
 
 const status = (on: boolean) => ({
-  ai: on,
   "open-finance": on,
   "market-data": on,
 });
@@ -38,7 +36,6 @@ describe("optional services", () => {
         conteúdo
       </PersistentWorkspaceShell>,
     );
-    expect(destinations().includes("/app/assistant")).toBe(shown);
     expect(destinations().includes("/app/connections")).toBe(shown);
     expect(destinations()).toContain("/app/reports");
   });
@@ -54,24 +51,4 @@ describe("optional services", () => {
       ).toBe(on);
     },
   );
-  it("explains an assistant that is off in plain words, with no field to fill", async () => {
-    stubFetch(jsonResponse(status(false)));
-    show(status(false), <AssistantConversation />);
-    expect(
-      await screen.findByRole("heading", {
-        name: "O assistente ainda não está funcionando",
-      }),
-    ).toBeVisible();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Abrir relatórios" }),
-    ).toHaveAttribute("href", "/app/reports");
-  });
-  it("offers the question field once the service answers", async () => {
-    stubFetch(jsonResponse(status(true)));
-    show(status(true), <AssistantConversation />);
-    expect(
-      await screen.findByRole("textbox", { name: "Sua pergunta" }),
-    ).toBeVisible();
-  });
 });

@@ -196,7 +196,7 @@ describe("connector and queue probes", () => {
     ],
   ])("maps the port's answer %j", async (status, state, failure) => {
     const probe = new ConnectorProbe(
-      { id: "ai", status: async () => status },
+      { id: "market-data", status: async () => status },
       {},
     );
     await expect(probe.check()).resolves.toMatchObject({ state, failure });

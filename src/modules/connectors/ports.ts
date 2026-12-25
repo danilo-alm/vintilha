@@ -5,7 +5,7 @@
  * the shared cache in `@/modules/market-data`. E-mail has a Brevo adapter, reachable only through
  * `EmailConnector`.
  */
-export type ConnectorId = "open-finance" | "market-data" | "ai" | "email";
+export type ConnectorId = "open-finance" | "market-data" | "email";
 /** Providers a participant's feature depends on. E-mail is composed only in the worker. */
 export type ProductConnectorId = Exclude<ConnectorId, "email">;
 export type ConnectorStatus =
@@ -119,53 +119,6 @@ export interface MarketTickerCatalogConnector {
   listTickers(): Promise<MarketTicker[]>;
 }
 
-// ---- AI (RF-18 to RF-22): OpenAI with the server's own key ----
-export interface CategorySuggestion {
-  entryId: string;
-  categoryId: string | null;
-  confidence: "low" | "medium" | "high";
-  rationale: string;
-}
-export interface AssistantEvidence {
-  label: string;
-  /** Internal link to the records that support this number. */
-  href: string;
-}
-export interface AssistantAnswer {
-  text: string;
-  /** Every figure in `text` was computed by the application and comes with its evidence. */
-  evidence: AssistantEvidence[];
-  /** Hypotheses are labeled as such and never presented as data. */
-  hypotheses: string[];
-}
-export interface InsightDraft {
-  key: string;
-  text: string;
-  evidence: AssistantEvidence[];
-}
-export interface AiUsage {
-  month: string;
-  estimatedCost: string | null;
-  limit: string | null;
-}
-export interface AiConnector extends Connector {
-  readonly id: "ai";
-  /** Only suggests. A confirmed user rule always outranks the model. */
-  suggestCategories(
-    items: readonly { entryId: string; description: string; payee: string }[],
-    categories: readonly { id: string; name: string }[],
-  ): Promise<CategorySuggestion[]>;
-  /** The application runs the calculations; the model only explains the provided facts. */
-  answer(
-    question: string,
-    facts: readonly { name: string; value: string; href: string }[],
-  ): Promise<AssistantAnswer>;
-  insights(
-    facts: readonly { name: string; value: string; href: string }[],
-  ): Promise<InsightDraft[]>;
-  usage(): Promise<AiUsage>;
-}
-
 // ---- Transactional e-mail: composed only where the key may exist, the worker ----
 export interface OutboundEmail {
   /** Opaque and stable across attempts. Never derived from the recipient or the content. */
@@ -219,5 +172,4 @@ export interface EmailConnector extends Connector {
 export interface Connectors {
   openFinance: OpenFinanceConnector;
   marketData: MarketDataConnector;
-  ai: AiConnector;
 }

@@ -138,7 +138,6 @@ async function composeApplication() {
         new JobQueueProbe(identityPool),
         new ConnectorProbe(finance.connector, process.env),
         new ConnectorProbe(marketData, process.env),
-        new ConnectorProbe(unavailableConnectors.ai, process.env),
         new EmailServiceProbe(identityPool),
       ],
       facts: {

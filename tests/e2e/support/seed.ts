@@ -219,7 +219,6 @@ export const pageUrls = (space: FinancialSpace): Record<string, string[]> => ({
   "/app/accounts/[id]/edit": [`/app/accounts/${space.account.id}/edit`],
   "/app/accounts/new": ["/app/accounts/new"],
   "/app/accounts/rates": ["/app/accounts/rates"],
-  "/app/assistant": ["/app/assistant"],
   "/app/cards": ["/app/cards"],
   "/app/cards/[id]": [`/app/cards/${space.card.id}`],
   "/app/cards/[id]/charges/[chargeId]": [

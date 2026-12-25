@@ -89,13 +89,6 @@ export const iconShapes = {
     { path: "M10.75 11.5h2.75v6.6h-2.75Z", solid: true },
     { path: "M16 17.25v-3" },
   ],
-  assistant: [
-    {
-      path: "M6.5 4h11A3.5 3.5 0 0 1 21 7.5v6a3.5 3.5 0 0 1-3.5 3.5H12l-4.75 3.75V17H6.5A3.5 3.5 0 0 1 3 13.5v-6A3.5 3.5 0 0 1 6.5 4Z",
-    },
-    { path: "M8 8.25 11.25 13.25 13.9 9.4" },
-    { circle: [15.7, 7.9, 1.5], solid: true },
-  ],
   /** A label and its eyelet. */
   organization: [
     {

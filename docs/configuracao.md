@@ -59,9 +59,6 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | APP_URL | Origem da aplicação, usada pelo bootstrap de autenticação e construção controlada de links. |
 | VINTILHA_HOMOLOGATION | `true` somente no Compose de homologação, acompanhado de `VINTILHA_SYNTHETIC_DATABASE=true`; abre o cadastro por padrão e permite desligar os limites de requisição. Não classifica os dados. |
 | AUTH_SECRET | Segredo da autenticação, mapeado ao adaptador Better Auth. |
-| AI_ENABLED | Habilitação explícita da integração inicial com IA. |
-| OPENAI_API_KEY | Chave própria, somente no servidor. |
-| OPENAI_MODEL | Modelo a escolher; sem seleção implícita na documentação. |
 | OPEN_FINANCE_PROVIDER | Provedor de Open Finance, um por vez: vazio (desligado, padrão), `pluggy` ou `polp`. Ver [escolha do provedor](open-finance.md#escolha-do-provedor). `pluggy` só inicia em produção, porque não tem dados fictícios. |
 | PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET | Credenciais pessoais do Pluggy Passport, lidas por web/worker. |
 | PLUGGY_ITEMS | Bancos conectados no Passport, no formato `Nome:<itemId>,Nome:<itemId>`. O nome é o que aparece na tela. Formato inválido ou item repetido impede o início. |

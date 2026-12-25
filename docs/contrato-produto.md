@@ -70,11 +70,11 @@ Todos são escopo desejado (D-09). Uma fase de entrega não exclui requisito, e 
 | RF-15 | Alertas, central de notificações e preferências | [Funcionais](requisitos-funcionais.md) |
 | RF-16 | Open Finance: autorizações e contas conectadas | [Open Finance](open-finance.md) |
 | RF-17 | Sincronização bancária, reprocessamento e proveniência | [Open Finance](open-finance.md) |
-| RF-18 | IA para organização e categorização assistida | [IA](ia-insights-relatorios.md) |
-| RF-19 | Perguntas em linguagem natural com evidências | [IA](ia-insights-relatorios.md) |
-| RF-20 | Insights proativos e simulações explicáveis | [IA](ia-insights-relatorios.md) |
-| RF-21 | Relatórios interativos, exportáveis e fechamento periódico | [IA e relatórios](ia-insights-relatorios.md) |
-| RF-22 | Configuração, privacidade e custos da IA | [IA](ia-insights-relatorios.md) |
+| RF-18 | Fora do escopo: IA para organização e categorização assistida | [D-73](decisoes-e-fontes.md) |
+| RF-19 | Fora do escopo: Perguntas em linguagem natural com evidências | [D-73](decisoes-e-fontes.md) |
+| RF-20 | Fora do escopo: Insights proativos e simulações explicáveis | [D-73](decisoes-e-fontes.md) |
+| RF-21 | Relatórios interativos, exportáveis e fechamento periódico | [Funcionais](requisitos-funcionais.md) |
+| RF-22 | Fora do escopo: Configuração, privacidade e custos da IA | [D-73](decisoes-e-fontes.md) |
 | RF-23 | Navegação, responsividade e estados completos | [Interface](interface-i18n.md) |
 | RF-24 | Acessibilidade, temas e modo de privacidade | [Interface](interface-i18n.md) |
 | RF-25 | I18n, localização e preferências regionais | [Interface](interface-i18n.md) |
@@ -90,7 +90,7 @@ Todos são escopo desejado (D-09). Uma fase de entrega não exclui requisito, e 
 - Reconhecer visualmente um banco não promete conexão com ele. O sandbox não prova cobertura real.
 - Não prometa tempo real: atualizar a tela não força atualização no banco.
 - Cadastro manual e importação continuam disponíveis para dinheiro, instituições sem cobertura e falhas de histórico.
-- Tudo funciona sem IA: contas, cálculos, orçamento e relatórios numéricos.
+- Não há recursos de IA (D-73): contas, orçamento e relatórios são cálculo do próprio aplicativo.
 - Projeção depende das premissas e nunca aparece como valor confirmado pelo banco.
 - A proteção cobre exposição isolada do banco de dados e do storage. Não impede leitura por quem controla o backend autorizado.
 - Aplicativo nativo depende de nova autorização (D-55). PWA, voz, leitura de notificações, ingestão de e-mail e canais de mensagem são possibilidades sem decisão.

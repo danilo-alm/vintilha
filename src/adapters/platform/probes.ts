@@ -177,7 +177,6 @@ const connectorDetails: Record<
   { provider: string; variables: readonly string[] }
 > = {
   "market-data": { provider: "brapi", variables: ["BRAPI_API_TOKEN"] },
-  ai: { provider: "OpenAI", variables: ["OPENAI_API_KEY", "OPENAI_MODEL"] },
 };
 /** Names what the chosen provider needs; with none chosen, the choice itself is what is missing. */
 function openFinanceDetails(env: Environment) {

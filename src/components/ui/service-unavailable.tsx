@@ -10,11 +10,11 @@ import { Notice } from "./notice";
  *
  * - `<ServiceUnavailableNotice service="open-finance" className? />` is a quiet note for a section
  *   whose whole content depends on the service.
- * - `<ServiceUnavailableAction service="ai" label="Explicar" icon={<Sparkles aria-hidden="true" />}
+ * - `<ServiceUnavailableAction service="market-data" label="Atualizar" icon={<RefreshCw aria-hidden="true" />}
  *   size?="default"|"sm" className? />` is the visible button: it stays focusable, does nothing and
  *   explains itself with a visible caption, so touch users do not depend on hover.
  */
-export type ExternalService = "ai" | "market-data" | "open-finance";
+export type ExternalService = "market-data" | "open-finance";
 
 export function ServiceUnavailableNotice({
   service,

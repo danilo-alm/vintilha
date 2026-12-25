@@ -93,7 +93,7 @@ Backup/restauração de produção, retenção e recuperação conjunta de banco
 
 ## Indisponibilidade de fornecedor
 
-Falha de brapi, Polp, OpenAI ou Brevo não bloqueia contas, cálculos nem relatórios, e não altera dado registrado pela pessoa. A interface distingue não configurado, falha e ainda não habilitado; serviço ausente nunca aparece como saudável. O estado de cada um está em [conectores](conectores-externos.md).
+Falha de brapi, Polp ou Brevo não bloqueia contas, cálculos nem relatórios, e não altera dado registrado pela pessoa. A interface distingue não configurado, falha e ainda não habilitado; serviço ausente nunca aparece como saudável. O estado de cada um está em [conectores](conectores-externos.md).
 
 ## Proxy
 

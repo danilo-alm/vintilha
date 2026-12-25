@@ -1370,15 +1370,10 @@ describe("external connectors", () => {
     await expect(external.status(session)).resolves.toEqual({
       "open-finance": false,
       "market-data": false,
-      ai: false,
     });
     for (const call of [
       external.connectAccount(session),
       external.connections(session),
-      external.ask(session, "Quanto gastei?"),
-      external.suggestCategories(session, [], []),
-      external.insights(session),
-      external.aiUsage(session),
     ])
       await expect(call).rejects.toEqual(fail("serviceUnavailable"));
   });

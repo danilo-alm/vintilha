@@ -1,6 +1,6 @@
 # Requisitos funcionais
 
-Este documento detalha o catálogo RF-01 a RF-30 do [contrato do produto](contrato-produto.md). RF-18 a RF-22 estão em [IA, insights e relatórios](ia-insights-relatorios.md), RF-26 em [identidade das instituições](identidade-instituicoes.md) e RF-27 e RF-29 em [operação](operacao.md). Todos os requisitos continuam no escopo, mesmo quando a entrega é parcial. O estado e as limitações atuais estão em [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [conectores](conectores-externos.md). Produção privada segue bloqueada pelos [critérios de aceite](entrega-e-aceite.md).
+Este documento detalha o catálogo RF-01 a RF-30 do [contrato do produto](contrato-produto.md). RF-18, RF-19, RF-20 e RF-22 saíram do escopo (D-73). RF-26 em [identidade das instituições](identidade-instituicoes.md) e RF-27 e RF-29 em [operação](operacao.md). Os demais requisitos continuam no escopo, mesmo quando a entrega é parcial. O estado e as limitações atuais estão em [módulos persistentes](modulos-persistentes.md), [módulos complementares](modulos-pendencias.md) e [conectores](conectores-externos.md). Produção privada segue bloqueada pelos [critérios de aceite](entrega-e-aceite.md).
 
 ## Apresentação pública — RF-23, RF-24 e RF-25
 
@@ -183,7 +183,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 D-29 define um tenant pessoal exclusivo por usuário, sem colaboração ou participação em outros espaços.
 
 - Cada usuário possui exatamente um espaço pessoal exclusivo. Um usuário não participa nem obtém permissão sobre o espaço de outro. Sem convites ou papéis de leitor/editor entre usuários.
-- Tenant continua fronteira de isolamento desde a base, incluindo consultas, relações, agregações, objetos, jobs, IA e exportações.
+- Tenant continua fronteira de isolamento desde a base, incluindo consultas, relações, agregações, objetos, jobs e exportações.
 - Admin gerencia contas de acesso, estados e conexões operacionais sanitizadas; não lê nem edita contas bancárias, movimentos ou conteúdo privado alheio, nem assume outra identidade.
 - Em `/app/sharing`, **Novo acerto** oferece dois tipos separados no domínio e na interface: **Dividir uma despesa** e **Registrar um valor entre pessoas** (D-45). A escolha inicial leva somente ao formulário selecionado; trocar tipo preserva o rascunho enquanto aberto. O avulso usa Vou receber/Vou pagar e um campo para a outra pessoa, mantendo devedor/recebedor explícitos no domínio. Ver [design da interface](redesign-interface.md) e [estado dos módulos](modulos-pendencias.md#acertos).
 - Divisões mantêm partes iguais, proporção ou valores, sempre incluindo o usuário. Quem pagou é quem desembolsou o total; as partes definem responsabilidades. Desembolso e Minha parte continuam exclusivos de despesas divididas, com os mesmos significados.
@@ -211,6 +211,37 @@ D-29 define um tenant pessoal exclusivo por usuário, sem colaboração ou parti
 - Identificar possível cobrança suspeita como hipótese de revisão, sem concluir fraude apenas com um padrão estatístico.
 - Não expor valores ou dados sensíveis em prévias quando o modo de privacidade estiver ativo.
 - Canais externos e serviço de envio serão discutidos; a central interna é requisito. Configurar um canal futuro exige escolha explícita do usuário.
+
+## RF-21 — Relatórios e fechamento
+
+### Relatórios desejados
+
+- Receitas, despesas e resultado por período, conta, categoria, estabelecimento e tag.
+- Orçado versus realizado, parcelas e compromissos futuros.
+- Cartões e faturas, distinguindo consumo, compromisso mensal e pagamento.
+- Assinaturas, recorrências e provisões anuais.
+- Fluxo de caixa e disponível até a próxima receita.
+- Patrimônio líquido, composição, aportes, rendimentos e dívidas.
+- Metas, reserva de emergência e evolução.
+- Resumo semanal e fechamento mensal, com comparação temporal e principais mudanças.
+
+### Estrutura do fechamento mensal
+
+1. Período, moeda, filtros, base de cálculo e situação dos dados.
+2. Números calculados: receitas, despesas, resultado, orçamento e compromissos.
+3. Variações relevantes e transações que as explicam.
+4. Faturas, parcelas, recorrências e riscos para o próximo período.
+5. Metas e patrimônio, quando disponíveis.
+6. Ações sugeridas com possibilidade de abrir o contexto correspondente.
+
+- Permitir execução sob demanda e agenda periódica configurável; gerar no servidor com a interface fechada.
+- A central interna recebe a disponibilidade do relatório. Envio por e-mail ou mensageria depende de canal que ainda será escolhido.
+- Permitir filtros salvos, detalhamento e exportação em PDF e dados tabulares.
+- Cada versão gerada preserva data, dados/filtros considerados e ressalvas. Regenerar após correções cria uma versão identificada e não altera silenciosamente o documento anterior.
+- A preparação do PDF de uma versão salva continua no worker após sair da página. O aviso na central abre a versão com a opção de baixar o PDF no idioma solicitado. Ao retornar à versão, a interface recupera o estado e oferece o download por sete dias após a geração. Depois desse prazo, o worker remove o PDF e a mesma versão pode ser exportada de novo. Veja o [fluxo de PDF](worker.md#pdf-e-arquivos).
+- PDFs e arquivos de relatório privados persistidos ficam no object storage, com acesso autorizado e criptografia conforme [segurança multi-tenant](seguranca-multitenant.md). Banco, evidências arquivadas e tarefas também precisam respeitar proteção e isolamento.
+- Conteúdo arquivado e links para registros atuais devem indicar quando os dados foram corrigidos depois do fechamento.
+- Gráficos e textos não podem esconder que o mês está em andamento ou que uma instituição está sem atualização.
 
 ## RF-30 — Integrações externas
 

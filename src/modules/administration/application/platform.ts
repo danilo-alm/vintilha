@@ -13,7 +13,6 @@ export type ServiceId =
   | "job-queue"
   | "open-finance"
   | "market-data"
-  | "ai"
   | "email";
 export type ServiceFailure = "timeout" | "unreachable" | "denied" | "failed";
 export interface ServiceCheck {

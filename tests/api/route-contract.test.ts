@@ -65,7 +65,6 @@ const bodyless = new Set([
   "DELETE /api/sharing/[id]",
   "DELETE /api/tokens/[id]",
   "POST /api/external/connections",
-  "POST /api/external/suggest-category",
   "POST /api/ledger/batch/[id]/undo",
   "POST /api/ledger/rules/[id]/apply",
 ]);

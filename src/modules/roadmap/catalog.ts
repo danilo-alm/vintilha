@@ -98,12 +98,6 @@ export const moduleCatalog = [
     note: "connectionsConnector",
   },
   {
-    key: "assistant",
-    requirements: ["RF-18", "RF-19", "RF-20", "RF-22"],
-    status: "connector",
-    note: "assistantConnector",
-  },
-  {
     key: "reports",
     requirements: ["RF-21"],
     status: "partial",

@@ -169,10 +169,12 @@ describe("authorized synthetic accounts", () => {
     expect(await accounts.list(a)).toEqual([]);
   });
 });
-it("keeps RF-01 through RF-30 in the catalog", () => {
+it("keeps RF-01 through RF-30 in the catalog, except what D-73 removed", () => {
   const catalog = new Set<string>(
     moduleCatalog.flatMap((module) => [...module.requirements]),
   );
   for (let n = 1; n <= 30; n++)
-    expect(catalog.has(`RF-${String(n).padStart(2, "0")}`)).toBe(true);
+    expect(catalog.has(`RF-${String(n).padStart(2, "0")}`)).toBe(
+      ![18, 19, 20, 22].includes(n),
+    );
 });

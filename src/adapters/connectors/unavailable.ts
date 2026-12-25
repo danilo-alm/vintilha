@@ -1,6 +1,5 @@
 import { ApplicationFailure } from "@/modules/access/application/access";
 import type {
-  AiConnector,
   ConnectorStatus,
   Connectors,
   EmailConnector,
@@ -42,18 +41,9 @@ const marketData: MarketDataConnector = {
   dailyHistory: unavailable,
   events: unavailable,
 };
-const ai: AiConnector = {
-  id: "ai",
-  status,
-  suggestCategories: unavailable,
-  answer: unavailable,
-  insights: unavailable,
-  usage: unavailable,
-};
 export const unavailableConnectors: Connectors = {
   openFinance,
   marketData,
-  ai,
 };
 
 /** Used when e-mail is off or misconfigured: it says so, and nothing can be sent through it. */

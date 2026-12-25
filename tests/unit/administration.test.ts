@@ -275,14 +275,14 @@ describe("administration console use cases", () => {
     const { service } = asAdministrator({
       probes: [
         { check: async () => check("database") },
-        { check: async () => check("ai") },
+        { check: async () => check("market-data") },
       ],
       facts: null,
       objects: null,
     });
     await expect(service.status("cookie")).resolves.toEqual({
       checkedAt: "2026-11-04T12:00:00.000Z",
-      services: [check("database"), check("ai")],
+      services: [check("database"), check("market-data")],
     });
   });
   it("tells the production blockers apart from what is really in place", async () => {

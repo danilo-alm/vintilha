@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import {
   AccountsIcon,
-  AssistantIcon,
   InvestmentsIcon,
   type IconComponent,
 } from "@/components/icons";
@@ -42,7 +41,6 @@ const serviceIcons: Record<ServiceId, IconComponent> = {
   "job-queue": ListChecks,
   "open-finance": AccountsIcon,
   "market-data": InvestmentsIcon,
-  ai: AssistantIcon,
   email: Mail,
 };
 

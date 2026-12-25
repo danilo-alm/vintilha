@@ -15,7 +15,6 @@ export const PlanningIcon = icon("planning");
 export const InvestmentsIcon = icon("investments");
 export const SharingIcon = icon("sharing");
 export const ReportsIcon = icon("reports");
-export const AssistantIcon = icon("assistant");
 export const OrganizationIcon = icon("organization");
 export const ImportsIcon = icon("imports");
 export const ConnectionsIcon = icon("connections");

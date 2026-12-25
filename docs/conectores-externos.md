@@ -4,10 +4,9 @@
 
 - **Mercado:** brapi está ativa para dados públicos, pelo cache compartilhado Redis/PostgreSQL. Cotações são consultadas sob demanda; o worker atualiza diariamente apenas o catálogo de tickers.
 - **Open Finance:** `OPEN_FINANCE_PROVIDER` escolhe Pluggy (bancos do dono), Polp/Celcoin v2 (clientes) ou nenhum. Os dois têm adaptador REST para prévia, confirmação e sincronização, testados contra respostas simuladas. Configuração inválida falha fechado; sem credenciais, fica não configurado. Ver [Open Finance](open-finance.md).
-- **IA:** OpenAI é o provedor escolhido, mas não há chamadas de produto nem adaptador ativo.
 - **E-mail:** o adaptador Brevo existe no worker; nenhum fluxo está autorizado a enviar e-mail.
 
-Dados financeiros pessoais permanecem sintéticos em desenvolvimento/homologação. A instalação do dono pode usar dados reais (D-69). Limites específicos estão nos guias de [mercado](dados-de-mercado.md), [Open Finance](open-finance.md), [IA](ia-insights-relatorios.md) e [e-mail](email-transacional.md).
+Dados financeiros pessoais permanecem sintéticos em desenvolvimento/homologação. A instalação do dono pode usar dados reais (D-69). Limites específicos estão nos guias de [mercado](dados-de-mercado.md), [Open Finance](open-finance.md) e [e-mail](email-transacional.md).
 
 ## Arquitetura
 
@@ -24,7 +23,7 @@ Dados financeiros pessoais permanecem sintéticos em desenvolvimento/homologaç�
 
 1. Colocar SDKs, URLs, tipos e respostas do fornecedor em `src/adapters/connectors/`.
 2. Ligar o adaptador somente na composição; domínio e casos de uso dependem da porta interna.
-3. Manter credenciais no processo servidor apropriado. Open Finance lê somente as credenciais do provedor e do modo selecionados no bootstrap; OpenAI não tem adaptador. Não aceitar seleção de fornecedor/ambiente pelo navegador.
+3. Manter credenciais no processo servidor apropriado. Open Finance lê somente as credenciais do provedor e do modo selecionados no bootstrap. Não aceitar seleção de fornecedor/ambiente pelo navegador.
 4. Validar condições vigentes do provedor e registrar fonte/data no guia do domínio.
 5. Testar falhas, timeout, resposta incompleta, repetição/idempotência, autorização e ausência de credencial sem chamar a internet.
 

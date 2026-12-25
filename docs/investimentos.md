@@ -84,7 +84,7 @@ Estas responsabilidades orientam a discussão; não prescrevem tabelas nem servi
 | Evento | Dividendo/JCP/rendimento, amortização, desdobramento, grupamento, bonificação, subscrição ou reorganização; datas, fonte, versão e revisão. Provento manual preserva modo de entrada, valor original, bruto/líquido, quantidade-base, escopo de contas, valor derivado e referência de direito. |
 | Conciliação | Associação com posição externa, evento, operação, lançamento de caixa e lote importado; evita aplicar a mesma informação duas vezes. |
 
-Separar **dados públicos de mercado** de **dados privados da carteira**. A consulta de preço precisa do identificador do ativo, não das quantidades, CPF, custo de aquisição ou saldo do usuário. Chamadas e chaves ficam no servidor. Provedores de posições recebem o contexto autorizado da conexão; OpenAI só recebe contexto necessário se IA estiver habilitada.
+Separar **dados públicos de mercado** de **dados privados da carteira**. A consulta de preço precisa do identificador do ativo, não das quantidades, CPF, custo de aquisição ou saldo do usuário. Chamadas e chaves ficam no servidor. Provedores de posições recebem o contexto autorizado da conexão.
 
 ## Regras para números confiáveis
 
