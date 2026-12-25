@@ -120,6 +120,7 @@ export function AssetDetailClient({
     quoteSourceLabel(source, market.source, {
       market: marketT("sourceMarket"),
       operation: marketT("sourceOperation"),
+      connection: marketT("sourceConnection"),
     });
   const visibleOperations = 8;
   const visibleQuotes = 5;

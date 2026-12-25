@@ -297,6 +297,35 @@ describe("review queue", () => {
       `uncategorized:${uncategorized.id}`,
     ]);
   });
+  it("does not turn an import into one question per line", async () => {
+    const { review, session, ledger, account } = await setup();
+    await ledger.importConnected(session, [
+      {
+        requestId: randomUUID(),
+        externalId: "synthetic-line",
+        connectionId: "synthetic",
+        resourceId: "accounts:synthetic",
+        institutionId: "synthetic",
+        consultedAt: "2026-11-01T12:00:00.000Z",
+        details: {
+          kind: "expense",
+          amount: "10.00",
+          currency: "BRL",
+          accountId: account.id,
+          destinationAccountId: null,
+          date: "2026-11-01",
+          destinationDate: null,
+          description: "Pix sintético",
+          payee: "",
+          notes: "",
+          categoryId: null,
+          tagIds: [],
+          status: "posted",
+        },
+      },
+    ]);
+    expect(await review.items(session)).toEqual([]);
+  });
   it("does not expose fields beyond what the decision needs", async () => {
     const { review, session, entry } = await setup();
     await entry({ notes: "anotação privada" });

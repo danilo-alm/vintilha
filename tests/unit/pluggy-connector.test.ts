@@ -170,54 +170,139 @@ describe("Pluggy personal connector", () => {
       review: false,
     });
     expect(data[1]).toMatchObject({
-      amount: "10.1",
+      amount: "10.10",
       credit: true,
       date: "2026-11-01",
       status: "pending",
     });
   });
   it.each([
-    '"categoryId":"04000000"',
-    '"categoryId":"05100000"',
-    '"operationType":"PAGAMENTO_FATURA"',
-    '"operationType":"RESGATE_APLIC_FINANCEIRA"',
-    '"paymentData":{"payer":{"documentNumber":{"value":"111.222.333-44"}},"receiver":{"documentNumber":{"value":"11122233344"}}}',
-  ])("leaves money that only changed place for review: %s", async (fields) => {
+    ['"categoryId":"04000000"', "own-transfer"],
+    ['"categoryId":"05100000"', "invoice-payment"],
+    ['"operationType":"PAGAMENTO_FATURA"', "invoice-payment"],
+    // Banks also send the invoice as a plain transfer.
+    [
+      '"categoryId":"05000000","operationType":"OUTROS","description":"Pagamento de fatura"',
+      "invoice-payment",
+    ],
+    ['"categoryId":"03000000","operationType":"OUTROS"', "investment"],
+    [
+      '"categoryId":"08000000","operationType":"RESGATE_APLIC_FINANCEIRA"',
+      "investment",
+    ],
+    // A broker elsewhere is not the investment account of this bank.
+    ['"categoryId":"03000000","operationType":"PIX"', "own-transfer"],
+    [
+      '"paymentData":{"payer":{"documentNumber":{"value":"111.222.333-44"}},"receiver":{"documentNumber":{"value":"11122233344"}}}',
+      "own-transfer",
+    ],
+    ['"categoryId":"05000000","operationType":"PIX"', undefined],
+  ])("names money that only changes place: %s", async (fields, role) => {
     replies[transactions] = [
       list(row(`"amount":-50,"type":"DEBIT",${fields}`)),
     ];
     const { data } = await create().transactions(
       resource(`accounts:${account}`),
     );
-    expect(data[0]!.review).toBe(true);
+    expect(data[0]).toMatchObject({ review: false, category: null });
+    expect(data[0]!.role).toBe(role);
     expect(JSON.stringify(data)).not.toContain("111");
+  });
+  it("treats dividends as income and suggests a subject only where one is clear", async () => {
+    const of = (id: string, category: string, type: string, extra = "") =>
+      row(
+        `"id":"${id}","amount":${type === "DEBIT" ? -5 : 5},"type":"${type}","categoryId":"${category}"${extra}`,
+      );
+    replies[transactions] = [
+      list(
+        of("market", "10000000", "DEBIT"),
+        of("light", "17020002", "DEBIT"),
+        of("rent", "17010000", "DEBIT"),
+        of("salary", "01010000", "CREDIT"),
+        of("dividend", "03060000", "CREDIT"),
+        of(
+          "proceeds",
+          "05090000",
+          "CREDIT",
+          ',"operationType":"RESGATE_APLIC_FINANCEIRA","description":"Valor recebido de Investimentos"',
+        ),
+        of("insurance", "200100000", "DEBIT"),
+      ),
+    ];
+    const { data } = await create().transactions(
+      resource(`accounts:${account}`),
+    );
+    expect(data.map((t) => [t.externalId, t.role, t.category])).toEqual([
+      ["market", undefined, "groceries"],
+      ["light", undefined, "utilities"],
+      ["rent", undefined, "home"],
+      ["salary", undefined, "work"],
+      ["dividend", undefined, "extras"],
+      ["proceeds", undefined, "extras"],
+      ["insurance", undefined, null],
+    ]);
+  });
+  it("reads the invoices of a card and tells which one each charge belongs to", async () => {
+    replies[`/accounts?itemId=${item}&type=CREDIT&page=1`] = [
+      `{"results":[{"id":"${account}","itemId":"${item}","type":"CREDIT","name":"Cartão","balance":300,"currencyCode":"BRL","creditData":{"creditLimit":5000}}],"totalPages":1}`,
+    ];
+    replies[`/bills?accountId=${account}`] = [
+      '{"results":[{"id":"old","dueDate":"2026-10-08T00:00:00.000Z","billClosingDate":"2026-10-02T00:00:00.000Z","totalAmount":80},{"id":"last","dueDate":"2026-11-09T00:00:00.000Z","billClosingDate":"2026-11-01T00:00:00.000Z","totalAmount":120.505}]}',
+    ];
+    const connector = create();
+    const [card] = (await connector.resources(item, "cards")).data;
+    expect(card).toMatchObject({
+      creditLimit: "5000",
+      terms: { closingDay: 1, dueDay: 9 },
+      bills: [
+        { dueMonth: "2026-11", closing: "2026-11-01", total: "120.505" },
+        { dueMonth: "2026-10", closing: "2026-10-02", total: "80" },
+      ],
+    });
+    replies[transactions] = [
+      list(
+        row(
+          '"amount":10,"type":"DEBIT","creditCardMetadata":{"billId":"last"}',
+        ),
+        row(
+          '"id":"open","amount":10,"type":"DEBIT","status":"PENDING","creditCardMetadata":{"billForecastDate":"2026-12"}',
+        ),
+      ),
+    ];
+    const { data } = await connector.transactions(card!);
+    expect(data.map((t) => [t.status, t.dueMonth, t.review])).toEqual([
+      ["posted", "2026-11", false],
+      ["pending", "2026-12", false],
+    ]);
   });
   it("takes a card's direction from the sign and never turns a bill payment into a refund", async () => {
     replies[transactions] = [
       list(
         row('"amount":159.2,"type":"CREDIT"'),
-        row('"id":"payment","amount":-500,"type":"DEBIT"'),
+        row(
+          '"id":"payment","amount":-500,"type":"DEBIT","operationType":"PAGAMENTO_FATURA"',
+        ),
         row(
           '"id":"refund","amount":-20,"type":"CREDIT","operationType":"ESTORNO"',
         ),
         row(
-          '"id":"abroad","amount":10,"amountInAccountCurrency":54.32,"currencyCode":"USD","type":"DEBIT"',
+          '"id":"abroad","amount":10,"amountInAccountCurrency":54.3187,"currencyCode":"USD","type":"DEBIT"',
         ),
       ),
     ];
     const { data } = await create().transactions(resource(`cards:${account}`));
     expect(
-      data.map(({ amount, credit, review, currency }) => [
+      data.map(({ amount, credit, role, currency }) => [
         amount,
         credit,
-        review,
+        role,
         currency,
       ]),
     ).toEqual([
-      ["159.2", false, false, "BRL"],
-      ["500", true, true, "BRL"],
-      ["20", true, false, "BRL"],
-      ["54.32", false, false, "BRL"],
+      ["159.20", false, undefined, "BRL"],
+      ["500.00", true, "invoice-payment", "BRL"],
+      ["20.00", true, undefined, "BRL"],
+      ["54.32", false, undefined, "BRL"],
     ]);
     expect(data[0]).toMatchObject({ cycle: null, cycleFromDate: true });
   });

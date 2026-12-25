@@ -554,6 +554,29 @@ describe("duplicates and merchants", () => {
       ])[0]!.hypothesis,
     ).toBe("ingestion");
   });
+  it("never pairs lines that only share the value, an empty payee or a person paid twice", () => {
+    const transfer = (id: string, date: string, extra = {}) => ({
+      ...entry(id, date, "import", id),
+      kind: "expense" as const,
+      payee: "",
+      description: `Pix para ${id}`,
+      ...extra,
+    });
+    expect(
+      duplicateCandidates([
+        transfer("Ana Souza", "2026-10-01"),
+        transfer("Bruno Lima", "2026-10-02"),
+        transfer("Carla Dias", "2026-10-02"),
+      ]),
+    ).toEqual([]);
+    const same = { description: "Pix para Ana Souza" };
+    expect(
+      duplicateCandidates([
+        transfer("1", "2026-10-01", same),
+        transfer("2", "2026-10-02", same),
+      ]),
+    ).toEqual([]);
+  });
   it("ignores other values and distant dates", () => {
     expect(
       duplicateCandidates([

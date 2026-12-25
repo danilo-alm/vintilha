@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { SyntheticWorkspace } from "@/adapters/synthetic/workspace";
+import { Balances } from "@/modules/balances/application/balances";
+import {
+  toBalanceReference,
+  type BalancesState,
+} from "@/modules/balances/domain/balance";
 import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
 import { Cards, type CardsState } from "@/modules/cards/application/cards";
@@ -11,6 +16,7 @@ import {
   type FinanceRepository,
   type FinanceResource,
   type FinanceState,
+  type FinanceTransaction,
   type OpenFinanceConnector,
 } from "@/modules/open-finance/ports";
 import { openFinanceConfiguration } from "@/bootstrap/open-finance-config";
@@ -60,11 +66,22 @@ async function setup() {
     id: randomUUID,
     now: () => now,
   });
-  const cardState = new MemoryState<CardsState>({
-    cards: [],
-    charges: [],
-    obligations: [],
-  });
+  const cardState = new MemoryState<CardsState>(
+    { cards: [], charges: [], obligations: [] },
+    ["charges"],
+  );
+  const balanceState = new MemoryState<BalancesState>({ references: [] });
+  const balances = new Balances(
+    workspace,
+    {
+      list: async () =>
+        (await balanceState.read()).references.map(toBalanceReference),
+      change: (context, change) => balanceState.change(context, change),
+    },
+    workspace,
+    workspace,
+    () => now,
+  );
   const cards = new Cards(
     workspace,
     memoryRepository(cardState, workspace),
@@ -144,12 +161,13 @@ async function setup() {
     assets: vi.fn(async () => []),
     createAsset: vi.fn(async () => ({ id: randomUUID() })),
     importConnectedPosition: vi.fn(async () => "created"),
+    importConnectedQuote: vi.fn(async () => "created"),
   } as unknown as Investments;
   const service = new OpenFinance(
     workspace,
     repository,
     connector,
-    { accounts, ledger, cards, investments },
+    { accounts, ledger, cards, investments, balances },
     { id: randomUUID, now: () => now, referenceId: financeReferenceId },
   );
   const create = () =>
@@ -183,6 +201,7 @@ async function setup() {
     cards,
     connector,
     investments,
+    balances,
     states,
     workspace,
     repository,
@@ -632,6 +651,38 @@ describe("consent, preview and application import", () => {
     expect((await s.ledger.query(s.session, {})).entries).toEqual(before);
     expect(await s.accounts.list(s.session)).toHaveLength(1);
   });
+  it("asks only about records the person keeps by hand, and never twice about the same one", async () => {
+    const s = await setup();
+    const mine = await s.accounts.create(s.session, {
+      nickname: "Minha conta",
+      institutionId: null,
+      type: "checking",
+      currency: "BRL",
+      favorite: false,
+    });
+    const { id } = await s.create();
+    const first = await s.service.preview(s.session, id);
+    expect(first.resources[0]).toMatchObject({
+      localId: null,
+      candidates: [{ id: mine.id, nickname: "Minha conta" }],
+    });
+    await s.service.confirm(s.session, id, {
+      revision: first.revision,
+      selections: [
+        {
+          externalId: first.resources[0]!.externalId,
+          localId: mine.id,
+          create: false,
+        },
+      ],
+    });
+    await s.service.revoke(s.session, id);
+    s.setStatus("authorised");
+    await s.create();
+    expect((await s.service.preview(s.session, id)).resources[0]).toMatchObject(
+      { localId: mine.id, candidates: [] },
+    );
+  });
   it("keeps connections of another provider out of reach until it is chosen again", async () => {
     const s = await setup(),
       { id } = await s.confirm();
@@ -659,6 +710,7 @@ describe("consent, preview and application import", () => {
         ledger: s.ledger,
         cards: s.cards,
         investments: s.investments,
+        balances: s.balances,
       },
       { id: randomUUID, now: () => now, referenceId: financeReferenceId },
       async (context) => context.actorId === owner.actorId,
@@ -808,5 +860,315 @@ describe("consent, preview and application import", () => {
     });
     const preview = await s.service.preview(s.session, id);
     expect(preview.issues[0]).toMatchObject({ reason: "manual-conflict" });
+  });
+});
+
+describe("a whole bank, as it arrives", () => {
+  const movement = (
+    externalId: string,
+    date: string,
+    amount: string,
+    extra: Partial<FinanceTransaction> = {},
+  ): FinanceTransaction => ({
+    ...resource().transactions[0]!,
+    externalId,
+    date,
+    amount,
+    description: `Movimento ${externalId}`,
+    ...extra,
+  });
+  const position = (id: string, extra: Partial<FinanceResource> = {}) => ({
+    ...resource(),
+    externalId: `investments:${id}`,
+    kind: "investment" as const,
+    name: id,
+    ticker: id,
+    balance: "300.00",
+    balanceAt: "2026-11-06",
+    quantity: "8",
+    transactions: [],
+    ...extra,
+  });
+  const bank = (): FinanceResource[] => [
+    {
+      ...resource(),
+      balance: "500.00",
+      transactions: [
+        movement("salary", "2026-10-05", "3000.00", {
+          credit: true,
+          category: "work",
+        }),
+        movement("market", "2026-10-06", "120.00", { category: "groceries" }),
+        movement("coffee-1", "2026-10-07", "9.00", { description: "Café" }),
+        movement("coffee-2", "2026-10-07", "9.00", { description: "Café" }),
+        movement("paid", "2026-10-07", "800.00", {
+          role: "invoice-payment",
+          description: "Pagamento de fatura",
+        }),
+        movement("applied", "2026-10-08", "1000.00", { role: "investment" }),
+        movement("redeemed", "2026-10-20", "200.00", {
+          role: "investment",
+          credit: true,
+        }),
+        movement("other-bank", "2026-10-21", "50.00", { role: "own-transfer" }),
+      ],
+    },
+    {
+      ...resource(),
+      externalId: "cards:synthetic-card",
+      kind: "card",
+      name: "Cartão",
+      balance: "390.00",
+      creditLimit: "5000",
+      terms: { closingDay: 1, dueDay: 8 },
+      bills: [
+        { dueMonth: "2026-10", closing: "2026-10-01", total: "800.0044" },
+        { dueMonth: "2026-11", closing: "2026-11-01", total: "300.00" },
+      ],
+      transactions: [
+        movement("c1", "2026-09-10", "800.00", { dueMonth: "2026-10" }),
+        movement("c2", "2026-10-10", "300.00", { dueMonth: "2026-11" }),
+        movement("card-paid-1", "2026-10-07", "800.00", {
+          credit: true,
+          role: "invoice-payment",
+          dueMonth: "2026-11",
+        }),
+        // Paid from a bank that is not connected.
+        movement("card-paid-2", "2026-11-05", "300.00", {
+          credit: true,
+          role: "invoice-payment",
+          dueMonth: "2026-12",
+        }),
+        movement("c3", "2026-11-03", "90.00", {
+          status: "pending",
+          dueMonth: "2026-12",
+        }),
+        movement("c4", "2026-12-03", "40.00", {
+          status: "pending",
+          dueMonth: "2027-01",
+          installments: 3,
+          installmentNumber: 2,
+        }),
+      ],
+    },
+    position("ABCD3"),
+    position("EFGH4"),
+    position("SOLD3", { closed: true, quantity: "0", balance: "0" }),
+  ];
+  async function imported() {
+    const s = await setup();
+    s.setResources(bank());
+    vi.mocked(s.connector.resources).mockImplementation(
+      async (_id, product) => ({
+        data: bank()
+          .filter((r) => `${r.kind}s` === product)
+          .map((r) => ({ ...r, transactions: [] })),
+        nextCursor: null,
+      }),
+    );
+    const { id } = await s.service.create(s.session, {
+      institutionId: "synthetic-bank",
+      products: ["accounts", "cards", "investments"],
+      cpf: "12345678900",
+      acceptedTerms: true,
+    });
+    const preview = await s.service.preview(s.session, id);
+    const result = await s.service.confirm(s.session, id, {
+      revision: preview.revision,
+      selections: preview.resources.map((r) => ({
+        externalId: r.externalId,
+        localId: null,
+        create: true,
+      })),
+    });
+    const entries = async () =>
+      new Map(
+        (await s.ledger.query(s.session, {})).entries.map((e) => [
+          e.origin.externalId!.split(":").at(-1)!,
+          e,
+        ]),
+      );
+    return { ...s, id, preview, result, entries };
+  }
+  it("offers the open positions as one choice and keeps them in one account", async () => {
+    const s = await imported();
+    expect(s.preview.resources.map((r) => [r.externalId, r.count])).toEqual([
+      ["accounts:synthetic-account", 1],
+      ["cards:synthetic-card", 1],
+      ["investments", 2],
+    ]);
+    expect(s.preview.resources[2]!.balance).toBe("600.00");
+    expect(
+      (await s.accounts.list(s.session)).map((a) => [a.nickname, a.type]),
+    ).toEqual([
+      ["Banco Sintético · Conta Sintética", "checking"],
+      ["Banco Sintético · Investimentos", "investment"],
+    ]);
+    expect(s.investments.importConnectedPosition).toHaveBeenCalledTimes(2);
+    expect(s.investments.importConnectedQuote).toHaveBeenCalledWith(
+      s.session,
+      expect.objectContaining({ date: "2026-11-06", price: "37.5" }),
+    );
+  });
+  it("owes only the open invoice: paid ones are settled whichever bank paid them", async () => {
+    const s = await imported();
+    const card = (await s.cards.list(s.session))[0]!;
+    expect(card.creditLimit).toBe("5000.00");
+    const { invoices } = await s.cards.invoices(s.session, card.id);
+    expect(
+      invoices.map((i) => [i.cycle, i.status, i.total, i.outstanding]),
+    ).toEqual([
+      ["2027-01", "future", "40.00", "40.00"],
+      ["2026-12", "open", "90.00", "90.00"],
+      ["2026-11", "paid", "300.00", "0.00"],
+      ["2026-10", "paid", "800.00", "0.00"],
+    ]);
+  });
+  it("records each movement for what it is, already sorted, and matches the bank balance", async () => {
+    const s = await imported();
+    const entries = await s.entries();
+    const labels = await s.ledger.labels(s.session);
+    const category = (key: string) =>
+      labels.find((l) => l.id === entries.get(key)!.categoryId)?.name ?? null;
+    expect(category("salary")).toBe("Salário");
+    expect(category("market")).toBe("Mercado");
+    expect(category("coffee-1")).toBeNull();
+    expect(entries.has("coffee-2")).toBe(true);
+    expect(entries.get("paid")).toMatchObject({
+      cardPayment: { cycle: "2026-10" },
+    });
+    const [checking, invested] = await s.accounts.list(s.session);
+    expect(entries.get("applied")).toMatchObject({
+      kind: "transfer",
+      accountId: checking!.id,
+      destinationAccountId: invested!.id,
+    });
+    expect(entries.get("redeemed")).toMatchObject({
+      kind: "transfer",
+      accountId: invested!.id,
+      destinationAccountId: checking!.id,
+    });
+    expect(entries.get("other-bank")).toMatchObject({
+      kind: "adjustment",
+      direction: "out",
+    });
+    const summary = await s.balances.summary(s.session, checking!.id);
+    expect(summary).toMatchObject({
+      balance: "500.00",
+      movementsBeforeReference: 0,
+      reference: { date: "2026-10-05", amount: "-712.00" },
+    });
+    expect(s.result).toMatchObject({ review: 0, failed: 0, partial: false });
+  });
+  it("changes nothing when the same data comes again", async () => {
+    const s = await imported();
+    const before = [...(await s.entries()).values()];
+    const cardId = (await s.cards.list(s.session))[0]!.id;
+    const invoices = await s.cards.invoices(s.session, cardId);
+    vi.mocked(s.investments.importConnectedPosition).mockResolvedValue(
+      "duplicates",
+    );
+    expect(await s.service.sync(s.session, s.id)).toMatchObject({
+      created: 0,
+      updated: 0,
+      review: 0,
+      failed: 0,
+    });
+    expect([...(await s.entries()).values()]).toEqual(before);
+    expect(await s.cards.invoices(s.session, cardId)).toEqual(invoices);
+  });
+  it("joins the two ends of a transfer between connected banks", async () => {
+    const s = await imported();
+    const other = await s.accounts.create(s.session, {
+      nickname: "Outro banco",
+      institutionId: null,
+      type: "checking",
+      currency: "BRL",
+      favorite: false,
+    });
+    const line = {
+      requestId: randomUUID(),
+      externalId: "second:accounts:x:arrived",
+      connectionId: "second",
+      resourceId: "accounts:x",
+      institutionId: "second",
+      consultedAt: now,
+      details: {
+        kind: "adjustment" as const,
+        direction: "in" as const,
+        amount: "50.00",
+        currency: "BRL" as const,
+        accountId: other.id,
+        destinationAccountId: null,
+        date: "2026-10-22",
+        destinationDate: null,
+        description: "Pix recebido",
+        payee: "",
+        notes: "",
+        categoryId: null,
+        tagIds: [],
+        status: "posted" as const,
+      },
+    };
+    expect(await s.ledger.importConnected(s.session, [line])).toEqual([
+      "created",
+    ]);
+    expect((await s.entries()).get("other-bank")).toMatchObject({
+      kind: "transfer",
+      destinationAccountId: other.id,
+      destinationDate: "2026-10-22",
+    });
+    expect(await s.ledger.importConnected(s.session, [line])).toEqual([
+      "duplicates",
+    ]);
+    expect(await s.service.sync(s.session, s.id)).toMatchObject({ review: 0 });
+  });
+  it("uses the person's own rules and categories before the bank's subject", async () => {
+    const s = await setup();
+    const label = await s.ledger.saveLabel(s.session, {
+      name: "Mercado",
+      type: "category",
+      parentId: null,
+    });
+    const own = await s.ledger.saveLabel(s.session, {
+      name: "Feira",
+      type: "category",
+      parentId: null,
+    });
+    // Someone who already has categories does not receive the ready-made ones.
+    expect(await s.ledger.categoriesForImport(s.session)).toEqual({
+      groceries: label.id,
+    });
+    expect(await s.ledger.labels(s.session)).toHaveLength(2);
+    await s.ledger.saveRule(s.session, {
+      name: "Feira",
+      matchField: "description",
+      matchType: "contains",
+      matchValue: "sintética",
+      accountId: null,
+      setCategoryId: own.id,
+      addTagIds: [],
+      renameTo: null,
+      active: true,
+      priority: 1,
+    });
+    const line = resource();
+    line.transactions[0]!.category = "groceries";
+    s.setResources([line]);
+    await s.confirm();
+    expect((await s.ledger.query(s.session, {})).entries[0]!.categoryId).toBe(
+      own.id,
+    );
+  });
+  it("encrypts limits and invoice totals like every other value", async () => {
+    const s = await imported();
+    const connection = [...s.states.values()][0]!.connections[0]!;
+    const stored = splitFinanceConnection(connection);
+    const { values, ...metadata } = stored;
+    expect(JSON.stringify(metadata)).not.toMatch(/800\.0044|"5000"/u);
+    expect(Object.values(values)).toEqual(
+      expect.arrayContaining(["800.0044", "5000"]),
+    );
+    expect(joinFinanceConnection(stored)).toEqual(connection);
   });
 });

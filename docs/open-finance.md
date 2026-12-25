@@ -1,6 +1,6 @@
 # Open Finance
 
-Regras e contrato de RF-16 e RF-17, com dois conectores: Pluggy, para os bancos do próprio dono, e Polp (API v2, baseada em Celcoin), para clientes. Consentimento, prévia, associação, confirmação e sincronização são os mesmos casos de uso nos dois. Nenhum foi exercitado com conta real.
+Regras e contrato de RF-16 e RF-17, com dois conectores: Pluggy, para os bancos do próprio dono, e Polp (API v2, baseada em Celcoin), para clientes. Consentimento, prévia, associação, confirmação e sincronização são os mesmos casos de uso nos dois. O Pluggy já foi usado com as contas do dono; a Polp, só no sandbox.
 
 A integração usa a porta interna `OpenFinanceConnector` de `src/modules/open-finance/ports.ts`; chamadas Polp ficam no adaptador. Domínio, web e worker não acessam API externa diretamente. Cada vínculo, importação e tarefa preserva contexto de tenant e proteção dos dados. A seleção `sandbox`/`production` ocorre no bootstrap por configuração fechada do servidor, com credenciais distintas e sem opção controlável pelo cliente ou fallback silencioso. Testes automatizados usam servidor falso em loopback, não a internet. Ver [arquitetura](arquitetura-tecnica.md) e [segurança](seguranca-multitenant.md).
 
@@ -21,10 +21,11 @@ Cada vínculo guarda o provedor que o criou. Trocar ou desligar preserva o hist�
 - O dono conecta os bancos em [passport.pluggy.ai](https://passport.pluggy.ai), cria o acesso à API e copia o Client ID, o Client Secret (mostrado uma vez) e o `itemId` de cada banco para o arquivo de configuração. O acesso pessoal não lista itens, por isso eles são informados à mão.
 - As credenciais são de uma pessoa e o serviço tem várias contas. Só a conta de `PLUGGY_OWNER_EMAIL` vê, vincula e sincroniza esses bancos; para as outras, Open Finance aparece desligado. O worker continua somente o que essa conta já vinculou.
 - Não há CPF nem tela de banco no Vintilha. Desconectar só interrompe a leitura: a autorização termina no Pluggy.
-- Números são lidos do texto do JSON, sem ponto flutuante, com até 8 casas.
-- Compra de cartão entra na fatura pela data e pelo dia de fechamento do cartão, porque o provedor não garante a fatura. Parcela sem data própria, crédito que não seja estorno, pagamento de fatura, aplicação, resgate e transferência entre contas da mesma pessoa vão para revisão.
-- O Pluggy pode trocar o ID de uma transação de cartão no fechamento da fatura; a repetição com mesma data, valor e descrição vai para revisão, sem duplicar.
-- Endpoints usados: `/auth`, `/items/{id}`, `/accounts`, `/v2/transactions`, `/v2/investments` e `/v2/investments/{id}/transactions`. O guia pessoal só confirma `/accounts`; se `/items/{id}` for negado (403), poder ler as contas vale como autorizado.
+- Números são lidos do texto do JSON, sem ponto flutuante, com até 8 casas. O valor de cada movimento é arredondado para centavos.
+- A fatura de cada compra vem do banco (`/bills` e mês previsto da fatura aberta); sem essa informação, vale a data e o dia de fechamento. Fechamento, vencimento e limite do cartão também vêm do banco, e a pessoa pode corrigir no cartão.
+- O adaptador diz o que cada movimento é: pagamento de fatura, transferência própria, investimento ou gasto e receita comuns. Provento e juro de investimento são receita.
+- O Pluggy pode trocar o ID de uma transação de cartão no fechamento da fatura. A compra ainda em aberto é reconhecida por data, valor e descrição e só troca de ID.
+- Endpoints usados: `/auth`, `/items/{id}`, `/accounts`, `/bills`, `/v2/transactions`, `/v2/investments` e `/v2/investments/{id}/transactions`. O guia pessoal só confirma `/accounts`; se `/items/{id}` for negado (403), poder ler as contas vale como autorizado.
 - O Client Secret vence 180 dias depois de gerado. ([guia do Passport](https://passport.pluggy.ai/en/api-guide), [referência](https://docs.pluggy.ai), consultados em 24/12/2026.)
 
 ### Polp em produção
@@ -49,8 +50,8 @@ As fontes comerciais publicam plano Starter de R$ 159/mês mais consentimentos a
 2. No desenvolvimento, criar consentimentos de teste pela rota sandbox com dados fictícios; não pedir conta bancária real para validar a integração.
 3. Em uma futura ativação real, orientar conexão pelo fluxo regulado hospedado pelo provedor/banco. Exibir e versionar os termos, finalidades, produtos e informações do consentimento conforme os requisitos atuais de Polp/Celcoin.
 4. Permitir registrar credenciais no ambiente seguro do servidor; apresentar somente situação e identificação mascarada na interface.
-5. Exibir as contas e cartões efetivamente disponíveis e permitir escolher quais acompanhar.
-6. Vincular conta local existente ou criar uma nova, com instituição, moeda, apelido, período disponível e saldo inicial revisados.
+5. Trazer de uma vez tudo o que a instituição informar, sem escolha item por item (D-74).
+6. Vincular à conta local quando a pessoa disser que já a tem; sem resposta, criar uma nova.
 7. Mostrar resultado da primeira importação e encaminhar inconsistências à fila de revisão.
 
 Contas manuais não devem ser limitadas pelo número de consentimentos externos.
@@ -113,9 +114,9 @@ A integração é somente de leitura. Iniciação de pagamentos, Pix e movimenta
 
 1. `GET /api/open-finance` retorna instituições pessoais, produtos solicitáveis, vínculos locais e destinos autorizados. As categorias da API não provam cobertura da instituição; a prévia mostra o que foi efetivamente retornado.
 2. `POST /api/open-finance` exige aceite explícito, instituição, produtos e CPF efêmero (só na Polp; no Pluggy ele é recusado). O registro local guarda referência opaca própria, modo, produtos, versão dos termos e instante do aceite; não guarda CPF ou URL/token bancário. Há um vínculo por instituição: um consentimento ativo só é reutilizado se o conjunto de produtos for igual, e um pendente, vencido ou revogado é renovado no mesmo registro, com nova prévia, sem duplicar o que já foi importado.
-3. `POST /api/open-finance/{id}/refresh` consulta estado. `preview` reúne páginas de recursos e movimentos, guarda checkpoint por página, separa dados financeiros cifrados e devolve somente resumo autorizado. Não cria contas, cartões, lançamentos ou posições. Cancelar a prévia mantém o consentimento por escolha explícita; revogação é uma ação separada.
-4. `confirm` recebe revisão válida da prévia (30 minutos), recursos selecionados e associações. Destinos de outro tenant, arquivados, moedas incompatíveis e contas comuns para investimentos são recusados antes da primeira gravação financeira. Para cartão novo, fechamento e vencimento são informados pela pessoa; não vêm de inferência.
-5. Após a confirmação, os casos de uso internos criam/associam contas e cartões, importam lançamentos/charges e declaram posições datadas. Movimentações de investimentos com tipo, quantidade, preço e custos conhecidos usam `Investments.importConnectedOperation`; lacunas ficam para revisão, sem inventar custos zero, compras ou rendimentos. As operações e declarações compartilham as regras existentes de posição, sem dupla contagem. Cotações pessoais não são criadas automaticamente.
+3. `POST /api/open-finance/{id}/refresh` consulta estado. `preview` reúne páginas de recursos e movimentos, guarda checkpoint por página, separa dados financeiros cifrados e devolve somente resumo autorizado, sem criar nada. Para cada recurso, informa o registro local a que ele já esteve ligado ou os registros feitos à mão que podem ser o mesmo.
+4. `confirm` recebe a revisão da prévia (30 minutos) e o destino de cada recurso. **Adicionar o banco já é a decisão de importar (D-74):** a tela pede a prévia e confirma tudo em seguida, em reais, sem lista para escolher. Ela só para em duas perguntas: se uma conta ou cartão feito à mão e ainda sem vínculo é o mesmo do banco, e quais são o fechamento e o vencimento de um cartão quando o provedor não informa. Destinos de outro tenant, arquivados, moedas incompatíveis e contas comuns para investimentos são recusados antes da primeira gravação financeira. Conta ou cartão que o banco passe a informar depois da primeira importação ainda não entra sozinho; investimento novo entra.
+5. Após a confirmação, os casos de uso internos criam/associam contas e cartões, importam lançamentos/charges e declaram posições datadas. Movimentações de investimentos com tipo, quantidade, preço e custos conhecidos usam `Investments.importConnectedOperation`; lacunas ficam para revisão, sem inventar custos zero, compras ou rendimentos. As operações e declarações compartilham as regras existentes de posição, sem dupla contagem. A cotação de um investimento é o saldo do banco dividido pela quantidade, na data do saldo, com a origem "instituição conectada".
 6. O resultado informa criados, associados, atualizados, duplicados, revisão e falhas/parcial. As correções manuais e os tombstones locais prevalecem. Identidade financeira local não é substituída pelo ID externo.
 7. `sync` e o worker usam os mesmos casos de aplicação. O worker consulta o espelho no máximo a cada três horas por vínculo confirmado (backoff maior quando informado pelo provedor); não força coleta no banco. Persistem última consulta, referência do saldo, atualização do recurso e até 100 resultados operacionais por vínculo. Resposta vazia/incompleta jamais remove registros ou transforma ausência em saldo zero.
 8. `revoke` marca pendência antes da chamada e só conclui após validar a resposta de confirmação do DELETE documentada pelo provedor. O histórico local permanece. Exclusão do tenant copia, só para consentimentos da Polp, ID do consentimento/modo para `vintilha_jobs.finance_revocations`; o worker tenta revogar sem ler dados financeiros e mantém retry horário sanitizado até confirmar. A fila sobrevive ao tenant; confirmações são removidas após sete dias.
@@ -128,13 +129,25 @@ Criação grava a intenção antes do POST externo. Se houver resposta perdida, 
 
 A tabela operacional de revogação guarda somente `id`, `external_id`, `mode`, `attempts`, `next_attempt_at`, `confirmed_at`; não tem relação com tenant vivo, dados pessoais ou financeiros. Um trigger de cascata a alimenta sem expor o conteúdo financeiro ao administrador. Não declarar revogação concluída enquanto `confirmed_at` estiver ausente.
 
+### Como a importação é organizada
+
+Escolhas provisórias, feitas depois da primeira importação real, em 24/12/2026:
+
+- **Investimentos:** as posições abertas entram em uma conta só, "`<instituição>` · Investimentos". Posição nova entra sozinha nessa conta; posição zerada não é importada.
+- **Aplicação e resgate** viram transferência entre a conta do banco e a de investimentos. Transferência própria sem par vira ajuste, que não conta como gasto nem receita; quando a outra ponta aparece em outro banco conectado, as duas viram uma transferência.
+- **Pagamento de fatura:** a saída da conta quita a fatura, inclusive quando é um Pix feito de outro banco conectado, com mesmo valor e data e um único candidato. Se o pagamento só aparece no extrato do cartão, ele quita a fatura sem criar lançamento.
+- **Fatura paga:** vale o total oficial do banco. Uma fatura coberta pelos pagamentos não deve nada, mesmo que a soma das compras listadas difira.
+- **Compra em aberto** acompanha o banco até a fatura fechar: muda de ID ou de fatura e sai se o banco a cancelar em uma resposta completa. Compra de fatura fechada nunca sai por ausência.
+- **Categoria:** a regra da pessoa vem primeiro, depois a sugestão do banco, só quando o assunto é claro. Quem não tem categorias recebe as iniciais. Movimento importado sem categoria não entra na fila de revisão.
+- **Cobrado duas vezes:** só é perguntado com a mesma descrição ou o mesmo favorecido preenchido. Entre linhas com IDs próprios do banco, só para gastos do mesmo dia.
+
 ### Cobertura conservadora e pendências de produção
 
 - Integração pessoal BRL. Instituições exclusivamente empresariais ficam fora do seletor; não coletar CNPJ do titular por inferência.
-- Saldo externo é observado na prévia, sem assumir um saldo inicial anterior ao histórico. O saldo local não é zerado nem sobrescrito pelo espelho.
+- O primeiro saldo de uma conta sem saldo inicial é o do banco menos os movimentos importados, na data do movimento mais antigo. Um saldo já registrado nunca é trocado, nem zerado, pela sincronização.
 - Pendências de conta com identidade estável são atualizadas para efetivadas pelo caso de uso. A API v2 documenta ID estável do cartão; transações de cartão com sentinela de lançamento futuro aguardam efetivação e permanecem para revisão, sem projetar parcelas inexistentes. Mudanças de valor/ciclo e candidatos a duplicata exigem revisão.
 - Posições ausentes permanecem `null`. Eventos como come-cotas, custódia, proventos, impostos ou operações sem custos completos ficam para revisão; não são convertidos em compras/vendas silenciosamente. A cobertura das cinco famílias de investimentos é consultada apenas quando o produto foi consentido.
-- Transferências/carteiras/resgates/pagamentos de fatura reconhecíveis como candidatos ficam para revisão para não gerar consumo duplicado. Sugestão de categoria do provedor não vira categoria manual. Regras locais confirmadas continuam sendo aplicadas.
+- Quando o provedor não diz o que é um movimento reconhecível como transferência ou pagamento de fatura (Polp), ele fica para revisão, para não gerar consumo duplicado.
 - O adaptador espaça chamadas em 600 ms por processo (web/worker atuais), com timeout de 15 s, sem seguir redirects. Escala horizontal exige limitador compartilhado antes de produção; 429/Retry-After ficam sanitizados e adiam a próxima sync. Não há retry automático do POST de criação.
 - Webhooks foram pesquisados, mas o receptor público não é habilitado. Validar autenticação de entrega/replay com o provedor antes de expor esse receptor. As URLs e query strings de webhook nunca são seguidas como destino remoto.
 - Reautorização real, aprovação da jornada regulatória e os disclaimers literais completos do manual são gates de produção. No sandbox a autorização já nasce concedida e não há autenticação bancária. Não usar `recreate` automaticamente: no sandbox ele gera novos IDs.

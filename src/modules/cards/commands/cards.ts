@@ -18,6 +18,7 @@ import {
   type CardDetails,
   type CardsState,
   type Charge,
+  type ConnectedChargeMark,
   type Obligation,
 } from "../domain/card";
 
@@ -257,18 +258,28 @@ export function unlinkInstallments(
   return { groupId: input.groupId };
 }
 
+type ConnectedOutcome = "created" | "updated" | "duplicates" | "review";
+export interface ConnectedLine {
+  externalId: string;
+  /** A refund or another credit; a payment of the invoice is a `settlement`. */
+  credit: boolean;
+  settlement?: boolean;
+  provisional?: boolean;
+  details: z.infer<typeof createChargeSchema>["details"];
+}
+
 /** A connected statement line has a stable identity, including a retained local deletion. */
 export function importConnectedCharge(
   state: CardsState,
-  input: {
+  input: ConnectedLine & {
     cardId: string;
-    externalId: string;
-    credit: boolean;
-    details: z.infer<typeof createChargeSchema>["details"];
+    /** Every id in the same answer: two of them that look alike are two real charges. */
+    listed?: ReadonlySet<string>;
   },
   context: Pick<CommandContext, "newId">,
-): "created" | "updated" | "duplicates" | "review" {
-  const { cardId, externalId, details } = input;
+): ConnectedOutcome {
+  const { cardId, externalId, details, listed } = input;
+  const provisional = !!input.provisional;
   const card = state.cards.find((c) => c.id === cardId && !c.archived);
   if (!card) throw new ApplicationFailure("notFound");
   const existing = state.charges.find((c) => c.externalId === externalId);
@@ -276,28 +287,44 @@ export function importConnectedCharge(
     (m) => m.externalId === externalId,
   );
   if (marker && !existing) return "review";
+  /** The bank moves its own charge to the right invoice; a cycle the person chose stays. */
+  const follow = (charge: Charge, mark: ConnectedChargeMark) => {
+    if (mark.cycle !== undefined && charge.firstCycle === mark.cycle)
+      charge.firstCycle = details.firstCycle;
+    mark.cycle = details.firstCycle;
+    mark.provisional = provisional;
+  };
   if (existing) {
     if (existing.cardId !== cardId) return "review";
-    return existing.amount === details.amount &&
-      existing.date === details.date &&
-      existing.firstCycle === details.firstCycle
-      ? "duplicates"
-      : "review";
+    const before = existing.firstCycle;
+    if (marker) follow(existing, marker);
+    if (existing.amount !== details.amount || existing.date !== details.date)
+      return "review";
+    if (existing.firstCycle !== before) return "updated";
+    return existing.firstCycle === details.firstCycle ? "duplicates" : "review";
   }
-  if (
-    state.charges.some(
-      (c) =>
-        c.cardId === cardId &&
-        c.date === details.date &&
-        c.amount === details.amount &&
-        c.description === details.description,
-    )
-  )
-    return "review";
+  const alike = state.charges.find(
+    (c) =>
+      c.cardId === cardId &&
+      c.date === details.date &&
+      c.amount === details.amount &&
+      c.description === details.description &&
+      !(c.externalId && listed?.has(c.externalId)),
+  );
+  if (alike) {
+    // The bank may rename a charge when its invoice closes.
+    const mark = card.connectionImports?.find((m) => m.chargeId === alike.id);
+    if (!mark || !listed) return "review";
+    alike.externalId = externalId;
+    mark.externalId = externalId;
+    follow(alike, mark);
+    return "updated";
+  }
   if (state.charges.length >= 20000) throw new ApplicationFailure("capacity");
   const charge: Charge = {
     ...details,
-    kind: input.credit ? "refund" : "purchase",
+    kind: input.credit || input.settlement ? "refund" : "purchase",
+    ...(input.settlement ? { settlement: true as const } : {}),
     cardId,
     id: context.newId(),
     version: 0,
@@ -306,8 +333,64 @@ export function importConnectedCharge(
     planGroupId: null,
   };
   state.charges.push(charge);
-  (card.connectionImports ??= []).push({ externalId, chargeId: charge.id });
+  (card.connectionImports ??= []).push({
+    externalId,
+    chargeId: charge.id,
+    cycle: details.firstCycle,
+    categoryId: details.categoryId,
+    provisional,
+  });
   return "created";
+}
+
+/**
+ * A whole answer of the bank about one card, in one change. `settled` are payments that an account
+ * here already shows, so the card does not repeat them. What the bank sent before its invoice closed
+ * and no longer lists is withdrawn, unless the person worked on it.
+ */
+export function importConnectedStatement(
+  state: CardsState,
+  input: {
+    cardId: string;
+    lines: readonly ConnectedLine[];
+    settled: readonly string[];
+    listed: ReadonlySet<string>;
+    complete: boolean;
+    settledUntil: string | null;
+  },
+  context: Pick<CommandContext, "newId">,
+): ConnectedOutcome[] {
+  const { cardId, lines, listed } = input;
+  const card = state.cards.find((c) => c.id === cardId && !c.archived);
+  if (!card) throw new ApplicationFailure("notFound");
+  const withdraw = (gone: (mark: ConnectedChargeMark) => boolean) => {
+    const marks = (card.connectionImports ?? []).filter(gone);
+    if (!marks.length) return;
+    const ids = new Set(marks.map((mark) => mark.chargeId));
+    state.charges = state.charges.filter((charge) => !ids.has(charge.id));
+    card.connectionImports = card.connectionImports!.filter(
+      (mark) => !marks.includes(mark),
+    );
+  };
+  if (input.settledUntil && input.settledUntil > (card.settledUntil ?? ""))
+    card.settledUntil = input.settledUntil;
+  const settled = new Set(input.settled);
+  withdraw((mark) => settled.has(mark.externalId));
+  const out = lines.map((line) =>
+    importConnectedCharge(state, { ...line, cardId, listed }, context),
+  );
+  if (input.complete && lines.length)
+    withdraw((mark) => {
+      if (!mark.provisional || listed.has(mark.externalId)) return false;
+      const charge = state.charges.find((c) => c.id === mark.chargeId);
+      return (
+        !!charge &&
+        charge.categoryId === (mark.categoryId ?? null) &&
+        !charge.planGroupId &&
+        !state.charges.some((c) => c.refundOf === charge.id)
+      );
+    });
+  return out;
 }
 
 /** Idempotent by line fingerprint; returns fingerprint → charge for every accepted line. */

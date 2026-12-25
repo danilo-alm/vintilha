@@ -9,9 +9,15 @@ import type { Accounts } from "@/modules/accounts/application/accounts";
 import type { Ledger } from "@/modules/transactions/application/ledger";
 import type { Cards } from "@/modules/cards/application/cards";
 import type { Investments } from "@/modules/investments/application/investments";
-import { suggestCycle } from "@/modules/cards/domain/card";
+import type { Balances } from "@/modules/balances/application/balances";
+import {
+  cycleDueIn,
+  settledCycles,
+  suggestCycle,
+  type Card,
+} from "@/modules/cards/domain/card";
 import { day } from "@/modules/transactions/contracts/validation";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { Money, type EntryDetails } from "@/modules/transactions/domain/ledger";
 import {
   financeProducts,
   FinanceFailure,
@@ -20,6 +26,7 @@ import {
   type FinanceRepository,
   type FinanceResource,
   type FinanceResult,
+  type FinanceTransaction,
   type OpenFinanceConnector,
 } from "./ports";
 const createSchema = z
@@ -73,6 +80,63 @@ const emptyResult = (): FinanceResult => ({
   failed: 0,
   partial: false,
 });
+/** Every position of an institution is chosen together and lives in one investment account. */
+const investmentsGroup = "investments";
+const order = { account: 0, card: 1, investment: 2 } as const;
+/** The invoice of a charge: the bank's own, or the one its date falls in. */
+const cycleOf = (
+  card: Pick<Card, "closingDay" | "dueDay" | "termsHistory">,
+  transaction: FinanceTransaction,
+) =>
+  transaction.cycle ??
+  (transaction.dueMonth
+    ? cycleDueIn(card, transaction.dueMonth)
+    : transaction.cycleFromDate
+      ? suggestCycle(card, transaction.date)
+      : null);
+const usable = (
+  transaction: FinanceTransaction,
+): transaction is FinanceTransaction & { amount: string } =>
+  !transaction.review &&
+  transaction.amount !== null &&
+  day.safeParse(transaction.date).success &&
+  transaction.currency === "BRL" &&
+  new Money(transaction.amount).gt(0);
+/** An open card charge is only known to belong to an invoice when the bank says which one. */
+const unplaced = (kind: FinanceResource["kind"], t: FinanceTransaction) =>
+  kind === "card" && t.status === "pending" && !t.dueMonth;
+/**
+ * How a bank movement is recorded. Money going to or from the investments held here is a transfer;
+ * between the person's own banks it is neutral until both ends are known, then they are joined.
+ */
+function movementOf(
+  { role, credit, date }: FinanceTransaction,
+  accountId: string,
+  investmentAccountId: string | null,
+): Pick<
+  EntryDetails,
+  | "kind"
+  | "accountId"
+  | "destinationAccountId"
+  | "destinationDate"
+  | "direction"
+> {
+  const plain = {
+    accountId,
+    destinationAccountId: null,
+    destinationDate: null,
+  };
+  if (role === "own-transfer" || role === "investment")
+    return role === "investment" && investmentAccountId
+      ? {
+          kind: "transfer",
+          accountId: credit ? investmentAccountId : accountId,
+          destinationAccountId: credit ? accountId : investmentAccountId,
+          destinationDate: date,
+        }
+      : { ...plain, kind: "adjustment", direction: credit ? "in" : "out" };
+  return { ...plain, kind: credit ? "income" : "expense" };
+}
 /** Owns consent membership, preview approval and replay; no provider DTO reaches the ledger. */
 export class OpenFinance {
   constructor(
@@ -84,6 +148,7 @@ export class OpenFinance {
       ledger: Ledger;
       cards: Cards;
       investments: Investments;
+      balances: Balances;
     },
     private readonly runtime: {
       id(): string;
@@ -194,8 +259,6 @@ export class OpenFinance {
             revokePending,
           }),
         ),
-      accounts: await this.services.accounts.list(session),
-      cards: await this.services.cards.list(session),
     };
   }
   async create(session: string | undefined, input: unknown) {
@@ -274,6 +337,9 @@ export class OpenFinance {
         nextSyncAt: null,
         revokePending: false,
         selections: [],
+        earlier: previous?.selections.length
+          ? previous.selections
+          : previous?.earlier,
         preview: null,
         collection: null,
         runs: previous?.runs ?? [],
@@ -377,7 +443,14 @@ export class OpenFinance {
         product,
         work.resourceCursor,
       );
-      work.resources.push(...page.data);
+      // What was already sold or redeemed is followed only by whoever was tracking it.
+      work.resources.push(
+        ...page.data.filter(
+          (r) =>
+            !r.closed ||
+            connection.selections.some((s) => s.externalId === r.externalId),
+        ),
+      );
       advance(`resources:${product}`, page.nextCursor);
       work.resourceCursor = page.nextCursor;
       if (!page.nextCursor) work.productIndex += 1;
@@ -413,7 +486,8 @@ export class OpenFinance {
         resource.transactions.some((t) => t.review)
       )
         warnings.add("investment-movements-review");
-      if (resource.kind === "card") warnings.add("card-terms-required");
+      if (resource.kind === "card" && !resource.terms)
+        warnings.add("card-terms-required");
       resources.push(resource);
     }
     if (new Set(resources.map((r) => r.externalId)).size !== resources.length)
@@ -459,6 +533,38 @@ export class OpenFinance {
           | "manual-conflict"
           | "unsupported-movement";
       }[] = [];
+      const linked = new Set(
+        state.connections
+          .filter((c) => c.status !== "revoked")
+          .flatMap((c) => c.selections.map((s) => s.localId)),
+      );
+      const accounts = (await this.services.accounts.list(session)).filter(
+        (a) => !a.archived && a.currency === "BRL",
+      );
+      const cards = (await this.services.cards.list(session)).filter(
+        (c) => !c.archived && c.currency === "BRL",
+      );
+      /** Where the resource goes when that is known, or the records only the person can tell apart. */
+      const placeOf = ({ kind, externalId }: FinanceResource) => {
+        const local =
+          kind === "card"
+            ? cards
+            : accounts.filter(
+                (a) => (a.type === "investment") === (kind === "investment"),
+              );
+        const earlier = connection.earlier?.find(
+          (s) => s.externalId === externalId,
+        )?.localId;
+        const localId = local.find((item) => item.id === earlier)?.id ?? null;
+        return {
+          localId,
+          candidates: localId
+            ? []
+            : local
+                .filter((item) => !linked.has(item.id))
+                .map(({ id, nickname }) => ({ id, nickname })),
+        };
+      };
       const resources = preview.resources.map((resource) => {
         const dates = resource.transactions
           .map((t) => t.date)
@@ -485,8 +591,7 @@ export class OpenFinance {
             !day.safeParse(transaction.date).success ||
             transaction.currency !== "BRL";
           const unsupported =
-            transaction.review ||
-            (resource.kind === "card" && transaction.status === "pending");
+            transaction.review || unplaced(resource.kind, transaction);
           if (missing || unsupported || action === "review") {
             estimated.review += 1;
             if (issues.length < 100)
@@ -521,16 +626,58 @@ export class OpenFinance {
           from: dates[0] ?? null,
           to: dates.at(-1) ?? null,
           partial: resource.partial,
+          terms: resource.terms ?? null,
+          count: 1,
+          ...placeOf(resource),
           estimated,
         };
       });
+      const invested = resources.filter((r) => r.kind === "investment");
+      const inReais = invested.filter((r) => r.currency === "BRL");
+      const positions = inReais.length ? inReais : invested;
+      const first = positions[0];
+      const known = positions.flatMap((r) => (r.balance ? [r.balance] : []));
+      const group = first && {
+        ...first,
+        externalId: investmentsGroup,
+        name: connection.institutionName,
+        count: positions.length,
+        localId: positions.find((r) => r.localId)?.localId ?? null,
+        candidates: positions.some((r) => r.localId) ? [] : first.candidates,
+        balance: known.length
+          ? known
+              .reduce((sum, value) => sum.plus(value), new Money(0))
+              .toFixed(2)
+          : null,
+        transactions: positions.reduce((sum, r) => sum + r.transactions, 0),
+        pending: 0,
+        from: positions.flatMap((r) => r.from ?? []).sort()[0] ?? null,
+        to:
+          positions
+            .flatMap((r) => r.to ?? [])
+            .sort()
+            .at(-1) ?? null,
+        partial: positions.some((r) => r.partial),
+        estimated: positions.reduce(
+          (sum, r) => ({
+            create: sum.create + r.estimated.create,
+            update: sum.update + r.estimated.update,
+            duplicates: sum.duplicates + r.estimated.duplicates,
+            review: sum.review + r.estimated.review,
+          }),
+          { create: 0, update: 0, duplicates: 0, review: 0 },
+        ),
+      };
       return {
         id,
         revision: preview.revision,
         queriedAt: preview.queriedAt,
         status: connection.status,
         warnings: preview.warnings,
-        resources,
+        resources: [
+          ...resources.filter((r) => r.kind !== "investment"),
+          ...(group ? [group] : []),
+        ],
         issues,
       };
     });
@@ -572,8 +719,29 @@ export class OpenFinance {
       await save(state);
       if (consent.status !== "authorised")
         throw new ApplicationFailure("conflict");
+      const available = connection.preview.resources;
+      const selections = parsed.data.selections
+        .flatMap((selection) =>
+          selection.externalId === investmentsGroup
+            ? available
+                .filter((r) => r.kind === "investment" && r.currency === "BRL")
+                .map((r) => ({ ...selection, externalId: r.externalId }))
+            : [selection],
+        )
+        .map((selection) => {
+          // The bank's own days are used unless the person gave others.
+          const terms = available.find(
+            (r) => r.externalId === selection.externalId,
+          )?.terms;
+          return {
+            ...selection,
+            closingDay: selection.closingDay ?? terms?.closingDay,
+            dueDay: selection.dueDay ?? terms?.dueDay,
+          };
+        });
+      if (!selections.length) throw new ApplicationFailure("invalid");
       // Validate every selection before writing any financial record.
-      for (const selection of parsed.data.selections) {
+      for (const selection of selections) {
         const resource = connection.preview.resources.find(
           (r) => r.externalId === selection.externalId,
         );
@@ -609,7 +777,7 @@ export class OpenFinance {
                     s.externalId !== selection.externalId,
                 ),
             ) ||
-              parsed.data.selections.some(
+              selections.some(
                 (s) => s !== selection && s.localId === selection.localId,
               ));
           if (linked) throw new ApplicationFailure("conflict");
@@ -617,7 +785,7 @@ export class OpenFinance {
       }
       const result = emptyResult();
       // Persist confirmed intent before materialization; retries use stable request IDs/bindings.
-      for (const selection of parsed.data.selections) {
+      for (const selection of selections) {
         const resource = connection.preview.resources.find(
           (r) => r.externalId === selection.externalId,
         )!;
@@ -639,32 +807,47 @@ export class OpenFinance {
                   product: resource.name,
                   closingDay: selection.closingDay,
                   dueDay: selection.dueDay,
-                  creditLimit: null,
+                  creditLimit:
+                    resource.creditLimit &&
+                    new Money(resource.creditLimit).gt(0)
+                      ? new Money(resource.creditLimit).toFixed(2)
+                      : null,
                   payAccountId: null,
                   currency: "BRL",
                 },
                 reference,
               )
             ).id;
-          else
-            localId = (
-              await this.services.accounts.create(
-                session,
-                {
-                  nickname:
-                    `${connection.institutionName} · ${resource.name}`.slice(
-                      0,
-                      80,
-                    ),
-                  institutionId: null,
-                  type:
-                    resource.kind === "investment" ? "investment" : "checking",
-                  currency: "BRL",
-                  favorite: false,
-                },
-                this.runtime.referenceId(reference),
-              )
-            ).id;
+          else {
+            const investment = resource.kind === "investment";
+            const shared = connection.selections.find(
+              (item) => investment && item.kind === "investment",
+            );
+            localId =
+              shared?.localId ??
+              (
+                await this.services.accounts.create(
+                  session,
+                  {
+                    nickname:
+                      `${connection.institutionName} · ${investment ? "Investimentos" : resource.name}`.slice(
+                        0,
+                        80,
+                      ),
+                    institutionId: null,
+                    type: investment ? "investment" : "checking",
+                    currency: "BRL",
+                    favorite: false,
+                  },
+                  this.runtime.referenceId(
+                    investment
+                      ? `${connection.id}:${investmentsGroup}`
+                      : reference,
+                  ),
+                )
+              ).id;
+            if (shared) result.created -= 1;
+          }
           result.created += 1;
         } else result.associated += 1;
         connection.selections.push({
@@ -686,7 +869,33 @@ export class OpenFinance {
     result = emptyResult(),
   ) {
     const preview = connection.preview!;
-    for (const selection of connection.selections) {
+    // Something bought after the confirmation joins the account that already holds the others.
+    const invested = connection.selections.find((s) => s.kind === "investment");
+    if (invested)
+      for (const resource of preview.resources)
+        if (
+          resource.kind === "investment" &&
+          resource.currency === "BRL" &&
+          !connection.selections.some(
+            (s) => s.externalId === resource.externalId,
+          )
+        )
+          connection.selections.push({
+            externalId: resource.externalId,
+            localId: invested.localId,
+            kind: "investment",
+          });
+    const categories = preview.resources.some((r) =>
+      r.transactions.some((t) => t.category),
+    )
+      ? await this.services.ledger.categoriesForImport(session)
+      : {};
+    const categoryOf = (t: FinanceTransaction) =>
+      (t.category && categories[t.category]) || null;
+    // Accounts come first: a card looks there for the outflows that paid it.
+    for (const selection of [...connection.selections].sort(
+      (a, b) => order[a.kind] - order[b.kind],
+    )) {
       const resource = preview.resources.find(
         (r) => r.externalId === selection.externalId,
       );
@@ -695,10 +904,6 @@ export class OpenFinance {
         continue;
       }
       try {
-        const card =
-          resource.kind === "card"
-            ? await this.services.cards.get(session, selection.localId)
-            : null;
         if (resource.kind === "investment") {
           const date = resource.balanceAt?.slice(0, 10);
           const positionAvailable =
@@ -726,7 +931,7 @@ export class OpenFinance {
               },
               reference,
             ));
-          if (positionAvailable)
+          if (positionAvailable) {
             result[
               await this.services.investments.importConnectedPosition(
                 session,
@@ -742,7 +947,22 @@ export class OpenFinance {
                 `${reference}:${date}`,
               )
             ] += 1;
-          else {
+            const quantity = new Money(resource.quantity!);
+            const price = quantity.isZero()
+              ? null
+              : resource.balance !== null
+                ? new Money(resource.balance).div(quantity)
+                : resource.unitPrice !== null
+                  ? new Money(resource.unitPrice)
+                  : null;
+            // The value the institution reports, so the position is worth something here too.
+            if (price?.toDecimalPlaces(6).gt(0))
+              await this.services.investments.importConnectedQuote(session, {
+                assetId: asset.id,
+                date,
+                price: price.toDecimalPlaces(6).toFixed(),
+              });
+          } else {
             result.review += 1;
             result.partial = true;
           }
@@ -794,72 +1014,58 @@ export class OpenFinance {
           }
           continue;
         }
-        for (const transaction of resource.transactions) {
-          if (
-            transaction.review ||
-            transaction.amount === null ||
-            !day.safeParse(transaction.date).success ||
-            transaction.currency !== "BRL" ||
-            !new Money(transaction.amount).gt(0)
-          ) {
-            result.review += 1;
-            continue;
-          }
-          const externalId = `${connection.id}:${resource.externalId}:${transaction.externalId}`;
-          if (resource.kind === "card") {
-            const cycle =
-              transaction.cycle ??
-              (card && transaction.cycleFromDate
-                ? suggestCycle(card, transaction.date)
-                : null);
-            if (transaction.status === "pending" || !cycle) {
-              result.review += 1;
-              continue;
-            }
-            result[
-              await this.services.cards.importConnectedCharge(
+        const lines = resource.transactions.filter(usable);
+        result.review += resource.transactions.length - lines.length;
+        const idOf = (t: FinanceTransaction) =>
+          `${connection.id}:${resource.externalId}:${t.externalId}`;
+        const outcomes =
+          resource.kind === "card"
+            ? await this.applyCard(
                 session,
                 selection.localId,
-                {
-                  externalId,
-                  date: transaction.date,
-                  description: transaction.description,
-                  amount: transaction.amount,
-                  credit: transaction.credit,
-                  cycle,
-                  installments: transaction.installments,
-                  installmentNumber: transaction.installmentNumber,
-                },
+                resource,
+                lines,
+                idOf,
+                categoryOf,
               )
-            ] += 1;
-          } else {
-            result[
-              await this.services.ledger.importConnected(session, {
-                requestId: this.runtime.referenceId(externalId),
-                externalId,
-                connectionId: connection.id,
-                institutionId: connection.institutionId,
-                resourceId: resource.externalId,
-                consultedAt: preview.queriedAt,
-                details: {
-                  kind: transaction.credit ? "income" : "expense",
-                  amount: transaction.amount,
-                  currency: "BRL",
-                  accountId: selection.localId,
-                  destinationAccountId: null,
-                  date: transaction.date,
-                  destinationDate: null,
-                  description: transaction.description,
-                  payee: "",
-                  notes: "",
-                  categoryId: null,
-                  tagIds: [],
-                  status: transaction.status,
-                },
-              })
-            ] += 1;
-          }
-        }
+            : await this.services.ledger.importConnected(
+                session,
+                lines.map((transaction) => {
+                  const externalId = idOf(transaction);
+                  return {
+                    requestId: this.runtime.referenceId(externalId),
+                    externalId,
+                    connectionId: connection.id,
+                    institutionId: connection.institutionId,
+                    resourceId: resource.externalId,
+                    consultedAt: preview.queriedAt,
+                    suggestedCategoryId: categoryOf(transaction),
+                    details: {
+                      ...movementOf(
+                        transaction,
+                        selection.localId,
+                        invested?.localId ?? null,
+                      ),
+                      amount: transaction.amount,
+                      currency: "BRL" as const,
+                      date: transaction.date,
+                      description: transaction.description,
+                      payee: "",
+                      notes: "",
+                      categoryId: null,
+                      tagIds: [],
+                      status: transaction.status,
+                    },
+                  };
+                }),
+              );
+        for (const outcome of outcomes) result[outcome] += 1;
+        if (resource.kind === "account" && resource.balance !== null)
+          await this.services.balances.openConnected(
+            session,
+            selection.localId,
+            new Money(resource.balance).toFixed(2),
+          );
       } catch (error) {
         if (
           isApplicationFailure(error) &&
@@ -883,6 +1089,79 @@ export class OpenFinance {
       result: structuredClone(result),
     });
     connection.runs = connection.runs.slice(-100);
+  }
+  private async applyCard(
+    session: string | undefined,
+    cardId: string,
+    resource: FinanceResource,
+    lines: readonly (FinanceTransaction & { amount: string })[],
+    idOf: (transaction: FinanceTransaction) => string,
+    categoryOf: (transaction: FinanceTransaction) => string | null,
+  ) {
+    const card = await this.services.cards.get(session, cardId);
+    const isPayment = (t: FinanceTransaction) => t.role === "invoice-payment";
+    const { payments, until } = settledCycles(
+      card,
+      (resource.bills ?? []).map(({ dueMonth, closing, total }) => ({
+        cycle: cycleDueIn(card, dueMonth),
+        closing,
+        total,
+      })),
+      lines
+        .filter((t) => isPayment(t))
+        .map((t) => ({
+          externalId: idOf(t),
+          date: t.date,
+          amount: new Money(t.amount).toFixed(2),
+          description: t.description,
+        })),
+    );
+    const settled = await this.services.ledger.settleConnectedPayments(
+      session,
+      { cardId, payments },
+    );
+    const charges = lines.filter((t) => !isPayment(t));
+    const placed = charges.flatMap((t) => {
+      const cycle = unplaced("card", t) ? null : cycleOf(card, t);
+      return cycle ? [{ t, cycle }] : [];
+    });
+    const outcomes = await this.services.cards.importConnectedStatement(
+      session,
+      cardId,
+      {
+        settled,
+        complete: !resource.partial,
+        settledUntil: until,
+        lines: [
+          ...placed.map(({ t, cycle }) => ({
+            externalId: idOf(t),
+            date: t.date,
+            description: t.description,
+            amount: t.amount,
+            credit: t.credit,
+            provisional: t.status === "pending",
+            cycle,
+            categoryId: categoryOf(t),
+            installments: t.credit ? 1 : t.installments,
+            installmentNumber: t.credit ? null : t.installmentNumber,
+          })),
+          ...payments
+            .filter((payment) => !settled.includes(payment.externalId))
+            .map((payment) => ({
+              ...payment,
+              credit: true,
+              settlement: true,
+              installments: 1,
+              installmentNumber: null,
+            })),
+        ],
+      },
+    );
+    return [
+      ...outcomes,
+      ...charges.slice(placed.length).map(() => "review" as const),
+      ...settled.map(() => "duplicates" as const),
+    ];
   }
   async sync(session: string | undefined, id: string) {
     return this.lock<FinanceResult>(session, async (read, save) => {

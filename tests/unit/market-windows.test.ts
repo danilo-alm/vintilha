@@ -86,12 +86,19 @@ describe("marketWindows", () => {
 });
 
 describe("quoteSourceLabel", () => {
-  const names = { market: "Mercado (atrasado)", operation: "Operação" };
+  const names = {
+    market: "Mercado (atrasado)",
+    operation: "Operação",
+    connection: "Instituição conectada",
+  };
   it("names the reserved ids and keeps what the person typed", () => {
     expect(quoteSourceLabel("brapi", "brapi", names)).toBe(
       "Mercado (atrasado)",
     );
     expect(quoteSourceLabel("operation", "brapi", names)).toBe("Operação");
+    expect(quoteSourceLabel("connection", "brapi", names)).toBe(
+      "Instituição conectada",
+    );
     expect(quoteSourceLabel("Nota da corretora", "brapi", names)).toBe(
       "Nota da corretora",
     );

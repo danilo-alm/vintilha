@@ -15,9 +15,12 @@ import {
   schedule,
   splitInstallments,
   suggestCycle,
+  settledCycles,
+  cycleDueIn,
   openingDate,
   type Charge,
 } from "@/modules/cards/domain/card";
+import { cardDebtAt } from "@/modules/cards/read-models/cards";
 import { Money } from "@/modules/transactions/domain/ledger";
 import { MemoryState, memoryRepository } from "./memory-state";
 
@@ -426,7 +429,99 @@ describe("cards use cases", () => {
   });
 });
 
+type Statement = Parameters<Cards["importConnectedStatement"]>[2];
+const send = (
+  cards: Cards,
+  session: string,
+  cardId: string,
+  ...lines: Statement["lines"][number][]
+) => cards.importConnectedStatement(session, cardId, { lines, complete: true });
 describe("connected card imports", () => {
+  const connected = (
+    externalId: string,
+    extra: Partial<Statement["lines"][number]> = {},
+  ) => ({
+    externalId,
+    date: "2026-11-01",
+    description: "Compra sintética conectada",
+    amount: "42.10",
+    credit: false,
+    cycle: "2026-11",
+    installments: 1,
+    installmentNumber: null,
+    ...extra,
+  });
+  it("keeps two equal purchases that the bank lists apart", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    expect(
+      await send(cards, session, card.id, connected("a"), connected("b")),
+    ).toEqual(["created", "created"]);
+  });
+  it("follows an open charge until its invoice closes: new id, new cycle, or withdrawn", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const open = { provisional: true };
+    await send(
+      cards,
+      session,
+      card.id,
+      connected("renamed", { ...open }),
+      connected("moved", { ...open, description: "Muda de fatura" }),
+      connected("canceled", { ...open, description: "Cancelada" }),
+      connected("posted", { description: "Antiga" }),
+    );
+    expect(
+      await send(
+        cards,
+        session,
+        card.id,
+        connected("final-id"),
+        connected("moved", { description: "Muda de fatura", cycle: "2026-12" }),
+      ),
+    ).toEqual(["updated", "updated"]);
+    const charges = await cards.getCharges(session, card.id);
+    expect(charges.map((c) => [c.externalId, c.firstCycle]).sort()).toEqual([
+      ["final-id", "2026-11"],
+      ["moved", "2026-12"],
+      // A closed charge outside the answer is history, not a cancellation.
+      ["posted", "2026-11"],
+    ]);
+    // An empty answer withdraws nothing.
+    await send(cards, session, card.id);
+    expect(await cards.getCharges(session, card.id)).toHaveLength(3);
+  });
+  it("settles the invoice with a payment only the statement shows, and drops it when an account shows it", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const lines = [
+      connected("purchase", { cycle: "2026-10", date: "2026-10-01" }),
+      connected("payment", {
+        cycle: "2026-10",
+        description: "Pagamento",
+        credit: true,
+        settlement: true,
+      }),
+    ];
+    await cards.importConnectedStatement(session, card.id, { lines });
+    const invoice = async () =>
+      (await cards.invoices(session, card.id)).invoices.find(
+        (item) => item.cycle === "2026-10",
+      );
+    expect(await invoice()).toMatchObject({
+      status: "paid",
+      total: "42.10",
+      paid: "42.10",
+      outstanding: "0.00",
+      items: [{ description: "Compra sintética conectada" }],
+      payments: [{ entryId: null, amount: "42.10" }],
+    });
+    await cards.importConnectedStatement(session, card.id, {
+      lines: [lines[0]!],
+      settled: ["payment"],
+    });
+    expect(await invoice()).toMatchObject({ paid: "0.00", payments: [] });
+  });
   it("creates a card once by connection reference and preserves a removed imported charge", async () => {
     const { cards, session } = await setup();
     const card = await cards.create(session, cardInput, "synthetic-connection");
@@ -443,19 +538,13 @@ describe("connected card imports", () => {
       installments: 1,
       installmentNumber: null,
     };
-    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
-      "created",
-    );
-    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
-      "duplicates",
-    );
+    expect(await send(cards, session, card.id, line)).toEqual(["created"]);
+    expect(await send(cards, session, card.id, line)).toEqual(["duplicates"]);
     const existing = (await cards.getCharges(session, card.id))[0]!;
     await cards.removeCharge(session, card.id, existing.id, {
       version: existing.version,
     });
-    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
-      "review",
-    );
+    expect(await send(cards, session, card.id, line)).toEqual(["review"]);
     expect(await cards.getCharges(session, card.id)).toHaveLength(0);
   });
   it("preserves manually corrected card charges and reports source changes for review", async () => {
@@ -471,7 +560,7 @@ describe("connected card imports", () => {
       installments: 1,
       installmentNumber: null,
     };
-    await cards.importConnectedCharge(session, card.id, line);
+    await send(cards, session, card.id, line);
     const existing = (await cards.getCharges(session, card.id))[0]!;
     await cards.updateCharge(session, card.id, existing.id, {
       version: existing.version,
@@ -488,12 +577,111 @@ describe("connected card imports", () => {
         refundOf: null,
       },
     });
-    expect(await cards.importConnectedCharge(session, card.id, line)).toBe(
-      "review",
-    );
+    expect(await send(cards, session, card.id, line)).toEqual(["review"]);
     expect((await cards.getCharges(session, card.id))[0]).toMatchObject({
       amount: "43.00",
       description: "Minha descrição",
     });
+  });
+});
+
+describe("invoice a payment settles", () => {
+  const card = { closingDay: 1, dueDay: 8 };
+  const bills = [
+    { cycle: "2026-05", closing: "2026-05-01", total: "1441.7487" },
+    // The bank already took the early payment from this total.
+    { cycle: "2026-06", closing: "2026-06-01", total: "0.0044" },
+    { cycle: "2026-07", closing: "2026-07-01", total: "992.3644" },
+  ];
+  it.each([
+    ["the invoice of the same value", "2026-05-06", "1441.75", "2026-05"],
+    ["the open one when nothing is owed", "2026-07-20", "50.00", "2026-08"],
+    ["part of the latest closed one", "2026-07-07", "100.00", "2026-07"],
+    ["one before the first known", "2026-04-20", "936.42", "2026-04"],
+  ])("is %s", (_name, date, amount, cycle) => {
+    const paid = [
+      { date: "2026-05-06", amount: "1441.75" },
+      { date: "2026-07-07", amount: "992.36" },
+    ].filter((p) => p.date < date);
+    expect(
+      settledCycles(card, bills, [...paid, { date, amount }]).payments.at(-1),
+    ).toEqual({ date, amount, cycle });
+  });
+  it("sends a second payment before closing to the invoice being built", () => {
+    expect(
+      settledCycles(card, bills, [
+        { date: "2026-05-31", amount: "1657.49" },
+        { date: "2026-05-06", amount: "1441.75" },
+      ]).payments.map((p) => p.cycle),
+    ).toEqual(["2026-05", "2026-06"]);
+  });
+  it("falls back to the card's own days without invoices", () => {
+    expect(
+      settledCycles(
+        card,
+        [],
+        [
+          { date: "2026-05-06", amount: "10.00" },
+          { date: "2026-05-20", amount: "10.00" },
+        ],
+      ).payments.map((p) => p.cycle),
+    ).toEqual(["2026-05", "2026-06"]);
+  });
+  it("reads the due month in the card's own cycle", () => {
+    expect(cycleDueIn(card, "2026-12")).toBe("2026-12");
+    expect(cycleDueIn({ closingDay: 25, dueDay: 5 }, "2027-01")).toBe(
+      "2026-12",
+    );
+  });
+});
+
+describe("invoices the bank shows as paid", () => {
+  it("owe nothing, with a cent of difference or a balance carried to the next one", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const line = (externalId: string, date: string, cycle: string) => ({
+      externalId,
+      date,
+      cycle,
+      description: externalId,
+      amount: "10.00",
+      credit: false,
+      installments: 1,
+      installmentNumber: null,
+    });
+    const lines = [
+      line("carried", "2026-08-05", "2026-08"),
+      line("paid", "2026-09-05", "2026-09"),
+      line("owed", "2026-10-05", "2026-10"),
+      {
+        ...line("payment", "2026-09-15", "2026-09"),
+        amount: "9.99",
+        credit: true,
+        settlement: true,
+      },
+    ];
+    await cards.importConnectedStatement(session, card.id, {
+      lines,
+      settledUntil: "2026-09",
+    });
+    const [overview] = await cards.overview(session);
+    expect(overview!.pending.map((i) => [i.cycle, i.outstanding])).toEqual([
+      ["2026-10", "10.00"],
+    ]);
+    const { invoices } = await cards.invoices(session, card.id);
+    expect(cardDebtAt([{ invoices }], "2026-10-20")).toBe("10.00");
+  });
+  it("are known only when payments cover the bank's total", () => {
+    const card = { closingDay: 1, dueDay: 8 };
+    const bills = [
+      { cycle: "2026-05", closing: "2026-05-01", total: "17.50" },
+      { cycle: "2026-06", closing: "2026-06-01", total: "37.93" },
+      { cycle: "2026-07", closing: "2026-07-01", total: "20.00" },
+    ];
+    const until = (...payments: { date: string; amount: string }[]) =>
+      settledCycles(card, bills, payments).until;
+    expect(until()).toBeNull();
+    expect(until({ date: "2026-06-08", amount: "37.93" })).toBe("2026-06");
+    expect(until({ date: "2026-06-08", amount: "30.00" })).toBeNull();
   });
 });

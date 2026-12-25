@@ -23,6 +23,7 @@ import {
   type Operation,
 } from "../domain/performance";
 import {
+  declarationAt,
   qty,
   quoteSources,
   type Asset,
@@ -197,9 +198,29 @@ export function importConnectedPosition(
     )
       return "review";
     if (existing.quantity === details.quantity) return "duplicates";
-    // Source corrections are reviewable too: never silently revise a registered position.
-    return "review";
+    // The same source, later on the same day: nobody else touched this statement.
+    existing.quantity = details.quantity;
+    existing.registeredAt = context.now;
+    return "updated";
   }
+  // Nothing new since the last statement: repeating it every day would only add rows.
+  const last = declarationAt(
+    state.declarations,
+    details.accountId,
+    details.assetId,
+    details.effectiveDate,
+  );
+  if (
+    last?.externalId &&
+    last.quantity === details.quantity &&
+    !state.operations.some(
+      (o) =>
+        o.assetId === details.assetId &&
+        o.accountId === details.accountId &&
+        o.date > last.effectiveDate,
+    )
+  )
+    return "duplicates";
   if (
     state.declarations.some(
       (d) =>
@@ -220,6 +241,32 @@ export function importConnectedPosition(
     history: [],
   });
   return "created";
+}
+
+/** Value a connected institution gives the asset on a day; any other quote of that day prevails. */
+export function importConnectedQuote(
+  state: InvestmentsState,
+  input: { assetId: string; date: string; price: string },
+  context: NewId,
+): "created" | "updated" | "duplicates" {
+  const quote = state.quotes.find(
+    (q) => q.assetId === input.assetId && q.date === input.date,
+  );
+  if (!quote) {
+    addQuote(
+      state,
+      { ...input, nature: "manual", source: quoteSources.connection },
+      context,
+    );
+    return "created";
+  }
+  if (
+    quote.source !== quoteSources.connection ||
+    qty(quote.price).eq(input.price)
+  )
+    return "duplicates";
+  quote.price = input.price;
+  return "updated";
 }
 
 /** The previous version stays in the audit trail and dependent incomes are flagged by view. */

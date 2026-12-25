@@ -129,6 +129,8 @@ export interface QuoteDetails {
 export const quoteSources = {
   /** The unit price of an operation the person typed or derived from the traded total. */
   operation: "operation",
+  /** The value a connected institution reports for the position. */
+  connection: "connection",
 } as const;
 export interface Quote extends QuoteDetails {
   id: string;

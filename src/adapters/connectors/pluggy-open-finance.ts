@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Money } from "@/modules/transactions/domain/ledger";
+import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import {
   FinanceFailure,
   type FinanceConsent,
@@ -61,6 +62,13 @@ const accountSchema = z.object({
   balance: decimal.nullish(),
   currencyCode: text.nullish(),
   updatedAt: text.nullish(),
+  creditData: z.object({ creditLimit: decimal.nullish() }).nullish(),
+});
+const billSchema = z.object({
+  id,
+  dueDate: text,
+  billClosingDate: text.nullish(),
+  totalAmount: decimal,
 });
 const investmentSchema = z.object({
   id,
@@ -69,6 +77,7 @@ const investmentSchema = z.object({
   code: text.nullish(),
   type: text.nullish(),
   subtype: text.nullish(),
+  status: text.nullish(),
   currencyCode: text.nullish(),
   quantity: decimal.nullish(),
   value: decimal.nullish(),
@@ -98,6 +107,8 @@ const transactionSchema = z.object({
       installmentNumber: decimal.nullish(),
       totalInstallments: decimal.nullish(),
       purchaseDate: text.nullish(),
+      billId: text.nullish(),
+      billForecastDate: text.nullish(),
     })
     .nullish(),
 });
@@ -117,24 +128,101 @@ const kinds = {
   cards: { path: "cards", type: "CREDIT", kind: "card" },
 } as const;
 
-/**
- * Investment, own transfer and card payment categories of the provider. Money that only changes
- * place is never imported as income or expense; the person decides.
- */
-function movesOwnMoney(v: z.infer<typeof transactionSchema>) {
+type Movement = z.infer<typeof transactionSchema>;
+/** What the movement is when money only changes place: it is never income or consumption. */
+function roleOf(v: Movement, card: boolean): FinanceTransaction["role"] {
+  const category = v.categoryId ?? "";
+  const operation = v.operationType ?? "";
+  if (
+    operation === "PAGAMENTO_FATURA" ||
+    category.startsWith("0510") ||
+    (!card &&
+      v.type === "DEBIT" &&
+      /^pagamento d[ae] fatura/iu.test(v.description ?? ""))
+  )
+    return "invoice-payment";
+  if (card) return undefined;
   const payer = v.paymentData?.payer?.documentNumber?.value;
   const receiver = v.paymentData?.receiver?.documentNumber?.value;
   const digits = (value: string) => value.replace(/\D/gu, "");
-  return (
-    /^(03|04|0510)/u.test(v.categoryId ?? "") ||
-    v.operationType === "PAGAMENTO_FATURA" ||
-    /APLICACAO|RESGATE/u.test(v.operationType ?? "") ||
+  const invested = category.startsWith("03") && !category.startsWith("0306"); // 0306: dividends and interest.
+  // A Pix or TED to a broker leaves for another institution, not for the investments held here.
+  const elsewhere = /^(PIX|TED|DOC|TRANSFERENCIA)/u.test(operation);
+  if (
+    !elsewhere &&
+    (invested || (v.type === "DEBIT" && /APLIC/u.test(operation)))
+  )
+    return "investment";
+  if (
+    invested ||
+    category.startsWith("04") ||
     (!!payer && !!receiver && digits(payer) === digits(receiver))
-  );
+  )
+    return "own-transfer";
+  return undefined;
+}
+/** Longest prefix first. Categories without a clear subject, such as "Transfers", say nothing. */
+const spending: readonly (readonly [string, LabelIconKey])[] = [
+  ["0201", "finance"],
+  ["0202", "finance"],
+  ["0701", "utilities"],
+  ["0702", "education"],
+  ["0703", "health"],
+  ["0704", "leisure"],
+  ["08", "clothing"],
+  ["09", "services"],
+  ["10", "groceries"],
+  ["11", "food"],
+  ["12", "travel"],
+  ["15", "finance"],
+  ["16", "finance"],
+  ["1702", "utilities"],
+  ["17", "home"],
+  ["18", "health"],
+  ["19", "transport"],
+  ["21", "leisure"],
+];
+function categoryOf(v: Movement, credit: boolean): LabelIconKey | null {
+  // Ids have eight digits; the longer ones belong to insurance, which has no subject here.
+  const category = v.categoryId?.length === 8 ? v.categoryId : "";
+  if (credit)
+    return category.startsWith("0101")
+      ? "work"
+      : /^(01|0306|0809)/u.test(category) ||
+          /^valor recebido de investimentos/iu.test(v.description ?? "")
+        ? "extras"
+        : null;
+  return spending.find(([prefix]) => category.startsWith(prefix))?.[1] ?? null;
 }
 /** Listed only when the code reads like a B3 ticker; other codes are the issuer's own. */
 const tickerOf = (code: string | null | undefined) =>
   code && /^[A-Z]{4}\d{1,2}$/u.test(code) ? code : null;
+
+function statementsOf(
+  bills: readonly z.infer<typeof billSchema>[],
+): Pick<FinanceResource, "bills" | "terms"> {
+  const known = bills
+    .flatMap((bill) => {
+      const due = day(bill.dueDate);
+      const closing = day(bill.billClosingDate);
+      return due && closing ? [{ due, closing, total: bill.totalAmount }] : [];
+    })
+    .sort((a, b) => b.closing.localeCompare(a.closing));
+  const latest = known[0];
+  return {
+    bills: known.map(({ due, closing, total }) => ({
+      dueMonth: due.slice(0, 7),
+      closing,
+      total,
+    })),
+    terms: latest
+      ? {
+          closingDay: Number(latest.closing.slice(8)),
+          dueDay: Number(latest.due.slice(8)),
+        }
+      : null,
+  };
+}
 
 /**
  * Pluggy with personal credentials (Passport): reads banks the owner connected there. The items come
@@ -382,6 +470,36 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
       nextCursor: number < Number(page.totalPages) ? String(number + 1) : null,
     };
   }
+  /** Not every bank sends invoices; without them the closing day of the card places the charges. */
+  private async bills(accountId: string) {
+    try {
+      return this.parse(
+        z.object({ results: z.array(billSchema).max(500) }),
+        await this.get(`/bills?${new URLSearchParams({ accountId })}`),
+      ).results;
+    } catch (error) {
+      if (
+        error instanceof FinanceFailure &&
+        ["plan-restricted", "not-found"].includes(error.code)
+      )
+        return [];
+      throw error;
+    }
+  }
+  private readonly dueMonths = new Map<string, Map<string, string>>();
+  /** Invoice id to the month it is due, read once per collection of the card. */
+  private async dueMonthsOf(accountId: string, fresh: boolean) {
+    const known = this.dueMonths.get(accountId);
+    if (known && !fresh) return known;
+    const next = new Map(
+      (await this.bills(accountId)).flatMap((bill) => {
+        const due = day(bill.dueDate);
+        return due ? [[bill.id, due.slice(0, 7)] as const] : [];
+      }),
+    );
+    this.dueMonths.set(accountId, next);
+    return next;
+  }
   async resources(
     externalId: string,
     product: FinanceProduct,
@@ -391,6 +509,9 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     if (product !== "investments") {
       const { path, kind } = kinds[product];
       const page = await this.accounts(externalId, product, cursor);
+      const bills = new Map<string, Awaited<ReturnType<typeof this.bills>>>();
+      if (kind === "card")
+        for (const v of page.data) bills.set(v.id, await this.bills(v.id));
       return {
         nextCursor: page.nextCursor,
         data: page.data.map((v) => ({
@@ -407,6 +528,12 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
           assetClass: "fixed-income",
           transactions: [],
           partial: !v.currencyCode,
+          ...(kind === "card"
+            ? {
+                creditLimit: v.creditData?.creditLimit ?? null,
+                ...statementsOf(bills.get(v.id)!),
+              }
+            : {}),
         })),
       };
     }
@@ -445,6 +572,9 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
                   : "fixed-income",
           transactions: [],
           partial: !v.currencyCode || v.quantity == null || !v.date,
+          closed:
+            v.status === "TOTAL_WITHDRAWAL" ||
+            (v.quantity != null && new Money(v.quantity).isZero()),
         };
       }),
     };
@@ -468,12 +598,14 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
       transactionSchema,
       cursor,
     );
+    const card = path === "cards";
+    const dueMonths = card ? await this.dueMonthsOf(parent, !cursor) : null;
     return {
       nextCursor: page.nextCursor,
       data: page.data.map((v) => {
         if (v.accountId !== parent)
           throw new FinanceFailure("invalid-response");
-        const card = path === "cards";
+        const role = roleOf(v, card);
         const signed = v.amountInAccountCurrency ?? v.amount ?? null;
         // On a card the sign is the direction (positive increases the bill); `type` is not reliable.
         const credit = card
@@ -483,6 +615,12 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
         const number = Number(v.creditCardMetadata?.installmentNumber ?? 0);
         const installment = card && count > 1;
         const date = day(v.date) ?? "";
+        const meta = v.creditCardMetadata;
+        const forecast = /^\d{4}-(0[1-9]|1[0-2])/u.exec(
+          meta?.billForecastDate ?? "",
+        )?.[0];
+        const dueMonth =
+          (meta?.billId && dueMonths?.get(meta.billId)) || forecast || null;
         const validInstallment =
           count <= 48 &&
           Number.isInteger(count) &&
@@ -490,12 +628,14 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
           number >= 1 &&
           number <= count &&
           // Later installments dated on the purchase day do not tell which bill they belong to.
-          !!v.creditCardMetadata?.purchaseDate &&
-          (number === 1 || day(v.creditCardMetadata.purchaseDate) !== date);
+          (!!dueMonth ||
+            (!!meta?.purchaseDate &&
+              (number === 1 || day(meta.purchaseDate) !== date)));
         return {
           externalId: v.id,
           date,
-          amount: signed === null ? null : new Money(signed).abs().toFixed(),
+          // Conversions arrive with fractions of a cent; the statement charges whole cents.
+          amount: signed === null ? null : new Money(signed).abs().toFixed(2),
           currency:
             v.amountInAccountCurrency != null
               ? resource.currency
@@ -506,16 +646,15 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
           status: v.status === "PENDING" ? "pending" : "posted",
           categoryHint: v.categoryId ?? null,
           cycle: null,
-          ...(card ? { cycleFromDate: true } : {}),
+          ...(card ? { cycleFromDate: true, dueMonth } : {}),
+          ...(role ? { role } : {}),
+          category: role ? null : categoryOf(v, credit),
           installments: installment && validInstallment ? count : 1,
           installmentNumber: installment && validInstallment ? number : null,
+          // A credit on a card is the payment of the invoice or takes from what is owed.
           review:
-            movesOwnMoney(v) ||
             (installment && !validInstallment) ||
-            // A credit may be the bill's own payment; only a declared refund reduces spending.
-            (card &&
-              credit &&
-              !["ESTORNO", "CASHBACK"].includes(v.operationType ?? "")),
+            (card && role === "invoice-payment" && !credit),
         };
       }),
     };
@@ -533,7 +672,9 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     );
     return {
       nextCursor: page.nextCursor,
-      data: page.data.map((v) => {
+      // Interest and dividends arrive as money in the account, where they are already recorded.
+      data: page.data.flatMap((v) => {
+        if (v.type === "INTEREST") return [];
         const type =
           v.type === "BUY" ? "buy" : v.type === "SELL" ? "sell" : null;
         const parts = Object.values(v.expenses ?? {})

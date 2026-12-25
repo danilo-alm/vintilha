@@ -26,6 +26,14 @@ export function splitFinanceConnection(
           copy.values[`${prefix}${index}:${key}`] = resource[key];
         resource[key] = null;
       }
+      if (resource.creditLimit != null) {
+        copy.values[`${prefix}${index}:creditLimit`] = resource.creditLimit;
+        resource.creditLimit = null;
+      }
+      resource.bills?.forEach((bill, billIndex) => {
+        copy.values[`${prefix}${index}:bill:${billIndex}`] = bill.total;
+        bill.total = "";
+      });
       resource.transactions.forEach((transaction, txIndex) => {
         if (transaction.amount !== null)
           copy.values[`${prefix}${index}:transaction:${txIndex}`] =
@@ -56,6 +64,11 @@ export function joinFinanceConnection(
     resources.forEach((resource, index) => {
       for (const key of ["balance", "quantity", "unitPrice"] as const)
         resource[key] = values[`${prefix}${index}:${key}`] ?? null;
+      if (resource.creditLimit !== undefined)
+        resource.creditLimit = values[`${prefix}${index}:creditLimit`] ?? null;
+      resource.bills?.forEach((bill, billIndex) => {
+        bill.total = values[`${prefix}${index}:bill:${billIndex}`]!;
+      });
       resource.transactions.forEach((transaction, txIndex) => {
         transaction.amount =
           values[`${prefix}${index}:transaction:${txIndex}`] ?? null;

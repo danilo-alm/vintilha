@@ -32,6 +32,8 @@ export function reviewItems(sources: {
     if (
       (entry.kind === "income" || entry.kind === "expense") &&
       !entry.cardPayment &&
+      // Hundreds of lines from a bank are categorized together, in the transactions list.
+      entry.origin.type !== "import" &&
       !isCategorized(entry)
     )
       items.push({

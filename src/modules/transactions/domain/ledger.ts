@@ -532,7 +532,14 @@ export interface DuplicateCandidate {
   /** Same source line twice, or two real charges by the merchant: only the user can tell. */
   hypothesis: "ingestion" | "merchant";
 }
-/** Same account and value within two days. The second hypothesis never authorizes deleting records. */
+const apartAtSource = (a: Entry, b: Entry) =>
+  !!a.origin.externalId &&
+  !!b.origin.externalId &&
+  a.origin.externalId !== b.origin.externalId;
+/**
+ * Same account, value and establishment within two days. Two lines the bank itself tells apart are
+ * only suspicious as charges of the same day. This never authorizes deleting records.
+ */
 export function duplicateCandidates(
   entries: readonly Entry[],
   windowDays = 2,
@@ -554,7 +561,10 @@ export function duplicateCandidates(
         other.kind === entry.kind &&
         new Money(other.amount).eq(entry.amount) &&
         (normalized(other.description) === normalized(entry.description) ||
-          normalized(other.payee) === normalized(entry.payee))
+          (!!normalized(entry.payee) &&
+            normalized(other.payee) === normalized(entry.payee))) &&
+        (!apartAtSource(entry, other) ||
+          (entry.kind === "expense" && entry.date === other.date))
       )
         group.push(other);
     }

@@ -68,9 +68,10 @@ export function isMarketQuoteSource(source: string, marketSource?: string) {
 export function quoteSourceLabel(
   source: string,
   marketSource: string,
-  names: { market: string; operation: string },
+  names: { market: string; operation: string; connection: string },
 ) {
   if (isMarketQuoteSource(source, marketSource)) return names.market;
   if (source === quoteSources.operation) return names.operation;
+  if (source === quoteSources.connection) return names.connection;
   return source;
 }

@@ -35,7 +35,7 @@ export function composeOpenFinance(
   keys: TenantKeyService,
   services: Pick<
     ReturnType<typeof financialServices>,
-    "accounts" | "ledger" | "cards" | "investments"
+    "accounts" | "ledger" | "cards" | "investments" | "balances"
   >,
   env: Readonly<Record<string, string | undefined>> = process.env,
   transport: typeof fetch = fetch,

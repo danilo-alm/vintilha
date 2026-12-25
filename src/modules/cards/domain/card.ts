@@ -39,9 +39,23 @@ export interface CardTerms {
   closingDay: number;
   dueDay: number;
 }
+/** What the bank said about a charge it sent; what differs from it was changed by the person. */
+export interface ConnectedChargeMark {
+  externalId: string;
+  chargeId: string;
+  cycle?: string;
+  categoryId?: string | null;
+  /** The invoice was still open: the bank may correct the charge or withdraw it. */
+  provisional?: boolean;
+}
 export interface Card extends CardDetails {
   connectionReference?: string;
-  connectionImports?: { externalId: string; chargeId: string }[];
+  connectionImports?: ConnectedChargeMark[];
+  /**
+   * Latest invoice the bank's own total shows as paid. A total carries what was left from earlier
+   * invoices, so none up to it owes anything, even when the listed charges differ by a cent.
+   */
+  settledUntil?: string;
   id: string;
   version: number;
   archived: boolean;
@@ -73,6 +87,11 @@ export interface ChargeDetails {
    * installments stay unconfirmed until they appear.
    */
   planGroupId?: string | null;
+  /**
+   * The bank registered this credit as the payment of the invoice, and no account here holds the
+   * outflow. It settles the invoice: it is neither a refund nor a negative purchase.
+   */
+  settlement?: true;
 }
 export interface Charge extends ChargeDetails {
   id: string;
@@ -112,10 +131,11 @@ export interface ScheduledItem {
 }
 export interface CardPayment {
   cardId: string;
-  entryId: string;
+  /** Null when only the card statement shows the payment. */
+  entryId: string | null;
   date: string;
   amount: string;
-  accountId: string;
+  accountId: string | null;
   cycle: string;
 }
 
@@ -173,6 +193,67 @@ export function suggestCycle(card: DayTerms, date: string) {
   return date <= closingDate(card, month) ? month : addMonths(month, 1);
 }
 
+/** The cycle of an invoice known only by the month it is due. */
+export function cycleDueIn(
+  card: Pick<CardDetails, "closingDay" | "dueDay">,
+  month: string,
+) {
+  return card.dueDay > card.closingDay ? month : addMonths(month, -1);
+}
+/**
+ * Which invoice each payment settles. The bank's total of a closed invoice already carries what was
+ * left from earlier ones, so a payment goes to the invoice of the same value or to the latest closed
+ * one still owed; with nothing owed it anticipates the open invoice.
+ */
+export function settledCycles<T extends { date: string; amount: string }>(
+  card: DayTerms & Pick<CardDetails, "dueDay">,
+  bills: readonly { cycle: string; closing: string; total: string }[],
+  payments: readonly T[],
+): { payments: (T & { cycle: string })[]; until: string | null } {
+  const known = [...bills]
+    .sort((a, b) => a.closing.localeCompare(b.closing))
+    .map((bill) => ({ ...bill, owed: new Money(bill.total) }));
+  const placed = [...payments]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((payment) => {
+      const closed = known
+        .filter((bill) => bill.closing <= payment.date)
+        .reverse();
+      const last = closed[0];
+      const bill =
+        closed.find((item) =>
+          item.owed.minus(payment.amount).abs().lte("0.01"),
+        ) ?? (last?.owed.gt("0.01") ? last : undefined);
+      if (bill) {
+        bill.owed = bill.owed.minus(payment.amount);
+        return { ...payment, cycle: bill.cycle };
+      }
+      const next = known.find((item) => item.closing > payment.date);
+      if (next)
+        return {
+          ...payment,
+          // Before the first invoice the bank shows, it paid the one just out of reach.
+          cycle: last ? next.cycle : addMonths(next.cycle, -1),
+        };
+      const open = suggestCycle(card, payment.date);
+      const previous = addMonths(open, -1);
+      return {
+        ...payment,
+        cycle:
+          !last && payment.date <= dueDate(card, previous) ? previous : open,
+      };
+    });
+  return {
+    payments: placed,
+    until:
+      known
+        .filter((bill) => bill.owed.lte("0.01"))
+        .map((bill) => bill.cycle)
+        .sort()
+        .at(-1) ?? null,
+  };
+}
+
 const cents = (value: string) => BigInt(new Money(value).times(100).toFixed(0));
 const fromCents = (value: bigint) => {
   const negative = value < 0n;
@@ -204,8 +285,9 @@ export function schedule(
     | "installmentNumber"
     | "firstCycle"
   > &
-    Partial<Pick<Charge, "date">>,
+    Partial<Pick<Charge, "date" | "settlement">>,
 ): ScheduledItem[] {
+  if (charge.settlement) return [];
   const common = {
     chargeId: charge.id,
     kind: charge.kind,
@@ -302,6 +384,8 @@ export interface Invoice {
   total: string;
   paid: string;
   outstanding: string;
+  /** The bank's own total says nothing is left, whatever the listed charges add up to. */
+  settled: boolean;
   payments: CardPayment[];
 }
 export function buildInvoice(
@@ -312,13 +396,15 @@ export function buildInvoice(
   today: string,
 ): Invoice {
   const own = items.filter((item) => item.cycle === cycle);
-  const settled = payments.filter((item) => item.cycle === cycle);
+  const received = payments.filter((item) => item.cycle === cycle);
+  const settled = !!card.settledUntil && cycle <= card.settledUntil;
   const total = own.reduce((sum, item) => sum.plus(item.amount), new Money(0));
-  const paid = settled.reduce(
+  const paid = received.reduce(
     (sum, item) => sum.plus(item.amount),
     new Money(0),
   );
-  const outstanding = total.minus(paid);
+  const left = total.minus(paid);
+  const outstanding = settled && left.gt(0) ? new Money(0) : left;
   const due = dueDate(card, cycle);
   const now = currentCycle(card, today);
   let status: InvoiceStatus;
@@ -340,7 +426,8 @@ export function buildInvoice(
     total: total.toFixed(2),
     paid: paid.toFixed(2),
     outstanding: outstanding.toFixed(2),
-    payments: settled,
+    settled,
+    payments: received,
   };
 }
 export function invoicesOf(
@@ -356,7 +443,19 @@ export function invoicesOf(
       .filter((o) => o.cardId === card.id)
       .flatMap(obligationSchedule),
   ];
-  payments = payments.filter((p) => p.cardId === card.id);
+  payments = [
+    ...payments.filter((p) => p.cardId === card.id),
+    ...charges
+      .filter((c) => c.cardId === card.id && c.settlement)
+      .map((c) => ({
+        cardId: card.id,
+        entryId: null,
+        date: c.date,
+        amount: c.amount,
+        accountId: null,
+        cycle: c.firstCycle,
+      })),
+  ];
   const cycles = new Set([
     currentCycle(card, today),
     ...items.map((item) => item.cycle),

@@ -53,6 +53,12 @@ export function cardDebtAt(
     .flatMap(({ invoices }) => invoices)
     .filter((invoice) => invoice.opening <= date)
     .reduce((sum, invoice) => {
+      if (
+        invoice.settled &&
+        date >= invoice.due &&
+        invoice.payments.every((payment) => payment.date <= date)
+      )
+        return sum;
       const charged = invoice.items
         .filter(
           (item) => invoice.closing <= date || !item.date || item.date <= date,
@@ -66,8 +72,10 @@ export function cardDebtAt(
     .toFixed(2);
 }
 
-const isPending = (invoice: Pick<Invoice, "status">) =>
-  ["closed", "overdue", "partial"].includes(invoice.status);
+/** Closed and still owed; one with nothing left, or paid in excess, asks for nothing. */
+const isPending = (invoice: Pick<Invoice, "status" | "outstanding">) =>
+  ["closed", "overdue", "partial"].includes(invoice.status) &&
+  new Money(invoice.outstanding).gt(0);
 
 /** The estimated limit with the size of what takes it: owed now, the open cycle and the rest. */
 function cardLimit(card: CardsState["cards"][number], invoices: Invoice[]) {
@@ -244,7 +252,7 @@ export function cardInvoices(
     state.obligations,
   );
   const charges = state.charges
-    .filter((item) => item.cardId === cardId)
+    .filter((item) => item.cardId === cardId && !item.settlement)
     .sort((a, b) => b.date.localeCompare(a.date));
   return {
     card,

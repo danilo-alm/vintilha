@@ -48,14 +48,6 @@ const view: ConnectionsView = {
     },
   ],
   connections: [connection],
-  accounts: [
-    {
-      id: "local-synthetic",
-      nickname: "Minha conta sintética",
-      currency: "BRL",
-    },
-  ],
-  cards: [],
 };
 const preview: ImportPreview = {
   id: "consent-synthetic",
@@ -70,10 +62,19 @@ const preview: ImportPreview = {
       name: "Conta externa sintética",
       currency: "BRL",
       balance: null,
-      transactions: 3,
-      pending: 1,
-      from: "2026-10-01",
-      to: "2026-11-07",
+    },
+  ],
+};
+const [account] = preview.resources;
+/** An account that may be the one the person already keeps by hand: the only thing worth asking. */
+const asking: ImportPreview = {
+  ...preview,
+  resources: [
+    {
+      ...account!,
+      candidates: [
+        { id: "local-synthetic", nickname: "Minha conta sintética" },
+      ],
     },
   ],
 };
@@ -82,20 +83,26 @@ async function choose(label: string, option: string) {
   await user.click(await screen.findByRole("combobox", { name: label }));
   await user.click(await screen.findByRole("option", { name: option }));
 }
-async function showPreview(extra = preview) {
+async function importAll(next = preview, ...after: Response[]) {
   const spy = stubFetch(
     jsonResponse(view),
-    jsonResponse(extra),
-    jsonResponse(result),
-    jsonResponse(view),
+    jsonResponse(next),
+    ...(after.length ? after : [jsonResponse(result), jsonResponse(view)]),
   );
   renderUi(<ConnectionPanel selectedId={connection.id} />);
   await userEvent.click(
-    await screen.findByRole("button", { name: "Consultar prévia" }),
+    await screen.findByRole("button", { name: "Importar tudo" }),
   );
-  await screen.findByRole("heading", { name: "Prévia da primeira importação" });
   return spy;
 }
+async function showQuestions(next = asking) {
+  const spy = await importAll(next);
+  await screen.findByRole("heading", { name: "Falta só confirmar isto" });
+  return spy;
+}
+/** The first button on the page belongs to the connection; the second answers the questions. */
+const finish = () =>
+  screen.getAllByRole("button", { name: "Importar tudo" }).at(-1)!;
 
 describe("Open Finance consent and initial preview", () => {
   it("announces loading without presenting an enabled consent form", async () => {
@@ -137,10 +144,10 @@ describe("Open Finance consent and initial preview", () => {
       screen.queryByRole("textbox", { name: /CPF/u }),
     ).not.toBeInTheDocument();
   });
-  it("requires explicit terms acceptance, sends only chosen products and clears the transient CPF", async () => {
+  it("requires explicit terms acceptance, sends every category unless one is removed and clears the transient CPF", async () => {
     const spy = stubFetch(
       jsonResponse({ ...view, connections: [] }),
-      jsonResponse({ id: connection.id, status: "authorised" }),
+      jsonResponse({ id: connection.id, status: "pending" }),
       jsonResponse(view),
     );
     renderUi(<ConnectionPanel />);
@@ -150,15 +157,18 @@ describe("Open Finance consent and initial preview", () => {
       screen.getByRole("textbox", { name: "CPF de teste" }),
       "12345678909",
     );
+    await user.click(
+      screen.getByRole("checkbox", { name: /Dados de investimento/u }),
+    );
     expect(
       screen.getByRole("checkbox", { name: /Li os termos/u }),
     ).toBeRequired();
     await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await screen.findByText(/Consentimento criado/u);
+    await waitFor(() => expect(spy.mock.calls).toHaveLength(3));
     expect(sentBody(spy, 1)).toEqual({
       institutionId: "institution-synthetic",
-      products: ["accounts"],
+      products: ["accounts", "cards"],
       cpf: "12345678909",
       acceptedTerms: true,
     });
@@ -216,7 +226,7 @@ describe("Open Finance consent and initial preview", () => {
       /já tem uma autorização ativa/u,
     );
   });
-  it("adds a bank connected at the provider without asking for a CPF", async () => {
+  it("adds a bank connected at the provider and brings everything in, without another question", async () => {
     const linked = {
       ...view,
       mode: "production" as const,
@@ -225,6 +235,9 @@ describe("Open Finance consent and initial preview", () => {
     const spy = stubFetch(
       jsonResponse({ ...linked, connections: [] }),
       jsonResponse({ id: connection.id, status: "authorised" }),
+      jsonResponse(linked),
+      jsonResponse(preview),
+      jsonResponse(result),
       jsonResponse(linked),
     );
     renderUi(<ConnectionPanel />);
@@ -238,12 +251,15 @@ describe("Open Finance consent and initial preview", () => {
       screen.getByRole("checkbox", { name: /Estes dados são meus/u }),
     );
     await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await screen.findByText(/Banco adicionado/u);
+    await screen.findByText(/^Pronto\./u);
     expect(sentBody(spy, 1)).toEqual({
       institutionId: "institution-synthetic",
-      products: ["accounts"],
+      products: ["accounts", "cards", "investments"],
       acceptedTerms: true,
     });
+    expect(sentBody(spy, 4).selections).toEqual([
+      { externalId: "resource-synthetic", localId: null, create: true },
+    ]);
     expect(
       screen.getByRole("button", { name: "Desconectar banco" }),
     ).toBeEnabled();
@@ -261,81 +277,101 @@ describe("Open Finance consent and initial preview", () => {
       screen.getByRole("combobox", { name: "Instituição de origem dos dados" }),
     ).toHaveTextContent("Instituição sintética");
   });
-  it("presents a read-only preview, neutral missing balance and moves keyboard focus to it", async () => {
-    const spy = await showPreview();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByText(/Nenhum registro financeiro será criado/u),
-    ).toBeVisible();
-    expect(
-      screen.getByText("3 lançamentos efetivados · 1 pendentes"),
-    ).toBeVisible();
-    expect(screen.getByText(/Saldo não informado/u)).toBeVisible();
-    expect(screen.getByText(/Última consulta local:/u)).toHaveTextContent(
-      "2026",
-    );
-    expect(document.querySelector("[data-zero-state]")).toHaveTextContent(
-      "R$ 0,00",
-    );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: "Prévia da primeira importação" }),
-      ).toHaveFocus(),
-    );
-    expect(spy.mock.calls).toHaveLength(2);
-  });
-  it("associates a resource with a local record only after explicit confirmation", async () => {
-    const spy = await showPreview();
-    await choose("Destino de Conta externa sintética", "Minha conta sintética");
-    expect(spy.mock.calls).toHaveLength(2);
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
-    await screen.findByRole("region", { name: "Resultado da sincronização" });
-    expect(sentBody(spy, 2)).toEqual({
-      revision: "revision-synthetic",
-      selections: [
-        {
-          externalId: "resource-synthetic",
-          localId: "local-synthetic",
-          create: false,
-        },
-      ],
-    });
-    expect(screen.getByText("Duplicidades ignoradas")).toBeVisible();
-    expect(screen.getByText(/A cobertura está parcial/u)).toBeVisible();
-  });
-  it("can create a local record and omits resources the person did not select", async () => {
-    const spy = await showPreview({
+  it("brings in everything at once: new, known before and grouped, but no other currency", async () => {
+    const spy = await importAll({
       ...preview,
       resources: [
-        ...preview.resources,
+        account!,
+        { ...account!, externalId: "empty", balance: "0.00" },
+        { ...account!, externalId: "again", localId: "local-synthetic" },
         {
-          ...preview.resources[0]!,
-          externalId: "second-resource-synthetic",
-          name: "Outra conta sintética",
+          ...account!,
+          externalId: "card",
+          kind: "card",
+          terms: { closingDay: 1, dueDay: 8 },
         },
+        {
+          ...account!,
+          externalId: "investments",
+          kind: "investment",
+          count: 8,
+        },
+        { ...account!, externalId: "abroad", currency: "USD" },
       ],
     });
-    await choose(
-      "Destino de Conta externa sintética",
-      "Criar novo registro local",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
     await screen.findByRole("region", { name: "Resultado da sincronização" });
     expect(sentBody(spy, 2)).toEqual({
       revision: preview.revision,
       selections: [
         { externalId: "resource-synthetic", localId: null, create: true },
+        { externalId: "empty", localId: null, create: true },
+        { externalId: "again", localId: "local-synthetic", create: false },
+        { externalId: "card", localId: null, create: true },
+        { externalId: "investments", localId: null, create: true },
       ],
     });
+    expect(screen.getByText("Duplicidades ignoradas")).toBeVisible();
+    expect(screen.getByText(/A cobertura está parcial/u)).toBeVisible();
   });
-  it("requires explicit closing and due days before creating a card", async () => {
-    const spy = await showPreview({
+  it("asks only about what may already be here, and joins it when told", async () => {
+    const spy = await showQuestions({
+      ...asking,
+      resources: [
+        ...asking.resources,
+        { ...account!, externalId: "other", name: "Outra conta" },
+      ],
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Falta só confirmar isto" }),
+      ).toHaveFocus(),
+    );
+    expect(spy.mock.calls).toHaveLength(2);
+    expect(screen.queryByText("Outra conta")).toBeNull();
+    expect(document.querySelector("[data-zero-state]")).toHaveTextContent(
+      "R$ 0,00",
+    );
+    await choose("Você já tem no Vintilha?", "Minha conta sintética");
+    await userEvent.click(finish());
+    await screen.findByRole("region", { name: "Resultado da sincronização" });
+    expect(sentBody(spy, 2).selections).toEqual([
+      {
+        externalId: "resource-synthetic",
+        localId: "local-synthetic",
+        create: false,
+      },
+      { externalId: "other", localId: null, create: true },
+    ]);
+  });
+  it("creates it when nothing is answered", async () => {
+    const spy = await showQuestions();
+    await userEvent.click(finish());
+    await screen.findByRole("region", { name: "Resultado da sincronização" });
+    expect(sentBody(spy, 2).selections).toEqual([
+      { externalId: "resource-synthetic", localId: null, create: true },
+    ]);
+  });
+  it("offers one record to a single resource", async () => {
+    await showQuestions({
+      ...asking,
+      resources: [
+        ...asking.resources,
+        { ...asking.resources[0]!, externalId: "other", name: "Outra conta" },
+      ],
+    });
+    const user = userEvent.setup();
+    const [first, second] = screen.getAllByRole("combobox", {
+      name: "Você já tem no Vintilha?",
+    });
+    await user.click(first!);
+    await user.click(
+      await screen.findByRole("option", { name: "Minha conta sintética" }),
+    );
+    await user.click(second!);
+    expect(await screen.findAllByRole("option")).toHaveLength(1);
+  });
+  it("asks for the closing and due days the bank did not send", async () => {
+    const spy = await showQuestions({
       ...preview,
       resources: [
         {
@@ -346,13 +382,7 @@ describe("Open Finance consent and initial preview", () => {
       ],
       warnings: ["card-terms-required"],
     });
-    await choose(
-      "Destino de Cartão externo sintético",
-      "Criar novo registro local",
-    );
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toBeDisabled();
+    expect(finish()).toBeDisabled();
     const user = userEvent.setup();
     await user.type(
       screen.getByRole("spinbutton", { name: "Dia do fechamento" }),
@@ -362,9 +392,7 @@ describe("Open Finance consent and initial preview", () => {
       screen.getByRole("spinbutton", { name: "Dia do vencimento" }),
       "22",
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
+    await user.click(finish());
     await screen.findByRole("region", { name: "Resultado da sincronização" });
     expect(sentBody(spy, 2).selections).toEqual([
       {
@@ -377,47 +405,14 @@ describe("Open Finance consent and initial preview", () => {
     ]);
   });
 
-  it("cancels the preview with explicit consent retention and no import request", async () => {
-    const spy = await showPreview();
-    await userEvent.click(
-      screen.getByRole("button", {
-        name: "Cancelar prévia e manter consentimento",
-      }),
-    );
-    await screen.findByText(/Prévia cancelada/u);
+  it("leaves for later without importing", async () => {
+    const spy = await showQuestions();
+    await userEvent.click(screen.getByRole("button", { name: "Agora não" }));
+    await screen.findByText(/Nada foi importado/u);
     expect(
-      screen.queryByRole("heading", { name: "Prévia da primeira importação" }),
+      screen.queryByRole("heading", { name: "Falta só confirmar isto" }),
     ).not.toBeInTheDocument();
     expect(spy.mock.calls).toHaveLength(2);
-  });
-  it("distinguishes source balance, provider update and local query times", async () => {
-    await showPreview({
-      ...preview,
-      resources: [
-        {
-          ...preview.resources[0]!,
-          balanceAt: "2026-11-01T12:00:00Z",
-          providerUpdatedAt: "2026-11-06T10:30:00Z",
-        },
-      ],
-    });
-    expect(screen.getByText(/Data do saldo na origem:/u)).toBeVisible();
-    expect(
-      screen.getByText(/Atualização do recurso no provedor:/u),
-    ).toBeVisible();
-    expect(screen.getByText(/Consulta de/u)).toHaveTextContent("2026");
-  });
-  it("keeps an investment source reference date on its calendar day without inventing a time", async () => {
-    await showPreview({
-      ...preview,
-      resources: [{ ...preview.resources[0]!, balanceAt: "2026-11-01" }],
-    });
-    expect(screen.getByText(/Data do saldo na origem:/u)).toHaveTextContent(
-      "1 de nov. de 2026",
-    );
-    expect(screen.getByText(/Data do saldo na origem:/u)).not.toHaveTextContent(
-      "21:00",
-    );
   });
   it("blocks import while authorization or revocation is pending", async () => {
     stubFetch(
@@ -429,21 +424,15 @@ describe("Open Finance consent and initial preview", () => {
     renderUi(<ConnectionPanel selectedId={connection.id} />);
     await screen.findByText(/A revogação ainda não foi confirmada/u);
     expect(
-      screen.getByRole("button", { name: "Consultar prévia" }),
+      screen.getByRole("button", { name: "Importar tudo" }),
     ).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Revogar consentimento" }),
     ).toBeEnabled();
   });
-  it("shows transaction estimates and concrete duplicate and manual-conflict review items before confirmation", async () => {
-    const spy = await showPreview({
-      ...preview,
-      resources: [
-        {
-          ...preview.resources[0]!,
-          estimated: { create: 2, update: 1, duplicates: 3, review: 2 },
-        },
-      ],
+  it("shows concrete duplicate and manual-conflict items next to the question", async () => {
+    const spy = await showQuestions({
+      ...asking,
       issues: [
         {
           resourceId: "resource-synthetic",
@@ -461,22 +450,6 @@ describe("Open Finance consent and initial preview", () => {
         },
       ],
     });
-    const resource = screen.getByRole("region", {
-      name: "Conta externa sintética",
-    });
-    expect(
-      within(resource).getByText("Novos").nextElementSibling,
-    ).toHaveTextContent("2");
-    expect(
-      within(resource).getByText("Atualizações").nextElementSibling,
-    ).toHaveTextContent("1");
-    expect(
-      within(resource).getByText("Duplicidades reconhecidas")
-        .nextElementSibling,
-    ).toHaveTextContent("3");
-    expect(
-      within(resource).getByText("Para revisão").nextElementSibling,
-    ).toHaveTextContent("2");
     const issues = screen.getByRole("region", { name: "Itens para revisar" });
     expect(
       within(issues).getByText("Compra sintética candidata"),
@@ -491,44 +464,10 @@ describe("Open Finance consent and initial preview", () => {
       within(issues).getByText(/Sua edição será preservada/u),
     ).toBeVisible();
     expect(spy.mock.calls).toHaveLength(2);
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toBeDisabled();
-  });
-  it("replaces a planned resource creation with an association when an existing local account is selected", async () => {
-    await showPreview({
-      ...preview,
-      resources: [
-        {
-          ...preview.resources[0]!,
-          estimated: { create: 2, update: 0, duplicates: 0, review: 0 },
-        },
-      ],
-    });
-    await choose("Destino de Conta externa sintética", "Minha conta sintética");
-    const resource = screen.getByRole("region", {
-      name: "Conta externa sintética",
-    });
-    expect(
-      within(resource).getByText("Novos").nextElementSibling,
-    ).toHaveTextContent("1");
-    expect(
-      within(resource).getByText("Associações").nextElementSibling,
-    ).toHaveTextContent("1");
-    await choose(
-      "Destino de Conta externa sintética",
-      "Criar novo registro local",
-    );
-    expect(
-      within(resource).getByText("Novos").nextElementSibling,
-    ).toHaveTextContent("2");
-    expect(
-      within(resource).getByText("Associações").nextElementSibling,
-    ).toHaveTextContent("0");
   });
   it("keeps incomplete review items readable when their date and description are missing", async () => {
-    await showPreview({
-      ...preview,
+    await showQuestions({
+      ...asking,
       issues: [
         {
           resourceId: "resource-synthetic",
@@ -552,32 +491,32 @@ describe("Open Finance consent and initial preview", () => {
         160,
         "X",
       );
-    await showPreview({
-      ...preview,
+    await showQuestions({
+      ...asking,
       resources: [
         {
-          ...preview.resources[0]!,
+          ...asking.resources[0]!,
           name,
           balance: "987654321098765432109876543210.12",
-          balanceAt: null,
-          providerUpdatedAt: null,
         },
       ],
     });
-    const resource = screen.getByRole("region", { name });
+    const resource = screen.getByRole("listitem", { name });
     expect(
       within(resource).getByText("R$", { exact: false }).textContent,
     ).toContain("987.654.321.098.765.432.109.876.543.210,12");
     expect(
-      within(resource).getByRole("combobox", { name: `Destino de ${name}` }),
+      within(resource).getByRole("combobox", {
+        name: "Você já tem no Vintilha?",
+      }),
     ).toBeEnabled();
   });
   it("hides preview balances in privacy mode", async () => {
     stubFetch(
       jsonResponse(view),
       jsonResponse({
-        ...preview,
-        resources: [{ ...preview.resources[0], balance: "987654321.12" }],
+        ...asking,
+        resources: [{ ...asking.resources[0], balance: "987654321.12" }],
       }),
     );
     renderUi(<ConnectionPanel selectedId={connection.id} />, {
@@ -585,41 +524,33 @@ describe("Open Finance consent and initial preview", () => {
       hidden: true,
     });
     await userEvent.click(
-      await screen.findByRole("button", { name: "Request preview" }),
+      await screen.findByRole("button", { name: "Import everything" }),
     );
-    await screen.findByRole("heading", { name: "Initial import preview" });
+    await screen.findByRole("heading", { name: "Just confirm this" });
     expect(screen.getByText("••••")).toBeVisible();
     expect(document.body).not.toHaveTextContent("987,654,321");
   });
-  it("sanitizes provider errors and offers a new preview for a stale confirmation", async () => {
-    stubFetch(
-      jsonResponse(view),
-      jsonResponse(preview),
+  it("sanitizes provider errors and lets the person import again", async () => {
+    await importAll(
+      preview,
       jsonResponse({ error: "secret-provider-payload" }, 409),
     );
-    renderUi(<ConnectionPanel selectedId={connection.id} />);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Consultar prévia" }),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Os dados mudaram",
     );
-    await choose(
-      "Destino de Conta externa sintética",
-      "Criar novo registro local",
-    );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    );
-    await screen.findByRole("alert");
-    expect(screen.getByRole("alert")).toHaveTextContent("A prévia mudou");
+    expect(screen.queryByText(/Trazendo seus dados/u)).toBeNull();
+    expect(finish()).toBeEnabled();
     expect(document.body).not.toHaveTextContent("secret-provider-payload");
   });
-  it("shows the next step when resources are not ready", async () => {
-    await showPreview({ ...preview, resources: [], warnings: ["not-ready"] });
+  it("shows the next step when the bank sent nothing yet", async () => {
+    const spy = await importAll(
+      { ...preview, resources: [] },
+      jsonResponse(view),
+    );
+    expect(await screen.findByText(/ainda não enviou os dados/u)).toBeVisible();
     expect(
-      screen.getByText(/Os recursos ainda não estão prontos/u),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Confirmar importação" }),
-    ).toBeDisabled();
+      spy.mock.calls.some(([url]) => String(url).endsWith("/confirm")),
+    ).toBe(false);
   });
   it("synchronizes a confirmed consent without another initial preview", async () => {
     const confirmed = {
@@ -649,7 +580,7 @@ describe("Open Finance consent and initial preview", () => {
       "/api/open-finance/consent-synthetic/sync",
     );
     expect(
-      screen.queryByRole("button", { name: "Request preview" }),
+      screen.queryByRole("button", { name: "Import everything" }),
     ).not.toBeInTheDocument();
     expect(queryClient.getQueryState(cachedRead("accounts"))).toBeUndefined();
     expect(queryClient.getQueryState(cachedRead("balances"))).toBeUndefined();

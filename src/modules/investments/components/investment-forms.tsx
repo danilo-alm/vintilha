@@ -188,8 +188,9 @@ export function DeclarationForm({
 export function reservedQuoteSource(
   quote: Pick<Quote, "source" | "nature">,
   marketSource?: string,
-): "market" | "operation" | null {
+): "market" | "operation" | "connection" | null {
   if (quote.source === quoteSources.operation) return "operation";
+  if (quote.source === quoteSources.connection) return "connection";
   if (
     quote.nature === "delayed" ||
     isMarketQuoteSource(quote.source, marketSource)

@@ -30,7 +30,10 @@ import { z } from "zod";
 import {
   applyBatch,
   applyRuleToHistory,
+  categoriesForImport,
   importConnectedEntry,
+  pairConnectedTransfers,
+  settleConnectedPayments,
   insertEntry,
   linkTransfer,
   removeEntry,
@@ -171,6 +174,7 @@ export class Ledger {
   ) {
     const context = await this.access.authorize(session, "ledger:read");
     const state = await this.repository.readLedger(context);
+    const listed = new Set(candidates.map((c) => c.externalId));
     return Object.fromEntries(
       candidates.map((candidate) => {
         const existing = state.entries.find(
@@ -185,6 +189,7 @@ export class Ledger {
               : "update"
           : state.entries.some(
                 (e) =>
+                  !listed.has(e.origin.externalId ?? "") &&
                   e.date === candidate.date &&
                   e.amount === candidate.amount &&
                   e.description === candidate.description,
@@ -202,7 +207,7 @@ export class Ledger {
   /** Shared application import: validates references, applies rules and preserves manual revisions. */
   async importConnected(
     session: string | undefined,
-    input: {
+    inputs: readonly {
       requestId: string;
       externalId: string;
       connectionId: string;
@@ -210,22 +215,52 @@ export class Ledger {
       institutionId: string;
       consultedAt: string;
       details: EntryDetails;
-    },
-  ): Promise<"created" | "updated" | "duplicates" | "review"> {
-    const parsed = createSchema.safeParse({
-      requestId: input.requestId,
-      details: input.details,
+      suggestedCategoryId?: string | null;
+    }[],
+  ): Promise<("created" | "updated" | "duplicates" | "review")[]> {
+    if (!inputs.length) return [];
+    const accounts = await this.accounts.list(
+      await this.access.authorize(session, "accounts:read"),
+    );
+    const lines = inputs.map((input) => {
+      const parsed = createSchema.safeParse({
+        requestId: input.requestId,
+        details: input.details,
+      });
+      if (!parsed.success) throw new ApplicationFailure("invalid");
+      const details = parsed.data.details as EntryDetails;
+      checkEntryAccounts(accounts, details);
+      return { ...input, details };
     });
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    input = { ...input, details: parsed.data.details as EntryDetails };
-    await this.accountReferences(session, input.details);
+    const context = await this.access.authorize(session, "ledger:write");
+    return this.repository.changeLedger(context, (state) => {
+      const out = lines.map((line) =>
+        importConnectedEntry(
+          state,
+          { ...line, tenantId: context.tenantId },
+          this.context(),
+        ),
+      );
+      pairConnectedTransfers(state, this.context());
+      return out;
+    });
+  }
+  /** Which payments of a card statement an account here already shows, now marked as such. */
+  async settleConnectedPayments(
+    session: string | undefined,
+    input: Parameters<typeof settleConnectedPayments>[1],
+  ) {
+    if (!input.payments.length) return [];
     const context = await this.access.authorize(session, "ledger:write");
     return this.repository.changeLedger(context, (state) =>
-      importConnectedEntry(
-        state,
-        { ...input, tenantId: context.tenantId },
-        this.context(),
-      ),
+      settleConnectedPayments(state, input, this.context()),
+    );
+  }
+  /** Categories an import may use, by subject. */
+  async categoriesForImport(session: string | undefined) {
+    const context = await this.access.authorize(session, "ledger:write");
+    return this.repository.changeLedger(context, (state) =>
+      categoriesForImport(state, this.context()),
     );
   }
   async create(session: string | undefined, input: unknown) {

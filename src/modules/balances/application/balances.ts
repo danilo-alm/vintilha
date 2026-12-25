@@ -5,6 +5,7 @@ import {
 } from "@/modules/access/application/access";
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
+import { legs, Money } from "@/modules/transactions/domain/ledger";
 import {
   type BalanceReference,
   type BalancesState,
@@ -92,6 +93,41 @@ export class Balances {
       (item) => item.accountId === accountId,
     );
     return reference ? [...reference.history].reverse() : [];
+  }
+  /**
+   * First balance of a connected account: what the bank reports now, less the movements known here.
+   * It never replaces a reference that already exists.
+   */
+  async openConnected(
+    session: string | undefined,
+    accountId: string,
+    current: string,
+  ) {
+    const context = await this.access.authorize(session, "balances:write");
+    const { sources } = await this.sources(session);
+    if (!sources.accounts.some((item) => item.id === accountId))
+      throw new ApplicationFailure("notFound");
+    if (sources.references.some((item) => item.accountId === accountId)) return;
+    const own = sources.entries
+      .filter((entry) => entry.status === "posted")
+      .flatMap(legs)
+      .filter((leg) => leg.accountId === accountId);
+    const today = this.now().slice(0, 10);
+    await this.repository.change(context, (draft) =>
+      setBalanceReference(
+        draft,
+        {
+          accountId,
+          version: null,
+          date: own.map((leg) => leg.date).sort()[0] ?? today,
+          amount: own
+            .reduce((left, leg) => left.minus(leg.amount), new Money(current))
+            .toFixed(2),
+          note: "",
+        },
+        { now: this.now() },
+      ),
+    );
   }
   async setReference(
     session: string | undefined,

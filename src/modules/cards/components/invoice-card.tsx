@@ -44,7 +44,7 @@ export function InvoiceCard({
 }: {
   cardId: string;
   cardName: string;
-  invoice: Omit<Invoice, "payments" | "cardId"> & {
+  invoice: Omit<Invoice, "payments" | "cardId" | "settled"> & {
     /** Percent of the total already paid. */
     paidShare: number;
     payments: Array<
@@ -137,17 +137,23 @@ export function InvoiceCard({
             {t("payments")}
           </h4>
           <ul className="divide-y divide-divider text-[13px]">
-            {invoice.payments.map((p) => (
+            {invoice.payments.map((p, index) => (
               <li
-                key={p.entryId}
+                key={p.entryId ?? index}
                 className="flex flex-wrap justify-between gap-x-3 py-1.5"
               >
-                <Link
-                  className="inline-flex min-h-11 items-center font-medium text-primary hover:underline pointer-fine:min-h-0"
-                  href={`/app/transactions/${p.entryId}`}
-                >
-                  {day(p.date)}
-                </Link>
+                {p.entryId ? (
+                  <Link
+                    className="inline-flex min-h-11 items-center font-medium text-primary hover:underline pointer-fine:min-h-0"
+                    href={`/app/transactions/${p.entryId}`}
+                  >
+                    {day(p.date)}
+                  </Link>
+                ) : (
+                  <span className="inline-flex min-h-11 items-center pointer-fine:min-h-0">
+                    {day(p.date)}
+                  </span>
+                )}
                 <MoneyValue value={p.amount} />
               </li>
             ))}

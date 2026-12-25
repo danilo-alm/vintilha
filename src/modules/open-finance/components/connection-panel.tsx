@@ -62,8 +62,6 @@ export interface ConnectionsView {
     parentOrganizationName?: string | null;
   }[];
   connections: Connection[];
-  accounts: { id: string; nickname: string; currency: string; type?: string }[];
-  cards: { id: string; nickname: string; currency: string }[];
 }
 export interface ImportPreview {
   id: string;
@@ -88,20 +86,24 @@ export interface ImportPreview {
     name: string;
     currency: string;
     balance: string | null;
-    balanceAt?: string | null;
-    providerUpdatedAt?: string | null;
-    transactions: number;
-    pending: number;
-    estimated?: {
-      create: number;
-      update: number;
-      duplicates: number;
-      review: number;
-    };
-    from: string | null;
-    to: string | null;
+    /** The record it was linked to before; null when it is new here. */
+    localId?: string | null;
+    /** Records the person already keeps by hand that may be this same one. */
+    candidates?: { id: string; nickname: string }[];
+    /** Closing and due days the bank reports for a card. */
+    terms?: { closingDay: number; dueDay: number } | null;
+    /** Positions behind the single investments choice. */
+    count?: number;
   }[];
 }
+type Resource = ImportPreview["resources"][number];
+const importable = (preview: ImportPreview) =>
+  preview.resources.filter((resource) => resource.currency === "BRL");
+/** What only the person knows: everything else comes in without a question. */
+const mayBeKnown = (resource: Resource) =>
+  !resource.localId && !!resource.candidates?.length;
+const lacksDays = (resource: Resource) =>
+  resource.kind === "card" && !resource.localId && !resource.terms;
 const normalize = (text: string) =>
   text
     .normalize("NFD")
@@ -156,7 +158,7 @@ export function ConnectionPanel({
   const [working, setWorking] = useState(false);
   const [search, setSearch] = useState("");
   const [institutionId, setInstitutionId] = useState("");
-  const [requested, setRequested] = useState<Product[]>(["accounts"]);
+  const [requested, setRequested] = useState<Product[]>([...products]);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [previewConsent, setPreviewConsent] = useState("");
   const [selections, setSelections] = useState<Record<string, string>>({});
@@ -167,6 +169,9 @@ export function ConnectionPanel({
   const [message, setMessage] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const lock = useRef(false);
+  useEffect(() => {
+    if (preview) heading.current?.focus();
+  }, [preview]);
   const requestWithCache = useCallback(
     <T,>(path: string, body?: unknown) => request<T>(path, body, queryClient),
     [queryClient],
@@ -201,6 +206,7 @@ export function ConnectionPanel({
       await operation();
       return true;
     } catch (failure) {
+      setMessage("");
       setError(
         t(
           failure instanceof Error && failure.message === "conflict"
@@ -297,76 +303,76 @@ export function ConnectionPanel({
         navigate(created.authorizationUrl);
         return;
       }
-      await reload();
-      setMessage(t(linked ? "linkedCreated" : "consentCreated"));
       setPreviewConsent(created.id);
+      await reload();
+      if (created.status === "authorised") await bring(created.id);
     }, "createConflict");
   }
-  async function readPreview(id: string) {
-    await run(async () => {
-      const next = await requestWithCache<ImportPreview>(
-        `/${encodeURIComponent(id)}/preview`,
-        {},
+  const chosen = (resource: Resource) =>
+    selections[resource.externalId] ?? resource.localId ?? "create";
+  async function send(id: string, next: ImportPreview) {
+    const imported = await requestWithCache<ImportResult>(
+      `/${encodeURIComponent(id)}/confirm`,
+      {
+        revision: next.revision,
+        selections: importable(next).map((resource) => {
+          const local = chosen(resource);
+          const create = local === "create";
+          const days = cardTerms[resource.externalId];
+          return {
+            externalId: resource.externalId,
+            localId: create ? null : local,
+            create,
+            ...(create && lacksDays(resource)
+              ? {
+                  closingDay: Number(days?.closingDay),
+                  dueDay: Number(days?.dueDay),
+                }
+              : {}),
+          };
+        }),
+      },
+    );
+    setResult(imported);
+    setPreview(null);
+    await reload();
+    setMessage(t("imported"));
+  }
+  /** Brings everything the bank has; stops only for what nobody else can answer. */
+  async function bring(id: string) {
+    setMessage(t("importing"));
+    setPreview(null);
+    setResult(null);
+    const next = await requestWithCache<ImportPreview>(
+      `/${encodeURIComponent(id)}/preview`,
+      {},
+    );
+    setPreviewConsent(id);
+    const resources = importable(next);
+    if (!resources.length) {
+      await reload();
+      setMessage(t("awaitingResources"));
+    } else if (resources.some((item) => mayBeKnown(item) || lacksDays(item))) {
+      setSelections({});
+      setCardTerms({});
+      setView(
+        (before) =>
+          before && {
+            ...before,
+            connections: before.connections.map((connection) =>
+              connection.id === id
+                ? {
+                    ...connection,
+                    lastConsultedAt: next.queriedAt,
+                    status: next.status,
+                  }
+                : connection,
+            ),
+          },
       );
       setPreview(next);
-      setView((before) =>
-        before
-          ? {
-              ...before,
-              connections: before.connections.map((connection) =>
-                connection.id === id
-                  ? {
-                      ...connection,
-                      lastConsultedAt: next.queriedAt,
-                      status: next.status,
-                    }
-                  : connection,
-              ),
-            }
-          : before,
-      );
-      setPreviewConsent(id);
-      setSelections(
-        Object.fromEntries(
-          next.resources.map((item) => [item.externalId, "omit"]),
-        ),
-      );
-      setResult(null);
-      requestAnimationFrame(() => heading.current?.focus());
-    });
-  }
-  async function confirm() {
-    if (!preview) return;
-    await run(async () => {
-      const imported = await requestWithCache<ImportResult>(
-        `/${encodeURIComponent(previewConsent)}/confirm`,
-        {
-          revision: preview.revision,
-          selections: preview.resources
-            .filter((resource) => selections[resource.externalId] !== "omit")
-            .map((resource) => ({
-              externalId: resource.externalId,
-              localId:
-                selections[resource.externalId] === "create"
-                  ? null
-                  : selections[resource.externalId],
-              create: selections[resource.externalId] === "create",
-              ...(resource.kind === "card" &&
-              selections[resource.externalId] === "create"
-                ? {
-                    closingDay: Number(
-                      cardTerms[resource.externalId]?.closingDay,
-                    ),
-                    dueDay: Number(cardTerms[resource.externalId]?.dueDay),
-                  }
-                : {}),
-            })),
-        },
-      );
-      setResult(imported);
-      setPreview(null);
-      await reload();
-    });
+      setMessage("");
+    } else await send(id, next);
   }
   return (
     <div className="space-y-5">
@@ -505,26 +511,28 @@ export function ConnectionPanel({
                       />
                     </Field>
                   )}
-                  <fieldset className="min-w-0">
-                    <FieldLegend>{t("products")}</FieldLegend>
-                    {products
-                      .filter((product) => available.includes(product))
-                      .map((product) => (
-                        <Checkbox
-                          key={product}
-                          label={t(product)}
-                          description={t(`${product}Description`)}
-                          checked={requested.includes(product)}
-                          onChange={(event) =>
-                            setRequested((before) =>
-                              event.target.checked
-                                ? [...before, product]
-                                : before.filter((item) => item !== product),
-                            )
-                          }
-                        />
-                      ))}
-                  </fieldset>
+                  {!linked && (
+                    <fieldset className="min-w-0">
+                      <FieldLegend>{t("products")}</FieldLegend>
+                      {products
+                        .filter((product) => available.includes(product))
+                        .map((product) => (
+                          <Checkbox
+                            key={product}
+                            label={t(product)}
+                            description={t(`${product}Description`)}
+                            checked={requested.includes(product)}
+                            onChange={(event) =>
+                              setRequested((before) =>
+                                event.target.checked
+                                  ? [...before, product]
+                                  : before.filter((item) => item !== product),
+                              )
+                            }
+                          />
+                        ))}
+                    </fieldset>
+                  )}
                 </fieldset>
                 {!linked && (
                   <div className="space-y-2 text-sm leading-6">
@@ -671,10 +679,10 @@ export function ConnectionPanel({
                         current?.revokePending
                       }
                       onClick={() =>
-                        void readPreview(current?.id ?? previewConsent)
+                        void run(() => bring(current?.id ?? previewConsent))
                       }
                     >
-                      {t("preview")}
+                      {t("importAll")}
                     </Button>
                   )}
                   {current?.confirmedAt && (
@@ -746,213 +754,105 @@ export function ConnectionPanel({
               >
                 {t("previewTitle")}
               </h2>
-              <Notice role="note">
-                {t("previewNotice", { date: dateTime(preview.queriedAt) })}
-              </Notice>
-              {preview.warnings.length > 0 && (
-                <Notice tone="warning">
-                  <p>{t("partialNotice")}</p>
-                  <ul className="mt-1 list-disc ps-4">
-                    {preview.warnings.map((warning, index) => (
-                      <li key={`${warning}-${index}`}>
-                        {t(
-                          (
-                            {
-                              partial: "warningPartial",
-                              "awaiting-resources": "awaitingResources",
-                              "history-window": "warningHistory",
-                              "missing-fields": "warningMissing",
-                              "investment-movements-review":
-                                "warningInvestments",
-                              "card-terms-required": "warningCardTerms",
-                            } as const
-                          )[warning as "partial"] ?? "warningMissing",
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {!preview.resources.length && (
-                <Notice>{t("awaitingResources")}</Notice>
-              )}
-              <div className="grid items-start gap-3 md:grid-cols-2">
-                {preview.resources.map((resource) => {
-                  const associating = !["omit", "create"].includes(
-                    selections[resource.externalId] ?? "omit",
-                  );
-                  const estimated = resource.estimated
-                    ? {
-                        ...resource.estimated,
-                        create: Math.max(
-                          0,
-                          resource.estimated.create - (associating ? 1 : 0),
-                        ),
-                        associate: associating ? 1 : 0,
-                      }
-                    : null;
-                  const targets = (
-                    resource.kind === "card" ? view.cards : view.accounts
-                  ).filter(
-                    (target) =>
-                      target.currency === resource.currency &&
-                      (resource.kind !== "investment" ||
-                        ("type" in target && target.type === "investment")),
-                  );
-                  return (
-                    <Panel
-                      key={resource.externalId}
-                      title={
-                        <span className="[overflow-wrap:anywhere]">
-                          {resource.name}
-                        </span>
-                      }
-                      heading="h3"
-                    >
-                      <div className="space-y-3">
-                        <p className="flex flex-wrap gap-x-2 text-sm">
-                          <span>{t(resource.kind)}</span>
-                          <MoneyValue
-                            value={resource.balance}
-                            currency={resource.currency}
-                          />
-                        </p>
-                        {resource.balanceAt && (
-                          <p className="text-xs text-muted-foreground">
-                            {t("bankDataAt", {
-                              date: dateTime(resource.balanceAt),
-                            })}
-                          </p>
-                        )}
-                        {resource.providerUpdatedAt && (
-                          <p className="text-xs text-muted-foreground">
-                            {t("providerDataAt", {
-                              date: dateTime(resource.providerUpdatedAt),
-                            })}
-                          </p>
-                        )}
-                        {resource.balance === null && (
-                          <p className="text-xs text-muted-foreground">
-                            {t("balanceUnknown")}
-                          </p>
-                        )}
-                        <p className="text-sm">
-                          {t("counts", {
-                            posted: resource.transactions,
-                            pending: resource.pending,
-                          })}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {t("period", {
-                            from: date(resource.from),
-                            to: date(resource.to),
-                          })}
-                        </p>
-                        {estimated && (
-                          <div className="border-t border-divider pt-2">
-                            <p className="mb-2 text-xs font-medium">
-                              {t("estimatedTitle")}
-                            </p>
-                            <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                              {(
-                                [
-                                  "create",
-                                  "associate",
-                                  "update",
-                                  "duplicates",
-                                  "review",
-                                ] as const
-                              ).map((field) => (
-                                <div key={field}>
-                                  <dt className="text-xs text-muted-foreground">
-                                    {t(
-                                      (
-                                        {
-                                          create: "estimatedCreate",
-                                          associate: "estimatedAssociate",
-                                          update: "estimatedUpdate",
-                                          duplicates: "estimatedDuplicates",
-                                          review: "estimatedReview",
-                                        } as const
-                                      )[field],
-                                    )}
-                                  </dt>
-                                  <dd className="text-sm font-semibold tabular-nums">
-                                    {estimated[field]}
-                                  </dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </div>
-                        )}
-                        <Field
-                          label={
-                            <span className="[overflow-wrap:anywhere]">
-                              {t("destination", { name: resource.name })}
-                            </span>
-                          }
+              <div className="rounded-xl border border-outline bg-card p-4">
+                <ul className="divide-y divide-divider">
+                  {importable(preview)
+                    .filter((item) => mayBeKnown(item) || lacksDays(item))
+                    .map((resource) => {
+                      const name =
+                        resource.kind === "investment"
+                          ? t("investmentsGroup", {
+                              count: resource.count ?? 1,
+                            })
+                          : resource.name;
+                      return (
+                        <li
+                          key={resource.externalId}
+                          aria-label={name}
+                          className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-2"
                         >
-                          <Select
-                            disabled={working}
-                            value={selections[resource.externalId] ?? "omit"}
-                            onValueChange={(value) =>
-                              setSelections((before) => ({
-                                ...before,
-                                [resource.externalId]: value,
-                              }))
-                            }
-                            options={[
-                              { value: "omit", label: t("omit") },
-                              { value: "create", label: t("create") },
-                              ...targets.map((target) => ({
-                                value: target.id,
-                                label: target.nickname,
-                              })),
-                            ]}
-                          />
-                        </Field>
-                        {resource.kind === "card" &&
-                          selections[resource.externalId] === "create" && (
-                            <div className="grid grid-cols-2 gap-3">
-                              {(["closingDay", "dueDay"] as const).map(
-                                (field) => (
-                                  <Field key={field} label={t(field)}>
-                                    <Input
-                                      type="number"
-                                      min={1}
-                                      max={31}
-                                      step={1}
-                                      required
-                                      disabled={working}
-                                      value={
-                                        cardTerms[resource.externalId]?.[
-                                          field
-                                        ] ?? ""
-                                      }
-                                      onChange={(event) =>
-                                        setCardTerms((before) => ({
-                                          ...before,
-                                          [resource.externalId]: {
-                                            closingDay:
-                                              before[resource.externalId]
-                                                ?.closingDay ?? "",
-                                            dueDay:
-                                              before[resource.externalId]
-                                                ?.dueDay ?? "",
-                                            [field]: event.target.value,
-                                          },
-                                        }))
-                                      }
-                                    />
-                                  </Field>
-                                ),
+                          <div className="min-w-0">
+                            <p className="font-medium [overflow-wrap:anywhere]">
+                              {name}
+                            </p>
+                            <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+                              <span>{t(resource.kind)}</span>
+                              <MoneyValue
+                                value={resource.balance}
+                                currency={resource.currency}
+                              />
+                            </p>
+                          </div>
+                          <div className="min-w-0 space-y-3">
+                            {mayBeKnown(resource) && (
+                              <Field label={t("alreadyHere")}>
+                                <Select
+                                  disabled={working}
+                                  value={chosen(resource)}
+                                  onValueChange={(value) =>
+                                    setSelections((before) => ({
+                                      ...before,
+                                      [resource.externalId]: value,
+                                    }))
+                                  }
+                                  options={[
+                                    { value: "create", label: t("isNew") },
+                                    ...resource
+                                      .candidates!.filter(({ id }) =>
+                                        preview.resources.every(
+                                          (other) =>
+                                            other === resource ||
+                                            chosen(other) !== id,
+                                        ),
+                                      )
+                                      .map(({ id, nickname }) => ({
+                                        value: id,
+                                        label: nickname,
+                                      })),
+                                  ]}
+                                />
+                              </Field>
+                            )}
+                            {lacksDays(resource) &&
+                              chosen(resource) === "create" && (
+                                <div className="grid grid-cols-2 gap-3">
+                                  {(["closingDay", "dueDay"] as const).map(
+                                    (field) => (
+                                      <Field key={field} label={t(field)}>
+                                        <Input
+                                          type="number"
+                                          min={1}
+                                          max={31}
+                                          step={1}
+                                          required
+                                          disabled={working}
+                                          value={
+                                            cardTerms[resource.externalId]?.[
+                                              field
+                                            ] ?? ""
+                                          }
+                                          onChange={(event) =>
+                                            setCardTerms((before) => ({
+                                              ...before,
+                                              [resource.externalId]: {
+                                                closingDay: "",
+                                                dueDay: "",
+                                                ...before[resource.externalId],
+                                                [field]: event.target.value,
+                                              },
+                                            }))
+                                          }
+                                        />
+                                      </Field>
+                                    ),
+                                  )}
+                                </div>
                               )}
-                            </div>
-                          )}
-                      </div>
-                    </Panel>
-                  );
-                })}
+                          </div>
+                        </li>
+                      );
+                    })}
+                </ul>
               </div>
               {!!preview.issues?.length && (
                 <Panel title={t("issuesTitle")} heading="h3">
@@ -992,40 +892,31 @@ export function ConnectionPanel({
                   </ul>
                 </Panel>
               )}
-              <p className="text-sm text-muted-foreground">
-                {t("associationNotice")}
-              </p>
               <div className="flex flex-wrap gap-2">
                 <Button
                   disabled={
                     working ||
-                    preview.resources.some(
+                    importable(preview).some(
                       (resource) =>
-                        resource.kind === "card" &&
-                        selections[resource.externalId] === "create" &&
+                        lacksDays(resource) &&
+                        chosen(resource) === "create" &&
                         (["closingDay", "dueDay"] as const).some(
                           (field) =>
                             !/^(?:[1-9]|[12][0-9]|3[01])$/.test(
                               cardTerms[resource.externalId]?.[field] ?? "",
                             ),
                         ),
-                    ) ||
-                    !preview.resources.some(
-                      (resource) =>
-                        selections[resource.externalId] &&
-                        selections[resource.externalId] !== "omit",
                     )
                   }
-                  onClick={() => void confirm()}
+                  onClick={() => void run(() => send(previewConsent, preview))}
                 >
-                  {t("confirmImport")}
+                  {t("importAll")}
                 </Button>
                 <Button
                   variant="outline"
                   disabled={working}
                   onClick={() => {
                     setPreview(null);
-                    setSelections({});
                     setMessage(t("cancelled"));
                   }}
                 >

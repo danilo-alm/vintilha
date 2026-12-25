@@ -36,6 +36,7 @@ import {
   declarePosition,
   importConnectedOperation,
   importConnectedPosition,
+  importConnectedQuote,
   importOperations,
   removeEvent,
   removeOperation,
@@ -57,6 +58,7 @@ import {
   netWorthDetailsSchema,
   manualQuoteDetailsSchema,
   quoteChangeSchema,
+  quoteDetailsSchema,
 } from "../contracts/validation";
 
 export type { OperationQuoteOutcome } from "../commands/investments";
@@ -163,6 +165,16 @@ export class Investments {
     const context = await this.access.authorize(session, "investments:write");
     return this.repository.change(context, (state) =>
       importConnectedPosition(state, { details, externalId }, this.context()),
+    );
+  }
+  async importConnectedQuote(session: string | undefined, input: unknown) {
+    const parsed = quoteDetailsSchema
+      .pick({ assetId: true, date: true, price: true })
+      .safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const context = await this.access.authorize(session, "investments:write");
+    return this.repository.change(context, (state) =>
+      importConnectedQuote(state, parsed.data, this.context()),
     );
   }
   async reviseDeclaration(

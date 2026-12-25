@@ -1,5 +1,6 @@
 import type { Connector } from "@/modules/connectors/ports";
 import type { AccessContext } from "@/modules/access/application/access";
+import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 
 export const financeProducts = ["accounts", "cards", "investments"] as const;
 export type FinanceProduct = (typeof financeProducts)[number];
@@ -38,6 +39,15 @@ export interface FinanceTransaction {
   cycle: string | null;
   /** The provider names no bill: the card's own closing day places the charge by its date. */
   cycleFromDate?: boolean;
+  /** Month (YYYY-MM) the invoice of this charge is due, as the provider assigns it. */
+  dueMonth?: string | null;
+  /**
+   * What the movement is when it is neither income nor consumption: paying a card invoice, moving
+   * money between the person's own banks, or into and out of their investments.
+   */
+  role?: "invoice-payment" | "own-transfer" | "investment";
+  /** Subject suggested by the provider's classification, in the ready-made categories. */
+  category?: LabelIconKey | null;
   installments: number;
   installmentNumber: number | null;
   review: boolean;
@@ -62,6 +72,13 @@ export interface FinanceResource {
   assetClass: "fixed-income" | "stock" | "fund" | "treasury";
   transactions: FinanceTransaction[];
   partial: boolean;
+  /** Fully redeemed or sold: only followed when it was already being tracked. */
+  closed?: boolean;
+  creditLimit?: string | null;
+  /** Closed invoices of a card, with the total the bank charged. */
+  bills?: { dueMonth: string; closing: string; total: string }[];
+  /** Closing and due days of the latest invoice, offered when creating the card. */
+  terms?: { closingDay: number; dueDay: number } | null;
 }
 export interface FinancePage<T> {
   data: T[];
@@ -141,6 +158,8 @@ export interface FinanceConnection extends FinanceConsent {
   lastResult: FinanceResult | null;
   nextSyncAt: string | null;
   revokePending: boolean;
+  /** Links from before the bank was disconnected, so reconnecting asks nothing twice. */
+  earlier?: FinanceConnection["selections"];
   selections: {
     externalId: string;
     localId: string;

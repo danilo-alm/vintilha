@@ -31,7 +31,7 @@ import {
   addObligation,
   changeCard,
   createCard,
-  importConnectedCharge,
+  importConnectedStatement,
   linkInstallments,
   removeCharge,
   removeObligation,
@@ -365,6 +365,7 @@ export class Cards {
   ) {
     const context = await this.access.authorize(session, "cards:read");
     const state = await this.repository.read(context);
+    const listed = new Set(candidates.map((c) => c.externalId));
     return Object.fromEntries(
       candidates.map((candidate) => {
         const existing = state.charges.find(
@@ -373,11 +374,12 @@ export class Cards {
         const stateName = existing
           ? existing.amount === candidate.amount &&
             existing.date === candidate.date &&
-            existing.firstCycle === candidate.cycle
+            (!candidate.cycle || existing.firstCycle === candidate.cycle)
             ? "duplicates"
             : "manual-conflict"
           : state.charges.some(
                 (c) =>
+                  !listed.has(c.externalId ?? "") &&
                   c.date === candidate.date &&
                   c.amount === candidate.amount &&
                   c.description === candidate.description,
@@ -392,45 +394,68 @@ export class Cards {
     );
   }
   /** A connected statement line has a stable identity, including a retained local deletion. */
-  async importConnectedCharge(
+  async importConnectedStatement(
     session: string | undefined,
     cardId: string,
-    line: {
-      externalId: string;
-      date: string;
-      description: string;
-      amount: string;
-      credit: boolean;
-      cycle: string;
-      installments: number;
-      installmentNumber: number | null;
+    input: {
+      lines: readonly {
+        externalId: string;
+        date: string;
+        description: string;
+        amount: string;
+        credit: boolean;
+        settlement?: boolean;
+        provisional?: boolean;
+        cycle: string;
+        categoryId?: string | null;
+        installments: number;
+        installmentNumber: number | null;
+      }[];
+      /** Payments an account here already shows. */
+      settled?: readonly string[];
+      /** Whether the answer covers the whole statement, so an absence means something. */
+      complete?: boolean;
+      /** Latest invoice the bank's total shows as paid. */
+      settledUntil?: string | null;
     },
-  ): Promise<"created" | "updated" | "duplicates" | "review"> {
-    const parsed = createChargeSchema.safeParse({
-      requestId: this.runtime.id(),
-      details: {
-        kind: "purchase",
-        date: line.date,
-        description: line.description,
-        merchant: "",
-        amount: line.amount,
-        installments: line.installments,
-        installmentNumber: line.installmentNumber,
-        firstCycle: line.cycle,
-        categoryId: null,
-        refundOf: null,
-      },
+  ): Promise<("created" | "updated" | "duplicates" | "review")[]> {
+    const lines = input.lines.map((line) => {
+      const parsed = createChargeSchema.safeParse({
+        requestId: this.runtime.id(),
+        details: {
+          kind: "purchase",
+          date: line.date,
+          description: line.description,
+          merchant: "",
+          amount: line.amount,
+          installments: line.installments,
+          installmentNumber: line.installmentNumber,
+          firstCycle: line.cycle,
+          categoryId: line.credit ? null : (line.categoryId ?? null),
+          refundOf: null,
+        },
+      });
+      if (!parsed.success) throw new ApplicationFailure("invalid");
+      return {
+        externalId: line.externalId,
+        credit: line.credit,
+        settlement: line.settlement,
+        provisional: line.provisional,
+        details: parsed.data.details,
+      };
     });
-    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const settled = input.settled ?? [];
     const context = await this.access.authorize(session, "cards:write");
     return this.repository.change(context, (state) =>
-      importConnectedCharge(
+      importConnectedStatement(
         state,
         {
           cardId,
-          externalId: line.externalId,
-          credit: line.credit,
-          details: parsed.data.details,
+          lines,
+          settled,
+          listed: new Set([...lines.map((l) => l.externalId), ...settled]),
+          complete: !!input.complete,
+          settledUntil: input.settledUntil ?? null,
         },
         this.context(),
       ),

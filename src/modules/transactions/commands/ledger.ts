@@ -1,4 +1,8 @@
-import { starterLabels, type StarterLocale } from "../domain/starter-labels";
+import {
+  starterLabels,
+  starterLocales,
+  type StarterLocale,
+} from "../domain/starter-labels";
 import type { z } from "zod";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import type { FxRate } from "@/modules/currencies/domain/fx";
@@ -16,6 +20,7 @@ import {
   applyRule,
   detailsOf,
   matchingRule,
+  normalized,
   presentEntry,
   type Entry,
   type EntryDetails,
@@ -30,6 +35,7 @@ import {
   categoryIconsInUse,
   defaultLabelIcon,
   suggestedLabelIcon,
+  type LabelIconKey,
 } from "../domain/label-icon";
 
 /** Entries a tenant can hold while every read still loads them; imports need real history. */
@@ -174,6 +180,30 @@ export function addStarterLabels(
     );
 }
 
+/**
+ * Category of each ready-made subject, by the name it was created with. Someone with no category yet
+ * gets the ready-made set, so what a bank sends arrives already sorted.
+ */
+export function categoriesForImport(
+  state: LedgerState,
+  context: Context,
+): Partial<Record<LabelIconKey, string>> {
+  if (!state.labels.some((label) => label.type === "category"))
+    addStarterLabels(state, "pt-BR", context);
+  const byName = new Map(
+    state.labels
+      .filter((label) => label.type === "category")
+      .map((label) => [normalized(label.name), label.id]),
+  );
+  const out: Partial<Record<LabelIconKey, string>> = {};
+  for (const locale of starterLocales)
+    for (const { name, icon } of starterLabels(locale)) {
+      const id = byName.get(normalized(name));
+      if (id) out[icon] ??= id;
+    }
+  return out;
+}
+
 /** Removes a label, moving its records, children and rules to the replacement (or to none). */
 export function removeLabel(
   state: LedgerState,
@@ -240,6 +270,8 @@ export function importConnectedEntry(
     institutionId: string;
     consultedAt: string;
     details: EntryDetails;
+    /** From the bank's own classification: used only where the person's rules say nothing. */
+    suggestedCategoryId?: string | null;
   },
   context: Context,
 ): "created" | "updated" | "duplicates" | "review" {
@@ -247,6 +279,13 @@ export function importConnectedEntry(
   const existing = state.entries.find(
     (e) => e.origin.externalId === input.externalId,
   );
+  if (
+    !existing &&
+    state.entries.some(
+      (e) => e.mergedEnd?.origin.externalId === input.externalId,
+    )
+  )
+    return "duplicates"; // The other end of an own transfer.
   if (request && !existing) return "review"; // A local deletion must never be resurrected.
   if (existing) {
     if (existing.accountId !== input.details.accountId) return "review";
@@ -278,10 +317,15 @@ export function importConnectedEntry(
     });
     return "updated";
   }
-  // A possible manual/file duplicate needs a decision; do not merge by amount alone.
+  // A possible manual/file duplicate needs a decision; do not merge by amount alone. Lines of the
+  // same connected account have their own ids: equal ones are distinct movements.
   if (
     state.entries.some(
       (e) =>
+        !(
+          e.origin.connectionId === input.connectionId &&
+          e.origin.resourceId === input.resourceId
+        ) &&
         e.accountId === input.details.accountId &&
         e.date === input.details.date &&
         e.amount === input.details.amount &&
@@ -290,7 +334,12 @@ export function importConnectedEntry(
   )
     return "review";
   checkEntryRoom(state);
-  const { details, ruleId } = applyRules(state, input.details);
+  const ruled = applyRules(state, input.details);
+  const { ruleId } = ruled;
+  const details = {
+    ...ruled.details,
+    categoryId: ruled.details.categoryId ?? input.suggestedCategoryId ?? null,
+  };
   checkReferences(state, details);
   const recordedAt = context.now;
   const entry: Entry = {
@@ -317,6 +366,119 @@ export function importConnectedEntry(
     fingerprint: input.externalId,
   };
   return "created";
+}
+
+const daysApart = (a: string, b: string) =>
+  Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) /
+  86_400_000;
+
+/**
+ * Joins the two ends of a transfer that the banks themselves say is between the person's accounts:
+ * neutral outflow and inflow of the same value, in connected accounts, up to three days apart.
+ */
+export function pairConnectedTransfers(
+  state: LedgerState,
+  context: Pick<CommandContext, "now">,
+) {
+  const open = state.entries.filter(
+    (e) =>
+      e.kind === "adjustment" &&
+      e.origin.type === "import" &&
+      !!e.origin.connectionId &&
+      e.status === "posted" &&
+      !e.reconciliationId,
+  );
+  const used = new Set<string>();
+  for (const out of open.filter((e) => e.direction === "out")) {
+    const [inn] = open
+      .filter(
+        (e) =>
+          e.direction === "in" &&
+          !used.has(e.id) &&
+          e.accountId !== out.accountId &&
+          e.currency === out.currency &&
+          new Money(e.amount).eq(out.amount) &&
+          daysApart(e.date, out.date) <= 3,
+      )
+      .sort(
+        (a, b) =>
+          daysApart(a.date, out.date) - daysApart(b.date, out.date) ||
+          a.id.localeCompare(b.id),
+      );
+    if (!inn) continue;
+    used.add(inn.id);
+    linkTransfer(
+      state,
+      {
+        outflowId: out.id,
+        inflowId: inn.id,
+        outflowVersion: out.version,
+        inflowVersion: inn.version,
+      },
+      context,
+    );
+  }
+}
+
+/**
+ * Finds, among the account outflows, the ones that paid a card according to its statement, and marks
+ * them as invoice payments: cash, never consumption twice. Answers which statement payments an entry
+ * now represents. A plain outflow counts only when it is the single one of that value on that day.
+ */
+export function settleConnectedPayments(
+  state: LedgerState,
+  input: {
+    cardId: string;
+    payments: readonly {
+      externalId: string;
+      date: string;
+      amount: string;
+      cycle: string;
+    }[];
+  },
+  context: Pick<CommandContext, "now">,
+): string[] {
+  const { cardId, payments } = input;
+  const used = new Set<string>();
+  const settled: string[] = [];
+  for (const payment of payments) {
+    const near = state.entries
+      .filter(
+        (e) =>
+          e.kind === "expense" &&
+          e.status === "posted" &&
+          !used.has(e.id) &&
+          new Money(e.amount).eq(payment.amount) &&
+          daysApart(e.date, payment.date) <= 3,
+      )
+      .sort(
+        (a, b) =>
+          daysApart(a.date, payment.date) - daysApart(b.date, payment.date),
+      );
+    const known = near.find((e) => e.cardPayment?.cardId === cardId);
+    const free = near.filter(
+      (e) =>
+        !e.cardPayment &&
+        !e.reconciliationId &&
+        !e.ruleExempt &&
+        !e.splits?.length,
+    );
+    const sameDay = free.filter((e) => e.date === payment.date);
+    const entry =
+      known ??
+      free.find((e) => /\bfatura\b/iu.test(e.description)) ??
+      (sameDay.length === 1 ? sameDay[0] : undefined);
+    if (!entry) continue;
+    used.add(entry.id);
+    settled.push(payment.externalId);
+    if (known) continue;
+    Object.assign(entry, {
+      categoryId: null,
+      cardPayment: { cardId, cycle: payment.cycle },
+    });
+    revise(entry, context.now);
+  }
+  return settled;
 }
 
 /**
@@ -755,8 +917,14 @@ export function linkTransfer(
   if (inn.version !== inflowVersion)
     throw new ApplicationFailure("conflict", entrySubject(inflowId));
   if (
-    out.kind !== "expense" ||
-    inn.kind !== "income" ||
+    !(
+      out.kind === "expense" ||
+      (out.kind === "adjustment" && out.direction === "out")
+    ) ||
+    !(
+      inn.kind === "income" ||
+      (inn.kind === "adjustment" && inn.direction === "in")
+    ) ||
     out.accountId === inn.accountId ||
     out.cardPayment ||
     out.reconciliationId ||
@@ -771,6 +939,7 @@ export function linkTransfer(
   void tenantId;
   Object.assign(out, {
     kind: "transfer",
+    direction: null,
     destinationAccountId: inn.accountId,
     destinationDate: inn.date,
     destinationAmount: sameCurrency ? null : inn.amount,

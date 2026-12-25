@@ -985,7 +985,25 @@ describe("connected investment applications", () => {
         { ...details, quantity: "11" },
         "synthetic-position:2026-11-01",
       ),
-    ).toBe("review");
+    ).toBe("updated");
+    // The same quantity on another day adds nothing.
+    expect(
+      await investments.importConnectedPosition(
+        session,
+        { ...details, quantity: "11", effectiveDate: "2026-11-02" },
+        "synthetic-position:2026-11-02",
+      ),
+    ).toBe("duplicates");
+    const quote = { assetId: asset.id, date: "2026-11-01", price: "12.5" };
+    expect(await investments.importConnectedQuote(session, quote)).toBe(
+      "created",
+    );
+    expect(
+      await investments.importConnectedQuote(session, {
+        ...quote,
+        price: "13",
+      }),
+    ).toBe("updated");
     expect(
       await investments.importConnectedPosition(
         session,

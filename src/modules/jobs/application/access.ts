@@ -27,6 +27,7 @@ const capabilities: Record<TaskType, readonly AccountCapability[]> = {
     ...reads,
     "accounts:write",
     "ledger:write",
+    "balances:write",
     "cards:write",
     "investments:write",
   ],

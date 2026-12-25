@@ -116,6 +116,7 @@ export function useQuoteSourceLabel(marketSource: string) {
     quoteSourceLabel(source, marketSource, {
       market: t("sourceMarket"),
       operation: t("sourceOperation"),
+      connection: t("sourceConnection"),
     });
 }
 
