@@ -39,22 +39,23 @@ A role web tem `DELETE` só em `tenants`, sob RLS, e não o tem nas tabelas fina
 
 Existe um único administrador, garantido por índice no banco. Não há senha padrão, promoção do primeiro cadastro nem criação por HTTP.
 
-1. Prepare fora do Git um JSON com permissão privada: `{"name": "...", "email": "...", "password": "..."}`. Nome de 1 a 80 caracteres, senha de 12 a 128, e-mail diferente da conta pessoal do dono, até 4.096 bytes, sem campos extras.
-2. Rode, conforme o ambiente:
+Rode, conforme o ambiente, e responda às perguntas no terminal:
 
 ```sh
-npm run dev:provision-admin < /caminho/privado/admin-sintetico.json
-npm run homolog:provision-admin < /caminho/privado/admin-sintetico.json
-npm run prod:provision-admin < /caminho/privado/admin.json
+npm run dev:provision-admin
+npm run homolog:provision-admin
+npm run prod:provision-admin
 ```
 
-3. Entre em `/login`, que leva a `/admin`, e descarte o JSON.
+O comando pede e-mail, nome (1 a 80 caracteres) e senha (12 a 128), que não aparece e é digitada duas vezes. O e-mail precisa ser diferente do da conta pessoal do dono. Depois, entre em `/login`, que leva a `/admin`.
 
-`dev:provision`, `homolog:provision` e `prod:provision` criam um participante no mesmo formato ([exemplo](../examples/provision-user.json.example)), com troca de senha obrigatória. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
+`dev:provision`, `homolog:provision` e `prod:provision` criam um participante com as mesmas perguntas e troca de senha obrigatória no primeiro acesso. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
+
+Para um script com dados sintéticos, as respostas podem vir por pipe, uma por linha e sem a repetição da senha: `printf '%s\n' "$EMAIL" "$NOME" "$SENHA" | npm run dev:provision`. Não use com senha real: ela ficaria no histórico do shell ou em arquivo.
 
 ### Diagnóstico do provisionamento
 
-A entrada é validada no host, antes do Docker, e de novo no processo operacional. Todos os campos inválidos aparecem juntos. As falhas operacionais distinguem administrador já existente, e-mail em uso, role incorreta, configuração inválida, conexão ou permissão do PostgreSQL, schema desatualizado e chaves. Nenhuma mensagem imprime senha, token, SQL, DSN ou caminho. O código de saída é 1. `VINTILHA_CLI_LOCALE=en` muda o idioma do terminal.
+Uma resposta inválida é perguntada de novo; por pipe, a primeira encerra o comando. Nada é gravado antes da última resposta, e Ctrl+C cancela. As falhas operacionais distinguem administrador já existente, e-mail em uso, role incorreta, configuração inválida, conexão ou permissão do PostgreSQL, schema desatualizado e chaves. Nenhuma mensagem imprime senha, token, SQL, DSN ou caminho. O código de saída é 1. `VINTILHA_CLI_LOCALE=en` muda o idioma do terminal.
 
 ## Credenciais por processo
 

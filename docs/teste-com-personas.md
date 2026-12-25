@@ -51,7 +51,7 @@ node "$BASE/privado/criar.mjs" "$BASE"
 As variáveis e a função não sobrevivem entre chamadas de shell: redefina-as com o mesmo `BASE`. Para cada `id` de `personas.json`:
 
 ```sh
-npm run dev:provision < "$BASE/privado/$id.provisao.json"
+jq -r '.email, .name, .password' "$BASE/privado/$id.provisao.json" | npm run dev:provision
 node --import tsx "$BASE/privado/preparar.mjs" "$REPO" "$SITE" "$BASE/privado/$id.json"
 ```
 

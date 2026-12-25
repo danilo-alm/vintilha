@@ -1,16 +1,12 @@
 /** Operational failures contain only fixed codes, never input or vendor errors. */
 export type ProvisioningProblem =
-  | "emptyInput"
-  | "invalidJson"
-  | "inputTooLarge"
-  | "inputRead"
-  | "inputObject"
-  | "unknownFields"
+  | "cancelled"
   | "emailInvalid"
   | "nameInvalid"
   | "passwordRequired"
   | "passwordTooShort"
   | "passwordTooLong"
+  | "passwordMismatch"
   | "environmentDisabled"
   | "databaseConfiguration"
   | "indexConfiguration"

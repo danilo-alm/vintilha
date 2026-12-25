@@ -13,7 +13,7 @@ O Compose local executa web, worker, PostgreSQL, RustFS e Redis. Banco e arquivo
 | `npm run dev:check` | Confere banco, RLS, chaves, bucket e endpoints |
 | `npm run dev:down` | Para e remove containers e rede; preserva volumes e segredos |
 | `npm run dev:prepare` | Prepara os segredos sem subir serviços |
-| `npm run dev:provision-admin` | Cria o administrador a partir de JSON por stdin ([formato](administracao-e-manutencao.md#criar-o-administrador)) |
+| `npm run dev:provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
 
 Não rode `npm run dev`, `next dev` nem outro watcher no mesmo checkout. Não rode `docker compose down --volumes` para parar o ambiente: isso apaga os dados. Apagar dados para mudar o esquema é permitido, mas é um ato deliberado, e o volume pode estar em uso por outra pessoa ou agente.
 

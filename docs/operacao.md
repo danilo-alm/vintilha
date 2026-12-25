@@ -38,11 +38,11 @@ Cria `kek.bin` e `identity-index.bin` em `keys/`, ao lado do arquivo de configur
 npm run prod:pull
 npm run prod:migrate
 npm run prod:up
-npm run prod:provision-admin < /caminho/privado/admin.json
-npm run prod:provision < /caminho/privado/pessoa.json
+npm run prod:provision-admin
+npm run prod:provision
 ```
 
-O formato do JSON está em [administração](administracao-e-manutencao.md). O cadastro público fica fechado; `REGISTRATION=open` o abre. O Caddy do Vintilha escuta em loopback (`WEB_BIND_ADDRESS`, `WEB_PORT`), para o proxy da frente.
+Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](administracao-e-manutencao.md#criar-o-administrador)). O cadastro público fica fechado; `REGISTRATION=open` o abre. O Caddy do Vintilha escuta em loopback (`WEB_BIND_ADDRESS`, `WEB_PORT`), para o proxy da frente.
 
 ## Comandos
 
@@ -54,7 +54,7 @@ O formato do JSON está em [administração](administracao-e-manutencao.md). O c
 | `npm run prod:migrate` | Prepara os serviços `bundled` e aplica as migrações |
 | `npm run prod:up` / `prod:down` | Sobe e espera ficar saudável / para |
 | `npm run prod:status` / `prod:logs` | Estado / logs |
-| `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com JSON na entrada padrão |
+| `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
 
 Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
 

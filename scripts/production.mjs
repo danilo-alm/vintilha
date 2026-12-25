@@ -28,13 +28,21 @@ const directory = dirname(file);
 const keys = ["kek.bin", "identity-index.bin"].map((name) =>
   join(directory, "keys", name),
 );
+// The account questions need this terminal inside the container; a pipe must not get one.
+const terminal = process.stdin.isTTY ? [] : ["-T"];
 const actions = {
   up: ["up", "--detach", "--wait"],
   down: ["down"],
   status: ["ps", "--all"],
   logs: ["logs", "--follow", "--tail", "100"],
-  provision: ["run", "--rm", "--no-deps", "-T", "provision-user"],
-  "provision-admin": ["run", "--rm", "--no-deps", "-T", "provision-admin"],
+  provision: ["run", "--rm", "--no-deps", ...terminal, "provision-user"],
+  "provision-admin": [
+    "run",
+    "--rm",
+    "--no-deps",
+    ...terminal,
+    "provision-admin",
+  ],
 };
 const required = [
   "APP_URL",

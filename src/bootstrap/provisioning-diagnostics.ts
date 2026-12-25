@@ -1,5 +1,6 @@
 import pt from "@/messages/pt-BR.json";
 import en from "@/messages/en.json";
+import type { ProvisioningPrompts } from "./provisioning-input";
 import { ConfigurationFailure } from "./runtime-config";
 import { ProtectionFailure } from "@/modules/protection/application/encryption";
 import {
@@ -31,6 +32,19 @@ function messages(env: Readonly<Record<string, string | undefined>>) {
   return env.VINTILHA_CLI_LOCALE === "en"
     ? en.ProvisioningCli
     : pt.ProvisioningCli;
+}
+export function provisioningPrompts(
+  administrator: boolean,
+  env: Readonly<Record<string, string | undefined>>,
+): ProvisioningPrompts {
+  const t = messages(env);
+  return {
+    email: `${t.askEmail} `,
+    name: `${t.askName} `,
+    password: `${t[administrator ? "askPassword" : "askInitialPassword"]} `,
+    confirmation: `${t.askConfirmation} `,
+    explain: (problem) => t[problem],
+  };
 }
 export function formatProvisioningFailure(
   error: unknown,

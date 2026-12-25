@@ -2,14 +2,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { describe, expect, it } from "vitest";
+import { PassThrough, Readable } from "node:stream";
+import { describe, expect, it, vi } from "vitest";
 import {
-  readProvisioningInput,
+  askProvisioningInput,
   validateProvisioningInput,
 } from "@/bootstrap/provisioning-input";
 import {
   formatProvisioningFailure,
   formatProvisioningSuccess,
+  provisioningPrompts,
 } from "@/bootstrap/provisioning-diagnostics";
 import { ConfigurationFailure } from "@/bootstrap/runtime-config";
 import {
@@ -26,8 +28,37 @@ const user = {
   password: "Synthetic CLI password 2026!",
 };
 const sensitive = "SYNTHETIC-PRIVATE-INPUT-DO-NOT-PRINT";
-async function* chunks(...values: (string | Uint8Array)[]) {
-  yield* values;
+const prompts = provisioningPrompts(true, {});
+function piped(lines: string[]) {
+  const output = new PassThrough();
+  const result = askProvisioningInput(
+    prompts,
+    Readable.from(lines.map((line) => `${line}\n`)),
+    output,
+  );
+  result.catch(() => {});
+  return { result, shown: () => String(output.read() ?? "") };
+}
+/** A synthetic terminal: `type` waits for the question before answering, as a person does. */
+function terminal() {
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  const output = new PassThrough();
+  let screen = "";
+  output.on("data", (chunk) => (screen += chunk));
+  const result = askProvisioningInput(prompts, input, output);
+  result.catch(() => {});
+  return {
+    result,
+    shown: () => screen,
+    async type(question: string, text: string, times = 1, enter = "\r") {
+      await vi.waitFor(() =>
+        expect(screen.split(question).length - 1).toBeGreaterThanOrEqual(times),
+      );
+      // The reader attaches right after the question is written.
+      await new Promise((resolve) => setImmediate(resolve));
+      input.write(text + enter);
+    },
+  };
 }
 function message(error: unknown, locale = "pt-BR") {
   return formatProvisioningFailure(error, true, {
@@ -37,51 +68,68 @@ function message(error: unknown, locale = "pt-BR") {
 
 describe("operational provisioning diagnostics", () => {
   it.each([
-    ["", "emptyInput"],
-    ["   \n", "emptyInput"],
-    [`{"password":"${sensitive}",}`, "invalidJson"],
-    [JSON.stringify({ ...user, password: "short" }), "passwordTooShort"],
-    [JSON.stringify({ ...user, password: "" }), "passwordRequired"],
-    [JSON.stringify({ ...user, password: 123456789012 }), "passwordRequired"],
-    [JSON.stringify({ ...user, password: "x".repeat(129) }), "passwordTooLong"],
-    [JSON.stringify({ ...user, email: sensitive }), "emailInvalid"],
-    [JSON.stringify({ ...user, name: " " }), "nameInvalid"],
-    [JSON.stringify({ ...user, role: sensitive }), "unknownFields"],
-    [JSON.stringify(null), "inputObject"],
-    [JSON.stringify([user]), "inputObject"],
-    ["x".repeat(4097), "inputTooLarge"],
+    [["not-an-email"], "emailInvalid"],
+    [[user.email, " "], "nameInvalid"],
+    [[user.email, "x".repeat(81)], "nameInvalid"],
+    [[user.email, user.name, ""], "passwordRequired"],
+    [[user.email, user.name, "short"], "passwordTooShort"],
+    [[user.email, user.name, "x".repeat(129)], "passwordTooLong"],
+    [[], "cancelled"],
+    [[user.email, user.name], "cancelled"],
   ])(
-    "rejects invalid stdin with a fixed reason (%s)",
-    async (input, expected) => {
-      await expect(readProvisioningInput(chunks(input))).rejects.toMatchObject({
-        problems: [expected],
-      });
-      try {
-        await readProvisioningInput(chunks(input));
-      } catch (error) {
-        for (const locale of ["pt-BR", "en"]) {
-          expect(message(error, locale)).not.toContain(sensitive);
-          expect(error).not.toHaveProperty("cause");
-        }
-      }
+    "stops piped answers at the first invalid one (%#)",
+    async (lines, code) => {
+      const session = piped(lines);
+      await expect(session.result).rejects.toMatchObject({ problems: [code] });
+      expect(session.shown()).toBe("");
     },
   );
-  it("handles split UTF-8 and exact password boundaries without changing the password", async () => {
-    const bytes = Buffer.from(JSON.stringify(user));
-    expect(
-      await readProvisioningInput(
-        chunks(...[...bytes].map((value) => Uint8Array.of(value))),
-      ),
-    ).toEqual(user);
-    for (const length of [12, 128])
+  it("takes piped answers with exact password boundaries, unchanged", async () => {
+    for (const password of [
+      "x".repeat(12),
+      "x".repeat(128),
+      ' "quoted" \u00e1 $() 2026! ',
+    ])
       expect(
-        validateProvisioningInput({ ...user, password: "x".repeat(length) })
-          .password,
-      ).toHaveLength(length);
-    await expect(
-      readProvisioningInput(chunks(Uint8Array.of(255))),
-    ).rejects.toMatchObject({ problems: ["invalidJson"] });
+        await piped([`  ${user.email} `, ` ${user.name} `, password]).result,
+      ).toEqual({ ...user, password });
   });
+  it("asks in the terminal and never shows the password", async () => {
+    const session = terminal();
+    await session.type("E-mail: ", user.email);
+    await session.type("Nome: ", user.name);
+    await session.type("Senha (não aparece ao digitar): ", user.password);
+    await session.type("Repita a senha: ", user.password);
+    expect(await session.result).toEqual(user);
+    expect(session.shown()).toContain(user.email);
+    expect(session.shown()).not.toContain(user.password);
+    expect(session.shown()).not.toContain(user.password.slice(0, 5));
+  });
+  it("asks again only what was wrong", async () => {
+    const session = terminal();
+    await session.type("E-mail: ", "invalid");
+    await session.type("E-mail inválido", user.email);
+    await session.type("Nome: ", user.name);
+    await session.type("Senha (não aparece ao digitar): ", "short-pass");
+    await session.type("Senha muito curta", user.password);
+    await session.type("Repita a senha: ", `${user.password}x`);
+    await session.type("As senhas não são iguais", user.password);
+    await session.type("Repita a senha: ", user.password, 2);
+    expect(await session.result).toEqual(user);
+    expect(session.shown()).not.toContain("short-pass");
+    expect(session.shown()).not.toContain(user.password);
+  });
+  it.each(["\u0003", "\u0004"])(
+    "creates nothing when the person gives up (%j)",
+    async (key) => {
+      const session = terminal();
+      await session.type("E-mail: ", user.email);
+      await session.type("Nome: ", key, 1, "");
+      await expect(session.result).rejects.toMatchObject({
+        problems: ["cancelled"],
+      });
+    },
+  );
   it("reports every invalid field together, including empty password", () => {
     try {
       validateProvisioningInput({ email: "invalid", name: "", password: "" });
@@ -91,18 +139,11 @@ describe("operational provisioning diagnostics", () => {
         problems: ["emailInvalid", "nameInvalid", "passwordRequired"],
       });
       expect(message(error)).toContain("12 a 128");
-      expect(message(error)).toContain("email");
-      expect(message(error)).toContain("name");
+      expect(message(error)).toContain("E-mail inválido");
+      expect(message(error)).toContain("Nome inválido");
     }
   });
-  it("sanitizes stream, parser, provider and unexpected errors", async () => {
-    async function* broken() {
-      yield "{";
-      throw new Error(sensitive);
-    }
-    await expect(readProvisioningInput(broken())).rejects.toMatchObject({
-      problems: ["inputRead"],
-    });
+  it("sanitizes provider and unexpected errors", () => {
     for (const error of [
       new Error(sensitive),
       { message: sensitive, detail: sensitive, cause: new Error(sensitive) },
@@ -190,38 +231,27 @@ describe("operational provisioning diagnostics", () => {
       ).toContain(result.tenantId);
     }
   });
-  it.each([
-    ["scripts/provision-admin.mts", []],
-    ["scripts/provision-user.mts", []],
-    ["scripts/development.mjs", ["provision-admin"]],
-    ["scripts/development.mjs", ["provision"]],
-  ])(
-    "reports a short password before Docker or database access through %s",
-    (script, args) => {
+  it.each(["scripts/provision-admin.mts", "scripts/provision-user.mts"])(
+    "reports a short password before any configuration or database access through %s",
+    (script) => {
       for (const locale of ["pt-BR", "en"]) {
-        const run = spawnSync(
-          process.execPath,
-          ["--import", "tsx", script, ...args],
-          {
-            cwd: process.cwd(),
-            env: {
-              PATH: process.env.PATH,
-              NODE_ENV: "test",
-              VINTILHA_CLI_LOCALE: locale,
-            },
-            input: JSON.stringify({ ...user, password: "short" }),
-            encoding: "utf8",
-            timeout: 10000,
+        const run = spawnSync(process.execPath, ["--import", "tsx", script], {
+          cwd: process.cwd(),
+          env: {
+            PATH: process.env.PATH,
+            NODE_ENV: "test",
+            VINTILHA_CLI_LOCALE: locale,
           },
-        );
+          input: `${user.email}\n${user.name}\nshort\n`,
+          encoding: "utf8",
+          timeout: 10000,
+        });
         expect(run.status).toBe(1);
         expect(run.stdout).toBe("");
         expect(run.stderr).toContain(
-          locale === "en" ? "password field is too short" : "Senha muito curta",
+          locale === "en" ? "password is too short" : "Senha muito curta",
         );
         expect(run.stderr).toContain("12");
-        expect(run.stderr).not.toContain("Container");
-        expect(run.stderr).not.toContain('"short"');
         expect(run.stderr).not.toContain(user.email);
       }
     },
@@ -232,7 +262,7 @@ describe("provisioning stdin relay", () => {
   it.each([
     ["provision-admin", "provision-admin"],
     ["provision", "provision-user"],
-  ])("forwards validated credentials privately to %s", (action, service) => {
+  ])("forwards the answers privately to %s", (action, service) => {
     const directory = mkdtempSync(join(tmpdir(), "vintilha-cli-relay-"));
     try {
       const capture = join(directory, "received.json");
@@ -245,16 +275,14 @@ if(args[0]==='volume')process.exit(0);
 const chunks=[];
 process.stdin.on('data',chunk=>chunks.push(chunk));
 process.stdin.on('end',()=>{
-  fs.writeFileSync(${JSON.stringify(capture)},JSON.stringify({args,input:JSON.parse(Buffer.concat(chunks).toString('utf8')),locale:process.env.VINTILHA_CLI_LOCALE}),{mode:0o600});
+  fs.writeFileSync(${JSON.stringify(capture)},JSON.stringify({args,input:Buffer.concat(chunks).toString('utf8'),locale:process.env.VINTILHA_CLI_LOCALE}),{mode:0o600});
   process.stdout.write('Synthetic relay verified\\n');
 });
 `,
         { mode: 0o700 },
       );
-      const input = {
-        ...user,
-        password: 'Synthetic "quoted" \u00e1 $() credential 2026!',
-      };
+      const password = 'Synthetic "quoted" \u00e1 $() credential 2026!';
+      const input = `${user.email}\n${user.name}\n${password}\n`;
       const run = spawnSync(
         process.execPath,
         ["--import", "tsx", "scripts/development.mjs", action],
@@ -269,18 +297,19 @@ process.stdin.on('end',()=>{
             COMPOSE_PROJECT_NAME: "vintilha-cli-synthetic",
             VINTILHA_CLI_LOCALE: "en",
           },
-          input: JSON.stringify(input),
+          input,
           encoding: "utf8",
           timeout: 15000,
         },
       );
       expect(run.status).toBe(0);
       expect(run.stderr).toBe("");
-      expect(run.stdout).not.toContain(input.password);
+      expect(run.stdout).not.toContain(password);
       const received = JSON.parse(readFileSync(capture, "utf8"));
-      expect(received.input).toEqual(input);
+      expect(received.input).toBe(input);
       expect(received.args).toContain("--build");
-      expect(received.args.at(-1)).toBe(service);
+      // A pipe gets no terminal; a person's terminal is passed on by leaving -T out.
+      expect(received.args.slice(-2)).toEqual(["-T", service]);
       expect(received.locale).toBe("en");
     } finally {
       rmSync(directory, { recursive: true, force: true });

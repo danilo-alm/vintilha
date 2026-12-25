@@ -23,8 +23,8 @@ Checkout e as três imagens ficam no mesmo commit. `latest` pode apontar para um
 | `npm run homolog:up` | Baixa as imagens e inicia ou atualiza |
 | `npm run homolog:prepare` | Prepara os arquivos privados sem iniciar containers |
 | `npm run homolog:check` | Confere banco, RLS, chaves, bucket e endpoints |
-| `npm run homolog:provision-admin` | Cria o administrador por stdin ([formato](administracao-e-manutencao.md#criar-o-administrador)) |
-| `npm run homolog:provision` | Cria um participante por stdin |
+| `npm run homolog:provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
+| `npm run homolog:provision` | Cria um participante, com as mesmas perguntas |
 | `npm run homolog:down` | Remove containers e rede; preserva volumes e chaves |
 
 O cadastro em `/register` fica aberto. Para fechá-lo com `REGISTRATION=closed`, ou definir `REQUEST_LIMITS` e `CLIENT_ADDRESS_HEADER`, acrescente a variável em `.env.homolog` e recrie a web.

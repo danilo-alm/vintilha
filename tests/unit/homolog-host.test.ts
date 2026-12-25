@@ -63,16 +63,13 @@ if (args[0] === "cp") fs.copyFileSync(${JSON.stringify(join(root, "dist/homolog-
 if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("provision")) {
   let input = "";
   process.stdin.on("data", chunk => input += chunk);
-  process.stdin.on("end", () => fs.writeFileSync(${JSON.stringify(join(directory, "input.json"))}, input));
+  process.stdin.on("end", () => fs.writeFileSync(${JSON.stringify(join(directory, "input.txt"))}, input));
 }
 `,
         { mode: 0o700 },
       );
-      const input = {
-        email: "synthetic@example.invalid",
-        name: "Synthetic Person",
-        password: "Synthetic credential 2026!",
-      };
+      const password = "Synthetic credential 2026!";
+      const input = `synthetic@example.invalid\nSynthetic Person\n${password}\n`;
       const run = spawnSync("npm", ["run", `homolog:${action}`], {
         cwd: directory,
         env: {
@@ -82,12 +79,12 @@ if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("pro
           NODE_ENV: "test",
           VINTILHA_CLI_LOCALE: "en",
         },
-        input: JSON.stringify(input),
+        input,
         encoding: "utf8",
         timeout: 15000,
       });
       expect(run.status, run.stderr).toBe(0);
-      expect(run.stdout + run.stderr).not.toContain(input.password);
+      expect(run.stdout + run.stderr).not.toContain(password);
       const calls = readFileSync(capture, "utf8")
         .trim()
         .split("\n")
@@ -105,9 +102,7 @@ if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("pro
         expect(call).not.toContain("--build");
       }
       if (action.startsWith("provision"))
-        expect(
-          JSON.parse(readFileSync(join(directory, "input.json"), "utf8")),
-        ).toEqual(input);
+        expect(readFileSync(join(directory, "input.txt"), "utf8")).toBe(input);
       if (action === "prepare") {
         const repeated = spawnSync(
           process.execPath,
@@ -135,9 +130,9 @@ if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("pro
     }
   });
 
-  it.each(["production", "invalid-input"])(
-    "the standalone bundle rejects %s before private configuration or Docker",
-    (scenario) => {
+  it.each(["provision", "provision-admin"])(
+    "the standalone bundle rejects %s in production before private configuration or Docker",
+    (action) => {
       const directory = mkdtempSync(join(tmpdir(), "vintilha-homolog-reject-"));
       try {
         copyFileSync(
@@ -146,29 +141,19 @@ if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("pro
         );
         const run = spawnSync(
           process.execPath,
-          ["host-cli.mjs", "homolog", "provision-admin"],
+          ["host-cli.mjs", "homolog", action],
           {
             cwd: directory,
             env: {
-              NODE_ENV: scenario === "production" ? "production" : "test",
+              NODE_ENV: "production",
               VINTILHA_CLI_LOCALE: "en",
               PATH: "",
             },
-            input: JSON.stringify({
-              name: "Synthetic",
-              email: "synthetic@example.invalid",
-              password: "short",
-            }),
             encoding: "utf8",
           },
         );
         expect(run.status).toBe(1);
-        expect(run.stderr).toContain(
-          scenario === "production"
-            ? "production is refused"
-            : "password field is too short",
-        );
-        expect(run.stderr).not.toContain("synthetic@example.invalid");
+        expect(run.stderr).toContain("production is refused");
         expect(run.stderr).not.toContain("Cannot find");
       } finally {
         rmSync(directory, { recursive: true, force: true });

@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { readProvisioningInput } from "../src/bootstrap/provisioning-input.ts";
 import { formatProvisioningFailure } from "../src/bootstrap/provisioning-diagnostics.ts";
 import { ProvisioningFailure } from "../src/modules/access/application/provisioning.ts";
 
@@ -20,14 +19,6 @@ try {
   if (process.env.NODE_ENV === "production") {
     if (provisioning) throw new ProvisioningFailure(["environmentDisabled"]);
     throw new Error("Development commands are disabled in production");
-  }
-  // Reject malformed credentials locally, before Docker or private configuration.
-  let provisioningInput;
-  if (provisioning) {
-    if (process.stdin.isTTY) throw new ProvisioningFailure(["emptyInput"]);
-    provisioningInput = JSON.stringify(
-      await readProvisioningInput(process.stdin),
-    );
   }
   const defaults = parseEnv(
     await readFile(
@@ -100,18 +91,27 @@ try {
     "--file",
     isHomolog ? "compose.homolog.yaml" : "compose.yaml",
   ];
+  // The account questions need this terminal inside the container; a pipe must not get one.
+  const terminal = process.stdin.isTTY ? [] : ["-T"];
   const commands = {
     up: ["up", "--build", "--detach", "--wait"],
     watch: ["up", "--build", "--watch"],
     down: ["down"],
     status: ["ps", "--all"],
-    provision: ["run", "--build", "--rm", "--no-deps", "-T", "provision-user"],
+    provision: [
+      "run",
+      "--build",
+      "--rm",
+      "--no-deps",
+      ...terminal,
+      "provision-user",
+    ],
     "provision-admin": [
       "run",
       "--build",
       "--rm",
       "--no-deps",
-      "-T",
+      ...terminal,
       "provision-admin",
     ],
     check: ["run", "--rm", "--no-deps", "check-development"],
@@ -131,14 +131,8 @@ try {
       : commands[action];
     const child = spawn("docker", [...prefix, ...command], {
       env,
-      stdio: provisioning ? ["pipe", "inherit", "inherit"] : "inherit",
+      stdio: "inherit",
     });
-    if (provisioningInput !== undefined) {
-      child.stdin.on("error", () => {
-        /* Child exit reports a failed command. */
-      });
-      child.stdin.end(provisioningInput);
-    }
     for (const signal of ["SIGINT", "SIGTERM"])
       process.once(signal, () => child.kill(signal));
     process.exitCode = await new Promise((resolve) => {
