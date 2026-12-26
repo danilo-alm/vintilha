@@ -44,6 +44,7 @@ export const institutions = [
     id: "caixa",
     name: "Caixa Econômica Federal",
     shortName: "Caixa",
+    feminine: true,
     aliases: ["CEF"],
     logo: "/institutions/caixa.svg",
   },
@@ -115,12 +116,19 @@ export const institutions = [
     secondaryAccent: "#146E37",
     logo: "/institutions/sicredi.svg",
   },
-  { id: "xp", name: "XP", logo: "/institutions/xp.svg" },
+  {
+    id: "xp",
+    name: "XP",
+    feminine: true,
+    logo: "/institutions/xp.svg",
+  },
 ] satisfies {
   id: string;
   name: string;
   /** What people call it, where the full name does not fit. */
   shortName?: string;
+  /** Takes "da" instead of "do" in Portuguese. */
+  feminine?: boolean;
   /** Other names it is searched by; never shown. */
   aliases?: readonly string[];
   /** What else a connected institution writes for it; only `institutionNamed` reads it. */

@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LedgerCharts } from "@/modules/transactions/components/ledger-charts";
-import { MonthlyChart } from "@/modules/overview/components/overview-charts";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { renderUi } from "./render";
 
@@ -92,24 +91,4 @@ it("offers the control only when there is something to hide, and never in privat
   });
   expect(screen.queryByRole("button", hide)).toBeNull();
   expect(document.body.textContent).not.toMatch(/900,00/u);
-});
-
-it("does the same on the monthly chart of the home", () => {
-  const { container } = renderUi(
-    <MonthlyChart
-      points={[
-        {
-          month: "2026-11",
-          href: "/app/transactions?from=2026-11-01",
-          income: "0.00",
-          expense: "1000.00",
-          incomeHref: null,
-          expenseHref: "/app/transactions?kind=expense",
-        },
-      ]}
-    />,
-    { locale: "pt-BR" },
-  );
-  expect(container.querySelector("details")).toBeNull();
-  expect(screen.getByRole("table")).toHaveTextContent(/1\.000,00/u);
 });

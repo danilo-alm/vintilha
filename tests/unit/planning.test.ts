@@ -212,7 +212,7 @@ describe("planning use cases", () => {
           exceeded: "500.00",
           percent: 200,
           state: "over",
-          shares: { realized: 0, committed: 100 },
+          shares: { realized: 0, committed: 100, limit: 50 },
         },
       ],
     });

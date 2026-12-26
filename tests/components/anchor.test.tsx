@@ -74,7 +74,7 @@ const drawing = (
       cap="100.00"
       exceeded={null}
       percent={35}
-      shares={{ realized: 25, committed: 10 }}
+      shares={{ realized: 25, committed: 10, limit: 100 }}
     />
   </>
 );
@@ -113,19 +113,11 @@ describe("the night block and its bars", () => {
 
   it("writes what is expected only when something is expected", () => {
     const { unmount } = renderUi(
-      <BudgetParts
-        state="ok"
-        result={{ realized: "10.00", committed: "0.00" }}
-      />,
+      <BudgetParts result={{ realized: "10.00", committed: "0.00" }} />,
     );
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     unmount();
-    renderUi(
-      <BudgetParts
-        state="alert"
-        result={{ realized: "10.00", committed: "5.00" }}
-      />,
-    );
+    renderUi(<BudgetParts result={{ realized: "10.00", committed: "5.00" }} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 });

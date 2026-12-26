@@ -1,0 +1,726 @@
+"use client";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ChevronRight } from "lucide-react";
+import { ReviewIcon } from "@/components/icons";
+import { ColumnsChart } from "@/components/financial/columns-chart";
+import { GoalTrail } from "@/components/financial/goal-trail";
+import { InstitutionMark } from "@/components/financial/institution-identity";
+import { ShareBar, ShareMark } from "@/components/financial/share-bar";
+import { Timeline } from "@/components/financial/timeline";
+import { TrailChart } from "@/components/financial/trail-chart";
+import { Badge } from "@/components/ui/badge";
+import { everydayName } from "@/components/financial/institution-choices";
+import { Masked } from "@/components/ui/meter";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
+import { formatMoney } from "@/lib/format-money";
+import { cn } from "@/lib/utils";
+import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
+import { findInstitution } from "@/modules/institutions/catalog";
+import {
+  BudgetBar,
+  BudgetLeft,
+  BudgetLeftOf,
+  BudgetLeftText,
+  BudgetParts,
+} from "@/modules/planning/components/budget-bar";
+import { GoalAmount } from "@/modules/planning/components/goal-amount";
+import { LabelIcon } from "@/modules/transactions/components/label-icon";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
+import type { HomeView } from "../read-models/home";
+import type { Overview } from "../application/overview";
+
+type MonthData = NonNullable<Awaited<ReturnType<Overview["page"]>>["data"]>;
+
+/** A title and the way to the area that holds the rest. */
+export function BlockTitle({
+  title,
+  note,
+  href,
+  action,
+  label,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  href?: string;
+  /** Visible words of the link. */
+  action?: string;
+  /** What the link says to a screen reader. */
+  label?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-7 items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-[17px] leading-[1.35rem] font-semibold">{title}</h2>
+        {note && (
+          <p className="mt-0.5 text-[13px] leading-[1.125rem] text-muted-foreground">
+            {note}
+          </p>
+        )}
+      </div>
+      {href && (
+        <Link
+          href={href}
+          aria-label={label}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline pointer-fine:min-h-7"
+        >
+          {action}
+          <ChevronRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** What asks for a look, in one line; it only exists when there is something. */
+export function ReviewStrip({ review }: { review: HomeView["review"] }) {
+  const t = useTranslations("Home");
+  if (!review.total) return null;
+  const bank = findInstitution(review.difference?.institutionId ?? null);
+  return (
+    <Link
+      href="/app/review"
+      className="flex items-center gap-3 rounded-xl bg-warning-soft px-4 py-3 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5"
+    >
+      <ReviewIcon aria-hidden="true" className="size-6 shrink-0 text-warning" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] leading-5 font-semibold">
+          {t("reviewCount", { count: review.total })}
+        </span>
+        <span className="block text-sm leading-5">
+          {review.difference
+            ? t.rich(
+                review.difference.below ? "balanceBelow" : "balanceAbove",
+                {
+                  name: bank ? everydayName(bank) : review.difference.name,
+                  gender: bank ? (bank.feminine ? "f" : "m") : "other",
+                  amount: () => (
+                    <MoneyValue value={review.difference!.amount} />
+                  ),
+                },
+              )
+            : t("reviewNote")}
+        </span>
+      </span>
+      <ChevronRight
+        aria-hidden="true"
+        className="size-[18px] shrink-0 text-warning"
+      />
+    </Link>
+  );
+}
+
+/** Invoices and agenda in one line of dates. */
+export function NextBlock({
+  items,
+  today,
+}: {
+  items: HomeView["next"];
+  today: string;
+}) {
+  const t = useTranslations("Home");
+  const extras = useTranslations("OverviewExtras");
+  const cards = useTranslations("Cards");
+  const invoice = useInvoiceTitle();
+  const format = useFormatter();
+  const weekday = (date: string) =>
+    format.dateTime(new Date(`${date}T12:00:00Z`), {
+      weekday: "long",
+      timeZone: "UTC",
+    });
+  return (
+    <section>
+      <BlockTitle
+        title={t("nextTitle")}
+        href="/app/planning/agenda"
+        action={t("agenda")}
+        label={extras("agendaOpen")}
+      />
+      {items.length === 0 ? (
+        <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+          {t("nextEmpty")}
+        </p>
+      ) : (
+        <Timeline
+          className="mt-1"
+          items={items.map((item, index) => {
+            const isInvoice = item.type === "invoice-due";
+            const bank = findInstitution(item.institutionId);
+            const late = item.status === "overdue";
+            return {
+              key: `${item.type}-${item.refId}-${item.date}-${index}`,
+              date: item.date,
+              state: late ? ("late" as const) : ("plan" as const),
+              href: isInvoice
+                ? `/app/cards/${item.refId}`
+                : item.type === "goal-deadline"
+                  ? "/app/planning/goals"
+                  : "/app/planning/agenda",
+              lead: isInvoice && bank && (
+                <InstitutionMark
+                  size="xs"
+                  accent={bank.accent}
+                  secondaryAccent={bank.secondaryAccent}
+                  logo={bank.logo}
+                />
+              ),
+              title: isInvoice ? invoice(item.institutionId) : item.name,
+              note: (
+                <>
+                  {late && (
+                    <Badge tone="danger" className="me-1.5">
+                      {cards("status_overdue")}
+                    </Badge>
+                  )}
+                  {!late && item.date === today && (
+                    <Badge tone="warning" className="me-1.5">
+                      {extras("dueToday")}
+                    </Badge>
+                  )}
+                  {isInvoice
+                    ? item.status === "open"
+                      ? t("stillOpen", { name: item.name })
+                      : item.name
+                    : item.type === "goal-deadline"
+                      ? t("goalDeadline")
+                      : item.date !== item.planned
+                        ? t("movedFrom", {
+                            day: Number(item.planned.slice(8)),
+                            weekday: weekday(item.planned),
+                          })
+                        : (item.account ?? undefined)}
+                </>
+              ),
+              value: item.amount !== null && item.type !== "goal-deadline" && (
+                <span
+                  className={
+                    item.kind === "income" ? "text-success" : undefined
+                  }
+                >
+                  {item.kind === "income"
+                    ? "+"
+                    : item.kind === "expense"
+                      ? "\u2212"
+                      : ""}
+                  <MoneyValue value={item.amount} />
+                </span>
+              ),
+            };
+          })}
+        />
+      )}
+    </section>
+  );
+}
+
+/** The limit of the month and the categories past or near their own. */
+export function BudgetBlock({
+  budget,
+  limits,
+  byCategory,
+  month,
+}: {
+  budget: MonthData["budget"];
+  limits: HomeView["limits"];
+  byCategory: MonthData["categoryBudgets"];
+  month: string;
+}) {
+  const t = useTranslations("OverviewExtras");
+  const home = useTranslations("Home");
+  const href = `/app/planning/budgets?month=${month}`;
+  const some = budget || byCategory.length > 0;
+  return (
+    <section>
+      <BlockTitle
+        title={home("budgetTitle")}
+        {...(some ? { href, action: t("open"), label: t("budgetOpen") } : {})}
+      />
+      {budget ? (
+        <>
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[15px] leading-6 text-muted-foreground">
+            <BudgetLeft
+              result={budget}
+              className="text-[25px] leading-8 font-semibold tracking-[-0.01em] text-foreground"
+            />
+            <span>
+              <BudgetLeftOf result={budget} />
+            </span>
+          </p>
+          <BudgetBar
+            className="mt-2.5"
+            size="lg"
+            name={t("budgetOverall")}
+            {...budget}
+          />
+          <BudgetParts className="mt-3" result={budget} />
+          {limits.length > 0 && (
+            <ul className="mt-3 border-t border-divider pt-2">
+              {limits.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex min-h-9 items-center gap-2 text-[15px] leading-5"
+                >
+                  <Badge tone={item.state === "over" ? "danger" : "warning"}>
+                    {home(item.state === "over" ? "over" : "near")}
+                  </Badge>
+                  <span className="min-w-0 flex-1 truncate" title={item.name}>
+                    {item.name}
+                  </span>
+                  <BudgetLeftText result={item} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : byCategory.length > 0 ? (
+        <ul className="mt-2 space-y-3.5">
+          {byCategory.map((item) => (
+            <li key={item.id}>
+              <p className="flex items-baseline justify-between gap-2 text-[15px] leading-5">
+                <span className="min-w-0 truncate" title={item.name}>
+                  {item.name}
+                </span>
+                <BudgetLeftText result={item} />
+              </p>
+              <BudgetBar {...item} className="mt-1.5" size="sm" />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+            {t("budgetEmpty")}
+          </p>
+          <Link
+            href={href}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          >
+            {t("budgetFirst")}
+          </Link>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** What came in, what was spent and what is left of it, with the cards on the day of purchase. */
+export function MonthBlock({
+  month,
+  title,
+  versus,
+  comparison,
+  referenceHref,
+  evidenceOf,
+  cardsHref,
+}: {
+  month: HomeView["month"];
+  title: string;
+  /** The period that income is compared with, in words. */
+  versus: string;
+  comparison: { amount: string } | null;
+  referenceHref: string;
+  evidenceOf: (metric: "income" | "expense" | "result") => string;
+  cardsHref: string;
+}) {
+  const t = useTranslations("Home");
+  const flow = useTranslations("LedgerFlow");
+  const { hidden } = useFinancialPrivacy();
+  const zero = /^-?0+(\.0+)?$/;
+  const onCards = !zero.test(month.cards);
+  const quiet =
+    "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  return (
+    <section>
+      <BlockTitle title={title} note={t("purchaseDay")} />
+      <dl className="mt-3.5 space-y-3.5">
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[15px] leading-5">
+              <Link
+                href={evidenceOf("income")}
+                aria-label={flow("evidenceOf", { label: flow("income") })}
+                className={quiet}
+              >
+                {t("cameIn")}
+              </Link>
+            </dt>
+            <dd className="text-[19px] leading-6 font-semibold">
+              <MoneyValue value={month.income} />
+            </dd>
+          </div>
+          <ShareBar
+            className="mt-1.5 h-3"
+            parts={[
+              { key: "income", share: month.shares.income, fill: "income" },
+            ]}
+          />
+          {comparison && (
+            <p className="mt-1.5 text-[13px] leading-[1.125rem] text-muted-foreground">
+              <Link href={referenceHref} className={quiet}>
+                {zero.test(comparison.amount) && !hidden
+                  ? t("sameAs", { period: versus })
+                  : t.rich(
+                      hidden
+                        ? "differsFrom"
+                        : comparison.amount.startsWith("-")
+                          ? "lessThan"
+                          : "moreThan",
+                      {
+                        period: versus,
+                        amount: () => (
+                          <MoneyValue
+                            value={comparison.amount.replace("-", "")}
+                          />
+                        ),
+                      },
+                    )}
+              </Link>
+            </p>
+          )}
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[15px] leading-5">{t("spent")}</dt>
+            <dd className="text-[19px] leading-6 font-semibold">
+              <MoneyValue value={month.spent} />
+            </dd>
+          </div>
+          <ShareBar
+            className="mt-1.5 h-3"
+            parts={[
+              {
+                key: "accounts",
+                share: month.shares.accounts,
+                fill: "expense",
+              },
+              {
+                key: "cards",
+                share: month.shares.cards,
+                fill: "expense",
+                planned: true,
+              },
+            ]}
+          />
+          <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[1.125rem] text-muted-foreground">
+            <Link
+              href={evidenceOf("expense")}
+              aria-label={flow("evidenceOf", { label: flow("expenseTotal") })}
+              className={quiet}
+            >
+              {t.rich("inAccounts", {
+                amount: () => <MoneyValue value={month.accounts} />,
+              })}
+            </Link>
+            {onCards && (
+              <Link href={cardsHref} className={quiet}>
+                {t.rich("onCards", {
+                  amount: () => <MoneyValue value={month.cards} />,
+                })}
+              </Link>
+            )}
+          </p>
+        </div>
+        <div className="border-t-2 border-foreground pt-2.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[15px] leading-5 font-semibold">
+              {t("leftOver")}
+            </dt>
+            <dd className="text-[21px] leading-7 font-semibold">
+              <MoneyValue value={month.left} tone="auto" />
+            </dd>
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-3 text-[13px] leading-[1.125rem] text-muted-foreground">
+            <dt>{t("accountsOnly")}</dt>
+            <dd>
+              <Link
+                href={evidenceOf("result")}
+                aria-label={flow("evidenceOf", { label: flow("result") })}
+                className="relative underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <MoneyValue value={month.result} />
+              </Link>
+            </dd>
+          </div>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** Where the money went, by category or by who received it, on one scale. */
+export function SpentBlock({
+  categories,
+  payees,
+  categoryHref,
+}: {
+  categories: HomeView["categories"];
+  payees: HomeView["payees"];
+  categoryHref: (categoryId: string | null) => string;
+}) {
+  const t = useTranslations("Home");
+  const flow = useTranslations("LedgerFlow");
+  const extras = useTranslations("OverviewExtras");
+  const [by, setBy] = useState<"category" | "payee">("category");
+  const rows =
+    by === "category"
+      ? categories.map((item) => ({
+          ...item,
+          key: item.key ?? "none",
+          title: item.name ?? flow("uncategorized"),
+          href: categoryHref(item.key),
+          icon: item.key
+            ? ((item.icon ?? "other") as LabelIconKey)
+            : ("uncategorized" as const),
+        }))
+      : payees.map((item) => ({
+          ...item,
+          key: item.key ?? "",
+          title: item.name,
+          href: `/app/transactions/payees/view?${new URLSearchParams({ name: item.name })}`,
+          icon: null,
+        }));
+  const cards = rows.some((row) => row.shares.cards > 0);
+  return (
+    <section>
+      <BlockTitle title={t("spentTitle")}>
+        <SegmentedControl
+          name="spent-by"
+          aria-label={t("spentBy")}
+          value={by}
+          onValueChange={setBy}
+          options={[
+            { value: "category", label: t("byCategory") },
+            { value: "payee", label: t("byPayee") },
+          ]}
+        />
+      </BlockTitle>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+          {extras(by === "category" ? "categoriesEmpty" : "merchantsEmpty")}
+        </p>
+      ) : (
+        <>
+          <ul className="mt-2 space-y-0.5">
+            {rows.map((row) => (
+              <li key={row.key}>
+                <Link
+                  href={row.href}
+                  className="-mx-2 block rounded-lg px-2 py-1.5 transition-colors hover:bg-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  <span className="flex items-center gap-2.5 text-[15px] leading-5">
+                    {row.icon && (
+                      <LabelIcon
+                        icon={row.icon}
+                        className="size-[18px] text-muted-foreground"
+                      />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{row.title}</span>
+                    <MoneyValue value={row.amount} className="font-semibold" />
+                  </span>
+                  <ShareBar
+                    size="sm"
+                    className="mt-1.5"
+                    parts={[
+                      {
+                        key: "accounts",
+                        share: row.shares.accounts,
+                        fill: "trail",
+                      },
+                      {
+                        key: "cards",
+                        share: row.shares.cards,
+                        fill: "trail",
+                        planned: true,
+                      },
+                    ]}
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {cards && (
+            <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[1.125rem] text-muted-foreground">
+              <li className="flex items-center gap-1.5">
+                <ShareMark fill="trail" />
+                {t("legendAccounts")}
+              </li>
+              <li className="flex items-center gap-1.5">
+                <ShareMark fill="trail" planned />
+                {t("legendCards")}
+              </li>
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function GoalsBlock({ goals }: { goals: MonthData["goals"] }) {
+  const t = useTranslations("OverviewExtras");
+  const some = goals.length > 0;
+  return (
+    <section>
+      <BlockTitle
+        title={t("goalsTitle")}
+        href="/app/planning/goals"
+        action={some ? t("open") : t("goalsFirst")}
+        label={some ? t("goalsOpen") : undefined}
+      />
+      {!some ? (
+        <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+          {t("goalsEmpty")}
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-4">
+          {goals.map((goal) => (
+            <li key={goal.id}>
+              <p className="flex items-baseline gap-2.5 text-[15px] leading-5">
+                <span className="min-w-0 flex-1 truncate" title={goal.name}>
+                  {goal.name}
+                </span>
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  <Masked>{Math.floor(goal.percent ?? 0)}%</Masked>
+                </span>
+              </p>
+              <div className="mt-1.5">
+                <GoalTrail percent={goal.percent ?? 0} label={goal.name} />
+              </div>
+              <p className="mt-1 text-[13px] leading-[1.125rem] text-muted-foreground">
+                <GoalAmount reserved={goal.reserved} target={goal.target} />
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function WorthBlock({
+  position,
+  series,
+  known,
+}: {
+  position: MonthData["position"];
+  series: MonthData["netWorth"];
+  known: boolean;
+}) {
+  const t = useTranslations("OverviewExtras");
+  const format = useFormatter();
+  const locale = useLocale();
+  const money = (value: string) => formatMoney(value, locale, "BRL");
+  const month = (date: string) =>
+    format
+      .dateTime(new Date(`${date}T12:00:00Z`), {
+        month: "short",
+        timeZone: "UTC",
+      })
+      .replace(".", "");
+  const last = series.length - 1;
+  const zero = (value: string) => /^-?0+(\.0+)?$/.test(value);
+  const total = position?.total ?? null;
+  return (
+    <section>
+      <BlockTitle
+        title={t("netWorth")}
+        href="/app/investments/net-worth"
+        action={t("open")}
+        label={t("netWorthOpen")}
+      />
+      <p className="mt-2 text-[25px] leading-8 font-semibold tracking-[-0.01em]">
+        <MoneyValue
+          value={total !== null && (known || !zero(total)) ? total : null}
+          tone="auto"
+        />
+      </p>
+      {position?.limited && (
+        <p className="mt-1 text-[13px] leading-[1.125rem] text-muted-foreground">
+          {t("positionLimited")}
+        </p>
+      )}
+      {known && last > 0 && (
+        <TrailChart
+          className="mt-2"
+          smooth
+          height={180}
+          label={t("netWorthTitle")}
+          points={series.map((point, index) => ({
+            x: index / last,
+            value: point.total,
+            mark: index === last ? "today" : point.limited ? "plan" : "done",
+            ...(index === last || index === 0
+              ? { label: money(point.total) }
+              : {}),
+          }))}
+          axis={series.map((point, index) => ({
+            x: index / last,
+            text: month(point.date),
+          }))}
+        />
+      )}
+    </section>
+  );
+}
+
+export function HistoryBlock({
+  points,
+}: {
+  points: readonly {
+    month: string;
+    href: string;
+    income: string;
+    expense: string;
+  }[];
+}) {
+  const t = useTranslations("Home");
+  const format = useFormatter();
+  const locale = useLocale();
+  const name = (month: string, style: "long" | "short") =>
+    format
+      .dateTime(new Date(`${month}-15T12:00:00Z`), {
+        month: style,
+        ...(style === "long" ? { year: "numeric" } : {}),
+        timeZone: "UTC",
+      })
+      .replace(".", "");
+  return (
+    <section>
+      <BlockTitle title={t("historyTitle")} />
+      <ul className="mt-2 flex gap-4 text-[13px] leading-[1.125rem] text-muted-foreground">
+        <li className="flex items-center gap-1.5">
+          <ShareMark fill="income" />
+          {t("cameIn")}
+        </li>
+        <li className="flex items-center gap-1.5">
+          <ShareMark fill="expense" />
+          {t("wentOut")}
+        </li>
+      </ul>
+      <ColumnsChart
+        className={cn("mt-3")}
+        height={220}
+        fills={["income", "expense"]}
+        label={t("historyLabel")}
+        columns={points.map((point, index) => ({
+          key: point.month,
+          label: name(point.month, "short"),
+          values: [point.income, point.expense],
+          href: point.href,
+          current: index === points.length - 1,
+          name: t("historyPoint", {
+            month: name(point.month, "long"),
+            income: formatMoney(point.income, locale, "BRL"),
+            expense: formatMoney(point.expense, locale, "BRL"),
+          }),
+        }))}
+      />
+    </section>
+  );
+}

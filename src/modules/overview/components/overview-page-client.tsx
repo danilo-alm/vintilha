@@ -2,46 +2,148 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
-import { ArrowRight } from "lucide-react";
-import { AccountsIcon } from "@/components/icons";
-import { useOverviewPage } from "@/lib/entity-selectors";
-import { Card } from "@/components/ui/card";
+import type { ReactNode } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ChevronRight } from "lucide-react";
+import { Anchor, AnchorFigure } from "@/components/financial/anchor";
+import { TrailChart } from "@/components/financial/trail-chart";
+import { CardsIcon, CategoriesIcon, IncomeIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { IconTile } from "@/components/ui/icon-tile";
 import { MonthSwitcher } from "@/components/ui/month-switcher";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { AccountForm } from "@/modules/accounts/components/account-form";
-import { daysInMonth } from "@/modules/cards/domain/card";
-import { FreeFigure } from "@/modules/planning/components/free-figure";
-import { PositionFigure } from "@/modules/investments/components/position-figure";
-import { Anchor } from "@/components/financial/anchor";
 import { SwitchMotion } from "@/components/ui/switch-motion";
-import {
-  AgendaBlock,
-  BudgetBlock,
-  CategoriesBlock,
-  GoalsBlock,
-  InvoicesBlock,
-  MerchantsBlock,
-  MonthBlock,
-  ReviewBlock,
-} from "@/modules/overview/components/overview-blocks";
-import {
-  MonthlyChart,
-  NetWorthChart,
-} from "@/modules/overview/components/overview-charts";
-import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
-import { EntryForm } from "@/modules/transactions/components/entry-form";
+import { useOverviewPage } from "@/lib/entity-selectors";
+import { useDayMonth } from "@/lib/use-day-month";
+import { AccountForm } from "@/modules/accounts/components/account-form";
 import { cn } from "@/lib/utils";
-import { shareOfLargest } from "@/modules/transactions/domain/shares";
+import { daysInMonth } from "@/modules/cards/domain/card";
+import {
+  FreeHero,
+  trailMarks,
+  useTrailAxis,
+} from "@/modules/planning/components/free-hero";
+import { EntryForm } from "@/modules/transactions/components/entry-form";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import {
+  BudgetBlock,
+  GoalsBlock,
+  HistoryBlock,
+  MonthBlock,
+  NextBlock,
+  ReviewStrip,
+  SpentBlock,
+  WorthBlock,
+} from "./home-blocks";
 
 const asList = (value: string | string[] | undefined) =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
+
+/** Before the first account: one step, and what the page will do with it. */
+function FirstSteps() {
+  const a = useTranslations("Areas");
+  const t = useTranslations("Home");
+  const next = [
+    ["income", IncomeIcon, "/app/planning/agenda"],
+    ["cards", CardsIcon, "/app/cards/new"],
+    ["categories", CategoriesIcon, "/app/organization"],
+  ] as const;
+  return (
+    <div className="grid gap-3 sm:gap-4">
+      <Anchor bodyClassName="grid gap-5 sm:p-10">
+        <h2 className="max-w-[35rem] text-[1.625rem] leading-[1.2] font-semibold tracking-[-0.01em] sm:text-[2.125rem]">
+          {t("emptyTitle")}
+        </h2>
+        <p className="max-w-[35rem] text-base leading-6 text-muted-foreground">
+          {t("emptyNote")}
+        </p>
+        {/* Drawn once for each width, so that the dots keep their size. */}
+        {(
+          [
+            [
+              "sm:hidden",
+              "0 0 351 120",
+              "M8 100H103Q118 100 118 90V62Q118 50 132 50H230Q246 50 246 40V34Q246 24 262 24H330",
+              [8, 100],
+              [336, 24],
+            ],
+            [
+              "max-sm:hidden",
+              "0 0 760 170",
+              "M8 140H228Q258 140 258 130V85Q258 71 289 71H502Q532 71 532 58V40Q532 30 562 30H736",
+              [10, 140],
+              [744, 30],
+            ],
+          ] as const
+        ).map(([when, box, path, start, end]) => (
+          <svg
+            key={when}
+            aria-hidden="true"
+            viewBox={box}
+            className={cn("h-auto w-full max-w-[47.5rem]", when)}
+          >
+            <path
+              d={path}
+              fill="none"
+              className="stroke-trail"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray="0.1 8"
+            />
+            <circle cx={start[0]} cy={start[1]} r="7" className="fill-today" />
+            <circle
+              cx={end[0]}
+              cy={end[1]}
+              r="9"
+              className="fill-card stroke-today"
+              strokeWidth="4"
+            />
+          </svg>
+        ))}
+        <div className="flex flex-wrap gap-2.5 max-sm:[&>*]:w-full max-sm:[&_button]:w-full">
+          <FormDialog
+            title={a("newAccount")}
+            triggerLabel={a("firstAccount")}
+            triggerIcon="none"
+          >
+            <AccountForm basePath="/app" apiPath="/api" />
+          </FormDialog>
+          <Button asChild variant="soft">
+            <Link href="/app/imports/new">{t("importStatement")}</Link>
+          </Button>
+        </div>
+      </Anchor>
+      <Panel title={t("afterTitle")}>
+        <ul className="-my-1">
+          {next.map(([key, icon, href]) => (
+            <li key={key} className="border-b border-divider last:border-0">
+              <Link
+                href={href}
+                className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                <IconTile icon={icon} className="size-9" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] leading-5 font-medium">
+                    {t(`after_${key}`)}
+                  </span>
+                  <span className="mt-0.5 block text-[13px] leading-[1.125rem] text-muted-foreground">
+                    {t(`after_${key}Note`)}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  );
+}
 
 export function OverviewPageClient({
   input,
@@ -52,15 +154,14 @@ export function OverviewPageClient({
 }) {
   const a = useTranslations("Areas");
   const t = useTranslations("OverviewExtras");
+  const home = useTranslations("Home");
+  const planning = useTranslations("Planning");
   const flow = useTranslations("LedgerFlow");
   const format = useFormatter();
+  const locale = useLocale();
+  const day = useDayMonth();
+  const axis = useTrailAxis();
   const router = useRouter();
-  const [detail, setDetail] = useState<
-    "monthly" | "netWorth" | "categories" | "merchants"
-  >("monthly");
-  // Wide screens show the four details together; narrow ones, the chosen one.
-  const shownIn = (name: typeof detail) =>
-    name === detail ? undefined : "max-lg:hidden";
   const accountIds = [
     ...new Set([...asList(input.accountIds), ...asList(input.accountId)]),
   ];
@@ -86,65 +187,35 @@ export function OverviewPageClient({
       </>
     );
   if (!query.data) return skeleton;
-  const { accounts: list, labels, data, monthly, balance } = query.data;
-  const header = (
-    <PageHeader
-      title={a("overview")}
-      actions={
-        list.length > 0 && (
-          <FormDialog title={a("newEntry")} triggerLabel={a("newEntry")}>
-            <EntryForm
-              accounts={list}
-              labels={labels}
-              returnQuery=""
-              initialAccountId={
-                accountIds.length === 1 ? accountIds[0] : undefined
-              }
-            />
-          </FormDialog>
-        )
-      }
-    />
-  );
+  const {
+    accounts: list,
+    labels,
+    data,
+    monthly,
+    balance,
+    home: view,
+  } = query.data;
   if (list.length === 0)
     return (
       <>
-        {header}
-        <Card className="max-w-2xl p-5 sm:p-8">
-          <h2 className="text-xl leading-7 font-semibold">{a("emptyTitle")}</h2>
-          <p className="mt-1 max-w-[60ch] text-sm leading-6 text-muted-foreground">
-            {a("emptyNote")}
-          </p>
-          <ol className="mt-5 space-y-3">
-            {(["one", "two", "three"] as const).map((step, index) => (
-              <li key={step} className="flex gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle text-[13px] font-semibold tabular-nums"
-                >
-                  {index + 1}
-                </span>
-                <span className="text-sm leading-6">
-                  {t(`firstStep_${step}`)}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-6">
-            <FormDialog
-              title={a("newAccount")}
-              triggerLabel={a("firstAccount")}
-            >
-              <AccountForm basePath="/app" apiPath="/api" />
-            </FormDialog>
-          </div>
-        </Card>
+        <PageHeader title={a("overview")} />
+        <FirstSteps />
       </>
     );
-  if (!data || !balance)
+  const newEntry = (
+    <FormDialog title={a("newEntry")} triggerLabel={a("newEntry")} floating>
+      <EntryForm
+        accounts={list}
+        labels={labels}
+        returnQuery=""
+        initialAccountId={accountIds.length === 1 ? accountIds[0] : undefined}
+      />
+    </FormDialog>
+  );
+  if (!data || !balance || !view)
     return (
       <>
-        {header}
+        <PageHeader title={a("overview")} actions={newEntry} />
         <Notice tone="danger" role="alert">
           {flow("invalidFilters")}{" "}
           <Link href="/app" className="font-medium underline">
@@ -165,217 +236,236 @@ export function OverviewPageClient({
     `/app/transactions?${scoped(params)}`;
   const evidence = (metric: string) =>
     `/app/transactions/evidence?${scoped({ ...data.period, metric })}`;
-  const expenses = { ...data.period, kind: "expense", status: "posted" };
 
   const monthOnly = (value: string) =>
     format.dateTime(new Date(`${value}-15T12:00:00Z`), {
       month: "long",
       timeZone: "UTC",
     });
-  const currentMonth = data.today.slice(0, 7);
-  const points = monthly.map((point) => {
-    const from = `${point.month}-01`;
-    const last = `${point.month}-${String(daysInMonth(point.month)).padStart(2, "0")}`;
-    const to = last < data.period.to ? last : data.period.to;
-    const href = (kind: string) =>
-      records({ from, to, kind, status: "posted" });
-    return {
-      month: point.month,
-      href: records({ from, to }),
-      income: point.income,
-      expense: point.expense,
-      incomeHref: point.hasIncome ? href("income") : null,
-      expenseHref: point.hasExpense ? href("expense") : null,
-    };
-  });
-  const ratioOf = shareOfLargest(data.categories);
+  const monthName = monthOnly(data.month);
+  const title =
+    monthName.charAt(0).toLocaleUpperCase(locale) + monthName.slice(1);
+  const dayNumber = (date: string) => Number(date.slice(8));
+  const reference = monthOnly(data.reference.from.slice(0, 7));
+  const known = balance.knownCount > 0 || accountIds.length > 0;
   return (
     <>
-      {header}
-      <Anchor
-        moment={data.month}
-        period={
+      <PageHeader
+        title={a("overview")}
+        after={
           <MonthSwitcher
+            heading
             month={data.month}
             basePath="/app"
             searchParams={input}
-            max={currentMonth}
+            max={data.today.slice(0, 7)}
           />
         }
-        filter={
-          list.length > 1 && (
-            <MultiSelect
-              key={accountIds.join()}
-              align="end"
-              label={t("accountsFilter")}
-              defaultValue={accountIds}
-              compact={{
-                icon: <AccountsIcon aria-hidden="true" />,
-                short: t("accountsShort"),
-              }}
-              onCommit={(ids) => {
-                const next = new URLSearchParams();
-                if (requested) next.set("month", requested);
-                for (const id of ids) next.append("accountIds", id);
-                router.push(`/app?${next}`, { scroll: false });
-              }}
-              options={list.map((account) => ({
-                value: account.id,
-                label: account.nickname,
-              }))}
-              placeholder={t("allAccounts")}
-              allLabel={t("allAccounts")}
-              unit={t("accountsUnit")}
-            />
-          )
-        }
-        bodyClassName={cn(
-          "grid gap-5",
-          data.position &&
-            data.free &&
-            "lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-divider",
-        )}
-      >
-        {(data.position || data.free) && (
+        actions={
           <>
-            {data.position && (
-              <div className={data.free ? "lg:pe-6" : undefined}>
-                <PositionFigure
-                  position={data.position}
-                  known={balance.knownCount > 0 || accountIds.length > 0}
-                  differs={
-                    !accountIds.length &&
-                    balance.total !== null &&
-                    balance.total !== data.position.cash
-                  }
-                  selected={accountIds.length ? balance.total : null}
-                />
-              </div>
-            )}
-            {data.free && (
-              <FreeFigure
-                free={data.free}
-                className={
-                  data.position
-                    ? "border-t border-divider pt-4 lg:border-t-0 lg:ps-6 lg:pt-0"
-                    : undefined
-                }
+            {list.length > 1 && (
+              <MultiSelect
+                key={accountIds.join()}
+                chip
+                align="end"
+                label={t("accountsFilter")}
+                defaultValue={accountIds}
+                onCommit={(ids) => {
+                  const next = new URLSearchParams();
+                  if (requested) next.set("month", requested);
+                  for (const id of ids) next.append("accountIds", id);
+                  router.push(`/app?${next}`, { scroll: false });
+                }}
+                options={list.map((account) => ({
+                  value: account.id,
+                  label: account.nickname,
+                }))}
+                placeholder={t("allAccounts")}
+                allLabel={t("allAccounts")}
+                unit={t("accountsUnit")}
               />
             )}
+            {newEntry}
           </>
-        )}
-      </Anchor>
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <MonthBlock
-          data={{ ...data, hasCards: data.invoices.hasCards }}
-          title={t("monthTitle", { month: monthOnly(data.month) })}
-          monthOf={(date) => monthOnly(date.slice(0, 7))}
-          evidenceOf={evidence}
-          referenceHref={records(data.reference)}
-        />
-        <InvoicesBlock invoices={data.invoices} today={data.today} />
-      </div>
-      {data.unconverted > 0 && (
-        <Notice tone="warning" className="mt-3">
-          {t("unconverted", { count: data.unconverted })}
-        </Notice>
-      )}
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <AgendaBlock agenda={data.agenda} />
-        <ReviewBlock
-          review={data.review}
-          beforeReference={balance.beforeReference}
-        />
-        <BudgetBlock
-          budget={data.budget}
-          byCategory={data.categoryBudgets}
-          month={data.month}
-        />
-        <GoalsBlock goals={data.goals} />
-      </div>
-      <SegmentedControl
-        name="overview-detail"
-        aria-label={t("details")}
-        className="mt-3 w-full flex-nowrap lg:hidden [&>label]:grow max-sm:[&>label]:px-1"
-        value={detail}
-        onValueChange={setDetail}
-        options={[
-          { value: "monthly", label: t("detailMonthly") },
-          { value: "netWorth", label: t("netWorth") },
-          { value: "categories", label: t("detailCategories") },
-          { value: "merchants", label: t("detailMerchants") },
-        ]}
+        }
       />
-      <div className="mt-2 grid gap-3 lg:mt-3 lg:grid-cols-2">
-        <SwitchMotion
-          value={detail}
-          order={["monthly", "netWorth", "categories", "merchants"]}
-        />
-        <Panel
-          className={shownIn("monthly")}
-          title={t("monthlyTitle")}
-          actions={
-            <ul className="flex gap-3 text-xs text-muted-foreground">
-              <li className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-sm bg-[var(--chart-income)]"
-                />
-                {flow("income")}
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-sm bg-[var(--chart-expense)]"
-                />
-                {flow("expenseTotal")}
-              </li>
-            </ul>
-          }
-        >
-          <MonthlyChart points={points} />
-        </Panel>
-        <Panel
-          className={shownIn("netWorth")}
-          title={t("netWorthTitle")}
-          actions={
-            <Link
-              href="/app/investments/net-worth"
-              aria-label={t("netWorthOpen")}
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline pointer-fine:min-h-6"
-            >
-              {t("open")}
-              <ArrowRight aria-hidden="true" className="size-3" />
-            </Link>
-          }
-        >
-          <NetWorthChart
-            points={data.netWorth.map((point) => ({
-              date: point.date,
-              total: point.total,
-              limited: point.limited,
-            }))}
+      <div className="grid gap-3 sm:gap-4">
+        <SwitchMotion value={data.month} />
+        {view.free ? (
+          <FreeHero
+            free={view.free}
+            trail={view.trail}
+            from={data.period.from}
+            income={view.income}
           />
-        </Panel>
-        <CategoriesBlock
-          className={shownIn("categories")}
-          categories={data.categories}
-          allHref={records(expenses)}
-          hrefOf={(categoryId) =>
-            records({
-              ...expenses,
-              categoryId: categoryId ?? uncategorizedCategory,
-            })
-          }
-          ratioOf={ratioOf}
-        />
-        <MerchantsBlock
-          className={shownIn("merchants")}
-          merchants={data.merchants}
-          allHref={records(expenses)}
-          hrefOf={(name) => records({ ...expenses, q: name })}
-        />
+        ) : (
+          <Anchor bodyClassName="grid gap-x-7 gap-y-3.5 lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-center">
+            {view.closing ? (
+              <>
+                <AnchorFigure
+                  label={home("closingLabel", { date: day(view.closing.date) })}
+                  value={<MoneyValue value={view.closing.value} tone="auto" />}
+                />
+                <TrailChart
+                  zero
+                  height={214}
+                  phoneHeight={176}
+                  label={home("closingTrail")}
+                  points={trailMarks(view.trail, {
+                    income: view.income && {
+                      date: view.income.date,
+                      label:
+                        view.income.name.length <= 18
+                          ? view.income.name
+                          : home("income"),
+                    },
+                  })}
+                  axis={axis(data.period.from, data.period.to)}
+                />
+              </>
+            ) : (
+              <AnchorFigure
+                className="lg:col-span-2"
+                label={planning("freeLabel")}
+                value={<MoneyValue value={null} />}
+              >
+                <p className="mt-1 text-[15px] leading-6 text-muted-foreground">
+                  {planning("freeMissing")}
+                </p>
+                <Button asChild variant="soft" className="mt-3">
+                  <Link href="/app/accounts">{home("freeMissingAction")}</Link>
+                </Button>
+              </AnchorFigure>
+            )}
+          </Anchor>
+        )}
+        {accountIds.length > 0 && (
+          <p className="px-1 text-[15px] leading-6 text-muted-foreground">
+            {home.rich("selectedAccounts", {
+              amount: () => (
+                <MoneyValue
+                  value={balance.total}
+                  tone="auto"
+                  className="font-semibold text-foreground"
+                />
+              ),
+            })}
+          </p>
+        )}
+        <ReviewStrip review={view.review} />
+        {data.unconverted > 0 && (
+          <Notice tone="warning">
+            {t("unconverted", { count: data.unconverted })}
+          </Notice>
+        )}
+        {/* Two cards of two parts each where there is room; on a phone, every part is its own card, in the order it is needed. */}
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+          <HomePair second="max-sm:order-2">
+            <NextBlock items={view.next} today={data.today} />
+            <BudgetBlock
+              budget={data.budget}
+              limits={view.limits}
+              byCategory={data.categoryBudgets}
+              month={data.month}
+            />
+          </HomePair>
+          <HomePair second="max-sm:order-1">
+            <MonthBlock
+              month={view.month}
+              title={
+                data.inProgress ? home("monthTitle", { month: title }) : title
+              }
+              versus={
+                data.inProgress
+                  ? home("periodDays", {
+                      from: dayNumber(data.reference.from),
+                      to: dayNumber(data.reference.to),
+                      month: reference,
+                    })
+                  : home("periodMonth", { month: reference })
+              }
+              comparison={data.comparison.income}
+              referenceHref={records(data.reference)}
+              evidenceOf={evidence}
+              cardsHref={`/app/cards?month=${data.month}`}
+            />
+            <SpentBlock
+              categories={view.categories}
+              payees={view.payees}
+              categoryHref={(categoryId) =>
+                records({
+                  ...data.period,
+                  kind: "expense",
+                  status: "posted",
+                  categoryId: categoryId ?? uncategorizedCategory,
+                })
+              }
+            />
+          </HomePair>
+        </div>
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+          <HomeCard>
+            <GoalsBlock goals={data.goals} />
+          </HomeCard>
+          <HomeCard>
+            <WorthBlock
+              position={data.position}
+              series={data.netWorth}
+              known={known}
+            />
+          </HomeCard>
+          <HomeCard>
+            <HistoryBlock
+              points={monthly.map((point) => {
+                const from = `${point.month}-01`;
+                const last = `${point.month}-${String(daysInMonth(point.month)).padStart(2, "0")}`;
+                return {
+                  month: point.month,
+                  href: records({
+                    from,
+                    to: last < data.period.to ? last : data.period.to,
+                  }),
+                  income: point.income,
+                  expense: point.expense,
+                };
+              })}
+            />
+          </HomeCard>
+        </div>
       </div>
     </>
+  );
+}
+
+const surface = "rounded-xl border border-outline bg-card";
+const padding = "px-4 py-4.5 sm:px-6 sm:py-5.5";
+
+function HomeCard({ children }: { children: ReactNode }) {
+  return <div className={`min-w-0 ${surface} ${padding}`}>{children}</div>;
+}
+
+/** Two parts of one subject: one card with a rule on a computer, two cards on a phone. */
+function HomePair({
+  second,
+  children,
+}: {
+  /** Place of the second part among all of them on a phone. */
+  second: string;
+  children: [ReactNode, ReactNode];
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3 max-sm:contents sm:gap-7 sm:rounded-xl sm:border sm:border-outline sm:bg-card sm:px-6 sm:py-5.5">
+      {children.map(
+        (child, index) =>
+          child && (
+            <div
+              key={index}
+              className={`min-w-0 max-sm:rounded-xl max-sm:border max-sm:border-outline max-sm:bg-card max-sm:px-4 max-sm:py-4.5 ${index ? `${second} sm:border-t sm:border-divider sm:pt-7` : ""}`}
+            >
+              {child}
+            </div>
+          ),
+      )}
+    </div>
   );
 }

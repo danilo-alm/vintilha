@@ -110,8 +110,9 @@ it("computes the planning home from the synced entities and reuses them on revis
   const limit = within(
     screen.getByText("Limite sintético").closest<HTMLElement>("li")!,
   );
-  expect(limit.getByText(/^R\$\s734,56$/u, { selector: "p *" })).toBeVisible();
-  expect(limit.getByText(/acima$/u)).toBeVisible();
+  expect(screen.getByText("Limite sintético").closest("li")).toHaveTextContent(
+    /R\$\s734,56 além/u,
+  );
   expect(limit.getByText(/Uso do orçamento/u)).toHaveTextContent(
     /247% \(R\$\s734,56 acima de R\$\s500,00\)$/u,
   );
