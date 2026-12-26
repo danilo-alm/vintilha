@@ -22,7 +22,7 @@ export function Checkbox({
   ...props
 }: CheckboxProps) {
   const box = (
-    <span className="relative inline-flex size-4 shrink-0">
+    <span className="checkbox-box relative inline-flex size-4 shrink-0">
       <input
         {...props}
         type="checkbox"

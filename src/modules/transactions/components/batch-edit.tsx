@@ -242,7 +242,7 @@ export function SelectableLeading({
     return <div className={cn("shrink-0", className)}>{children}</div>;
   const checked = selection.chosen.has(id);
   return (
-    <label className="relative z-10 -my-3 -ms-3 -me-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-subtle">
+    <label className="entry-choice relative z-10 -my-3 -ms-3 -me-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-subtle">
       <span className="sr-only">{x("batchSelectRow", { name: label })}</span>
       <Checkbox
         checked={checked}

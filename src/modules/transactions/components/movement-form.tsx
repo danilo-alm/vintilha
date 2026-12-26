@@ -127,7 +127,11 @@ type Draft = {
   opened: Extra[];
   requestId: string;
 };
-const extraButton = buttonVariants({ variant: "text", size: "sm" });
+const extraSpace = "gap-1 px-2 pointer-fine:px-2";
+const extraButton = cn(
+  buttonVariants({ variant: "text", size: "sm" }),
+  extraSpace,
+);
 const quickKinds = ["expense", "income", "transfer"] as const;
 const otherKinds = ["adjustment", "reimbursement"] as const;
 const quickCharges = ["purchase", "refund"] as const;
@@ -1137,11 +1141,12 @@ export function MovementForm({
             </Notice>
           ))}
           {waiting.length > 0 && (
-            <div className="-ms-2 flex flex-wrap items-center gap-x-3">
+            <div className="-ms-2 flex flex-wrap items-center gap-x-1 sm:gap-x-3">
               {waiting.includes("split") && (
                 <Button
                   variant="text"
                   size="sm"
+                  className={extraSpace}
                   onClick={() => openExtra("split")}
                 >
                   <Plus aria-hidden="true" />
@@ -1149,7 +1154,12 @@ export function MovementForm({
                 </Button>
               )}
               {about.length > 0 && (
-                <Button variant="text" size="sm" onClick={openAbout}>
+                <Button
+                  variant="text"
+                  size="sm"
+                  className={extraSpace}
+                  onClick={openAbout}
+                >
                   <Plus aria-hidden="true" />
                   {about.length === 1
                     ? offered[about[0]!]

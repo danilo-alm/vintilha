@@ -21,6 +21,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { useCardDetail } from "@/lib/entity-selectors";
 import { useDayMonth, useRecordDay } from "@/lib/use-day-month";
+import { filterChip } from "@/components/ui/field-styles";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/modules/transactions/components/modal";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
@@ -70,7 +71,13 @@ function InvoicePart({
         tabbed && away && "max-lg:hidden",
       )}
     >
-      <div className="mb-1 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+      <div
+        className={cn(
+          "mb-1 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1",
+          // With its name and total on the tab, nothing is left to show here.
+          tabbed && !note && !filter && "max-lg:sr-only",
+        )}
+      >
         <div className="min-w-0 flex-1 basis-40">
           <h2
             id={id}
@@ -206,7 +213,7 @@ export function CardDetailClient({ id }: { id: string }) {
         { value: "", label: extras("everyCategory") },
         ...choices.map(({ id: value, name: label }) => ({ value, label })),
       ]}
-      className="flex min-h-11 max-w-48 items-center gap-1.5 rounded-control border border-input px-3.5 text-sm font-medium transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
+      className={cn(filterChip(!!picked), "max-w-48")}
       trigger={
         <>
           <span className="truncate">

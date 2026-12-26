@@ -39,6 +39,7 @@ export function MenuLine({
   onChoose,
   error,
   placeholder,
+  wide = false,
   children,
 }: {
   /** Lets the form send the focus here. */
@@ -50,13 +51,15 @@ export function MenuLine({
   onChoose: (value: string) => void;
   error?: string | false;
   placeholder?: string;
+  /** Alone in its list, it takes the whole line. */
+  wide?: boolean;
   /** Replaces the name of the option, when there is more to say. */
   children?: ReactNode;
 }) {
   const id = useId();
   const chosen = options.find((option) => option.value === value);
   return (
-    <li className={line}>
+    <li className={cn(line, wide && "@min-[34rem]:col-span-2")}>
       <div className="flex items-center">
         <Select
           data-focus={name}

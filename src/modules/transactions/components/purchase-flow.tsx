@@ -78,7 +78,7 @@ export function PurchaseFlow({
             className="relative flex gap-3 not-last:pb-4 @min-[34rem]:block @min-[34rem]:pe-3 @min-[34rem]:not-last:pb-0"
           >
             {index < items.length - 1 && (
-              <span aria-hidden="true">
+              <span aria-hidden="true" className="contents">
                 <span className="absolute start-[1.0625rem] top-10 bottom-1 border-s-2 border-dotted border-trail @min-[34rem]:hidden" />
                 <span className="absolute start-11 end-6 top-4.5 hidden border-t-2 border-dotted border-trail @min-[34rem]:block" />
                 <ChevronRight className="absolute end-1.5 top-2.5 hidden size-4 text-trail @min-[34rem]:block" />

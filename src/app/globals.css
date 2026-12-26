@@ -290,6 +290,22 @@ html body[data-scroll-locked] {
   background-size: 2px 6px;
 }
 
+/* In a dialog the fields stand beside large amounts and rows of answers: same height, same names. */
+dialog form .field-frame {
+  min-height: 3rem;
+}
+dialog form .field-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Choosing rows of a list is the whole task there, so the box is larger. */
+.entry-choice .checkbox-box,
+.entry-choice .checkbox-box input {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
 /* The one action of a daily page, on a phone: round, over the bottom bar, where the thumb is. */
 @media (max-width: 39.999rem) {
   .floating-action {
@@ -297,8 +313,10 @@ html body[data-scroll-locked] {
     inset-inline-end: calc(1rem + env(safe-area-inset-right));
     bottom: calc(var(--bottom-bar) + 1rem);
     z-index: 25;
-    width: 3.5rem;
+    /* Above what makes a row of actions share the line. */
+    width: 3.5rem !important;
     height: 3.5rem;
+    flex-grow: 0 !important;
     gap: 0;
     padding: 0;
     font-size: 0;
@@ -465,6 +483,11 @@ html body[data-scroll-locked] {
     gap: 0;
     padding-inline: 0;
     font-size: 0;
+  }
+  /* An icon alone beside the title does not need a color to be told apart. */
+  .page-action-compact[data-variant="danger-soft"] {
+    background: transparent;
+    color: var(--foreground);
   }
 }
 /* On phones a key table reads as label/value rows, so nothing important hides behind a scroll.

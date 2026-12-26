@@ -176,6 +176,7 @@ export function PayOccurrence({
       <ul className={answerLines}>
         <MenuLine
           name="accountId"
+          wide
           label={income ? t("arrivedIn") : cards("payFrom")}
           options={accountOptions(accounts)}
           value={account}
