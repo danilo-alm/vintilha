@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.0-beta.3](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.2...v0.1.0-beta.3) (2026-12-26)
+
+
+### What's New
+
+* **accounts:** group the accounts by what they are for and keep each form in one screen ([9ca7dbf](https://github.com/danilo-alm/vintilha/commit/9ca7dbf893ab2fe11d0ab167464c70262f980bb5))
+* **cards:** open each card on its statement and pay, buy and create in one screen ([7b59a40](https://github.com/danilo-alm/vintilha/commit/7b59a406ae7b46dd8affa1e6910a12781feb14d5))
+* **cards:** start a card with what its current statement already has ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **investments:** move the money of a trade between accounts ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **overview:** open with what is free and the trail that leads there ([0748e7e](https://github.com/danilo-alm/vintilha/commit/0748e7e30a85a31d40c106d611d19675b16eff7e))
+* **planning:** show what is ahead, what still fits and how each value is reached ([98e7e2b](https://github.com/danilo-alm/vintilha/commit/98e7e2b3ac40d4dce93f0f24f053e10a09b2dcb9))
+* refund, group and filter from where the person is, and fill the phone ([bd51aa4](https://github.com/danilo-alm/vintilha/commit/bd51aa4ec46aba177888ff24d958a71dcd5dce13))
+* **sharing:** split an expense with someone from its own form ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **transactions:** lay the movements out by day and month, with the payee beside them ([98547a2](https://github.com/danilo-alm/vintilha/commit/98547a23d03f6736aa8a21aafc3f39f006931fcc))
+* **ui:** add the trail tokens, charts and roomier controls ([c1795ce](https://github.com/danilo-alm/vintilha/commit/c1795cee44b74ff4fb5131becb489959e6a8cd26))
+
+
+### Fixes
+
+* **app:** resolve what the personas found ([#7](https://github.com/danilo-alm/vintilha/issues/7)) ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **balances:** count only what happened until today in the current balance ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **planning:** announce the working day on which a closing invoice is due ([8017343](https://github.com/danilo-alm/vintilha/commit/801734350bbc4f1c4833279ab6d6fafe89b155ac))
+* **reports:** show the result with the cards and name each figure ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+* **ui:** fit values of billions on a phone and keep every target reachable ([34d3ee5](https://github.com/danilo-alm/vintilha/commit/34d3ee5e355547146abae33db821e7933c763530))
+* **ui:** keep the confirmation off the values and the summary list valid ([94361bc](https://github.com/danilo-alm/vintilha/commit/94361bc158bf7f3c94931333b9995b67200a2862))
+* **ui:** match the approved boards on buttons, fields and bars ([3521bb4](https://github.com/danilo-alm/vintilha/commit/3521bb4c78c4618598ac0c7cce7e690f9c897d18))
+* **ui:** read a whole number typed in a money field as whole units ([f02c6b9](https://github.com/danilo-alm/vintilha/commit/f02c6b9bd5d5decea1b02386bdd05d353e04a122))
+
 ## [0.1.0-beta.2](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.1...v0.1.0-beta.2) (2026-12-25)
 
 
