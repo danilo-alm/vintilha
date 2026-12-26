@@ -10,6 +10,9 @@ import {
   movementView,
   newMovement,
   placedAt,
+  purchaseSteps,
+  quickCategories,
+  quickPlaces,
   usualPlaces,
   type MovementAnswers,
   type MovementContext,
@@ -544,5 +547,62 @@ describe("installments and statements", () => {
     expect(cycleChoices("2026-11", "2020-01")[0]).toBe("2020-01");
     expect(cycleChoices("", "2020-01")).toEqual(["2020-01"]);
     expect(cycleChoices("", "")).toEqual([]);
+  });
+});
+
+describe("what one tap offers", () => {
+  it("puts the usual place first, keeps a card among the few and leaves archived ones out", () => {
+    const usual = {
+      expense: wallet,
+      income: bank,
+      transfer: { from: dollar, to: bank },
+    };
+    expect(quickPlaces(context({ usual }), "expense")).toEqual([
+      wallet,
+      bank,
+      card,
+    ]);
+    // Money comes into accounts, never into a card.
+    expect(quickPlaces(context({ usual }), "income")).toEqual([
+      bank,
+      wallet,
+      dollar,
+    ]);
+    expect(quickPlaces(context({ usual }), "transfer")[0]).toBe(dollar);
+    expect(quickPlaces(context(), "expense", 2)).toEqual([wallet, card]);
+  });
+  it("puts the categories of the most used names first, each once", () => {
+    expect(
+      quickCategories(context({ suggestions: [bakery] }), "income"),
+    ).toEqual([home, food]);
+    // A category that was removed is not offered.
+    expect(
+      quickCategories(
+        context({ suggestions: [bakery], categoryIds: [food] }),
+        "income",
+      ),
+    ).toEqual([food]);
+  });
+});
+
+describe("when a purchase leaves the account", () => {
+  const cards = [{ id: card, nickname: "Cartão", closingDay: 10, dueDay: 20 }];
+  it("goes from the closing of its statement to the due date of the last installment", () => {
+    const steps = purchaseSteps(
+      answers({ placeId: card, amount: "100.00", installments: 3 }),
+      context({ cards }),
+    )!;
+    expect(steps.amount).toBe("100.00");
+    expect(steps.first).toBe(steps.groups[0]!.amount);
+    expect(steps.closing <= steps.due).toBe(true);
+    const months = (date: string) =>
+      Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+    expect(months(steps.lastDue) - months(steps.due)).toBe(2);
+  });
+  it("says nothing without a due day or outside a card", () => {
+    expect(purchaseSteps(answers({ placeId: card }), context())).toBeNull();
+    expect(
+      purchaseSteps(answers({ placeId: bank }), context({ cards })),
+    ).toBeNull();
   });
 });
