@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@/design/contrast";
 import {
+  mainOnDarkColors,
   nightColors,
   pageColors,
   typography,
@@ -40,6 +41,8 @@ const graphic: [ColorToken, ColorToken[]][] = [
   ["data-2", surfaces],
   // The fourth step is always beside its label and value; the second and third stand alone.
   ["data-3", ["card"]],
+  ["trail", surfaces],
+  ["today", ["background", "card"]],
   ["chart-income", ["card"]],
   ["chart-expense", ["card"]],
   ["chart-category", ["card"]],
@@ -62,6 +65,7 @@ describe.each([
   ["dark", pageColors("dark")],
   ["night on light", nightColors("light")],
   ["night on dark", nightColors("dark")],
+  ["main block on dark", mainOnDarkColors()],
 ] as const)("%s contrast (WCAG 2.2 AA)", (_, palette) => {
   const cases = (list: typeof readable) =>
     list.flatMap(([front, backs]) =>
@@ -168,10 +172,14 @@ it.each(["light", "dark"] as const)(
   },
 );
 
-it("keeps the main block darker than a dark page (D-61)", () => {
-  expect(nightColors("dark").card).toBe("#060a12");
-  expect(contrast(nightColors("dark").card, "#000000")).toBeLessThan(
-    contrast(pageColors("dark").background, "#000000"),
+it("sets the main block apart from a dark page by being lighter (D-80)", () => {
+  const light = (hex: string) => contrast(hex, "#000000");
+  const block = light(mainOnDarkColors().card);
+  expect(block).toBeGreaterThan(light(pageColors("dark").card));
+  expect(block).toBeGreaterThan(light(pageColors("dark").background));
+  // The navigation is night too, and stays the darkest.
+  expect(light(nightColors("dark").background)).toBeLessThan(
+    light(pageColors("dark").background),
   );
 });
 

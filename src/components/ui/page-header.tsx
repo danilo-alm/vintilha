@@ -9,6 +9,7 @@ export function PageHeader({
   title,
   description,
   actions,
+  after,
   back,
   meta,
   id,
@@ -16,23 +17,32 @@ export function PageHeader({
   title: string;
   description?: string;
   actions?: ReactNode;
+  /** What the whole page answers for, such as its month: beside the title, or under it on a phone. */
+  after?: ReactNode;
   back?: { href: string; label: string };
   meta?: ReactNode;
   id?: string;
 }) {
   return (
-    <header className="mb-5">
+    <header className="mb-3 sm:mb-4">
       {back && (
         <Link
           href={back.href}
-          className="mb-1 inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-primary pointer-fine:min-h-7"
+          className="mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-primary pointer-fine:min-h-7"
         >
           <ArrowLeft aria-hidden="true" className="size-3.5" />
           {back.label}
         </Link>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-[9999_1_auto] sm:flex-1 sm:basis-72">
+      <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-2 sm:gap-x-4">
+        <div
+          className={cn(
+            "min-w-0",
+            after
+              ? "max-sm:basis-full"
+              : "flex-[9999_1_auto] sm:flex-1 sm:basis-72",
+          )}
+        >
           <div className="min-w-0 leading-8">
             {/* Inline, so that the help follows the last word of a title of two lines. The room of
                 the icon belongs to the title: the icon itself adds no width, and never wraps alone. */}
@@ -62,8 +72,14 @@ export function PageHeader({
             </div>
           )}
         </div>
+        {after && <div className="-ms-2.5 shrink-0 sm:me-auto">{after}</div>}
         {actions && (
-          <div className="page-actions action-row flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap max-sm:grow">
+          <div
+            className={cn(
+              "flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap",
+              after ? "ms-auto" : "page-actions action-row max-sm:grow",
+            )}
+          >
             {actions}
           </div>
         )}

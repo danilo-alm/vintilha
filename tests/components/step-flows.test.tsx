@@ -66,7 +66,7 @@ describe("a card asked one thing at a time", () => {
     );
     const user = userEvent.setup({ delay: null });
     await user.click(button("Abrir"));
-    expect(screen.getByText("1 de 5")).toBeVisible();
+    expect(screen.getByText("Passo 1 de 5")).toBeVisible();
     expect(
       screen.getByRole("img", { name: "Cartão ainda em branco" }),
     ).toBeInTheDocument();

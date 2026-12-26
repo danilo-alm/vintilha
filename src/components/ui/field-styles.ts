@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+
 /**
  * The one source of field styles. Text, money, date, month, search, multiline and select controls
  * share a frame, so they read as one family side by side. Touch keeps 44 px targets and 16 px text,
@@ -38,3 +40,12 @@ export const fieldPanelAction =
 /** A tinted box for choices that hide their native control. */
 export const choiceIndicator =
   "peer m-0 shrink-0 cursor-pointer appearance-none border border-input bg-card transition-colors hover:border-primary checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger";
+
+/** A filter as a pill: violet once it narrows something. */
+export const filterChip = (on: boolean) =>
+  cn(
+    "group inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-3.5 text-sm leading-5 font-medium whitespace-nowrap ring-inset transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9 [&_svg]:size-3.5",
+    on
+      ? "bg-primary-soft text-primary ring-[1.5px] ring-primary"
+      : "bg-card text-foreground ring-1 ring-divider hover:bg-subtle",
+  );

@@ -58,6 +58,7 @@ export function MonthSwitcher({
   param = "month",
   min,
   max,
+  heading = false,
   className,
 }: {
   month: string;
@@ -67,6 +68,8 @@ export function MonthSwitcher({
   param?: string;
   min?: string;
   max?: string;
+  /** Beside the title of a page (`after` of `PageHeader`): larger, whole from `sm` on. */
+  heading?: boolean;
   className?: string;
 }) {
   const t = useTranslations("Shared");
@@ -100,9 +103,14 @@ export function MonthSwitcher({
     "flex size-11 shrink-0 items-center justify-center rounded-control pointer-fine:size-9 [&_svg]:size-4";
   const link = cn(
     arrow,
+    heading && "max-sm:w-9",
     "text-muted-foreground transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
   );
-  const off = cn(arrow, "text-muted-foreground opacity-40");
+  const off = cn(
+    arrow,
+    heading && "max-sm:w-9",
+    "text-muted-foreground opacity-40",
+  );
   return (
     <nav
       aria-label={t("monthNavigation")}
@@ -134,7 +142,10 @@ export function MonthSwitcher({
         aria-expanded={open}
         aria-describedby={`${id}-hint`}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-11 min-w-0 items-center gap-1 rounded-control px-2 text-[13px] leading-5 font-semibold text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
+        className={cn(
+          "flex min-h-11 min-w-0 items-center gap-1 rounded-control px-2 text-[13px] leading-5 font-semibold text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9",
+          heading && "gap-1.5 px-1 text-base",
+        )}
       >
         <time
           ref={label}
@@ -142,8 +153,17 @@ export function MonthSwitcher({
           aria-current="date"
           className="block truncate first-letter:uppercase"
         >
-          <span className="hidden @min-[19rem]:inline">{name(month)}</span>
-          <span className="@min-[19rem]:hidden">{name(month, "short")}</span>
+          <span
+            className={cn(
+              "hidden",
+              heading ? "sm:inline" : "@min-[19rem]:inline",
+            )}
+          >
+            {name(month)}
+          </span>
+          <span className={heading ? "sm:hidden" : "@min-[19rem]:hidden"}>
+            {name(month, "short")}
+          </span>
         </time>
         <ChevronDown
           aria-hidden="true"

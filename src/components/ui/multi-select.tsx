@@ -14,7 +14,7 @@ import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dropdown } from "./dropdown";
 import { useFieldControl } from "./field";
-import { fieldControl, fieldPanelAction } from "./field-styles";
+import { fieldControl, fieldPanelAction, filterChip } from "./field-styles";
 import type { SelectOption } from "./select";
 
 /**
@@ -49,6 +49,7 @@ export function MultiSelect({
   onChange,
   onCommit,
   compact,
+  chip = false,
   name,
   form,
   placeholder,
@@ -72,6 +73,8 @@ export function MultiSelect({
    * is little room and nothing is chosen, and the icon stands alone in the narrowest blocks.
    */
   compact?: { icon: ReactNode; short: string };
+  /** A pill as wide as its text, for a filter beside other controls. */
+  chip?: boolean;
   name?: string;
   form?: string;
   placeholder?: string;
@@ -213,11 +216,14 @@ export function MultiSelect({
         triggerClassName={cn(
           compact
             ? "group w-full justify-end gap-1 px-1.5 text-[13px] text-foreground"
-            : fieldControl,
+            : chip
+              ? filterChip(selected.length > 0)
+              : fieldControl,
           !compact &&
+            !chip &&
             "group justify-between gap-2 px-3 py-1.5 text-start font-normal hover:bg-card focus-visible:outline-none aria-expanded:border-primary aria-expanded:ring-2 aria-expanded:ring-primary/20",
         )}
-        panelClassName={cn("min-w-64 p-0", compact ? "w-72" : "w-full")}
+        panelClassName={cn("min-w-64 p-0", compact || chip ? "w-72" : "w-full")}
         trigger={
           compact ? (
             <>
