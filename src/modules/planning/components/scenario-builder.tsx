@@ -341,7 +341,7 @@ export function ScenarioBuilder({
                   )}
                 </div>
               )}
-              <div className={twoFields}>
+              <div className="grid grid-cols-2 items-start gap-x-4 gap-y-4.5 @min-[34rem]:gap-x-6">
                 <Field
                   id={`${id}-adj-start-${row.key}`}
                   label={p("startsIn")}

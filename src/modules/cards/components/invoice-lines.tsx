@@ -89,7 +89,10 @@ export function PurchaseLines({
           return (
             <li
               key={line.key}
-              className="group/line relative flex min-w-0 transition-colors hover:bg-subtle/60"
+              className={cn(
+                "group/line relative flex min-w-0 border-divider transition-colors hover:bg-subtle/60",
+                index > 0 && opens && "border-t",
+              )}
             >
               <span className="w-11.5 shrink-0 py-2 max-[22.4rem]:w-9 @min-[40rem]:w-27">
                 {line.date && (
@@ -126,7 +129,7 @@ export function PurchaseLines({
               <div
                 className={cn(
                   "flex min-h-13 min-w-0 flex-1 items-center gap-x-3 border-divider py-2",
-                  index > 0 && "border-t",
+                  index > 0 && !opens && "border-t",
                 )}
               >
                 <span

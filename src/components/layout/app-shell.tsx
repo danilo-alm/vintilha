@@ -86,6 +86,10 @@ const iconButton =
 const barItem =
   "relative flex h-14 flex-col items-center min-w-11 justify-center gap-0.5 px-1 text-xs max-[22.5rem]:px-0 leading-4 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-[linear-gradient(var(--primary),var(--primary))] aria-[current=page]:bg-[length:calc(100%-0.5rem)_2px] aria-[current=page]:bg-top aria-[current=page]:bg-no-repeat aria-[current=page]:text-primary";
 
+/** The same mark for the button that holds the current page inside. */
+const barCurrent =
+  "bg-[linear-gradient(var(--primary),var(--primary))] bg-[length:calc(100%-0.5rem)_2px] bg-top bg-no-repeat text-primary";
+
 /** Child of a Link: swaps its icon for a spinner while that navigation is pending. */
 function NavIcon({
   icon: Icon,
@@ -474,7 +478,7 @@ function MobileNavigation({
         onClick={() => setOpen(true)}
         className={cn(
           inBar
-            ? cn(barItem, "w-full", inside && "text-primary")
+            ? cn(barItem, "w-full", inside && barCurrent)
             : cn(iconButton, "shrink-0 text-foreground"),
           "data-[suppress-focus-ring]:focus-visible:outline-none",
         )}

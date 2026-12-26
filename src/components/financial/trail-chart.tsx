@@ -133,7 +133,10 @@ export function TrailChart({
         className="block max-w-full overflow-visible"
       >
         {axis
-          .filter((mark) => !narrow || !mark.wide)
+          .filter(
+            (mark) =>
+              !narrow || (!mark.wide && (mark.x < 0.72 || mark.x >= 0.98)),
+          )
           .map((mark) => (
             <text
               key={`${mark.x}-${mark.text}`}

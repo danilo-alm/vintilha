@@ -157,7 +157,7 @@ function AccountRows({
       <table className="hidden w-full text-[15px] leading-5 @3xl:table">
         <caption className="sr-only">{p("inEachAccount")}</caption>
         <thead>
-          <tr className="text-[13px] text-muted-foreground [&>th]:pb-2 [&>th]:font-normal">
+          <tr className="border-b border-foreground text-[13px] text-muted-foreground [&>th]:pb-2 [&>th]:font-normal">
             <th scope="col" className="text-start">
               {t("account")}
             </th>
@@ -184,7 +184,7 @@ function AccountRows({
           {rows.map((row) => (
             <tr
               key={row.accountId ?? "none"}
-              className="border-t border-divider [&>td]:py-3.5 [&>td]:ps-3 [&>td]:text-end [&>td]:text-sm [&>td]:whitespace-nowrap"
+              className="border-t border-divider [&>td]:py-3.5 [&>td]:ps-3 [&>td]:text-end [&>td]:text-sm [&>td]:font-medium [&>td]:whitespace-nowrap"
             >
               <th scope="row" className="w-[28%] text-start font-medium">
                 {nameOf(row)}

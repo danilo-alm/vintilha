@@ -173,6 +173,7 @@ export function PaymentForm({
         <ul className={answerLines}>
           <MenuLine
             name="accountId"
+            wide
             label={t("payFrom")}
             options={accountOptions(accounts)}
             value={accountId}

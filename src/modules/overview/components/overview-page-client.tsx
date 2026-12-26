@@ -85,7 +85,7 @@ function FirstSteps() {
             key={when}
             aria-hidden="true"
             viewBox={box}
-            className={cn("h-auto w-full max-w-[47.5rem]", when)}
+            className={cn("h-auto w-full", when)}
           >
             <path
               d={path}

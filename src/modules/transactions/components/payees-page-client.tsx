@@ -198,7 +198,7 @@ function Ranking({
               />
               <span
                 id={`${id}-times`}
-                className="order-4 text-end text-[13px] leading-[1.125rem] whitespace-nowrap text-muted-foreground @min-[44rem]:hidden"
+                className="order-4 min-w-31 text-end text-[13px] leading-[1.125rem] whitespace-nowrap text-muted-foreground @min-[44rem]:hidden"
               >
                 {t("cardMeta", { count: payee.count, date: last })}
               </span>

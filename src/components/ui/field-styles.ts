@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * - `fieldGroup`: for a frame around an inner `<input>` and adornments (`fieldInner`).
  */
 const fieldFrame =
-  "min-h-11 w-full min-w-0 rounded-lg border border-input bg-card text-base text-foreground transition-[border-color,box-shadow] hover:border-primary sm:text-sm pointer-fine:min-h-9";
+  "field-frame min-h-11 w-full min-w-0 rounded-lg border border-input bg-card text-base text-foreground transition-[border-color,box-shadow] hover:border-primary sm:text-sm pointer-fine:min-h-9";
 
 export const fieldControl = `${fieldFrame} outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-danger forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-solid`;
 
@@ -25,7 +25,7 @@ export const fieldInner =
 export const fieldAdornmentButton =
   "flex w-11 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed pointer-fine:w-9 [&_svg]:size-4";
 
-export const fieldLabel = "text-[13px] leading-5 font-medium";
+export const fieldLabel = "field-label text-[13px] leading-5 font-medium";
 export const fieldHint = "mt-1 text-xs leading-4 text-muted-foreground";
 export const fieldError = "mt-1 text-xs leading-4 text-danger";
 
