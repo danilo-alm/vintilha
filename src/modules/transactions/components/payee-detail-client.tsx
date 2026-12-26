@@ -2,31 +2,24 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
-import { ChevronRight, Undo2 } from "lucide-react";
-import { ExpenseIcon, IncomeIcon } from "@/components/icons";
+import { useTranslations } from "next-intl";
+import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
-import { InstitutionMark } from "@/components/financial/institution-identity";
-import { ShareBar } from "@/components/financial/share-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { IconTile } from "@/components/ui/icon-tile";
+import { LoadFailure } from "@/components/ui/load-failure";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, Section } from "@/components/ui/panel";
-import { chartMonth } from "@/lib/chart-month";
+import { Panel } from "@/components/ui/panel";
 import { usePayeeDetail } from "@/lib/entity-selectors";
-import { useRecordDay } from "@/lib/use-day-month";
+import { useMonthName } from "@/lib/use-day-month";
 import { useGradualList } from "@/lib/use-gradual-list";
 import { cn } from "@/lib/utils";
-import { accountIcon } from "@/modules/accounts/components/account-type-icon";
-import { findInstitution } from "@/modules/institutions/catalog";
 import { payeesHref } from "../presentation/payee-href";
 import { payeeLayout } from "../presentation/payee-layout";
-import type { PayeeDetail, PayeeRecord } from "../read-models/payees";
-import { LabelIcon } from "./label-icon";
+import type { PayeeRecord } from "../read-models/payees";
 import { MoneyValue } from "./money-value";
+import { PayeeColumns } from "./payee-columns";
 import { PayeeDetailSkeleton } from "./payee-detail-skeleton";
 
 type Context = NonNullable<ReturnType<typeof usePayeeDetail>["data"]>;
@@ -34,23 +27,14 @@ type Context = NonNullable<ReturnType<typeof usePayeeDetail>["data"]>;
 export function PayeeDetailClient() {
   const name = useSearchParams().get("name") ?? "";
   const t = useTranslations("Payees");
-  const flow = useTranslations("LedgerFlow");
+  const monthName = useMonthName();
   const { data, error, retry } = usePayeeDetail(name);
-  const back = { href: payeesHref, label: t("back") };
+  const back = { href: payeesHref, label: t("title") };
   if (error)
     return (
       <>
         <PageHeader back={back} title={name || t("title")} />
-        <Notice tone="danger" role="alert">
-          {t("loadError")}{" "}
-          <button
-            type="button"
-            className="font-medium underline underline-offset-2"
-            onClick={retry}
-          >
-            {flow("retry")}
-          </button>
-        </Notice>
+        <LoadFailure title={t("loadFailed")} onRetry={retry} />
       </>
     );
   if (!data) return <PayeeDetailSkeleton />;
@@ -61,7 +45,7 @@ export function PayeeDetailClient() {
         <PageHeader back={back} title={t("notFoundTitle")} />
         <Notice tone="warning">{t("notFound")}</Notice>
         <Button asChild className="mt-3">
-          <Link href="/app/transactions/payees">{t("seePayees")}</Link>
+          <Link href={payeesHref}>{t("seePayees")}</Link>
         </Button>
       </>
     );
@@ -71,16 +55,37 @@ export function PayeeDetailClient() {
     isolated > 0 && t("leftIsolated", { count: isolated }),
     unconverted > 0 && t("leftUnconverted", { count: unconverted }),
   ].filter(Boolean);
+  const place =
+    data.accounts.find(({ id }) => id === payee.placeId) ??
+    data.cards.find(({ id }) => id === payee.placeId);
+  const category = data.labels.find(({ id }) => id === payee.categoryId);
+  const note = [
+    place?.nickname,
+    category && t("inCategory", { name: category.name }),
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <>
       <PageHeader back={back} title={payee.name} />
       <div className={payeeLayout}>
+        <Panel title={t("records")} note={note || undefined}>
+          <Records key={name} name={name} {...data} payee={payee} />
+        </Panel>
         <div className="min-w-0 space-y-3">
           <Anchor bodyClassName="space-y-4">
             {payee.figures.map((figure, index) => (
               <AnchorFigure
                 key={figure}
-                label={t(figure)}
+                label={
+                  index === 0 && payee.times > 0
+                    ? t("sinceTimes", {
+                        figure: t(figure),
+                        month: monthName(payee.since),
+                        count: payee.times,
+                      })
+                    : t(figure)
+                }
                 help={
                   index === 0
                     ? t("totalsHelp")
@@ -89,236 +94,186 @@ export function PayeeDetailClient() {
                       : undefined
                 }
                 value={<MoneyValue value={payee[figure]} />}
-              />
+              >
+                {index === 0 && payee.average !== null && (
+                  <p className="mt-1 text-[15px] leading-6 text-muted-foreground">
+                    {t.rich("average", {
+                      amount: () => <MoneyValue value={payee.average} />,
+                    })}
+                  </p>
+                )}
+              </AnchorFigure>
             ))}
+            <PayeeColumns payee={payee} />
           </Anchor>
           {leftOut.length > 0 && (
             <Notice role="note">
-              {t("leftOut")} {leftOut.join(" · ")}
+              {t("leftOut")} {leftOut.join(", ")}
             </Notice>
           )}
-          {payee.months.length > 0 && <Months payee={payee} />}
         </div>
-        <Section className="mt-0" title={t("records")}>
-          <Records key={name} name={name} records={payee.records} {...data} />
-        </Section>
       </div>
     </>
   );
 }
 
-/** One bar per month and direction, all on the scale of the largest. */
-function Months({ payee }: { payee: PayeeDetail }) {
-  const t = useTranslations("Payees");
-  const locale = useLocale();
-  // With money going one way only, the name of the block above already says which.
-  const both =
-    payee.figures.some((figure) => figure === "spent") &&
-    payee.figures.some((figure) => figure === "received");
-  return (
-    <Panel title={t("byMonth")}>
-      <ul className="space-y-3">
-        {payee.months.flatMap((month) =>
-          month.figures.map((figure) =>
-            figure === "reimbursed" ? null : (
-              <li key={`${month.month}:${figure}`}>
-                <p className="flex items-baseline justify-between gap-3 text-[13px] leading-5">
-                  <span className="min-w-0 text-muted-foreground">
-                    {chartMonth(locale, month.month)}
-                    <span className={both ? undefined : "sr-only"}>
-                      {" · "}
-                      {t(figure)}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-semibold">
-                    <MoneyValue value={month[figure]} />
-                  </span>
-                </p>
-                <ShareBar
-                  size="sm"
-                  className="mt-1"
-                  parts={[
-                    {
-                      key: figure,
-                      share:
-                        figure === "spent"
-                          ? month.spentShare
-                          : month.receivedShare,
-                      fill: figure === "spent" ? "expense" : "income",
-                    },
-                  ]}
-                />
-              </li>
-            ),
-          ),
-        )}
-      </ul>
-    </Panel>
-  );
-}
-
+/** Each time, by month: the day says enough when the account and the category are always the same. */
 function Records({
   name,
-  records,
+  payee,
   accounts,
   cards,
   labels,
-}: { name: string; records: PayeeRecord[] } & Omit<Context, "payee">) {
+}: { name: string; payee: NonNullable<Context["payee"]> } & Omit<
+  Context,
+  "payee"
+>) {
   const t = useTranslations("Payees");
   const flow = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
-  const recordDay = useRecordDay();
+  const monthName = useMonthName();
+  const { hidden } = useFinancialPrivacy();
   const { shown, left, show, setButton } = useGradualList(
-    records,
+    payee.records,
     `payee|${name}`,
   );
+  const open = new Set(shown.map(({ source, id }) => `${source}-${id}`));
+  const same = payee.placeId !== null && payee.categoryId !== null;
+  const long = payee.records.some(({ amount }) => amount.length > 7);
+  const detail = (record: PayeeRecord) =>
+    [
+      record.description !== payee.name && record.description,
+      payee.placeId === null &&
+        (
+          accounts.find(({ id }) => id === record.placeId) ??
+          cards.find(({ id }) => id === record.placeId)
+        )?.nickname,
+      payee.categoryId === null &&
+        labels.find(({ id }) => id === record.categoryId)?.name,
+      record.isolated && t("installment"),
+    ]
+      .filter(Boolean)
+      .join(", ");
   return (
-    <>
-      <Card className="overflow-hidden">
-        <ul className="rows [--row-inset:0.75rem] sm:[--row-inset:1rem]">
-          {shown.map((record) => {
-            const id = `payee-${record.source}-${record.id}`;
-            const charge = record.source === "charge";
-            const account = accounts.find(
-              (item) => !charge && item.id === record.placeId,
-            );
-            const place =
-              account ??
-              cards.find((item) => charge && item.id === record.placeId);
-            const institution = findInstitution(place?.institutionId ?? null);
-            const category = labels.find(
-              (label) => label.id === record.categoryId,
-            );
-            return (
-              <li
-                key={id}
-                className="group relative flex min-w-0 items-start gap-x-2 px-3 py-2.5 transition-colors hover:bg-subtle/60 sm:gap-x-3 sm:px-4"
-              >
-                {record.kind === "income" ? (
-                  <IconTile icon={IncomeIcon} tone="success" />
-                ) : record.kind === "reimbursement" ? (
-                  <IconTile icon={Undo2} />
-                ) : category ? (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-muted-foreground"
+    <div className="@container">
+      {payee.months.map((month) => {
+        const records = month.records.filter(({ source, id }) =>
+          open.has(`${source}-${id}`),
+        );
+        if (!records.length) return null;
+        return (
+          <section
+            key={month.month}
+            aria-label={monthName(month.month)}
+            className="border-divider not-first:border-t max-sm:pb-1 @min-[40rem]:flex @min-[40rem]:gap-5"
+          >
+            <div className="flex shrink-0 items-baseline justify-between gap-3 pt-3.5 @min-[40rem]:block @min-[40rem]:w-32 @min-[40rem]:py-2.5">
+              <h3 className="text-[15px] leading-5 font-semibold first-letter:uppercase">
+                {monthName(month.month)}
+              </h3>
+              <p className="text-sm leading-5 font-medium text-muted-foreground">
+                <MoneyValue value={month.net} signed />
+              </p>
+            </div>
+            <ul
+              className={cn(
+                "min-w-0 flex-1",
+                same
+                  ? cn(
+                      "@min-[40rem]:grid @min-[40rem]:content-center @min-[40rem]:gap-x-4.5",
+                      long
+                        ? "@min-[40rem]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
+                        : "@min-[40rem]:grid-cols-[repeat(auto-fill,minmax(7.75rem,1fr))]",
+                    )
+                  : "@min-[52rem]:grid @min-[52rem]:grid-cols-2 @min-[52rem]:gap-x-9",
+              )}
+            >
+              {records.map((record) => {
+                const id = `payee-${record.source}-${record.id}`;
+                const about = same ? "" : detail(record);
+                return (
+                  <li
+                    key={id}
+                    className={cn(
+                      "relative -mx-2 flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-subtle/60",
+                      "not-last:after:absolute not-last:after:inset-x-2 not-last:after:bottom-0 not-last:after:border-b not-last:after:border-divider",
+                      same && "@min-[40rem]:after:hidden",
+                    )}
                   >
-                    <LabelIcon icon={category.icon} />
-                  </span>
-                ) : (
-                  <IconTile icon={ExpenseIcon} />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-start gap-x-3">
-                    <div className="flex min-w-0 flex-1 items-center gap-x-2">
+                    <div className="min-w-0 flex-1">
                       <Link
                         href={
-                          charge
+                          record.source === "charge"
                             ? `/app/cards/${record.placeId}/charges/${record.id}`
                             : `/app/transactions/${record.id}`
                         }
                         aria-label={record.description}
-                        aria-describedby={`${id}-value ${id}-meta ${id}-when`}
-                        className="min-w-0 after:absolute after:inset-0 after:ring-primary after:ring-inset focus-visible:outline-none focus-visible:after:ring-2"
+                        aria-describedby={`${id}-when ${id}-value`}
+                        title={record.description}
+                        className="text-[15px] leading-5 before:absolute before:inset-0 before:rounded-lg focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-primary focus-visible:before:ring-inset"
                       >
-                        <span
-                          title={record.description}
-                          className="block truncate text-[13px] leading-5 font-medium transition-colors group-hover:text-primary"
-                        >
-                          {record.description}
-                        </span>
+                        <time id={`${id}-when`} dateTime={record.date}>
+                          {t("onDay", { day: Number(record.date.slice(8)) })}
+                        </time>
                       </Link>
                       {record.pending && (
-                        <Badge tone="warning">{flow("pending")}</Badge>
+                        <Badge tone="warning" className="ms-2">
+                          {flow("pending")}
+                        </Badge>
+                      )}
+                      {about && (
+                        <p className="text-[13px] leading-[1.125rem] text-muted-foreground [overflow-wrap:anywhere]">
+                          {about}
+                        </p>
                       )}
                     </div>
                     <p
                       id={`${id}-value`}
                       className={cn(
-                        "shrink-0 text-end text-[13px] leading-5 font-semibold",
-                        record.kind === "income" && "text-success",
+                        "shrink-0 text-end text-[15px] leading-5 font-semibold",
+                        same && "@min-[40rem]:text-sm",
+                        record.kind === "income" && !hidden && "text-success",
                       )}
                     >
                       <MoneyValue
-                        value={record.amount}
-                        currency={record.currency}
+                        value={record.value ?? record.amount}
+                        currency={
+                          record.value === null ? record.currency : "BRL"
+                        }
+                        signed
                       />
-                    </p>
-                  </div>
-                  <div className="flex min-w-0 items-start gap-x-3 text-xs leading-5 text-muted-foreground">
-                    <div
-                      id={`${id}-meta`}
-                      className="flex min-w-0 flex-1 items-center gap-x-2.5 max-sm:flex-wrap"
-                    >
-                      {record.pending && (
-                        <span className="sr-only">{flow("pending")}</span>
-                      )}
-                      {place && (
-                        <span className="flex max-w-full min-w-0 items-center gap-1">
-                          <InstitutionMark
-                            size="xs"
-                            accent={institution?.accent}
-                            secondaryAccent={institution?.secondaryAccent}
-                            logo={institution?.logo}
-                            icon={account && accountIcon(account)}
-                          />
-                          <span className="truncate" title={place.nickname}>
-                            {place.nickname}
-                          </span>
-                        </span>
-                      )}
-                      {record.isolated ? (
-                        <span className="shrink-0">{t("installment")}</span>
-                      ) : (
-                        category && (
-                          <span
-                            className="max-w-full min-w-0 truncate"
-                            title={category.name}
-                          >
-                            {category.name}
-                          </span>
-                        )
-                      )}
-                    </div>
-                    <p
-                      id={`${id}-when`}
-                      className="shrink-0 text-end whitespace-nowrap"
-                    >
                       {record.value === null ? (
-                        <span className="font-medium text-warning">
+                        <span className="block text-xs leading-4 font-medium text-warning">
                           {x("noRate")}
-                          {" · "}
                         </span>
                       ) : (
                         record.currency !== "BRL" && (
-                          <>
-                            ≈ <MoneyValue value={record.value} />
-                            {" · "}
-                          </>
+                          <span className="block text-xs leading-4 font-normal text-muted-foreground">
+                            <MoneyValue
+                              value={record.amount}
+                              currency={record.currency}
+                            />
+                          </span>
                         )
                       )}
-                      <time dateTime={record.date}>
-                        {recordDay(record.date)}
-                      </time>
                     </p>
-                  </div>
-                </div>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="-ms-1 size-4 shrink-0 self-center text-muted-foreground transition-transform group-hover:translate-x-0.5 max-sm:hidden motion-reduce:transform-none motion-reduce:transition-none"
-                />
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
       {left > 0 && (
-        <div className="mt-2 flex justify-center">
-          <Button ref={setButton} variant="ghost" onClick={show}>
-            {x("showMore", { count: left })}
-          </Button>
-        </div>
+        <Button
+          ref={setButton}
+          variant="soft"
+          className="mt-3 w-full"
+          onClick={show}
+        >
+          {x("showMore", { count: left })}
+        </Button>
       )}
-    </>
+    </div>
   );
 }

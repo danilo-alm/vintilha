@@ -115,9 +115,11 @@ export function AttachmentsPanel({
   }
 
   return (
-    <Panel title={x("attachments")} description={x("attachmentsNote")}>
+    <Panel title={x("attachments")}>
       <FileInput
-        className="mb-2.5"
+        roomy
+        shortLabel={x("attachmentAdd")}
+        hint={x("attachmentsNote")}
         accept={Object.keys(accepted).join(",")}
         aria-label={x("attachmentUpload")}
         disabled={!ready}
@@ -129,17 +131,13 @@ export function AttachmentsPanel({
         <Notice
           tone={failure === "storage" ? "warning" : "danger"}
           role="alert"
-          className="mb-2"
+          className="mt-2"
         >
           {x(`attachmentError_${failure}`)}
         </Notice>
       )}
-      {items.length === 0 ? (
-        <p className="text-[13px] leading-5 text-muted-foreground">
-          {x("attachmentsEmpty")}
-        </p>
-      ) : (
-        <ul className="divide-y divide-divider">
+      {items.length > 0 && (
+        <ul className="mt-2 divide-y divide-divider">
           {items.map((item) => {
             const Icon = item.contentType.startsWith("image/")
               ? FileImage
@@ -154,11 +152,11 @@ export function AttachmentsPanel({
                   className="size-4 shrink-0 text-muted-foreground"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+                  <p className="text-sm leading-5 font-medium [overflow-wrap:anywhere]">
                     {item.fileName}
                   </p>
                   <p className="text-xs leading-4 text-muted-foreground">
-                    {accepted[item.contentType] ?? item.contentType} ·{" "}
+                    {accepted[item.contentType] ?? item.contentType},{" "}
                     {formatSize(item.size, locale)}
                   </p>
                 </div>

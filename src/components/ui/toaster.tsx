@@ -26,7 +26,7 @@ const visibleFor = 6000;
 const frame = ({ undo }: Confirmation) =>
   cn(
     "night col-start-1 row-start-1 flex max-w-sm min-w-0 items-center gap-2 rounded-xl border border-divider bg-card ps-3.5 pe-1 shadow-lg shadow-black/20",
-    !undo && "max-sm:max-w-[calc(100%-6.5rem)]",
+    !undo && "max-sm:max-w-[calc(100%-7.5rem)]",
   );
 const text = "min-w-0 py-2.5 text-[13px] leading-5 font-medium";
 const undoButton =

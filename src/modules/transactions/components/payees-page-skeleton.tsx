@@ -1,30 +1,29 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonHeader,
+  SkeletonAreaHead,
   SkeletonLine,
-  SkeletonTile,
 } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function PayeesPageSkeleton() {
   return (
     <PageSkeleton>
-      <SkeletonHeader back title="w-40" />
-      <Skeleton className="h-11 w-full rounded-lg sm:max-w-sm pointer-fine:h-9" />
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <SkeletonAreaHead title="w-44" widths={["w-24", "w-22"]} />
+      <Skeleton className="h-11 w-full rounded-lg sm:max-w-82.5" />
+      <Card className="mt-3 px-4 py-4.5 sm:mt-4 sm:px-6 sm:py-5.5">
+        <SkeletonLine size="base" className="w-36" />
+        <SkeletonLine className="mb-2 w-64" />
         {Array.from({ length: 9 }, (_, index) => (
-          <Card key={index} className="flex gap-2.5 p-4">
-            <SkeletonTile />
-            <div className="min-w-0 flex-1">
-              <SkeletonLine className="w-1/2" />
-              <SkeletonLine size="xs" className="mt-0.5 w-2/3" />
-              <SkeletonLine size="xs" className="mt-3 w-12" />
-              <SkeletonLine size="xl" className="mt-0.5 w-28" />
+          <div key={index} className="border-t border-divider py-2.5">
+            <div className="flex justify-between gap-4">
+              <SkeletonLine className="w-2/5" />
+              <SkeletonLine className="w-24" />
             </div>
-          </Card>
+            <Skeleton className="mt-2 h-1.5 w-full" />
+          </div>
         ))}
-      </div>
+      </Card>
     </PageSkeleton>
   );
 }

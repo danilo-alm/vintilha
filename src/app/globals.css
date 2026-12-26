@@ -908,7 +908,8 @@ html[data-navigating] * {
   position: relative;
   overflow-x: clip;
 }
-#main[data-swiping] > :not([data-control="area"], [data-swipe-neighbour]) {
+#main[data-swiping]
+  > :not([data-control="area"], [data-area-head], [data-swipe-neighbour]) {
   translate: var(--swipe, 0) 0;
 }
 #main > [data-swipe-neighbour] {
@@ -925,17 +926,21 @@ html[data-navigating] * {
 [data-swipe-neighbour] [data-skeleton-area] {
   display: none;
 }
-#main[data-swiping="settling"] > :not([data-control="area"]) {
+#main[data-swiping="settling"] > :not([data-control="area"], [data-area-head]) {
   transition: translate 200ms ease-out;
 }
 [data-area-mark] {
-  transition: transform var(--motion-move) var(--ease-move);
+  transition:
+    transform var(--motion-move) var(--ease-move),
+    width var(--motion-move) var(--ease-move);
 }
 [data-swiping="following"] [data-area-mark] {
   transition: none;
 }
 [data-swiping="settling"] [data-area-mark] {
-  transition: transform 200ms ease-out;
+  transition:
+    transform 200ms ease-out,
+    width 200ms ease-out;
 }
 @media (min-width: 40rem) {
   #main > [data-swipe-neighbour] {

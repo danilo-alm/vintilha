@@ -24,6 +24,7 @@ import { Field, FieldError, FieldLegend } from "@/components/ui/field";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
+import { FormFooter } from "@/components/ui/form-footer";
 import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -34,10 +35,12 @@ import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify } from "@/lib/notify";
 import { useEntityStore } from "@/lib/private-query-client";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cn } from "@/lib/utils";
 import { accountTypeIcon } from "@/modules/accounts/components/account-type-icon";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import {
   chargeKinds,
+  dueDate,
   type Charge,
   type ChargeKind,
 } from "@/modules/cards/domain/card";
@@ -66,6 +69,9 @@ import {
   movementView,
   newMovement,
   placedAt,
+  purchaseSteps,
+  quickCategories,
+  quickPlaces,
   type MovementAnswers,
   type MovementCard,
   type MovementContext,
@@ -73,8 +79,9 @@ import {
 } from "../read-models/movement-answers";
 import { LabelIcon } from "./label-icon";
 import { MoneyValue } from "./money-value";
-import { FixedLine, MenuLine } from "./movement-lines";
+import { answerLines, FixedLine, MenuLine, PillLine } from "./movement-lines";
 import { MutationError, useMutation } from "./mutation";
+import { PurchaseFlow } from "./purchase-flow";
 import { KnownNameInput, PayeeInput } from "./payee-input";
 import { SplitEditor } from "./split-editor";
 import { StarterCategories } from "./starter-categories";
@@ -115,12 +122,7 @@ type Draft = {
   opened: Extra[];
   requestId: string;
 };
-/** Narrow enough for both of them and the save button to share a row on the smallest phone. */
-const extraButton = buttonVariants({
-  variant: "soft",
-  size: "sm",
-  className: "max-sm:px-2.5",
-});
+const extraButton = buttonVariants({ variant: "text", size: "sm" });
 const quickKinds = ["expense", "income", "transfer"] as const;
 const otherKinds = ["adjustment", "reimbursement"] as const;
 const quickCharges = ["purchase", "refund"] as const;
@@ -319,6 +321,8 @@ export function MovementForm({
   const splitting = view.categorized && !view.card && !!answers.parts;
   const planned = view.planned && view.installments > 1;
   const alone = view.installmentNumber !== null;
+  // A new movement answers with a tap; a purchase on a card and a correction show what is settled.
+  const pills = !editing && !card && !view.card && !view.directed;
   const shows = {
     split: splitting,
     arrival: view.transfer && answers.destinationDate !== null,
@@ -330,7 +334,7 @@ export function MovementForm({
           normalized(view.payee) !== normalized(view.description))),
     tags: !view.card && (opened.includes("tags") || answers.tagIds.length > 0),
     notes: !view.card && (opened.includes("notes") || !!answers.notes),
-    status: !view.card && answers.status === "pending",
+    status: !view.card && (!!entry || answers.status === "pending"),
   } satisfies Record<Extra, boolean>;
   const offered: Record<Extra, string | false> = {
     status: !view.card && l("pending"),
@@ -344,6 +348,18 @@ export function MovementForm({
   const waiting = (Object.keys(offered) as Extra[]).filter(
     (extra) => offered[extra] && !shows[extra],
   );
+  // What describes the movement opens together; the rest waits in the menu.
+  const about = waiting.filter((extra) =>
+    (["payee", "tags", "notes"] as Extra[]).includes(extra),
+  );
+  const rare = waiting.filter(
+    (extra) => extra !== "split" && !about.includes(extra),
+  );
+  const openAbout = () => {
+    wanted.current = about[0]!;
+    setTried(false);
+    update(answers, [...opened, ...about]);
+  };
   const openExtra = (extra: Extra) => {
     wanted.current = extra;
     // What was just opened is not wrong yet.
@@ -397,6 +413,11 @@ export function MovementForm({
           : field === "destinationId"
             ? x("error_destinationAccountId")
             : x(`error_${field as "amount"}`);
+  const placeOptions = [...accountOptions, ...cardOptions];
+  const names = new Map(
+    context.cards.map(({ id, nickname }) => [id, nickname]),
+  );
+  const flow = purchaseSteps(answers, context);
   const errorOf = (field: string) => problems.includes(field) && message(field);
   const amountError = problems.includes("belowRefunded") ? (
     extras("belowRefundedError")
@@ -478,6 +499,26 @@ export function MovementForm({
     if (result) finish(result);
   }
 
+  const destinations = accountOptions.filter(
+    ({ value }) => !fixedAccountId || value !== fixedAccountId,
+  );
+  const dateOptions: SelectOption[] = [
+    { value: today, label: t("today") },
+    { value: yesterday, label: t("yesterday") },
+    ...(!answers.date || [today, yesterday].includes(answers.date)
+      ? []
+      : [{ value: answers.date, label: day(answers.date) }]),
+    { value: "other", label: t("otherDate") },
+  ];
+  const chooseDate = (date: string) => {
+    if (date !== "other") return change({ date });
+    wanted.current = "date";
+    setTypingDate(true);
+  };
+  const cycleDue =
+    view.cycle && view.card?.dueDay
+      ? dueDate({ ...view.card, dueDay: view.card.dueDay }, view.cycle)
+      : null;
   const kindGroup = (quickKinds as readonly EntryKind[]).includes(answers.kind)
     ? (answers.kind as (typeof quickKinds)[number])
     : "other";
@@ -562,7 +603,7 @@ export function MovementForm({
         )}
         <fieldset
           disabled={!ready || mutation.pending}
-          className="min-w-0 space-y-3"
+          className="min-w-0 space-y-4"
         >
           <legend className="sr-only">
             {refundFor
@@ -611,61 +652,64 @@ export function MovementForm({
                 }))}
               />
             ))}
-          <div data-focus="amount">
-            <Field
-              label={
-                <LabelIn currency={view.currency}>
-                  {t(alone ? "installmentAmount" : "amount")}
-                </LabelIn>
-              }
-              error={amountError}
-            >
-              <BigMoney
-                currency={view.currency}
-                autoComplete="off"
-                enterKeyHint="next"
-                value={answers.amount}
-                onValueChange={(amount) => change({ amount })}
-                onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                  // The next question, instead of an error for not having answered it yet.
-                  if (event.key !== "Enter" || view.description.trim()) return;
-                  event.preventDefault();
-                  wanted.current = "description";
-                  goTo();
-                }}
-              />
-            </Field>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-6 gap-y-4 @min-[34rem]:grid-cols-2">
+            <div data-focus="amount">
+              <Field
+                label={
+                  <LabelIn currency={view.currency}>
+                    {t(alone ? "installmentAmount" : "amount")}
+                  </LabelIn>
+                }
+                error={amountError}
+              >
+                <BigMoney
+                  currency={view.currency}
+                  autoComplete="off"
+                  enterKeyHint="next"
+                  value={answers.amount}
+                  onValueChange={(amount) => change({ amount })}
+                  onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+                    // The next question, instead of an error for not having answered it yet.
+                    if (event.key !== "Enter" || view.description.trim())
+                      return;
+                    event.preventDefault();
+                    wanted.current = "description";
+                    goTo();
+                  }}
+                />
+              </Field>
+            </div>
+            <div data-focus="description">
+              <Field label={l("description")} error={errorOf("description")}>
+                {view.transfer || view.directed || view.refund ? (
+                  <Input
+                    {...describing}
+                    autoComplete="off"
+                    placeholder={
+                      view.transfer && !answers.description
+                        ? view.description
+                        : undefined
+                    }
+                    onChange={(event) =>
+                      change({ description: event.target.value })
+                    }
+                  />
+                ) : (
+                  <KnownNameInput
+                    {...describing}
+                    known={support.suggestions}
+                    onValueChange={(description) => change({ description })}
+                    onChoose={(known) => update(describedAs(answers, known))}
+                  />
+                )}
+              </Field>
+            </div>
           </div>
           {view.card && isPositive(refunded) && (
             <p className="text-xs text-muted-foreground">
               {extras("alreadyRefunded")} <MoneyValue value={refunded!} />
             </p>
           )}
-          <div data-focus="description">
-            <Field label={l("description")} error={errorOf("description")}>
-              {view.transfer || view.directed || view.refund ? (
-                <Input
-                  {...describing}
-                  autoComplete="off"
-                  placeholder={
-                    view.transfer && !answers.description
-                      ? view.description
-                      : undefined
-                  }
-                  onChange={(event) =>
-                    change({ description: event.target.value })
-                  }
-                />
-              ) : (
-                <KnownNameInput
-                  {...describing}
-                  known={support.suggestions}
-                  onValueChange={(description) => change({ description })}
-                  onChoose={(known) => update(describedAs(answers, known))}
-                />
-              )}
-            </Field>
-          </div>
           {view.refund && !refundFor && (
             <Field label={c("refundOf")} error={errorOf("refundOf")}>
               <RefundPurchaseInput
@@ -675,7 +719,68 @@ export function MovementForm({
               />
             </Field>
           )}
-          <ul className="-mx-2 min-w-0">
+          {!editing && !context.fixedPlaceId && !view.directed && (
+            <PillLine
+              name="placeId"
+              label={t(`place_${answers.kind}`)}
+              error={errorOf("placeId")}
+              quick={quickPlaces(context, answers.kind)}
+              options={placeOptions.map((option) => ({
+                ...option,
+                label: names.get(option.value) ?? option.label,
+              }))}
+              value={view.placeId}
+              more={t("otherPlaces")}
+              onChoose={(place) =>
+                update(placedAt(answers, context, "placeId", place))
+              }
+            />
+          )}
+          {pills && view.transfer && (
+            <PillLine
+              name="destinationId"
+              label={t("destination")}
+              error={errorOf("destinationId")}
+              quick={destinations
+                .map(({ value }) => value)
+                .filter((value) => value !== view.placeId)
+                .slice(0, 3)}
+              options={destinations}
+              value={view.destination?.id ?? ""}
+              more={t("otherPlaces")}
+              onChoose={(place) =>
+                update(placedAt(answers, context, "destinationId", place))
+              }
+            />
+          )}
+          {pills && view.categorized && !splitting && categories.length > 0 && (
+            <PillLine
+              name="categoryId"
+              label={l("categoryId")}
+              error={errorOf("categoryId")}
+              quick={quickCategories(
+                context,
+                answers.kind === "income" ? "income" : "expense",
+              )}
+              options={categoryOptions}
+              value={view.categoryId}
+              more={t("allCategories")}
+              onChoose={(categoryId) => change({ categoryId })}
+            />
+          )}
+          {pills && !typingDate && answers.date && (
+            <PillLine
+              name="dateLine"
+              label={t("when")}
+              error={errorOf("date")}
+              quick={[today, yesterday, "other"]}
+              options={dateOptions}
+              value={answers.date}
+              more={t("otherDate")}
+              onChoose={chooseDate}
+            />
+          )}
+          <ul className={cn(answerLines, "empty:hidden")}>
             {entry && (
               <FixedLine label={l("kind")}>
                 {l(`kindOne_${entry.kind}`)}
@@ -730,68 +835,57 @@ export function MovementForm({
                 {purchases?.find(({ id }) => id === refundFor.id)?.label}
               </FixedLine>
             )}
-            {!context.fixedPlaceId && (
+            {(editing || view.directed) && !context.fixedPlaceId && (
               <MenuLine
                 name="placeId"
                 label={t(`place_${answers.kind}`)}
                 error={errorOf("placeId")}
                 placeholder={t("choose")}
-                options={[...accountOptions, ...cardOptions]}
+                options={placeOptions}
                 value={view.placeId}
                 onChoose={(place) =>
                   update(placedAt(answers, context, "placeId", place))
                 }
               />
             )}
-            {view.transfer && (
+            {!pills && view.transfer && (
               <MenuLine
                 name="destinationId"
                 label={t("destination")}
                 error={errorOf("destinationId")}
                 placeholder={t("choose")}
-                options={accountOptions.filter(
-                  ({ value }) => !fixedAccountId || value !== fixedAccountId,
-                )}
+                options={destinations}
                 value={view.destination?.id ?? ""}
                 onChoose={(place) =>
                   update(placedAt(answers, context, "destinationId", place))
                 }
               />
             )}
-            {view.categorized && !splitting && (
-              <MenuLine
-                name="categoryId"
-                label={l("categoryId")}
-                error={errorOf("categoryId")}
-                options={categoryOptions}
-                value={view.categoryId}
-                onChoose={(categoryId) => change({ categoryId })}
-              />
-            )}
-            {!typingDate && answers.date && (
+            {view.categorized &&
+              !splitting &&
+              (!pills || categories.length === 0) && (
+                <MenuLine
+                  name="categoryId"
+                  label={l("categoryId")}
+                  error={errorOf("categoryId")}
+                  options={categoryOptions}
+                  value={view.categoryId}
+                  onChoose={(categoryId) => change({ categoryId })}
+                />
+              )}
+            {!pills && !typingDate && answers.date && (
               <MenuLine
                 name="dateLine"
                 label={l("date")}
                 error={errorOf("date")}
-                options={[
-                  { value: today, label: t("today") },
-                  { value: yesterday, label: t("yesterday") },
-                  ...([today, yesterday].includes(answers.date)
-                    ? []
-                    : [{ value: answers.date, label: day(answers.date) }]),
-                  { value: "other", label: t("otherDate") },
-                ]}
+                options={dateOptions}
                 value={answers.date}
-                onChoose={(date) => {
-                  if (date !== "other") return change({ date });
-                  wanted.current = "date";
-                  setTypingDate(true);
-                }}
+                onChoose={chooseDate}
               >
                 {dateName(answers.date)}
               </MenuLine>
             )}
-            {planned && (
+            {view.planned && (
               <MenuLine
                 name="installments"
                 label={t("installments")}
@@ -817,10 +911,14 @@ export function MovementForm({
                   });
                 }}
               >
-                <InstallmentPlan
-                  amount={alone ? "" : answers.amount}
-                  count={view.installments}
-                />
+                {planned ? (
+                  <InstallmentPlan
+                    amount={alone ? "" : answers.amount}
+                    count={view.installments}
+                  />
+                ) : (
+                  t("inFull")
+                )}
               </MenuLine>
             )}
             {alone && (
@@ -844,7 +942,7 @@ export function MovementForm({
             {view.card && (
               <MenuLine
                 name="cycle"
-                label={t("statement")}
+                label={t(planned && !alone ? "firstStatement" : "statement")}
                 help={c("cycleHint")}
                 error={errorOf("cycle")}
                 placeholder={t("choose")}
@@ -857,7 +955,23 @@ export function MovementForm({
                 }))}
                 value={view.cycle}
                 onChoose={(cycle) => change({ cycle })}
-              />
+              >
+                {cycleDue && (
+                  <span className="first-letter:uppercase">
+                    {t("cycleDue", {
+                      month: format.dateTime(
+                        new Date(`${view.cycle}-15T12:00:00Z`),
+                        { month: "short", timeZone: "UTC" },
+                      ),
+                      date: format.dateTime(new Date(`${cycleDue}T12:00:00Z`), {
+                        day: "numeric",
+                        month: "short",
+                        timeZone: "UTC",
+                      }),
+                    })}
+                  </span>
+                )}
+              </MenuLine>
             )}
             {shows.status && (
               <MenuLine
@@ -1017,80 +1131,82 @@ export function MovementForm({
               {x("beforeOpening", { account: nickname, date: day(opening) })}
             </Notice>
           ))}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:gap-2">
-            {view.planned && !planned && !alone && (
-              <Select
-                aria-label={t("addInstallments")}
-                className={extraButton}
-                options={Array.from(
-                  { length: maxInstallments - 1 },
-                  (_, index) => ({
-                    value: String(index + 2),
-                    label: t("times", { count: index + 2 }),
-                  }),
-                )}
-                value=""
-                onValueChange={(count) => {
-                  wanted.current = "installments";
-                  change({ installments: Number(count) });
-                }}
-                trigger={
-                  <>
-                    <Plus aria-hidden="true" className="max-[23rem]:hidden" />
-                    {t("addInstallments")}
-                  </>
-                }
-              />
-            )}
-            {waiting.length > 0 && (
-              <Select
-                aria-label={t("more")}
-                className={extraButton}
-                options={waiting.map((extra) => ({
-                  value: extra,
-                  label: offered[extra] as string,
-                }))}
-                value=""
-                onValueChange={(extra) => openExtra(extra as Extra)}
-                onFocus={goTo}
-                trigger={
-                  <>
-                    <Plus aria-hidden="true" className="max-[23rem]:hidden" />
-                    {t("more")}
-                  </>
-                }
-              />
-            )}
+          {waiting.length > 0 && (
+            <div className="-ms-2 flex flex-wrap items-center gap-x-3">
+              {waiting.includes("split") && (
+                <Button
+                  variant="text"
+                  size="sm"
+                  onClick={() => openExtra("split")}
+                >
+                  <Plus aria-hidden="true" />
+                  {t("split")}
+                </Button>
+              )}
+              {about.length > 0 && (
+                <Button variant="text" size="sm" onClick={openAbout}>
+                  <Plus aria-hidden="true" />
+                  {about.length === 1
+                    ? offered[about[0]!]
+                    : t(about.includes("payee") ? "aboutAll" : "about")}
+                </Button>
+              )}
+              {rare.length > 0 && (
+                <Select
+                  aria-label={t("more")}
+                  className={extraButton}
+                  options={rare.map((extra) => ({
+                    value: extra,
+                    label: offered[extra] as string,
+                  }))}
+                  value=""
+                  onValueChange={(extra) => openExtra(extra as Extra)}
+                  onFocus={goTo}
+                  trigger={
+                    <>
+                      <Plus aria-hidden="true" />
+                      {t("more")}
+                    </>
+                  }
+                />
+              )}
+            </div>
+          )}
+          {!editing && flow && <PurchaseFlow steps={flow} today={today} />}
+          <div className="empty:hidden">
+            <MutationError
+              error={mutation.error}
+              reviewHref={
+                view.card
+                  ? `/app/cards/${view.card.id}`
+                  : entry
+                    ? `/app/transactions/${entry.id}`
+                    : undefined
+              }
+            />
+          </div>
+          <FormFooter>
             <Button
               type="submit"
-              className="ms-auto"
+              className="max-sm:w-full"
               aria-busy={mutation.pending}
             >
-              {mutation.pending ? (
-                l("saving")
-              ) : (
-                <>
-                  <span aria-hidden="true" className="sm:hidden">
-                    {t("saveShort")}
-                  </span>
-                  <span className="max-sm:sr-only">{l("save")}</span>
-                </>
-              )}
+              {mutation.pending
+                ? l("saving")
+                : editing
+                  ? t("save")
+                  : view.card
+                    ? t(
+                        answers.chargeKind === "purchase"
+                          ? "save_purchase"
+                          : answers.chargeKind === "refund"
+                            ? "save_refund"
+                            : "save_charge",
+                      )
+                    : t(`save_${answers.kind}`)}
             </Button>
-          </div>
+          </FormFooter>
         </fieldset>
-        <div className="mt-3 empty:hidden">
-          <MutationError
-            error={mutation.error}
-            reviewHref={
-              view.card
-                ? `/app/cards/${view.card.id}`
-                : entry
-                  ? `/app/transactions/${entry.id}`
-                  : undefined
-            }
-          />
-        </div>
       </form>
       {entry && confirming !== null && (
         <ConfirmDialog<{ entry: { id: string } }>

@@ -70,15 +70,20 @@ it("lists each payee once, with its main total, and searches without accents", a
     "href",
     "/app/transactions/payees/view?name=Padaria+do+Z%C3%A9",
   );
-  const [bakery, tenant] = screen.getAllByRole("listitem");
-  expect(bakery).toHaveTextContent(/Gasto.*30,00/u);
-  expect(tenant).toHaveTextContent(/Recebido.*900,00/u);
+  // Who was paid and who paid are two rankings, each with its own title.
+  const ranking = (name: string) =>
+    within(screen.getByRole("list", { name })).getAllByRole("listitem");
+  expect(ranking("Para quem foi")[0]).toHaveTextContent(
+    /Padaria do Zé.*30,00/u,
+  );
+  expect(ranking("De quem veio")[0]).toHaveTextContent(/900,00/u);
   const user = userEvent.setup();
   await user.type(
     screen.getByRole("searchbox", { name: "Buscar favorecido" }),
     "do zé",
   );
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(ranking("Para quem foi")).toHaveLength(1);
+  expect(screen.queryByRole("list", { name: "De quem veio" })).toBeNull();
   await user.type(screen.getByRole("searchbox"), " outro");
   expect(screen.getByText("Nenhum favorecido com esse nome")).toBeVisible();
 });
@@ -90,9 +95,9 @@ it("gathers account and card records and says what the total leaves out", async 
   expect(
     await screen.findByRole("heading", { level: 1, name: "Padaria do Zé" }),
   ).toBeVisible();
-  expect(screen.getByRole("region", { name: "Gasto" })).toHaveTextContent(
-    "30,00",
-  );
+  expect(
+    screen.getByRole("region", { name: /^Gasto desde/u }),
+  ).toHaveTextContent("30,00");
   expect(screen.getByRole("note")).toHaveTextContent(
     "Fora da soma: 1 pendente",
   );
@@ -131,7 +136,7 @@ it("explains an unknown name, an empty space and a failed load", async () => {
   const alert = await screen.findByRole("alert");
   failing = false;
   await userEvent.click(
-    within(alert).getByRole("button", { name: "Tentar novamente" }),
+    within(alert).getByRole("button", { name: "Tentar de novo" }),
   );
   expect(
     await screen.findByRole("link", { name: "Padaria do Zé" }),

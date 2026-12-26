@@ -27,6 +27,22 @@ export function useRecordDay() {
     });
 }
 
+/** "dezembro", with the year when it is not the current one; "dez" in the short form. */
+export function useMonthName() {
+  const format = useFormatter();
+  const year = todayInBrazil().slice(0, 4);
+  return (month: string, style: "long" | "short" = "long") =>
+    format
+      .dateTime(new Date(`${month.slice(0, 7)}-15T12:00:00Z`), {
+        month: style,
+        ...(style === "short" || month.startsWith(year)
+          ? {}
+          : { year: "numeric" }),
+        timeZone: "UTC",
+      })
+      .replace(".", "");
+}
+
 /** "1 – 23 de dez.", or with every number when a date is not from the current year. */
 export function usePeriod() {
   const format = useFormatter();

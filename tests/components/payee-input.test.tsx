@@ -63,7 +63,13 @@ async function loadedStore() {
   await store.ensure(["ledger.entries", "ledger.rates", "cards.charges"]);
   return store;
 }
-const category = () => screen.getByRole("combobox", { name: "Categoria" });
+/** The chosen pill, or the line of a purchase on a card. */
+const category = () => {
+  const pills = screen.queryByRole("group", { name: "Categoria" });
+  return pills
+    ? within(pills).getByRole("button", { pressed: true })
+    : screen.getByRole("combobox", { name: "Categoria" });
+};
 const names = (list = "Favorecidos já usados") =>
   within(screen.getByRole("listbox", { name: list }))
     .getAllByRole("option")
@@ -82,8 +88,9 @@ async function openEntryForm() {
 type User = ReturnType<typeof userEvent.setup>;
 /** Someone other than what the description says is asked only on request. */
 async function openPayee(user: User) {
-  await user.click(screen.getByRole("combobox", { name: "Mais" }));
-  await user.click(await screen.findByRole("option", { name: "Favorecido" }));
+  await user.click(
+    screen.getByRole("button", { name: "Favorecido, tags e nota" }),
+  );
   await waitFor(() => expect(payee()).toHaveFocus());
 }
 
@@ -131,8 +138,7 @@ it("replaces only the category that came with a name, never one the person chose
   await user.click(screen.getByRole("option", { name: "Pedreiro Paulo" }));
   expect(category()).toHaveTextContent("Sem categoria");
 
-  await user.click(category());
-  await user.click(screen.getByRole("option", { name: "Casa" }));
+  await user.click(screen.getByRole("button", { name: "Casa" }));
   await user.clear(payee());
   await user.type(payee(), "padaria");
   await user.click(screen.getByRole("option", { name: "Padaria do Zé" }));
@@ -169,7 +175,7 @@ it("suggests the same names in a card purchase", async () => {
   await user.type(description(), "padaria");
   await user.click(screen.getByRole("option", { name: "Padaria do Zé" }));
   expect(category()).toHaveTextContent("Alimentação");
-  await user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+  await user.click(screen.getByRole("button", { name: "Salvar compra" }));
   await waitFor(() => expect(spy).toHaveBeenCalled());
   expect(sentBody(spy).details).toMatchObject({
     merchant: "Padaria do Zé",
