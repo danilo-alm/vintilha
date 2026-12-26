@@ -208,7 +208,7 @@ describe("ResourceForm", () => {
     user.click(screen.getByRole("button", { name: "Salvar" }));
   async function fillValid(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByLabelText("Nome"), "Meta");
-    await user.type(screen.getByLabelText("Limite"), "1000");
+    await user.type(screen.getByLabelText("Limite"), "10");
   }
   it("does not send anything while required fields are empty", async () => {
     const spy = stubFetch(jsonResponse({}));
@@ -286,7 +286,7 @@ describe("ResourceForm", () => {
   it("shows a field only while its condition holds", async () => {
     const { user } = setup();
     expect(screen.queryByLabelText("Só com limite")).toBeNull();
-    await user.type(screen.getByLabelText("Limite"), "999");
+    await user.type(screen.getByLabelText("Limite"), "9,99");
     expect(screen.getByLabelText("Só com limite")).toBeInTheDocument();
   });
   it("does not validate a hidden field", async () => {
@@ -395,7 +395,7 @@ describe("AccountForm", () => {
     const spy = stubFetch(jsonResponse({ account: { id: "acc-9" } }, 201));
     const user = setup();
     await choose(user, "Nubank");
-    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "123456");
+    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "1234,56");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(sentBody(spy)).toMatchObject({
@@ -416,7 +416,7 @@ describe("AccountForm", () => {
     const user = setup();
     await choose(user, "Nubank");
     await user.click(screen.getByLabelText("Está no negativo"));
-    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "5000");
+    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "50");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(sentBody(spy, 1)).toMatchObject({ amount: "-50.00" });
@@ -443,7 +443,7 @@ describe("AccountForm", () => {
     );
     const user = userEvent.setup();
     await choose(user, "Nubank");
-    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "100");
+    await user.type(screen.getByLabelText(/^Quanto há nela hoje/u), "1");
     await submit(user);
     await waitFor(() =>
       expect(complete).toHaveBeenCalledWith(
@@ -557,7 +557,7 @@ describe("AccountForm", () => {
     await user.clear(day);
     expect(day).toHaveValue("");
     await user.type(day, "01112026");
-    await user.type(screen.getByLabelText(/^Quanto havia nela/u), "10000");
+    await user.type(screen.getByLabelText(/^Quanto havia nela/u), "100");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(sentBody(spy, 1)).toMatchObject({
@@ -686,7 +686,7 @@ describe("BalanceReferenceForm cache propagation", () => {
       { queryClient },
     );
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "10000");
+    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "100");
     await user.click(
       screen.getByRole("button", { name: "Salvar saldo inicial" }),
     );
@@ -731,7 +731,7 @@ describe("BalanceReferenceForm cache propagation", () => {
       </FormDialogContext>,
     );
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "10000");
+    await user.type(screen.getByLabelText("Saldo nessa data (R$)"), "100");
     await user.click(
       screen.getByRole("button", { name: "Salvar saldo inicial" }),
     );

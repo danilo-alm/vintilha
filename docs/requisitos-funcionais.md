@@ -10,7 +10,7 @@ A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por as
 
 - Criar, editar, favoritar, ordenar e arquivar contas correntes, poupanças, carteiras digitais, dinheiro, investimentos e passivos.
 - Manter instituição, apelido, tipo, moeda, titular/espaço, saldo inicial com data e inclusão nas visões de orçamento e patrimônio.
-- Na interface, a referência de saldo (D-28) chama-se “saldo inicial”. O formulário de lançamento avisa quando a data é anterior a ele, porque o movimento entra no histórico sem mudar o saldo.
+- Na interface, a referência de saldo (D-28) chama-se “saldo inicial”. O formulário de lançamento avisa quando a data é anterior a ele, porque o movimento entra no histórico sem mudar o saldo. O detalhe da conta calcula qual seria o saldo inicial antes desses movimentos e oferece “Contar no saldo”, que abre o formulário preenchido; nada muda sem salvar.
 - Diferenciar contas da mesma instituição por apelido, tipo e identificador mascarado, quando disponível. Não exigir número completo de conta.
 - Mostrar saldo informado pela origem com data e saldo calculado pelo Vintilha; explicar divergências sem substituí-los silenciosamente.
 - Permitir incluir/excluir contas de uma análise e apresentar visão individual ou consolidada.

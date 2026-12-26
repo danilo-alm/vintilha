@@ -30,19 +30,35 @@ export interface LinkableEntry {
   description: string;
   amount: string;
 }
-type Props = { today: string; people: string[]; entries: LinkableEntry[] };
+type Props = {
+  today: string;
+  people: string[];
+  entries: LinkableEntry[];
+  /** An expense that is already known: only who shares it is left to answer. */
+  start?: {
+    entryId: string | null;
+    date: string;
+    description: string;
+    total: string;
+  } | null;
+};
 
 export function NewRecordAction(props: Props) {
   const t = useTranslations("Sharing");
   return (
-    <FormDialog title={t("new")} triggerLabel={t("new")}>
+    <FormDialog
+      title={t("new")}
+      triggerLabel={t("new")}
+      defaultOpen={!!props.start}
+      closeHref={props.start ? "/app/sharing" : undefined}
+    >
       <NewRecordForm {...props} />
     </FormDialog>
   );
 }
 
 /** An expense that was split or an amount between two people: the first answer says which. */
-export function NewRecordForm({ today, people, entries }: Props) {
+export function NewRecordForm({ today, people, entries, start }: Props) {
   const t = useTranslations("Sharing");
   const day = useRecordDay();
   const nameOf = (row: { key: string; person: string }) =>
@@ -51,11 +67,21 @@ export function NewRecordForm({ today, people, entries }: Props) {
   const direct = (values: Values) => values.kind === "obligation";
   return (
     <QuestionForm
-      name="sharing"
+      name={start ? `sharing:${start.entryId ?? start.description}` : "sharing"}
       endpoint={(values) =>
         split(values) ? "/api/sharing" : "/api/sharing/obligations"
       }
-      initial={sharingAnswers(today)}
+      initial={{
+        ...sharingAnswers(today),
+        ...(start && {
+          kind: "split",
+          entryId: start.entryId ?? "",
+          date: start.date,
+          total: start.total,
+          splitDescription: start.description,
+        }),
+      }}
+      redirectTo={start ? () => "/app/sharing" : undefined}
       data={(values) => {
         const receives = values.direction === "receive";
         const { rows } = splitReading(values);
@@ -63,6 +89,7 @@ export function NewRecordForm({ today, people, entries }: Props) {
           {
             id: "kind",
             question: t("kindQuestion"),
+            known: !!start,
             help: t("chooseTypeHelp"),
             fields: [
               {
@@ -90,7 +117,7 @@ export function NewRecordForm({ today, people, entries }: Props) {
           },
           {
             id: "total",
-            question: split(values) ? t("totalQuestion") : undefined,
+            question: split(values) && !start ? t("totalQuestion") : undefined,
             fields: [
               {
                 name: "total",
@@ -110,7 +137,8 @@ export function NewRecordForm({ today, people, entries }: Props) {
           },
           {
             id: "splitDescription",
-            question: split(values) ? t("descriptionQuestion") : undefined,
+            question:
+              split(values) && !start ? t("descriptionQuestion") : undefined,
             fields: [
               {
                 name: "splitDescription",

@@ -152,7 +152,7 @@ describe("operation form", () => {
     const total = dialog.getByRole("textbox", {
       name: "Total negociado, sem custos",
     });
-    await total.pressSequentially("10000");
+    await total.pressSequentially("100");
     await ui(total).toHaveAccessibleDescription(
       /Preço por unidade: R\$\s+33,333333/u,
     );

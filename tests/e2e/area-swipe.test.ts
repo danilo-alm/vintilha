@@ -192,6 +192,6 @@ describe("sliding between the pages of an area", () => {
   it("is not there on a computer layout", async () => {
     await open("/app/planning/budgets", 1280);
     await slide([900, 600], [300, 600]);
-    await stays("Orçamentos");
+    await stays("Limites");
   });
 });

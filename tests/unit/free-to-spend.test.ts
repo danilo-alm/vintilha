@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { freeToSpend } from "@/modules/planning/domain/projection";
+import {
+  cashSeries,
+  freeToSpend,
+  type PendingMovement,
+} from "@/modules/planning/domain/projection";
 import type { Occurrence } from "@/modules/planning/domain/recurrence";
 import { starterLabels } from "@/modules/transactions/domain/starter-labels";
 import { addStarterLabels } from "@/modules/transactions/commands/ledger";
@@ -35,7 +39,7 @@ const base = {
   accounts: [{ id: "a", name: "Conta", balance: "1000.00" }],
   occurrences: [] as Occurrence[],
   invoices: [] as ReturnType<typeof invoice>[],
-  pending: [] as { accountId: string; date: string; amount: string }[],
+  pending: [] as PendingMovement[],
   reservations: [] as { accountId: string | null; amount: string }[],
 };
 
@@ -109,6 +113,71 @@ describe("free to spend until the next income", () => {
       pending: [{ accountId: "b", date: "2026-12-24", amount: "-10.00" }],
     });
     expect(free).toMatchObject({ balance: "1000.00", amount: "1000.00" });
+  });
+  it("stops at an income already recorded for a day ahead, without spending it", () => {
+    const free = freeToSpend({
+      ...base,
+      occurrences: [occurrence("income", "2027-01-20", "10.00")],
+      pending: [
+        {
+          accountId: "a",
+          date: "2027-01-05",
+          amount: "2350.00",
+          name: "Salário",
+          income: true,
+        },
+      ],
+    });
+    expect(free).toMatchObject({
+      amount: "1000.00",
+      until: "2027-01-04",
+      nextIncome: { name: "Salário", date: "2027-01-05", amount: "2350.00" },
+    });
+  });
+  it("takes nothing for a transfer between two accounts of the sum", () => {
+    const pending = [
+      {
+        accountId: "a",
+        date: "2026-12-24",
+        amount: "-50.00",
+        counterpartId: "b",
+      },
+      {
+        accountId: "b",
+        date: "2026-12-24",
+        amount: "50.00",
+        counterpartId: "a",
+      },
+    ];
+    const both = [
+      ...base.accounts,
+      { id: "b", name: "Outra", balance: "1.00" },
+    ];
+    expect(freeToSpend({ ...base, accounts: both, pending })).toMatchObject({
+      amount: "1001.00",
+      dues: [],
+    });
+    expect(freeToSpend({ ...base, pending })).toMatchObject({
+      amount: "950.00",
+    });
+  });
+  it("keeps what is recorded ahead in the monthly series", () => {
+    expect(
+      cashSeries({
+        startBalance: "1000.00",
+        months: ["2026-12", "2027-01"],
+        occurrences: [],
+        invoicesByMonth: {},
+        adjustments: [],
+        recorded: [
+          { date: "2027-01-05", amount: "2350.00" },
+          { date: "2027-01-06", amount: "-50.00" },
+        ],
+      }).map(({ income, expenses, balance }) => [income, expenses, balance]),
+    ).toEqual([
+      ["0.00", "0.00", "1000.00"],
+      ["2350.00", "50.00", "3300.00"],
+    ]);
   });
   it("is absent, not zero, without any known balance (D-37)", () => {
     expect(

@@ -108,11 +108,12 @@ export class Balances {
     if (!sources.accounts.some((item) => item.id === accountId))
       throw new ApplicationFailure("notFound");
     if (sources.references.some((item) => item.accountId === accountId)) return;
+    const today = this.now().slice(0, 10);
+    // The bank's figure is today's: what is dated ahead is not in it yet.
     const own = sources.entries
       .filter((entry) => entry.status === "posted")
       .flatMap(legs)
-      .filter((leg) => leg.accountId === accountId);
-    const today = this.now().slice(0, 10);
+      .filter((leg) => leg.accountId === accountId && leg.date <= today);
     await this.repository.change(context, (draft) =>
       setBalanceReference(
         draft,

@@ -28,6 +28,7 @@ import {
   useTrailAxis,
 } from "@/modules/planning/components/free-hero";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
+import { starterCount } from "@/modules/transactions/domain/starter-labels";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import {
@@ -132,7 +133,7 @@ function FirstSteps() {
                     {t(`after_${key}`)}
                   </span>
                   <span className="mt-0.5 block text-[13px] leading-[1.125rem] text-muted-foreground">
-                    {t(`after_${key}Note`)}
+                    {t(`after_${key}Note`, { count: starterCount })}
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0" />

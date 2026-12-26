@@ -495,7 +495,7 @@ describe("investment operations", () => {
     );
     const investments = new Investments(
       workspace,
-      { read: () => memory.read(), change: (c, f) => memory.change(c, f) },
+      memoryRepository(memory, workspace),
       workspace,
       workspace,
       balances,

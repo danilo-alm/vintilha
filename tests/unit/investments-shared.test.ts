@@ -421,12 +421,16 @@ describe("asset screen", () => {
             id: account,
             nickname: "Corretora",
             type: "investment",
+            institutionId: null,
+            currency: "BRL",
             archived: false,
           },
           {
             id: "22222222-2222-4222-8222-222222222222",
             nickname: "Corretora antiga",
             type: "investment",
+            institutionId: null,
+            currency: "BRL",
             archived: true,
           },
         ],
@@ -489,6 +493,8 @@ describe("what an account holds", () => {
     pendingCount: 0,
     pendingAmount: "0.00",
     latestMovement: null,
+    aheadCount: 0,
+    aheadAmount: "0.00",
     ...over,
   });
   const accounts = [

@@ -77,7 +77,7 @@ describe("a card, from its bank", () => {
     expect(
       screen.getByText("Compras até 28 de dez. vencem em 5 de jan."),
     ).toBeVisible();
-    await user.type(field("Limite"), "800000");
+    await user.type(field("Limite"), "8000");
     await user.click(button("Criar cartão"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe("/api/cards");
@@ -92,8 +92,24 @@ describe("a card, from its bank", () => {
       payAccountId: null,
       currency: "BRL",
       brand: null,
+      openInvoice: null,
     });
     await waitFor(() => expect(entries()).toBe(0));
+  });
+  it("starts with what the current statement already has", async () => {
+    const spy = stubFetch(jsonResponse({ card: { id: "card-1" } }, 201));
+    renderUi(<CardForm today={today} accounts={[]} />);
+    const user = userEvent.setup({ delay: null });
+    await days(user);
+    await user.type(field("A fatura atual já tem"), "900");
+    await user.click(button("Criar cartão"));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy)).toMatchObject({
+      openInvoice: {
+        amount: "900.00",
+        description: "Compras anteriores da fatura",
+      },
+    });
   });
   it("reaches the new card even when only the answer was lost, and the browser is stuck", async () => {
     const spy = vi.fn(async (_: RequestInfo | URL, init?: RequestInit) => {
@@ -349,9 +365,9 @@ describe("an asset or debt, question by question", () => {
     await user.type(name, "Carro sintético{Enter}");
     await user.click(button("Continuar"));
     expect(screen.getByText("Informe o valor.")).toBeVisible();
-    await user.type(screen.getByLabelText("Valor atual"), "2400000{Enter}");
+    await user.type(screen.getByLabelText("Valor atual"), "24000{Enter}");
     await user.click(button("Sim, em parcelas"));
-    await user.type(screen.getByLabelText("Valor da parcela"), "120000{Enter}");
+    await user.type(screen.getByLabelText("Valor da parcela"), "1200{Enter}");
     await user.type(screen.getByLabelText("Parcelas restantes"), "0{Enter}");
     expect(screen.getByText("Informe de 1 a 600.")).toBeVisible();
     await user.clear(screen.getByLabelText("Parcelas restantes"));
@@ -361,7 +377,7 @@ describe("an asset or debt, question by question", () => {
     );
     await heading("Confira e salve");
     expect(
-      screen.getByText("A última parcela vence em 28 de fev. de 2027."),
+      screen.getByText("A última parcela vence em 28 de fev. de 2027"),
     ).toBeVisible();
     await user.click(button("Salvar"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
@@ -388,7 +404,7 @@ describe("an asset or debt, question by question", () => {
     await user.click(button("Um bem"));
     await user.click(button("Veículo"));
     await user.click(button("Continuar"));
-    await user.type(screen.getByLabelText("Valor atual"), "100{Enter}");
+    await user.type(screen.getByLabelText("Valor atual"), "1{Enter}");
     await heading("Confira e salve");
     await user.click(button(/^Registrar/u));
     await user.click(button("Uma dívida"));
@@ -424,7 +440,7 @@ describe("an asset or debt, question by question", () => {
     await user.click(button(/^Falta pagar/u));
     const value = screen.getByLabelText("Valor atual");
     await user.clear(value);
-    await user.type(value, "80000");
+    await user.type(value, "800");
     await user.click(button("Salvar"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe("/api/investments/items/item-1");

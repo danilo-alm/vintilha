@@ -135,7 +135,7 @@ describe("a recurrence written as a sentence", () => {
       screen.getByLabelText("Quando vence a próxima?"),
       "10012027{Enter}",
     );
-    await user.type(screen.getByLabelText("Valor"), "150000");
+    await user.type(screen.getByLabelText("Valor"), "1500");
     expect(sentence()).toBe(
       "Pago Aluguel sintético todo mês no dia 10 o valor de R$ 1.500,00 pela Corrente sintética",
     );
@@ -233,7 +233,7 @@ describe("a recurrence written as a sentence", () => {
 
     renderUi(form({ mode: "future", recurrence }));
     expect(screen.getByLabelText("Valor")).toHaveValue("1.500,00");
-    await enter(user, "Valor", "160000");
+    await enter(user, "Valor", "1600");
     await user.click(button("Alterar a série futura"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(spy.mock.calls[1]![1]!.method).toBe("PATCH");
@@ -266,7 +266,7 @@ describe("a goal, a yearly bill and a reserve", () => {
     await user.type(screen.getByLabelText("Nome"), "Viagem");
     await user.click(button("Criar meta"));
     expect(screen.getByText("Informe um valor maior que zero.")).toBeVisible();
-    await user.type(screen.getByLabelText("Quanto precisa?"), "120000");
+    await user.type(screen.getByLabelText("Quanto precisa?"), "1200");
     await user.click(screen.getByRole("combobox", { name: "Até quando" }));
     await user.click(
       await screen.findByRole("option", { name: /^Em 6 meses/u }),
@@ -292,7 +292,7 @@ describe("a goal, a yearly bill and a reserve", () => {
     const user = open();
     await user.click(button(/^Pagar uma conta/u));
     await user.type(screen.getByLabelText("Nome"), "IPVA");
-    await user.type(screen.getByLabelText("Quanto precisa?"), "120000");
+    await user.type(screen.getByLabelText("Quanto precisa?"), "1200");
     await user.click(button("Criar meta"));
     expect(screen.getByText("Escolha a data do vencimento.")).toBeVisible();
     expect(spy).not.toHaveBeenCalled();
@@ -365,7 +365,7 @@ describe("a goal, a yearly bill and a reserve", () => {
     );
     await user.click(button("Movimentar"));
     const amount = screen.getByLabelText("Quanto?");
-    await user.type(amount, "8001");
+    await user.type(amount, "80,01");
     await user.click(button("Reservar"));
     expect(screen.getByText(/^Essa conta tem/u)).toHaveTextContent(/80,00/u);
     // The refused value goes nowhere: the goal stays where it is.
@@ -377,10 +377,10 @@ describe("a goal, a yearly bill and a reserve", () => {
       /Vai a R\$\s150,00 de R\$\s400,00/u,
     );
     await user.click(screen.getByRole("radio", { name: "Tirar" }));
-    await enter(user, "Quanto?", "10001");
+    await enter(user, "Quanto?", "100,01");
     await user.click(button("Tirar"));
     expect(screen.getByText(/^A meta tem/u)).toHaveTextContent(/100,00/u);
-    await enter(user, "Quanto?", "4000");
+    await enter(user, "Quanto?", "40");
     await user.click(button("Tirar"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     expect(sentBody(spy)).toMatchObject({ amount: "-40.00", version: 3 });
@@ -409,7 +409,7 @@ describe("a limit over the last three months", () => {
     expect(screen.getByText("Informe um limite maior que zero.")).toBeVisible();
     await user.click(button("Alimentação sintética"));
     const limit = screen.getByLabelText("Limite por mês");
-    await user.type(limit, "20000");
+    await user.type(limit, "200");
     expect(
       screen.getByText("Um dos três últimos meses passaria deste limite."),
     ).toBeVisible();
@@ -453,7 +453,7 @@ describe("the other records, question by question", () => {
       <NewRecordForm today={now} people={["Bia sintética"]} entries={[]} />,
     );
     await user.click(button("Dividir uma despesa"));
-    await user.type(screen.getByLabelText("Total"), "10001{Enter}");
+    await user.type(screen.getByLabelText("Total"), "100,01{Enter}");
     await user.type(screen.getByLabelText("Descrição"), "Jantar");
     await user.click(button(/^Tipo de registro/u));
     await user.click(button("Registrar um valor entre pessoas"));
@@ -482,6 +482,39 @@ describe("the other records, question by question", () => {
       participants: [{ person: "__me__" }, { person: "Bia sintética" }],
     });
   });
+  it("asks only who shares an expense that is already known", async () => {
+    const spy = stubFetch(jsonResponse({ expense: { id: "e" } }, 201));
+    const user = start();
+    const entryId = "0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e";
+    renderUi(
+      <NewRecordForm
+        today={now}
+        people={[]}
+        entries={[]}
+        start={{
+          entryId,
+          date: "2026-11-02",
+          description: "Jantar sintético",
+          total: "80.00",
+        }}
+      />,
+    );
+    await user.type(
+      await screen.findByLabelText("Nome da pessoa 1"),
+      "Léo{Enter}",
+    );
+    await user.click(button("Você"));
+    await review();
+    await user.click(button("Salvar acerto"));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy)).toMatchObject({
+      entryId,
+      total: "80.00",
+      description: "Jantar sintético",
+      date: "2026-11-02",
+      paidBy: "__me__",
+    });
+  });
   it("records an amount between two people with who owes whom", async () => {
     const spy = stubFetch(jsonResponse({ obligation: { id: "o" } }, 201));
     const user = start();
@@ -491,7 +524,7 @@ describe("the other records, question by question", () => {
       await user.click(button(/^Registrar um valor/u));
     await user.click(button("Vou receber"));
     await user.type(screen.getByLabelText("Nome da pessoa"), "Léo{Enter}");
-    await user.type(screen.getByLabelText("Valor"), "4200{Enter}");
+    await user.type(screen.getByLabelText("Valor"), "42{Enter}");
     await user.type(screen.getByLabelText("Descrição"), "Livro{Enter}");
     await review();
     expect(screen.getByText(/^Léo deve a você desde/u)).toBeVisible();
@@ -514,16 +547,16 @@ describe("the other records, question by question", () => {
     await user.click(screen.getAllByRole("button")[0]!);
     const financed = screen.getByLabelText("Valor financiado");
     expect(financed).toHaveValue("1.000,00");
-    await user.type(financed, "0{Enter}");
+    await enter(user, "Valor financiado", "1000,01{Enter}");
     expect(financed).toBeInvalid();
-    await user.type(financed, "{Backspace}{Enter}");
+    await enter(user, "Valor financiado", "1000{Enter}");
     await user.type(
       screen.getByLabelText("Quantidade de parcelas"),
       "{Control>}a{/Control}10{Enter}",
     );
     await user.type(
       screen.getByLabelText(/^Valor de cada parcela/u),
-      "12000{Enter}",
+      "120{Enter}",
     );
     await review();
     expect(screen.getByText("Encargos").closest("div")).toHaveTextContent(
@@ -560,7 +593,7 @@ describe("the other records, question by question", () => {
       />,
     );
     expect(screen.getByRole("note")).toBeVisible();
-    await user.type(screen.getByRole("textbox", { name: /^Saldo/u }), "-1050");
+    await user.type(screen.getByRole("textbox", { name: /^Saldo/u }), "-10,50");
     await user.click(button("Continuar"));
     await review();
     await user.click(button("Iniciar conciliação"));

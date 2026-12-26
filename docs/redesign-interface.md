@@ -105,7 +105,7 @@ Botão só com ícone vira círculo. Campo não vira pílula: nele se escreve, e
 
 ## Planejamento
 
-As páginas têm um título só e a faixa abaixo dele (`PlanningHead`): Resumo, Agenda, Orçamentos (no celular, “Limites”), Metas e Projeção. No computador, mês, visão e botão ficam na linha da faixa; abaixo de `lg`, em uma linha própria.
+As páginas têm um título só e a faixa abaixo dele (`PlanningHead`): Resumo, Agenda, Limites, Metas e Projeção. No computador, mês, visão e botão ficam na linha da faixa; abaixo de `lg`, em uma linha própria.
 
 - **Resumo:** os próximos 60 dias das contas do dia a dia (`trailAhead`) e o que está livre para gastar; ao lado, cinco itens da agenda, dos limites e das metas.
 - **Agenda:** em seções, primeiro até a véspera do próximo recebimento e depois por mês (`agendaSections`), com o que entra e sai em cada uma. A linha diz por que a data mudou (“Dia 10 é domingo”). O calendário mostra cinco semanas. As séries mensais ficam em “Todo mês”, com a soma das despesas fixas.
@@ -230,7 +230,7 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 | Visão   | Outra forma ou parte da mesma lista                                                      | `SegmentedNav`                                                            | Na linha do título da lista (`actions` de `Section`); `iconsOnly` dentro de `PeriodBar`         |
 | Filtro  | O que estreita o bloco                                                                   | `MultiSelect` com `compact` e `onCommit`; `FilterNav` para o tipo de item (Revisão); formulário longo fica recolhido | À direita do período, abaixo do título ou recolhido no cabeçalho do conteúdo                                     |
 
-- **No máximo um andar de controles** entre o título e o primeiro conteúdo em 390 px. Em Orçamentos são dois: o mês e a escolha entre Limites e Envelopes não cabem na mesma linha.
+- **No máximo um andar de controles** entre o título e o primeiro conteúdo em 390 px. Em Limites são dois: o mês e a escolha entre Limites e Envelopes não cabem na mesma linha.
 - Nenhum nível quebra linha. O que não cabe rola, com o próximo item cortado na borda e o atual trazido à vista (`ScrollFade`). Rótulos de área têm uma palavra quando possível.
 - Visão usada raramente, como arquivados, fica no menu “⋯” do título e abre com título próprio e volta.
 - Trocar mês, visão ou aba preserva os outros filtros. Filtro fora de formulário aplica ao fechar, sem botão “Aplicar”.

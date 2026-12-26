@@ -293,7 +293,7 @@ export function DialogSurface({
         description && !descriptionAsHelp ? `${id}-description` : undefined
       }
       className={cn(
-        "modal-backdrop motion-sheet fixed inset-x-0 top-auto bottom-0 m-0 max-h-[calc(100dvh_-_1rem)] w-full max-w-none overflow-hidden rounded-t-2xl border border-divider bg-card p-0 text-start text-foreground shadow-xl sm:inset-0 sm:m-auto sm:max-h-[calc(100dvh_-_3rem)] sm:rounded-2xl",
+        "modal-backdrop motion-sheet fixed inset-x-0 top-auto bottom-0 m-0 max-h-[calc(100dvh_-_1rem)] w-full max-w-none overflow-hidden rounded-t-2xl border border-divider bg-card p-0 text-start whitespace-normal text-foreground shadow-xl sm:inset-0 sm:m-auto sm:max-h-[calc(100dvh_-_3rem)] sm:rounded-2xl",
         size === "lg" || flow ? "sm:max-w-[41.5rem]" : "sm:max-w-lg",
         // The height is always the content's. Where the dialog floats, its top stays put, so the way
         // back and the search do not move from one step to the next.

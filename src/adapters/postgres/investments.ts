@@ -6,16 +6,22 @@ import type {
 import type { AccessContext } from "@/modules/access/application/access";
 import { investmentsFromStored } from "@/modules/investments/domain/state";
 import type { TenantKeyService } from "@/modules/protection/application/encryption";
+import type { LedgerNeeds } from "@/modules/transactions/commands/needs";
+import type { LedgerState } from "@/modules/transactions/domain/ledger";
+import { PostgresLedger } from "./ledger";
 import { PostgresStateStore } from "./state-store";
 import type { TenantDatabase } from "./tenant-database";
 import { collectionSpecs as specs } from "./collection-specs";
+import { changeWithLedger } from "./with-ledger";
 
 export class PostgresInvestments implements InvestmentsRepository {
   private readonly store: PostgresStateStore<InvestmentsState>;
+  private readonly ledger: PostgresLedger;
   constructor(
     private readonly database: TenantDatabase,
     keys: TenantKeyService,
   ) {
+    this.ledger = new PostgresLedger(database, keys);
     this.store = new PostgresStateStore<InvestmentsState>(
       database,
       keys,
@@ -54,5 +60,20 @@ export class PostgresInvestments implements InvestmentsRepository {
   // Changes see the stored class: upgrading there would version every legacy asset on any write.
   change<T>(context: AccessContext, change: (state: InvestmentsState) => T) {
     return this.store.change(context, change);
+  }
+  changeWithLedger<T>(
+    context: AccessContext,
+    ledgerContext: AccessContext,
+    change: (state: InvestmentsState, ledger: LedgerState) => T,
+    needs?: LedgerNeeds | ((state: InvestmentsState) => LedgerNeeds),
+  ) {
+    return changeWithLedger(
+      { database: this.database, store: this.store, ledger: this.ledger },
+      "investments:write",
+      context,
+      ledgerContext,
+      change,
+      needs,
+    );
   }
 }

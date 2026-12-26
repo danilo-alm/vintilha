@@ -380,7 +380,7 @@ async function setup() {
   );
   const investments = new Investments(
     workspace,
-    { read: () => state.read(), change: (c, f) => state.change(c, f) },
+    memoryRepository(state, workspace),
     workspace,
     workspace,
     balances,
@@ -468,6 +468,9 @@ describe("investments use cases", () => {
       read: async (context) =>
         structuredClone(states.get(context.tenantId) ?? empty()),
       change: async () => {
+        throw new Error("not used");
+      },
+      changeWithLedger: async () => {
         throw new Error("not used");
       },
     };
@@ -1011,6 +1014,108 @@ describe("connected investment applications", () => {
         "different-source",
       ),
     ).toBe("review");
+  });
+  describe("the money of a trade", () => {
+    const trade = (
+      assetId: string,
+      accountId: string,
+      cashAccountId: string | null,
+      rest: object = {},
+    ) => ({
+      assetId,
+      accountId,
+      type: "buy",
+      date: "2026-11-05",
+      quantity: "10",
+      unitPrice: "20",
+      costs: "1.50",
+      note: "",
+      recordQuote: true,
+      cashAccountId,
+      ...rest,
+    });
+    it("moves it between the account and the broker without changing what the person owns", async () => {
+      const { session, investments, balances, ledger, broker, checking } =
+        await setup();
+      await balances.setReference(session, checking.id, {
+        version: null,
+        date: "2026-11-01",
+        amount: "1000.00",
+        note: "",
+      });
+      const asset = await investments.createAsset(session, assetInput);
+      const bought = await investments.addOperation(
+        session,
+        trade(asset.id, broker.id, checking.id),
+      );
+      const [entry] = (await ledger.query(session)).entries;
+      expect(entry).toMatchObject({
+        id: bought.cashEntryId,
+        kind: "transfer",
+        amount: "201.50",
+        accountId: checking.id,
+        destinationAccountId: broker.id,
+        date: "2026-11-05",
+        description: "Compra de FICT11",
+      });
+      // R$ 1.000,00 before; the costs are the only thing that is gone.
+      expect((await investments.netWorth(session)).result).toMatchObject({
+        cash: "798.50",
+        investments: "200.00",
+        total: "998.50",
+      });
+      const sold = await investments.addOperation(
+        session,
+        trade(asset.id, broker.id, checking.id, {
+          type: "sell",
+          quantity: "5",
+          recordQuote: false,
+        }),
+      );
+      expect(
+        (await ledger.query(session)).entries.find(
+          ({ id }) => id === sold.cashEntryId,
+        ),
+      ).toMatchObject({
+        amount: "98.50",
+        accountId: broker.id,
+        destinationAccountId: checking.id,
+      });
+    });
+    it("leaves every account as it is when the person says so", async () => {
+      const { session, investments, ledger, broker } = await setup();
+      const asset = await investments.createAsset(session, assetInput);
+      const operation = await investments.addOperation(
+        session,
+        trade(asset.id, broker.id, null),
+      );
+      expect(operation.cashEntryId).toBeUndefined();
+      expect((await ledger.query(session)).entries).toEqual([]);
+    });
+    it("records neither the trade nor the transfer when one of them is refused", async () => {
+      const { session, investments, ledger, broker, checking } = await setup();
+      const asset = await investments.createAsset(session, assetInput);
+      await expect(
+        investments.addOperation(
+          session,
+          trade(asset.id, broker.id, checking.id, { type: "sell" }),
+        ),
+      ).rejects.toMatchObject({ code: "invalid" });
+      await expect(
+        investments.addOperation(
+          session,
+          trade(asset.id, broker.id, broker.id),
+        ),
+      ).rejects.toMatchObject({ code: "invalid" });
+      await expect(
+        investments.addOperation(
+          session,
+          trade(asset.id, broker.id, randomUUID()),
+        ),
+      ).rejects.toMatchObject({ code: "notFound" });
+      expect(await investments.operations(session)).toEqual([]);
+      expect((await ledger.query(session)).entries).toEqual([]);
+    });
   });
   it("imports known operations once, does not invent unknown costs and cannot resurrect a deletion", async () => {
     const { investments, session, broker } = await setup();

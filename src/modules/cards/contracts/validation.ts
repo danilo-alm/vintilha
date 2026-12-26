@@ -35,6 +35,14 @@ export const cardDetailsSchema = z
     brand: z.enum(cardBrands).nullable().optional(),
   })
   .strict();
+/** `openInvoice`: what the current statement already has when the card is registered. */
+export const cardCreateSchema = cardDetailsSchema.extend({
+  openInvoice: z
+    .object({ amount, description: text(160).min(1) })
+    .strict()
+    .nullable()
+    .default(null),
+});
 export const cardChangeSchema = z.discriminatedUnion("action", [
   z
     .object({

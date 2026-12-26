@@ -615,6 +615,7 @@ export function addOperation(
   state: InvestmentsState,
   input: OperationInput,
   context: NewId,
+  id?: string,
 ) {
   const { recordQuote, ...details } = input;
   if (state.operations.length >= 10000)
@@ -622,7 +623,7 @@ export function addOperation(
   const operation = applyOperation(
     state,
     { ...priced(details), source: "manual" },
-    context.newId,
+    () => id ?? context.newId(),
   );
   state.operations.push(operation);
   return {

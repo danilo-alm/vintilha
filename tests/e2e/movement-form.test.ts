@@ -80,7 +80,7 @@ it("adds a common expense with the keyboard already on the amount", async () => 
     "aria-pressed",
     "true",
   );
-  await page.keyboard.type("4590");
+  await page.keyboard.type("45,90");
   await page.keyboard.press("Enter");
   await ui(line("Descrição")).toBeFocused();
   await page.keyboard.type("pad");
@@ -95,7 +95,7 @@ it("adds a common expense with the keyboard already on the amount", async () => 
 
 it("adds a purchase in installments on a card from the same form", async () => {
   const { page, dialog, line, pill, card, choose, save } = await start();
-  await dialog.getByLabel("Valor", { exact: true }).fill("10000");
+  await dialog.getByLabel("Valor", { exact: true }).fill("100");
   await line("Descrição").fill("Tênis");
   await pill("Saiu de", "Cartão sintético").click();
   // On the smallest phone the save button stays in view, over what scrolls.
@@ -114,7 +114,7 @@ it("moves money between the two accounts with a tap and the amount", async () =>
   const { page, dialog, pill, save } = await start();
   await dialog.getByText("Transferi", { exact: true }).click();
   await ui(dialog.getByLabel("Valor", { exact: true })).toBeFocused();
-  await page.keyboard.type("5000");
+  await page.keyboard.type("50");
   await pill("De", "Conta de sempre").click();
   await ui(pill("Para", "Conta da casa")).toHaveAttribute(
     "aria-pressed",
@@ -130,7 +130,7 @@ it("moves money between the two accounts with a tap and the amount", async () =>
 
 it("keeps what was typed when closed, and opens a detail in its place", async () => {
   const { page, dialog, line, save } = await start();
-  await dialog.getByLabel("Valor", { exact: true }).fill("2000");
+  await dialog.getByLabel("Valor", { exact: true }).fill("20");
   await line("Descrição").fill("Mercado");
   await dialog.getByRole("button", { name: "Favorecido, tags e nota" }).click();
   await ui(line("Favorecido")).toBeFocused();

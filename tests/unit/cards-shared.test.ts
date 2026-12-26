@@ -4,6 +4,7 @@ import {
   addObligation,
   changeCard,
   createCard,
+  createCardWithInvoice,
   removeCharge,
   updateCharge,
 } from "@/modules/cards/commands/cards";
@@ -80,6 +81,31 @@ describe("card commands", () => {
       ),
     ).toBe(first);
     expect(state.cards).toHaveLength(1);
+  });
+
+  it("starts a card with what its current statement already has", () => {
+    const state = empty();
+    const card = createCardWithInvoice(
+      state,
+      {
+        ...cardDetails,
+        openInvoice: { amount: "900.00", description: "Compras anteriores" },
+      },
+      context,
+    );
+    expect(state.cards).toEqual([card]);
+    expect(card).not.toHaveProperty("openInvoice");
+    // The 10th has passed: what is open closes in December.
+    expect(state.charges).toEqual([
+      expect.objectContaining({
+        cardId: card.id,
+        kind: "purchase",
+        amount: "900.00",
+        date: "2026-11-12",
+        firstCycle: "2026-12",
+        categoryId: null,
+      }),
+    ]);
   });
 
   it("names a stale card in the conflict", () => {

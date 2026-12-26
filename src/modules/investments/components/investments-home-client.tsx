@@ -85,6 +85,26 @@ export function InvestmentsHomeClient({
         : view.partial
           ? extras("needQuotes", { count: view.withoutPriceCount })
           : extras("xirrNeedFlows");
+  // On a phone they wait below the header, with their names: an icon alone says nothing.
+  const shortcuts = (variant: "outline" | "text") => {
+    const size = variant === "text" ? "sm" : "default";
+    return (
+      <>
+        <Button asChild variant={variant} size={size}>
+          <Link href="/app/investments/net-worth">
+            <BalanceIcon aria-hidden="true" />
+            {t("netWorthLink")}
+          </Link>
+        </Button>
+        <Button asChild variant={variant} size={size}>
+          <Link href="/app/imports/new?target=operations">
+            <Upload aria-hidden="true" />
+            {extras("importOperations")}
+          </Link>
+        </Button>
+      </>
+    );
+  };
   return (
     <>
       <PageHeader
@@ -97,18 +117,9 @@ export function InvestmentsHomeClient({
         }
         actions={
           <>
-            <Button asChild variant="outline">
-              <Link href="/app/investments/net-worth">
-                <BalanceIcon aria-hidden="true" />
-                {t("netWorthLink")}
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/app/imports/new?target=operations">
-                <Upload aria-hidden="true" />
-                {extras("importOperations")}
-              </Link>
-            </Button>
+            <div className="flex gap-2 max-sm:hidden">
+              {shortcuts("outline")}
+            </div>
             <FormDialog
               title={t("newAsset")}
               triggerLabel={t("newAsset")}
@@ -119,6 +130,9 @@ export function InvestmentsHomeClient({
           </>
         }
       />
+      <div className="-mx-2 -mt-1 mb-2 flex flex-wrap sm:hidden">
+        {shortcuts("text")}
+      </div>
       <section aria-label={t("portfolio")}>
         <Anchor>
           <AnchorFigure

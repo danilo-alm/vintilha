@@ -115,7 +115,7 @@ it("computes the planning home from the synced entities and reuses them on revis
   expect(screen.getByText("Limite sintético").closest("li")).toHaveTextContent(
     /R\$\s734,56 além/u,
   );
-  expect(limit.getByText(/Uso do orçamento/u)).toHaveTextContent(
+  expect(limit.getByText(/Uso do limite/u)).toHaveTextContent(
     /247% \(R\$\s734,56 acima de R\$\s500,00\)$/u,
   );
   // The balance ahead already counts the bill, and says it aloud.

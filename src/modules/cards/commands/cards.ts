@@ -5,6 +5,7 @@ import type { CommandContext } from "@/modules/sync/contracts/command";
 import { Money } from "@/modules/transactions/domain/ledger";
 import type {
   cardChangeSchema,
+  cardCreateSchema,
   chargeEditSchema,
   createChargeSchema,
   obligationSchema,
@@ -50,6 +51,38 @@ export function createCard(
     archived: false,
   };
   state.cards.push(card);
+  return card;
+}
+
+/** A card with what its current statement already has, as one purchase without a category. */
+export function createCardWithInvoice(
+  state: CardsState,
+  input: Omit<z.infer<typeof cardCreateSchema>, "openInvoice"> & {
+    openInvoice: NonNullable<z.infer<typeof cardCreateSchema>["openInvoice"]>;
+  },
+  context: Pick<CommandContext, "newId" | "today">,
+): Card {
+  const { openInvoice, ...details } = input;
+  const card = createCard(state, { details }, context);
+  addCharge(
+    state,
+    {
+      cardId: card.id,
+      requestId: card.id,
+      details: {
+        ...openInvoice,
+        kind: "purchase",
+        date: context.today,
+        merchant: "",
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: currentCycle(card, context.today),
+        categoryId: null,
+        refundOf: null,
+      },
+    },
+    context,
+  );
   return card;
 }
 

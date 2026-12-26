@@ -89,6 +89,7 @@ import { MutationError, useMutation } from "./mutation";
 import { PurchaseFlow } from "./purchase-flow";
 import { KnownNameInput, PayeeInput } from "./payee-input";
 import { SplitEditor } from "./split-editor";
+import { incomeLabelIcons } from "../domain/starter-labels";
 import { StarterCategories } from "./starter-categories";
 
 type FormAccount = Pick<AccountView, "id" | "nickname" | "currency"> &
@@ -126,6 +127,8 @@ type Draft = {
   answers: MovementAnswers;
   opened: Extra[];
   requestId: string;
+  /** Saving goes on to who shares this expense. */
+  shares?: boolean;
 };
 const extraSpace = "gap-1 px-2 pointer-fine:px-2";
 const extraButton = cn(
@@ -256,6 +259,12 @@ export function MovementForm({
     categoryIds: labels
       .filter(({ type }) => type === "category")
       .map((label) => label.id),
+    incomeCategoryIds: labels
+      .filter(
+        ({ type, icon }) =>
+          type === "category" && !!icon && incomeLabelIcons.has(icon),
+      )
+      .map((label) => label.id),
     purchases,
     refunded: isPositive(refunded) ? refunded : null,
     nameTransfer: (account) =>
@@ -263,8 +272,12 @@ export function MovementForm({
   };
   const view = movementView(answers, context);
   const problems = tried ? movementProblems(answers, context) : [];
-  const update = (next: MovementAnswers, shown = opened) => {
-    const changed = { ...draft, answers: next, opened: shown };
+  const update = (
+    next: MovementAnswers,
+    shown = opened,
+    shares = draft.shares,
+  ) => {
+    const changed = { ...draft, answers: next, opened: shown, shares };
     setTouched(true);
     setDraft(changed);
     if (editing) return;
@@ -354,6 +367,19 @@ export function MovementForm({
     tags: !view.card && l("tags"),
     notes: !view.card && l("notes"),
   };
+  // Splits with people are in reais and start from one whole expense.
+  const shareable = view.card
+    ? answers.chargeKind === "purchase" && !alone
+    : answers.kind === "expense" && view.currency === "BRL";
+  const sharing = shareable && !!draft.shares;
+  const splitChoices = [
+    ...(offered.split && !splitting
+      ? [{ value: "categories", label: t("splitCategories") }]
+      : []),
+    ...(shareable && !sharing
+      ? [{ value: "people", label: t("splitPeople") }]
+      : []),
+  ];
   const waiting = (Object.keys(offered) as Extra[]).filter(
     (extra) => offered[extra] && !shows[extra],
   );
@@ -461,6 +487,13 @@ export function MovementForm({
 
   function finish(result: { entry?: { id: string }; charge?: { id: string } }) {
     dropDraft(store, draftName);
+    const saved = result.entry?.id ?? result.charge?.id;
+    if (sharing && saved) {
+      dialog?.complete(view.card ? c("chargeSaved") : l("saved"));
+      router.push(`/app/sharing?split=${saved}`);
+      router.refresh();
+      return;
+    }
     if (view.card) {
       if (dialog) dialog.complete(c("chargeSaved"));
       else notify(c("chargeSaved"));
@@ -1140,18 +1173,39 @@ export function MovementForm({
               {x("beforeOpening", { account: nickname, date: day(opening) })}
             </Notice>
           ))}
-          {waiting.length > 0 && (
+          {sharing && (
+            <p className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg bg-subtle/60 px-3 py-1 text-[13px] leading-5">
+              {t("shareNext")}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => update(answers, opened, false)}
+              >
+                {t("shareUndo")}
+              </Button>
+            </p>
+          )}
+          {(waiting.length > 0 || splitChoices.length > 0) && (
             <div className="-ms-2 flex flex-wrap items-center gap-x-1 sm:gap-x-3">
-              {waiting.includes("split") && (
-                <Button
-                  variant="text"
-                  size="sm"
-                  className={extraSpace}
-                  onClick={() => openExtra("split")}
-                >
-                  <Plus aria-hidden="true" />
-                  {t("split")}
-                </Button>
+              {splitChoices.length > 0 && (
+                <Select
+                  aria-label={t("split")}
+                  className={extraButton}
+                  options={splitChoices}
+                  value=""
+                  onValueChange={(choice) =>
+                    choice === "people"
+                      ? update(answers, opened, true)
+                      : openExtra("split")
+                  }
+                  onFocus={goTo}
+                  trigger={
+                    <>
+                      <Plus aria-hidden="true" />
+                      {t("split")}
+                    </>
+                  }
+                />
               )}
               {about.length > 0 && (
                 <Button
@@ -1208,17 +1262,19 @@ export function MovementForm({
             >
               {mutation.pending
                 ? l("saving")
-                : editing
-                  ? t("save")
-                  : view.card
-                    ? t(
-                        answers.chargeKind === "purchase"
-                          ? "save_purchase"
-                          : answers.chargeKind === "refund"
-                            ? "save_refund"
-                            : "save_charge",
-                      )
-                    : t(`save_${answers.kind}`)}
+                : sharing
+                  ? t("saveAndShare")
+                  : editing
+                    ? t("save")
+                    : view.card
+                      ? t(
+                          answers.chargeKind === "purchase"
+                            ? "save_purchase"
+                            : answers.chargeKind === "refund"
+                              ? "save_refund"
+                              : "save_charge",
+                        )
+                      : t(`save_${answers.kind}`)}
             </Button>
           </FormFooter>
         </fieldset>

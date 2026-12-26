@@ -37,6 +37,8 @@ import {
   currencyLabel,
   currencyName,
 } from "@/modules/currencies/components/format";
+import { useNicknames } from "@/lib/entity-selectors";
+import { freeName } from "@/modules/common/domain/free-name";
 import { currencies } from "@/modules/currencies/domain/fx";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { mostUsedInstitutions } from "@/modules/institutions/suggestions";
@@ -76,6 +78,7 @@ export function AccountCreate({
   const today = todayInBrazil();
   const { pending, error, send } = useMutation();
   const [refused, setRefused] = useState(false);
+  const taken = useNicknames("accounts.accounts");
   const flow = useStepFlow({
     name: "account",
     steps: accountSteps,
@@ -87,8 +90,13 @@ export function AccountCreate({
   const institution = findInstitution(answers.place);
   const suggestedFor = (place: string, type: string) => {
     const bank = findInstitution(place);
-    return bank
-      ? t("suggestedName", { bank: everydayName(bank) })
+    const name = bank && t("suggestedName", { bank: everydayName(bank) });
+    return name
+      ? freeName(
+          // A second account in the bank is told apart by what it is.
+          type ? [name, `${name}, ${t(type as AccountType)}`] : [name],
+          taken,
+        )
       : type === "cash"
         ? t("cashPlace")
         : "";

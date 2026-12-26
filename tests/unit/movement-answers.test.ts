@@ -573,15 +573,29 @@ describe("what one tap offers", () => {
   });
   it("puts the categories of the most used names first, each once", () => {
     expect(
+      quickCategories(context({ suggestions: [bakery] }), "expense").length,
+    ).toBeGreaterThan(1);
+    // Money that comes in never starts from the categories of spending.
+    expect(
       quickCategories(context({ suggestions: [bakery] }), "income"),
+    ).toEqual([home]);
+    expect(
+      quickCategories(
+        context({ suggestions: [bakery], incomeCategoryIds: [food] }),
+        "income",
+      ),
     ).toEqual([home, food]);
+    // Nor a purchase from the salary.
+    expect(
+      quickCategories(context({ incomeCategoryIds: [food] }), "expense"),
+    ).not.toContain(food);
     // A category that was removed is not offered.
     expect(
       quickCategories(
         context({ suggestions: [bakery], categoryIds: [food] }),
         "income",
       ),
-    ).toEqual([food]);
+    ).toEqual([]);
   });
 });
 

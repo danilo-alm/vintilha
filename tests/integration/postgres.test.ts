@@ -3543,6 +3543,38 @@ describe("pending modules on real PostgreSQL", () => {
       true,
     );
     expect(JSON.stringify(exported)).not.toContain('"hash"');
+    // The trade and the transfer that pays for it are one write, refused or saved together.
+    const cash = await app.accounts.create(g, details, randomUUID());
+    const paid = {
+      assetId: asset.id,
+      accountId: broker.id,
+      type: "buy",
+      date: "2026-11-02",
+      quantity: "2",
+      unitPrice: "20",
+      costs: "1",
+      note: "",
+      cashAccountId: cash.id,
+    };
+    const trade = await app.investments.addOperation(g, paid);
+    expect(await app.ledger.get(g, trade.cashEntryId!)).toMatchObject({
+      kind: "transfer",
+      amount: "41.00",
+      accountId: cash.id,
+      destinationAccountId: broker.id,
+    });
+    const before = (await app.ledger.query(g)).entries.length;
+    await expect(
+      app.investments.addOperation(g, {
+        ...paid,
+        type: "sell",
+        quantity: "9999999",
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(app.investments.addOperation(h, paid)).rejects.toMatchObject({
+      code: "notFound",
+    });
+    expect((await app.ledger.query(g)).entries).toHaveLength(before);
   });
 
   it("isolates the new collections between tenants", async () => {

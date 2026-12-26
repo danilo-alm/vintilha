@@ -1,4 +1,4 @@
-/** Exact string operations for the cents-first monetary control. No financial Number conversion. */
+/** Exact string operations for the monetary control. No financial Number conversion. */
 export function moneyDecimalSeparator(locale: string) {
   return (
     new Intl.NumberFormat(locale)
@@ -32,16 +32,90 @@ export function formatMoneyInput(value: string, locale: string) {
   return `${match[1]}${integer}${(match[3] ?? "").replace(".", decimal)}`;
 }
 
-/** Digits typed into the control always represent minor units: 399 -> 3.99. */
-export function moneyFromDigits(raw: string, allowNegative = false) {
-  const negative = allowNegative && raw.trimStart().startsWith("-");
-  const digits = raw.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-  if (!digits) return negative ? "-" : "";
-  const padded = digits.padStart(3, "0");
-  return `${negative ? "-" : ""}${padded.slice(0, -2)}.${padded.slice(-2)}`;
+const significant = (text: string, decimal: string) =>
+  [...text].filter((char) => /\d/.test(char) || char === decimal).join("");
+
+/** The text of the field as a decimal value: a whole number is whole units, 3 -> 3.00. */
+export function moneyFromText(text: string, locale: string) {
+  const decimal = moneyDecimalSeparator(locale);
+  const own = significant(text, decimal).replace(decimal, ".");
+  const sign = text.startsWith("-") ? "-" : "";
+  return own ? normalizeMoneyValue(`${sign}${own}`) : sign;
 }
 
-/** Formatted pasted values retain their monetary meaning; bare digit pastes use cents. */
+/**
+ * What the field shows after a key: thousands grouped, the separator only after it is typed and
+ * at most two decimal places. The caret stays after the same digit.
+ */
+export function editMoneyText(
+  previous: string,
+  edit: {
+    raw: string;
+    caret: number;
+    /** What was typed, when it is known. */
+    data?: string | null;
+    inputType?: string;
+  },
+  locale: string,
+  allowNegative = false,
+) {
+  const decimal = moneyDecimalSeparator(locale);
+  let { raw } = edit;
+  const { data, inputType } = edit;
+  let at = edit.caret;
+  let negative = allowNegative && raw.trimStart().startsWith("-");
+  if (data === "-") {
+    // The sign can be typed anywhere; over a whole selection it starts a new value.
+    raw = raw.slice(0, at - 1) + raw.slice(at);
+    at -= 1;
+    negative = allowNegative && (!/\d/.test(raw) || !previous.startsWith("-"));
+  }
+  if (data === "," || data === ".") {
+    // Either key is the separator, whatever the keyboard has; a second one is ignored.
+    const before = raw.slice(0, at - 1);
+    const after = raw.slice(at);
+    const repeated = before.includes(decimal) || after.includes(decimal);
+    raw = before + (repeated ? "" : decimal) + after;
+    if (repeated) at -= 1;
+  }
+  let left = significant(raw.slice(0, at), decimal);
+  let right = significant(raw.slice(at), decimal);
+  // Only a thousands separator was deleted: what the person meant is the digit beside it.
+  if (
+    inputType?.startsWith("deleteContent") &&
+    raw.length < previous.length &&
+    left + right === significant(previous, decimal) &&
+    previous.startsWith("-") === raw.startsWith("-")
+  ) {
+    if (inputType === "deleteContentForward") right = right.slice(1);
+    else left = left.slice(0, -1);
+  }
+  const [whole = "", ...rest] = (left + right).split(decimal);
+  let integer = whole;
+  const hasDecimal = rest.length > 0;
+  let shift = 0;
+  if (hasDecimal && !integer) {
+    integer = "0";
+    shift = 1;
+  }
+  const trimmed = integer.replace(/^0+(?=\d)/, "");
+  shift -= integer.length - trimmed.length;
+  const digits =
+    trimmed + (hasDecimal ? decimal + rest.join("").slice(0, 2) : "");
+  const text = `${negative ? "-" : ""}${digits.replace(
+    trimmed,
+    trimmed.replace(/\B(?=(\d{3})+$)/g, decimal === "," ? "." : ","),
+  )}`;
+  let keep = Math.max(0, left.length + shift);
+  let caret = negative ? 1 : 0;
+  while (keep > 0 && caret < text.length) {
+    if (/\d/.test(text[caret]!) || text[caret] === decimal) keep -= 1;
+    caret += 1;
+  }
+  return { text, caret };
+}
+
+/** A pasted value keeps its monetary meaning, with or without a separator. */
 export function parseMoneyPaste(
   raw: string,
   locale: string,
@@ -53,7 +127,6 @@ export function parseMoneyPaste(
     .replace(/[^\d.,\-]/g, "");
   if (!text || /-/.test(text.slice(1))) return null;
   if (text.startsWith("-") && !allowNegative) return null;
-  if (!/[.,]/.test(text)) return moneyFromDigits(text, allowNegative);
   const decimal = moneyDecimalSeparator(locale);
   const group = decimal === "," ? "." : ",";
   // Prefer the locale separator; accept the other separator for a pasted two-place decimal.
@@ -70,32 +143,4 @@ export function parseMoneyPaste(
   return /^-?\d+(?:\.\d{1,2})?$/.test(normalized)
     ? normalizeMoneyValue(normalized)
     : null;
-}
-
-/** Cursor position after the same number of significant characters from the right. */
-export function moneyCaretFromRight(text: string, digitsRight: number) {
-  let position = text.length;
-  let remaining = digitsRight;
-  while (position > 0 && remaining > 0) {
-    position -= 1;
-    if (/\d/.test(text[position]!)) remaining -= 1;
-  }
-  return position;
-}
-
-/** Delete digits adjacent to the cursor, skipping the fixed decimal separator. */
-export function deleteMoneyDigit(
-  text: string,
-  start: number,
-  end: number,
-  backwards: boolean,
-) {
-  if (start !== end)
-    return { raw: text.slice(0, start) + text.slice(end), position: start };
-  let index = backwards ? start - 1 : start;
-  while (index >= 0 && index < text.length && !/[\d-]/.test(text[index]!))
-    index += backwards ? -1 : 1;
-  if (index < 0 || index >= text.length) return { raw: text, position: start };
-  if (/^[-0.,]+$/.test(text)) return { raw: "", position: 0 };
-  return { raw: text.slice(0, index) + text.slice(index + 1), position: index };
 }

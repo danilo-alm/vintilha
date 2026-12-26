@@ -71,7 +71,7 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await page
     .getByLabel("Description", { exact: true })
     .fill("Compra sintética");
-  await page.getByLabel("Amount", { exact: true }).fill("10000");
+  await page.getByLabel("Amount", { exact: true }).fill("100");
   await page
     .getByRole("combobox", { name: "Installments", exact: true })
     .click();

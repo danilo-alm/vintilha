@@ -270,8 +270,19 @@ export function trailAhead(
     if (new Money(invoice.outstanding).gt(0))
       add(invoice.due, new Money(invoice.outstanding).negated());
   for (const movement of sources.pending)
-    if (start.accountIds.includes(movement.accountId))
+    if (start.accountIds.includes(movement.accountId)) {
       add(movement.date, new Money(movement.amount));
+      const known = incomes.get(movement.date);
+      if (
+        movement.income &&
+        movement.date <= end &&
+        (!known || new Money(movement.amount).gt(known.amount))
+      )
+        incomes.set(movement.date, {
+          name: movement.name ?? "",
+          amount: movement.amount,
+        });
+    }
   let value = new Money(start.balance);
   const at = (date: string) => daysBetween(today, date) / days;
   const steps = [...changes]

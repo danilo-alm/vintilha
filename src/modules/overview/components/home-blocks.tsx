@@ -309,6 +309,43 @@ export function BudgetBlock({
   );
 }
 
+const zero = /^-?0+(\.0+)?$/;
+const quiet =
+  "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** The difference to the period of comparison, in words; private mode does not say which way. */
+function Compared({
+  amount,
+  versus,
+  href,
+}: {
+  amount: string;
+  versus: string;
+  href: string;
+}) {
+  const t = useTranslations("Home");
+  const { hidden } = useFinancialPrivacy();
+  return (
+    <p className="mt-1.5 text-[13px] leading-[1.125rem] text-muted-foreground">
+      <Link href={href} className={quiet}>
+        {zero.test(amount) && !hidden
+          ? t("sameAs", { period: versus })
+          : t.rich(
+              hidden
+                ? "differsFrom"
+                : amount.startsWith("-")
+                  ? "lessThan"
+                  : "moreThan",
+              {
+                period: versus,
+                amount: () => <MoneyValue value={amount.replace("-", "")} />,
+              },
+            )}
+      </Link>
+    </p>
+  );
+}
+
 /** What came in, what was spent and what is left of it, with the cards on the day of purchase. */
 export function MonthBlock({
   month,
@@ -330,11 +367,7 @@ export function MonthBlock({
 }) {
   const t = useTranslations("Home");
   const flow = useTranslations("LedgerFlow");
-  const { hidden } = useFinancialPrivacy();
-  const zero = /^-?0+(\.0+)?$/;
   const onCards = !zero.test(month.cards);
-  const quiet =
-    "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
   return (
     <section>
       <BlockTitle title={title} note={t("purchaseDay")} />
@@ -361,27 +394,11 @@ export function MonthBlock({
             ]}
           />
           {comparison && (
-            <p className="mt-1.5 text-[13px] leading-[1.125rem] text-muted-foreground">
-              <Link href={referenceHref} className={quiet}>
-                {zero.test(comparison.amount) && !hidden
-                  ? t("sameAs", { period: versus })
-                  : t.rich(
-                      hidden
-                        ? "differsFrom"
-                        : comparison.amount.startsWith("-")
-                          ? "lessThan"
-                          : "moreThan",
-                      {
-                        period: versus,
-                        amount: () => (
-                          <MoneyValue
-                            value={comparison.amount.replace("-", "")}
-                          />
-                        ),
-                      },
-                    )}
-              </Link>
-            </p>
+            <Compared
+              amount={comparison.amount}
+              versus={versus}
+              href={referenceHref}
+            />
           )}
         </div>
         <div>
@@ -425,6 +442,13 @@ export function MonthBlock({
               </Link>
             )}
           </p>
+          {month.spentChange && (
+            <Compared
+              amount={month.spentChange.amount}
+              versus={versus}
+              href={referenceHref}
+            />
+          )}
         </div>
         <dl className="border-t-2 border-foreground pt-2.5">
           <div className="flex items-baseline justify-between gap-3">

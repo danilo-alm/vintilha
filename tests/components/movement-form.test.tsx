@@ -93,7 +93,7 @@ const setup = (props: Partial<ComponentProps<typeof EntryForm>> = {}) => {
   return userEvent.setup({ delay: null });
 };
 async function fill(user: User) {
-  await user.type(amount(), "12345");
+  await user.type(amount(), "123,45");
   await user.type(description(), "Mercado Sintético");
 }
 
@@ -115,7 +115,7 @@ describe("EntryForm", () => {
     expect(answer("De")).toHaveTextContent("Conta Real");
     expect(answer("Para")).toHaveTextContent("Conta Dólar");
     expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
-    await user.keyboard("5000");
+    await user.keyboard("50");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
     const { details } = sentBody(spy);
@@ -137,14 +137,14 @@ describe("EntryForm", () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
     const user = setup();
     await user.click(screen.getByRole("radio", { name: "Transferi" }));
-    await user.type(amount(), "5000");
+    await user.type(amount(), "50");
     await submit(user);
     expect(
       screen.getByText("Informe o valor que chegou na conta de destino."),
     ).toBeVisible();
     await user.type(
       screen.getByRole("textbox", { name: /^Valor recebido\s*\(USD\)$/u }),
-      "900",
+      "9",
     );
     await choose(user, "Mais", "Chegou em outro dia");
     const arrival = screen.getByRole("textbox", { name: "Chegou em" });
@@ -194,7 +194,7 @@ describe("EntryForm", () => {
   it("goes from the amount to the description with Enter, and saves from there", async () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
     const user = setup();
-    await user.type(amount(), "1000{Enter}");
+    await user.type(amount(), "10{Enter}");
     expect(description()).toHaveFocus();
     expect(screen.queryByRole("alert")).toBeNull();
     await user.keyboard("Pão{Enter}");
@@ -296,11 +296,11 @@ describe("EntryForm", () => {
     await choose(user, "Mais", "Pendente");
     expect(line("Status")).toHaveTextContent("Pendente");
     await user.type(line("Favorecido"), "Ana");
-    await user.click(screen.getByRole("button", { name: "Dividir" }));
+    await choose(user, "Dividir", "Entre categorias");
     const parts = screen.getByRole("group", {
       name: "Divisão entre categorias",
     });
-    await user.type(within(parts).getByLabelText("Valor da parte 1"), "10000");
+    await user.type(within(parts).getByLabelText("Valor da parte 1"), "100");
     await submit(user);
     expect(within(parts).getByRole("alert")).toBeVisible();
     expect(spy).not.toHaveBeenCalled();
@@ -321,6 +321,38 @@ describe("EntryForm", () => {
     // Everything is on the screen: nothing left to offer.
     expect(screen.queryByRole("combobox", { name: "Mais" })).toBeNull();
   }, 20_000);
+  it("goes on to who shares the expense when it is split with someone", async () => {
+    const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
+    const user = setup({ labels });
+    await fill(user);
+    await choose(user, "Dividir", "Com alguém");
+    expect(
+      screen.getByText("Ao salvar, você diz com quem divide."),
+    ).toBeVisible();
+    // Changing one's mind brings the choice back.
+    await user.click(screen.getByRole("button", { name: "Não dividir" }));
+    expect(screen.getByRole("button", { name: "Salvar gasto" })).toBeVisible();
+    await choose(user, "Dividir", "Com alguém");
+    await user.click(screen.getByRole("button", { name: "Salvar e dividir" }));
+    await waitFor(() =>
+      expect(navigation.router.push).toHaveBeenCalledWith(
+        "/app/sharing?split=e1",
+      ),
+    );
+    expect(sentBody(spy).details).toMatchObject({
+      amount: "123.45",
+      splits: null,
+    });
+  });
+  it("splits only an expense in reais with someone", async () => {
+    const user = setup({ labels });
+    await user.click(screen.getByRole("radio", { name: "Recebi" }));
+    await user.click(line("Dividir"));
+    expect(
+      await screen.findByRole("option", { name: "Entre categorias" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Com alguém" })).toBeNull();
+  });
   it("goes to the movement afterwards, keeping the list's filters", async () => {
     stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
     const user = setup({ returnQuery: "from=2026-10-01" });
@@ -397,7 +429,7 @@ describe("EntryForm", () => {
       );
       const user = userEvent.setup({ delay: null });
       expect(screen.queryByRole("combobox", { name: "Parcelas" })).toBeNull();
-      await user.type(amount(), "10000");
+      await user.type(amount(), "100");
       await user.type(description(), "Tênis");
       await choose(user, "Saiu de", /Cartão Azul/u);
       await choose(user, "Parcelas", "3x");
@@ -536,7 +568,7 @@ describe("ChargeForm", () => {
   it("starts over after recording outside a dialog", async () => {
     const { spy, user } = open();
     expect(line("Fatura")).toHaveTextContent("dez., vence 17 de dez.");
-    await user.type(amount(), "1000");
+    await user.type(amount(), "10");
     await user.type(description(), "Pão");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
@@ -546,7 +578,7 @@ describe("ChargeForm", () => {
   // Long menus, opened four times.
   it("records one installment alone, on the chosen statement", async () => {
     const { spy, user } = open();
-    await user.type(amount(), "1000");
+    await user.type(amount(), "10");
     await user.type(description(), "Geladeira");
     await choose(user, "Parcelas", "10x");
     await choose(user, "Mais", "Só uma parcela");
@@ -572,12 +604,12 @@ describe("ChargeForm", () => {
     await user.click(screen.getByRole("radio", { name: "Estorno" }));
     expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
     await user.type(description(), "Devolução");
-    await user.type(amount(), "1001");
+    await user.type(amount(), "10,01");
     await submit(user);
     expect(screen.getByRole("alert")).toHaveTextContent(/R\$\s10,00/u);
     expect(spy).not.toHaveBeenCalled();
     await user.clear(amount());
-    await user.type(amount(), "1000");
+    await user.type(amount(), "10");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy).details).toMatchObject({
@@ -596,7 +628,7 @@ describe("ChargeForm", () => {
       ],
     });
     await user.click(screen.getByRole("radio", { name: "Estorno" }));
-    await user.type(amount(), "1000");
+    await user.type(amount(), "10");
     await user.type(description(), "Devolução");
     await submit(user);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -618,7 +650,7 @@ describe("ChargeForm", () => {
     await user.click(screen.getByRole("radio", { name: "Outro" }));
     await choose(user, "Tipo", "Juros");
     expect(screen.queryByRole("combobox", { name: "Parcelas" })).toBeNull();
-    await user.type(amount(), "100");
+    await user.type(amount(), "1");
     await user.type(description(), "Juros do mês");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
@@ -629,12 +661,13 @@ describe("ChargeForm", () => {
     expect(screen.queryByRole("combobox", { name: "Tipo" })).toBeNull();
     expect(screen.getByText(/Já estornado/u)).toHaveTextContent("100,00");
     await user.clear(amount());
-    await user.type(amount(), "9999");
+    await user.type(amount(), "99,99");
     await submit(user);
     expect(screen.getByRole("alert")).toHaveTextContent(
       /abaixo do que já foi estornado/u,
     );
-    await user.type(amount(), "9");
+    await user.clear(amount());
+    await user.type(amount(), "999,99");
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe(

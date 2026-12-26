@@ -31,6 +31,8 @@ export interface Operation extends OperationDetails {
   id: string;
   version: number;
   externalId?: string | null;
+  /** The own transfer that paid for it, when the person said which account the money moved in. */
+  cashEntryId?: string | null;
 }
 export const eventTypes = ["split", "reverse-split", "bonus"] as const;
 export interface CorporateEventDetails {

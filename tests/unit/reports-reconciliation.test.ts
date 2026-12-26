@@ -83,7 +83,7 @@ describe("reports", () => {
           budgets: async () => ({
             items: [
               {
-                budget: { name: "Mercado" },
+                budget: { name: "Mercado", startMonth: "2026-09" },
                 result: {
                   limit: "10.00",
                   realized: "1.00",
@@ -100,12 +100,31 @@ describe("reports", () => {
               cash: "1.00",
               investments: null,
               otherAssets: "0.00",
-              liabilities: "0.00",
+              liabilities: "25.00",
               total: null,
               limitations: ["noQuote"],
             },
           }),
-          netWorthSeries: async () => [{ date: "2026-10-31", total: "5.00" }],
+          netWorthSeries: async () => [
+            {
+              date: "2026-09-30",
+              cash: "0.00",
+              investments: "0.00",
+              otherAssets: "0.00",
+              liabilities: "0.00",
+              total: "0.00",
+              limitations: ["noReference"],
+            },
+            {
+              date: "2026-10-31",
+              cash: "5.00",
+              investments: "0.00",
+              otherAssets: "0.00",
+              liabilities: "0.00",
+              total: "5.00",
+              limitations: [],
+            },
+          ],
         } as never,
       },
       runtime,
@@ -257,6 +276,86 @@ describe("reports", () => {
       "totals",
       "categories",
       "merchants",
+    ]);
+  });
+  it("puts the month with the cards first, and the accounts alone after it", async () => {
+    const { reports, session, entry, charges } = await setup();
+    await entry({ kind: "income", amount: "1000.00" });
+    await entry({ amount: "300.00", date: "2026-10-12" });
+    const buy = (amount: string, date: string) =>
+      charges.push({
+        id: randomUUID(),
+        kind: "purchase",
+        installmentNumber: null,
+        categoryId: null,
+        amount,
+        date,
+      } as Charge);
+    buy("250.50", "2026-10-31");
+    buy("40.00", "2026-09-05");
+    const document = await reports.build(session, {
+      type: "summary",
+      ...period,
+    });
+    expect(
+      rowsOf(document, "totals")
+        .slice(0, 5)
+        .map((row) => row.map(({ value }) => value)),
+    ).toEqual([
+      ["income", "1000.00", null],
+      ["spent", "550.50", null],
+      ["left", "449.50", null],
+      ["expense", "300.00", null],
+      ["result", "700.00", null],
+    ]);
+  });
+  it("warns while a possible transfer is counted on both sides, until it is answered", async () => {
+    const { reports, session, entry, accounts } = await setup();
+    const other = await accounts.create(session, {
+      nickname: "Outra",
+      institutionId: "bb",
+      type: "savings",
+      currency: "BRL",
+      favorite: false,
+    });
+    await entry({ amount: "80.00" });
+    await entry({ kind: "income", amount: "80.00", accountId: other.id });
+    const of = async (type: string, range = period) =>
+      (await reports.build(session, { type, ...range })).limitations;
+    await expect(of("summary")).resolves.toContain("possibleTransfer");
+    await expect(of("cash-flow")).resolves.toContain("possibleTransfer");
+    await expect(of("card-bases")).resolves.not.toContain("possibleTransfer");
+    await expect(
+      of("summary", { from: "2026-09-01", to: "2026-09-30" }),
+    ).resolves.not.toContain("possibleTransfer");
+  });
+  it("says the month of each limit when the period has several", async () => {
+    const { reports, session } = await setup();
+    const document = await reports.build(session, {
+      type: "budgets",
+      from: "2026-08-01",
+      to: "2026-10-31",
+    });
+    expect(document.sections[0]!.columns[1]).toBe("month");
+    // Nothing is said about a month before the limit existed.
+    expect(rowsOf(document, "budgets").map((row) => row[1]!.value)).toEqual([
+      "2026-09",
+      "2026-10",
+    ]);
+  });
+  it("writes debts with their sign and leaves out months without a known position", async () => {
+    const { reports, session } = await setup();
+    const document = await reports.build(session, {
+      type: "net-worth",
+      ...period,
+    });
+    expect(
+      rowsOf(document, "composition").find(
+        ([metric]) => metric!.value === "liabilities",
+      )![1]!.value,
+    ).toBe("-25.00");
+    expect(rowsOf(document, "evolution").map(([date]) => date!.value)).toEqual([
+      "2026-10-31",
     ]);
   });
   it("orders movements by date in the cash flow", async () => {

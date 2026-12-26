@@ -22,7 +22,7 @@ it("computes the planning home and its five screens from synced entities, readin
 
   await page.goto(`${origin}/app/planning`);
   await heading("Planning").toBeVisible();
-  await page.getByRole("link", { name: "Budgets", exact: true }).click();
+  await page.getByRole("link", { name: "Limits", exact: true }).click();
   await ui(
     page.getByRole("button", { name: "New limit", exact: true }),
   ).toBeVisible();
@@ -62,7 +62,7 @@ describe("goals", () => {
     await page.getByLabel("Name", { exact: true }).fill("Meta sintética");
     await page
       .getByLabel("How much do you need?", { exact: true })
-      .fill("120000");
+      .fill("1200");
     await page
       .getByRole("button", { name: "Create goal", exact: true })
       .click();
@@ -89,7 +89,7 @@ describe("scenarios", () => {
       .getByLabel("Name", { exact: true })
       .first()
       .fill("Cenário modal sintético");
-    await dialog.getByLabel("Amount", { exact: true }).fill("10000");
+    await dialog.getByLabel("Amount", { exact: true }).fill("100");
     await dialog.getByRole("button", { name: "Simulate", exact: true }).click();
     await ui(
       dialog.getByRole("heading", { name: "Simulation result", exact: true }),

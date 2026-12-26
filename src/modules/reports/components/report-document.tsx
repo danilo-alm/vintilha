@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Columns } from "@/components/ui/columns";
 import { Notice } from "@/components/ui/notice";
@@ -287,6 +288,17 @@ export function ReportDocumentView({
             {document.limitations
               .map((key) => t(`limitation_${key}` as Key))
               .join(" ")}
+            {document.limitations.includes("possibleTransfer") && (
+              <>
+                {" "}
+                <Link
+                  href="/app/review?type=transfer-match"
+                  className="font-medium underline underline-offset-2"
+                >
+                  {ui("reviewTransfers")}
+                </Link>
+              </>
+            )}
           </Notice>
         )}
       </Panel>

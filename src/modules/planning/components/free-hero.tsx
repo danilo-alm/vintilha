@@ -15,7 +15,8 @@ import type { FreeLine } from "../read-models/planning";
 const areas = {
   invoice: "/app/cards",
   bill: "/app/planning/agenda",
-  pending: "/app/transactions?status=pending",
+  // Several, in more than one account: the ones to come are the first of the list.
+  pending: "/app/transactions?period=all",
   reserved: "/app/planning/goals",
 } as const;
 
@@ -44,12 +45,16 @@ export function useTrailAxis() {
     return [
       { x: 0, text: day(from) },
       ...[5, 10, 15, 20, 25]
-        .map((number) => ({
-          x: at(`${month}-${String(number).padStart(2, "0")}`),
-          text: String(number),
-          wide: number % 10 !== 0,
-        }))
-        .filter(({ x }) => x > 0.07 && x < (due ? at(due) - 0.05 : 0.88)),
+        .map((number) => {
+          const x = at(`${month}-${String(number).padStart(2, "0")}`);
+          return {
+            x,
+            text: String(number),
+            // On a phone the names of the two ends take a fifth of the axis each.
+            wide: number % 10 !== 0 || x < 0.2 || x > 0.8,
+          };
+        })
+        .filter(({ x }) => x > 0.12 && x < (due ? at(due) - 0.05 : 0.88)),
       ...(due && at(due) < 0.88
         ? [{ x: at(due), text: String(Number(due.slice(8))), wide: true }]
         : []),
@@ -126,7 +131,9 @@ export function FreeHero({
   const hrefOf = (line: FreeLine) =>
     line.kind === "invoice" && line.refId
       ? `/app/cards/${line.refId}`
-      : areas[line.kind];
+      : line.kind === "pending" && line.refId
+        ? `/app/accounts/${line.refId}`
+        : areas[line.kind];
   const parts = [
     {
       key: "balance",

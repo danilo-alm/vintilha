@@ -21,6 +21,8 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { todayInBrazil } from "@/lib/brazil-date";
+import { useNicknames } from "@/lib/entity-selectors";
+import { freeName } from "@/modules/common/domain/free-name";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { useHydrated } from "@/lib/use-hydrated";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -30,10 +32,10 @@ import {
   useMutation,
 } from "@/modules/transactions/components/mutation";
 import {
-  cardDetailsOf,
-  cardProblems,
   cardSteps,
   newCardAnswers,
+  newCardOf,
+  newCardProblems,
   otherBank,
 } from "../read-models/card-answers";
 import { StatementDays, useCardMessage } from "./card-fields";
@@ -57,6 +59,7 @@ export function CardCreate({
   const message = useCardMessage();
   const { pending, error, create } = useMutation();
   const [refused, setRefused] = useState(false);
+  const taken = useNicknames("cards.cards");
   const flow = useStepFlow({
     name: "card",
     steps: cardSteps,
@@ -68,7 +71,9 @@ export function CardCreate({
   const institution = findInstitution(answers.bank);
   const suggestedFor = (id: string) => {
     const bank = findInstitution(id);
-    return bank ? t("suggestedName", { bank: everydayName(bank) }) : "";
+    return bank
+      ? freeName([t("suggestedName", { bank: everydayName(bank) })], taken)
+      : "";
   };
 
   if (flow.step === "bank")
@@ -95,12 +100,12 @@ export function CardCreate({
       </StepFrame>
     );
 
-  const details = cardDetailsOf(answers, "");
-  const problems = refused ? cardProblems(details) : [];
+  const details = newCardOf(answers, "", t("openInvoiceName"));
+  const problems = refused ? newCardProblems(details) : [];
   const errorOf = (field: string) =>
     problems.includes(field) && message(field, answers);
   const save = async (form: HTMLFormElement) => {
-    if (cardProblems(details).length) {
+    if (newCardProblems(details).length) {
       setRefused(true);
       focusFirstInvalid(form);
       return;
@@ -184,6 +189,24 @@ export function CardCreate({
                   onChange={(event) =>
                     flow.change({ last4: event.target.value })
                   }
+                />
+              </Field>
+              <Field
+                className="col-span-2 mt-2"
+                label={t("openInvoice")}
+                hint={t("optional")}
+                help={
+                  <HelpPopover label={t("openInvoice")}>
+                    {t("openInvoiceNote")}
+                  </HelpPopover>
+                }
+                error={errorOf("openInvoice")}
+              >
+                <MoneyInput
+                  currency="BRL"
+                  value={answers.openInvoice}
+                  onValueChange={(openInvoice) => flow.change({ openInvoice })}
+                  autoComplete="off"
                 />
               </Field>
             </div>

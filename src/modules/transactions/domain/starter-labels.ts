@@ -6,6 +6,8 @@ export type StarterLocale = (typeof starterLocales)[number];
 /** A usable set for someone starting out. Once created they are ordinary categories. */
 const starter: readonly (Record<StarterLocale, string> & {
   icon: LabelIconKey;
+  /** Names money that comes in. */
+  income?: true;
 })[] = [
   { "pt-BR": "Mercado", en: "Groceries", icon: "groceries" },
   {
@@ -23,8 +25,18 @@ const starter: readonly (Record<StarterLocale, string> & {
   { "pt-BR": "Roupas e compras", en: "Clothes and shopping", icon: "clothing" },
   { "pt-BR": "Viagens", en: "Travel", icon: "travel" },
   { "pt-BR": "Impostos e tarifas", en: "Taxes and fees", icon: "finance" },
-  { "pt-BR": "Salário", en: "Salary", icon: "work" },
-  { "pt-BR": "Outras receitas", en: "Other income", icon: "extras" },
+  { "pt-BR": "Salário", en: "Salary", icon: "work", income: true },
+  {
+    "pt-BR": "Outras receitas",
+    en: "Other income",
+    icon: "extras",
+    income: true,
+  },
 ];
 export const starterLabels = (locale: StarterLocale) =>
   starter.map((item) => ({ name: item[locale], icon: item.icon }));
+export const starterCount = starter.length;
+/** The icons that tell a category of money that comes in from the ones of spending. */
+export const incomeLabelIcons: ReadonlySet<string> = new Set(
+  starter.filter(({ income }) => income).map(({ icon }) => icon),
+);

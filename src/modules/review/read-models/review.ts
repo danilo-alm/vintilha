@@ -8,6 +8,7 @@ import {
   duplicateCandidates,
   isCategorized,
   transferCandidates,
+  transferKey,
   type LedgerState,
 } from "@/modules/transactions/domain/ledger";
 import {
@@ -45,7 +46,7 @@ export function reviewItems(sources: {
       });
   for (const match of transferCandidates(state.entries))
     items.push({
-      key: `transfer:${match.outflowId}:${match.inflowId}`,
+      key: transferKey(match),
       type: "transfer-match",
       signature: "",
       entries: [

@@ -145,8 +145,9 @@ export function AccountDetailClient({
       />
     </FormDialog>
   );
-  const balanceForm = (
+  const referenceForm = (calculated?: { date: string; amount: string }) => (
     <BalanceReferenceForm
+      calculated={calculated}
       accountId={id}
       reference={
         reference
@@ -162,6 +163,7 @@ export function AccountDetailClient({
       currency={account.currency}
     />
   );
+  const balanceForm = referenceForm();
   const editForm = (
     <AccountForm account={account} basePath="/app" apiPath="/api" />
   );
@@ -361,6 +363,19 @@ export function AccountDetailClient({
                 <ChevronRight aria-hidden="true" className="size-4" />
               </Link>
             )}
+            {summary.aheadCount > 0 && (
+              <p className="mt-1">
+                {t.rich("aheadOut", {
+                  count: summary.aheadCount,
+                  amount: () => (
+                    <MoneyValue
+                      value={summary.aheadAmount}
+                      currency={account.currency}
+                    />
+                  ),
+                })}
+              </p>
+            )}
             {summary.pendingCount > 0 && (
               <p className="mt-1">
                 {t.rich("pendingOut", {
@@ -404,8 +419,20 @@ export function AccountDetailClient({
         )}
         {reference && !positions && summary.movementsBeforeReference > 0 && (
           <Notice tone="warning" title={b("reviewTitle")}>
-            {b("reviewNote", { count: summary.movementsBeforeReference })}{" "}
-            {b("beforeNote")}
+            <span className="me-2">
+              {b("reviewNote", { count: summary.movementsBeforeReference })}
+            </span>
+            {summary.earlierOpening && (
+              <FormDialog
+                title={b("formTitle")}
+                triggerLabel={b("countThem")}
+                triggerVariant="outline"
+                triggerSize="sm"
+                triggerIcon="none"
+              >
+                {referenceForm(summary.earlierOpening)}
+              </FormDialog>
+            )}
           </Notice>
         )}
         <div

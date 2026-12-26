@@ -91,6 +91,8 @@ export interface MovementContext {
   rules?: readonly Rule[];
   /** Categories that still exist. */
   categoryIds: readonly string[];
+  /** Those among them that name money that comes in. */
+  incomeCategoryIds?: readonly string[];
   /** `available` is what a refund may still credit to that purchase. */
   purchases?: readonly { id: string; available?: string }[];
   /** Already refunded from the purchase being corrected. */
@@ -556,16 +558,27 @@ export function quickPlaces(
   ].slice(0, limit);
 }
 
-/** Categories at one tap: those of the names used the most, then the first ones registered. */
+/**
+ * Categories at one tap: those of the names used the most, then the first ones registered. An
+ * income never starts from categories of spending, nor a purchase from the salary.
+ */
 export function quickCategories(
-  context: Pick<MovementContext, "suggestions" | "categoryIds">,
+  context: Pick<
+    MovementContext,
+    "suggestions" | "categoryIds" | "incomeCategoryIds"
+  >,
   side: "income" | "expense",
   limit = 3,
 ) {
   const used = (context.suggestions ?? []).flatMap(
     ({ categories }) => categories[side] ?? [],
   );
-  return [...new Set([...used, ...context.categoryIds])]
+  const incomes = context.incomeCategoryIds ?? [];
+  const registered =
+    side === "income"
+      ? incomes
+      : context.categoryIds.filter((id) => !incomes.includes(id));
+  return [...new Set([...used, ...registered])]
     .filter((id) => context.categoryIds.includes(id))
     .slice(0, limit);
 }

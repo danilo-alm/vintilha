@@ -99,6 +99,7 @@ export function AssetDetailClient({
     realized,
     ineligible,
     creditSuggestions,
+    cashAccounts,
     today,
   } = query.data.page;
   const nameOf = (accountId: string) => accountNames[accountId] ?? "";
@@ -154,6 +155,17 @@ export function AssetDetailClient({
               <MoneyValue value={op.costs} />
             </>
           )}
+          {op.cashEntryId && (
+            <>
+              {" · "}
+              <Link
+                href={`/app/transactions/${op.cashEntryId}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {extras("cashEntry")}
+              </Link>
+            </>
+          )}
         </p>
         <div className="-me-2 ms-auto flex items-center gap-0.5">
           <FormDialog
@@ -165,6 +177,7 @@ export function AssetDetailClient({
           >
             <OperationForm
               assetId={asset.id}
+              assetName={asset.ticker ?? asset.name}
               accounts={brokers}
               today={today}
               operation={op}
@@ -175,7 +188,11 @@ export function AssetDetailClient({
           <DeleteRecord
             endpoint={`/api/investments/operations/${op.id}`}
             title={`${extras("deleteOperation")} · ${day(op.date)}`}
-            description={extras("deleteOperationConfirm")}
+            description={
+              op.cashEntryId
+                ? `${extras("deleteOperationConfirm")} ${extras("cashStays")}`
+                : extras("deleteOperationConfirm")
+            }
             triggerLabel={extras("delete")}
             confirmLabel={extras("confirmDelete")}
             conflictMessage={extras("deleteOperationConflict")}
@@ -298,7 +315,9 @@ export function AssetDetailClient({
               ) : (
                 <OperationForm
                   assetId={asset.id}
+                  assetName={asset.ticker ?? asset.name}
                   accounts={brokers}
+                  cashAccounts={cashAccounts}
                   today={today}
                   quotes={quoteDays}
                   marketEnabled={marketEnabled}
@@ -680,8 +699,13 @@ export function AssetDetailClient({
                         </div>
                         <p className="text-xs leading-4 text-muted-foreground">
                           {day(income.date)} ·{" "}
-                          {income.gross ? t("grossTag") : t("netTag")} ·{" "}
-                          {t("incomeUnit")}: <MoneyValue value={v.unitValue} />
+                          {income.gross ? t("grossTag") : t("netTag")}
+                          {v.unitValue !== null && (
+                            <>
+                              {` · ${t("incomeUnit")}: `}
+                              <MoneyValue value={v.unitValue} />
+                            </>
+                          )}
                           {v.basis && (
                             <>
                               {` · ${t("eligibleQuantity")}: `}

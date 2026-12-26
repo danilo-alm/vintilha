@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import {
   ApplicationFailure,
   type AccessContext,
@@ -6,7 +7,11 @@ import {
 import type { AccountRepository } from "@/modules/accounts/application/accounts";
 import type { Balances } from "@/modules/balances/application/balances";
 import type { Cards } from "@/modules/cards/application/cards";
-import type { LedgerRepository } from "@/modules/transactions/application/ledger";
+import type {
+  ChangesWithLedger,
+  LedgerRepository,
+} from "@/modules/transactions/application/ledger";
+import { insertEntryNeeds } from "@/modules/transactions/commands/needs";
 import { linesFromCsvRows } from "../domain/operations-import";
 import type { InvestmentsState } from "../domain/state";
 import {
@@ -19,9 +24,11 @@ import {
   netWorthSeriesView,
   netWorthView,
   operationsView,
+  paysOperations,
   portfolioSeries,
   portfolioView,
 } from "../read-models/investments";
+import { addPaidOperation } from "../commands/paid-operation";
 import {
   addEvent,
   addIncome,
@@ -51,6 +58,7 @@ import {
   declarationDetailsSchema,
   eventDetailsSchema,
   operationChangeSchema,
+  operationCreateSchema,
   operationDetailsSchema,
   incomeActionSchema,
   incomeDetailsSchema,
@@ -64,7 +72,7 @@ import {
 export type { OperationQuoteOutcome } from "../commands/investments";
 export type { InvestmentsState } from "../domain/state";
 
-export interface InvestmentsRepository {
+export interface InvestmentsRepository extends ChangesWithLedger<InvestmentsState> {
   read(context: AccessContext): Promise<InvestmentsState>;
   change<T>(
     context: AccessContext,
@@ -362,15 +370,48 @@ export class Investments {
   }
   async addOperation(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "investments:write");
-    const parsed = operationDetailsSchema.safeParse(input);
+    const parsed = operationCreateSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    await this.investmentAccount(session, parsed.data.accountId);
-    const { operation, quote } = await this.repository.change(
-      context,
-      (state) => addOperation(state, parsed.data, this.context()),
-    );
+    const { cashAccountId, cashDescription, ...details } = parsed.data;
+    await this.investmentAccount(session, details.accountId);
+    const { operation, quote } = cashAccountId
+      ? await this.addPaidOperation(session, context, details, {
+          cashAccountId,
+          cashDescription,
+        })
+      : await this.repository.change(context, (state) =>
+          addOperation(state, details, this.context()),
+        );
     // Copied only after saving: the store sets the saved version on the record itself.
     return { ...operation, quote };
+  }
+  /** The trade and the transfer that paid for it are written together or not at all. */
+  private async addPaidOperation(
+    session: string | undefined,
+    context: AccessContext,
+    details: z.infer<typeof operationDetailsSchema>,
+    money: { cashAccountId: string; cashDescription?: string },
+  ) {
+    const accounts = await this.accounts.list(
+      await this.access.authorize(session, "accounts:read"),
+    );
+    const cash = accounts.find((account) => account.id === money.cashAccountId);
+    if (!cash) throw new ApplicationFailure("notFound");
+    if (!paysOperations(cash)) throw new ApplicationFailure("invalid");
+    const ledgerContext = await this.access.authorize(session, "ledger:write");
+    const id = this.runtime.id();
+    return this.repository.changeWithLedger(
+      context,
+      ledgerContext,
+      (state, ledger) =>
+        addPaidOperation(
+          state,
+          ledger,
+          { id, details, ...money, accounts, tenantId: context.tenantId },
+          this.context(),
+        ),
+      insertEntryNeeds({ requestId: id, payment: null }),
+    );
   }
   async changeOperation(
     session: string | undefined,
