@@ -143,6 +143,27 @@ describe("the agenda in sections", () => {
       invoice: { due: "2027-01-20", outstanding: "42.00", card },
     });
   });
+  it("announces for a closing invoice the working day on which it is really due", () => {
+    // 2027-02-08 and 2027-02-09 are Carnival, when banks do not open.
+    const [line] = agendaLines(
+      [
+        item("2027-01-28", "expense", "10.00", {
+          type: "invoice-closing",
+          refId: "c",
+        }),
+      ],
+      {
+        accounts: [],
+        cards: [
+          {
+            card: { id: "c" },
+            invoices: [{ closing: "2027-01-28", due: "2027-02-08" }],
+          },
+        ] as never,
+      },
+    );
+    expect(line!.invoiceDue).toBe("2027-02-10");
+  });
   it("brings only the invoices that are late and still owed", () => {
     const invoice = (due: string, outstanding: string, items = 1) => ({
       due,

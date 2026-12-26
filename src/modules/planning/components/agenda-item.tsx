@@ -56,7 +56,7 @@ export function useAgendaText(today: string) {
     if (item.type === "invoice-closing")
       return t.rich("closingNote", {
         state: item.status,
-        date: item.invoice ? day(item.invoice.due) : "",
+        date: item.invoiceDue ? day(item.invoiceDue) : "",
         amount: () => <MoneyValue value={item.amount} />,
       });
     if (item.type === "goal-deadline")

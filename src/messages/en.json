@@ -2566,7 +2566,7 @@
     "markReceived": "Mark as received",
     "paidOn": "Date paid",
     "receivedOn": "Date received",
-    "payCandidates": "A similar transaction already exists near this date. If it is the same payment, close this and use “Link to transaction” so it does not count twice.",
+    "payCandidates": "A similar transaction already exists near this date. If it is the same payment, close this and use “Link” so it does not count twice.",
     "payEstimated": "The series amount is an estimate. Enter the amount actually charged.",
     "moreActions": "More actions for {name}",
     "openEntry": "View transaction",
