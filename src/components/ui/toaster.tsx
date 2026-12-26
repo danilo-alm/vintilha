@@ -66,8 +66,8 @@ function Leaving({
 
 /**
  * Where every confirmation appears: over the page, so that nothing moves, above the bottom bar and
- * away from the column of values, which is always at the end of a row. On narrow screens it stays at
- * the start and lets the values be read; on wide ones, in the middle, where rows are blank.
+ * away from the column of values, which is always at the end of a row: it stays at the start, over the
+ * names, on every width, because on a wide screen a second card may put its values in the middle.
  * The live region is always present, because one that is born with its text is not announced. It
  * waits while the pointer or the focus is on it. It rises from below and goes back there; when
  * another takes its place, one goes while the other comes.
@@ -129,7 +129,7 @@ export function Toaster() {
   return (
     <div
       data-toaster=""
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-bar)+0.75rem)] z-[70] grid items-end justify-items-start px-4 lg:bottom-6 lg:left-[232px] lg:justify-items-center lg:px-6 print:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-bar)+0.75rem)] z-[70] grid items-end justify-items-start px-4 lg:bottom-6 lg:left-[232px] lg:px-6 print:hidden"
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onFocus={(event) => {

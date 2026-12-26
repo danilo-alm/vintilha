@@ -114,20 +114,17 @@ export function LedgerSummary({
               className="text-base font-semibold"
             />
           </Row>
-          <div className="mt-0.5 border-t-2 border-foreground pt-1">
-            <Row
-              {...evidence("result", t("result"))}
-              label={l("result")}
-              strong
-            >
-              <span data-anchor-value="">
-                <MoneyValue
-                  value={totals?.result ?? null}
-                  className="text-xl leading-7 font-semibold"
-                />
-              </span>
-            </Row>
-          </div>
+        </dl>
+        {/* A list of its own, because only the pair may stand between a list and its terms. */}
+        <dl className="mt-0.5 border-t-2 border-foreground pt-1 text-[15px]">
+          <Row {...evidence("result", t("result"))} label={l("result")} strong>
+            <span data-anchor-value="">
+              <MoneyValue
+                value={totals?.result ?? null}
+                className="text-xl leading-7 font-semibold"
+              />
+            </span>
+          </Row>
         </dl>
         {onCards !== null && !isZero(onCards) && (
           <Link
