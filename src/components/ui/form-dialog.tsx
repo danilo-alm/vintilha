@@ -40,6 +40,7 @@ export function FormDialog({
   triggerVariant = "default",
   triggerIcon = "plus",
   triggerSize,
+  fill = false,
   floating = false,
   size = "lg",
   defaultOpen = false,
@@ -51,9 +52,11 @@ export function FormDialog({
   triggerShort?: string;
   description?: string;
   children: ReactNode;
-  triggerVariant?: "default" | "outline" | "ghost" | "soft";
+  triggerVariant?: "default" | "outline" | "ghost" | "soft" | "text";
   triggerIcon?: "plus" | "pencil" | "none";
   triggerSize?: "sm" | "default";
+  /** The button takes the whole width of its block. */
+  fill?: boolean;
   /** The one action of a daily page: on a phone, a round button over the bottom bar. */
   floating?: boolean;
   size?: "md" | "lg";
@@ -134,7 +137,7 @@ export function FormDialog({
 
   return (
     <div
-      className="inline-flex min-w-0 max-w-full"
+      className={cn("min-w-0 max-w-full", fill ? "flex w-full" : "inline-flex")}
       data-keep-label={triggerShort ? "" : undefined}
     >
       <Button
@@ -145,6 +148,7 @@ export function FormDialog({
         size={triggerSize ?? (triggerVariant === "ghost" ? "sm" : "default")}
         className={cn(
           "max-w-full text-start whitespace-normal",
+          fill && "w-full text-center",
           floating && "floating-action",
         )}
         disabled={!ready}

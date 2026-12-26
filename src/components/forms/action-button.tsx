@@ -19,7 +19,7 @@ export function ActionButton({
   method?: "POST" | "PATCH" | "PUT";
   body: unknown;
   label: string;
-  variant?: "default" | "outline" | "ghost";
+  variant?: "default" | "outline" | "ghost" | "text" | "soft";
   reviewHref: string;
 }) {
   const router = useRouter();

@@ -15,13 +15,15 @@ import { ResourceForm, normalizeMoney } from "@/components/forms/resource-form";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { Dropdown, MenuItem } from "@/components/ui/dropdown";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Notice } from "@/components/ui/notice";
 import { formatMoney } from "@/lib/format-money";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
+import type { PayAccount } from "@/modules/cards/components/pay-accounts";
+import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import { MenuDialog } from "./menu-dialog";
+import { PayOccurrence } from "./pay-occurrence";
 
 export interface OccurrenceCandidate {
   id: string;
@@ -39,8 +41,8 @@ export function OccurrenceActions({
   version,
   name,
   kind,
+  icon,
   date,
-  dateLabel,
   effectiveDate,
   today,
   amount,
@@ -56,15 +58,16 @@ export function OccurrenceActions({
   version: number;
   name: string;
   kind: "income" | "expense";
+  /** Of its category. */
+  icon: LabelIconKey | "uncategorized";
   date: string;
-  dateLabel: string;
   effectiveDate: string;
   today: string;
   amount: string;
   amountType: "fixed" | "estimated";
   accountId: string;
   /** Payments are recorded in BRL, so only BRL accounts are offered. */
-  accounts: { id: string; nickname: string }[];
+  accounts: readonly PayAccount[];
   status: string;
   entryId: string | null;
   overridden: boolean;
@@ -126,125 +129,90 @@ export function OccurrenceActions({
   );
   const paid = x(kind === "income" ? "markReceived" : "markPaid");
   return (
-    <div ref={root} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <div ref={root} className="flex flex-wrap items-center gap-y-1">
       {status === "expected" && accounts.length > 0 && (
         <FormDialog
-          title={`${paid}: ${name}`}
-          description={x("payNote", { date: dateLabel })}
+          title={paid}
           triggerLabel={paid}
           triggerVariant="soft"
           triggerSize="sm"
           triggerIcon="none"
         >
-          {candidates.length > 0 && (
-            <Notice tone="warning" role="note" className="mb-1">
-              {x("payCandidates")}
-            </Notice>
-          )}
-          <ResourceForm
-            id={`pay-${recurrenceId}-${date}`}
-            fields={[
-              {
-                name: "paidOn",
-                label: x(kind === "income" ? "receivedOn" : "paidOn"),
-                type: "date",
-              },
-              {
-                name: "amount",
-                label: t("amount"),
-                type: "money",
-                hint:
-                  amountType === "estimated" ? x("payEstimated") : undefined,
-              },
-              {
-                name: "accountId",
-                label: t("account"),
-                type: "select",
-                wide: true,
-                options: accounts.map((account) => ({
-                  value: account.id,
-                  label: account.nickname,
-                })),
-              },
-            ]}
-            initial={{
-              // A future bill paid in advance left the account today, not on its due date.
-              paidOn: effectiveDate <= today ? effectiveDate : today,
-              amount,
-              accountId: accounts.some((account) => account.id === accountId)
-                ? accountId
-                : accounts[0]!.id,
-            }}
-            endpoint={`${endpoint}/pay`}
-            method="POST"
-            build={(v, requestId) => ({
-              requestId,
-              date,
-              paidOn: v.paidOn,
-              amount: normalizeMoney(String(v.amount)),
-              accountId: v.accountId,
-            })}
-            submitLabel={paid}
-            savingLabel={t("saving")}
-            savedLabel={t("saved")}
-            invalidLabel={t("invalidField")}
-            reviewHref={review}
+          <PayOccurrence
+            recurrenceId={recurrenceId}
+            name={name}
+            icon={icon}
+            kind={kind}
+            date={date}
+            effectiveDate={effectiveDate}
+            today={today}
+            amount={amount}
+            estimated={amountType === "estimated"}
+            accountId={accountId}
+            accounts={accounts}
+            candidates={candidates.length > 0}
           />
         </FormDialog>
       )}
       {status === "expected" && candidates.length > 0 && (
-        <FormDialog
-          title={t("linkEntry")}
-          triggerLabel={t("linkEntry")}
-          triggerVariant="ghost"
-          triggerIcon="none"
-        >
-          {linkForm}
-        </FormDialog>
+        <div className="-mx-1">
+          {" "}
+          <FormDialog
+            title={t("linkEntry")}
+            triggerLabel={x("link")}
+            triggerVariant="text"
+            triggerSize="sm"
+            triggerIcon="none"
+          >
+            {linkForm}
+          </FormDialog>
+        </div>
       )}
       {status === "expected" && (
-        <Dropdown
-          label={x("moreActions", { name })}
-          trigger={<MoreHorizontal aria-hidden="true" className="size-4" />}
-        >
-          {(close) => (
-            <>
-              <MenuItem
-                icon={<PencilLine className="size-4" />}
-                onSelect={() => {
-                  fallback.current = root.current?.querySelector(
-                    "button[aria-haspopup=menu]",
-                  ) as HTMLElement | null;
-                  close();
-                  setDialog("override");
-                }}
-              >
-                {t("changeAmount")}
-              </MenuItem>
-              {overridden && (
+        <div className="-me-2">
+          <Dropdown
+            label={x("moreActions", { name })}
+            trigger={<MoreHorizontal aria-hidden="true" className="size-4" />}
+          >
+            {(close) => (
+              <>
                 <MenuItem
-                  icon={<Undo2 className="size-4" />}
+                  icon={<PencilLine className="size-4" />}
                   onSelect={() => {
+                    fallback.current = root.current?.querySelector(
+                      "button[aria-haspopup=menu]",
+                    ) as HTMLElement | null;
                     close();
-                    void run({ action: "restoreOccurrence", version, date });
+                    setDialog("override");
                   }}
                 >
-                  {t("restoreAmount")}
+                  {t("changeAmount")}
                 </MenuItem>
-              )}
-              <MenuItem
-                icon={<X className="size-4" />}
-                disabled={pending}
-                onSelect={() => {
-                  close();
-                  void run({ action: "skip", version, date });
-                }}
-              >
-                {t("skip")}
-              </MenuItem>
-            </>
-          )}
-        </Dropdown>
+                {overridden && (
+                  <MenuItem
+                    icon={<Undo2 className="size-4" />}
+                    onSelect={() => {
+                      close();
+                      void run({ action: "restoreOccurrence", version, date });
+                    }}
+                  >
+                    {t("restoreAmount")}
+                  </MenuItem>
+                )}
+                <MenuItem
+                  icon={<X className="size-4" />}
+                  disabled={pending}
+                  onSelect={() => {
+                    close();
+                    void run({ action: "skip", version, date });
+                  }}
+                >
+                  {t("skip")}
+                </MenuItem>
+              </>
+            )}
+          </Dropdown>
+        </div>
       )}
       {status === "skipped" && (
         <button
@@ -253,7 +221,7 @@ export function OccurrenceActions({
           onClick={() =>
             void run({ action: "restoreOccurrence", version, date })
           }
-          className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline pointer-fine:min-h-6"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline pointer-fine:min-h-6"
         >
           <Undo2 aria-hidden="true" className="size-3" />
           {t("restoreOccurrence")}
@@ -263,7 +231,7 @@ export function OccurrenceActions({
         <>
           <Link
             href={`/app/transactions/${entryId}`}
-            className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline pointer-fine:min-h-6"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline pointer-fine:min-h-6"
           >
             <Link2 aria-hidden="true" className="size-3" />
             {x("openEntry")}
@@ -273,7 +241,7 @@ export function OccurrenceActions({
             disabled={pending}
             aria-busy={pending}
             onClick={() => void run({ action: "unlink", version, date })}
-            className="inline-flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline disabled:opacity-60 pointer-fine:min-h-6"
+            className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline disabled:opacity-60 pointer-fine:min-h-6"
           >
             <Link2Off aria-hidden="true" className="size-3" />
             {t("unlink")}

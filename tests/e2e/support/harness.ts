@@ -261,7 +261,7 @@ export async function expectAccessible(page: Page, label = page.url()) {
       (violation) =>
         `${label}: ${violation.id} (${violation.nodes
           .slice(0, 3)
-          .map((node) => node.target.join(" "))
+          .map((node) => `${node.target.join(" ")} ${node.html.slice(0, 160)}`)
           .join(", ")})`,
     ),
   ).toEqual([]);

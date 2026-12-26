@@ -33,7 +33,9 @@ async function open(path: string, width = 390, owner = context) {
 async function ready() {
   await ui(page.locator("main h1").first()).toBeVisible();
   await ui(
-    page.locator("main > :not([data-swipe-neighbour]) [data-page-skeleton]"),
+    page.locator(
+      "main > [data-page-skeleton], main > :not([data-swipe-neighbour]) [data-page-skeleton]",
+    ),
   ).toHaveCount(0);
   await ui(page.locator("main[data-swiping]")).toHaveCount(0);
 }
@@ -78,12 +80,12 @@ const current = () =>
 async function stays(name: string) {
   await ui(page.locator("main[data-swiping]")).toHaveCount(0);
   await page.waitForTimeout(400);
-  await ui(current()).toHaveText(name);
+  await ui(current()).toHaveText(name, { useInnerText: true });
 }
 
 describe("sliding between the pages of an area", () => {
   it("shows the neighbour under the finger, opens it at its top, and goes back", async () => {
-    await open("/app/planning/budgets");
+    await open("/app/planning/agenda");
     await page.evaluate(() => scrollTo(0, 200));
     await slide(...left(), false);
     const neighbour = page.locator("[data-swipe-neighbour=next]");
@@ -92,26 +94,26 @@ describe("sliding between the pages of an area", () => {
     // It stands beside the open page, which the finger has moved 240 px.
     expect(Math.round(box.width - box.x)).toBe(240);
     await touch("touchEnd");
-    await ui(page).toHaveURL(/\/app\/planning\/agenda$/u);
+    await ui(page).toHaveURL(/\/app\/planning\/budgets$/u);
     await ready();
-    await ui(current()).toHaveText("Agenda");
-    await ui(page.locator("main h1")).toHaveText("Agenda");
+    await ui(current()).toHaveText("Limites", { useInnerText: true });
+    await ui(page.locator("main h1")).toHaveText("Planejamento");
     expect(await page.evaluate(() => scrollY)).toBe(0);
 
     await slide(...right());
-    await ui(page).toHaveURL(/\/app\/planning\/budgets$/u);
-    await ready();
-    await page.goBack();
     await ui(page).toHaveURL(/\/app\/planning\/agenda$/u);
     await ready();
-    await ui(current()).toHaveText("Agenda");
+    await page.goBack();
+    await ui(page).toHaveURL(/\/app\/planning\/budgets$/u);
+    await ready();
+    await ui(current()).toHaveText("Limites", { useInnerText: true });
   });
 
   it("comes back when the finger lets go early", async () => {
     await open("/app/planning/budgets");
     await slide([330, 600], [250, 600]);
     await ready();
-    await stays("Orçamentos");
+    await stays("Limites");
   });
 
   it("resists at the first and at the last, without going around", async () => {
@@ -138,25 +140,25 @@ describe("sliding between the pages of an area", () => {
   it("leaves the vertical scroll, the strip and the sides of the screen alone", async () => {
     await open("/app/planning/budgets");
     await slide([200, 650], [160, 350]);
-    await stays("Orçamentos");
+    await stays("Limites");
     await slide([5, 600], [280, 600]);
-    await stays("Orçamentos");
+    await stays("Limites");
     const strip = (await page.locator("[data-control=area]").boundingBox())!;
     if (strip.y > 0) await slide(...left(strip.y + strip.height / 2));
-    await stays("Orçamentos");
+    await stays("Limites");
   });
 
   it("does not change the page over a chart", async () => {
-    // The path of the balance needs every balance to be known.
+    // The balance ahead needs a known balance.
     const { context: known } = await signedInContext({ hasTouch: true });
     const account = await seedAccount(known);
     await seedBalance(known, account.id, "1000.00");
-    await open("/app/planning/projection", 390, known);
+    await open("/app/planning", 390, known);
     const chart = page.locator("[data-chart-graphic]").first();
     await chart.scrollIntoViewIfNeeded();
     const box = (await chart.boundingBox())!;
-    await slide(...right(box.y + box.height / 2));
-    await stays("Projeção");
+    await slide(...left(box.y + box.height / 2));
+    await stays("Resumo");
   });
 
   it("does not leave a form with changes", async () => {
@@ -179,12 +181,12 @@ describe("sliding between the pages of an area", () => {
   });
 
   it("changes without movement when the person asks for less of it", async () => {
-    await open("/app/planning/budgets");
+    await open("/app/planning/agenda");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await slide(...left(), false);
     await ui(page.locator("[data-swipe-neighbour]")).toHaveCount(0);
     await touch("touchEnd");
-    await ui(page).toHaveURL(/\/app\/planning\/agenda$/u);
+    await ui(page).toHaveURL(/\/app\/planning\/budgets$/u);
   });
 
   it("is not there on a computer layout", async () => {

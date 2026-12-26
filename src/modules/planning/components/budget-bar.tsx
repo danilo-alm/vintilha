@@ -101,34 +101,38 @@ export function BudgetLeftOf({
   );
 }
 
-/** What is left in words, for a list line: "restam R$ 119,30" or "R$ 19,17 além". */
+const isZero = (value: string) => /^-?0+(\.0+)?$/.test(value);
+
+/** What is left in words, for a list line: "restam R$ 119,30", "nada gasto" or "R$ 19,17 além". */
 export function BudgetLeftText({
   result,
   className,
 }: {
-  result: Pick<Left, "available" | "exceeded">;
+  result: Pick<Left, "available" | "exceeded"> & { projected?: string };
   className?: string;
 }) {
   const t = useTranslations("Planning");
   const over = result.exceeded !== null;
+  const untouched = result.projected !== undefined && isZero(result.projected);
   return (
     <span
       className={cn(
         "shrink-0 text-sm leading-5 whitespace-nowrap",
-        over ? "font-semibold text-danger" : "text-muted-foreground",
+        over ? "font-semibold" : "text-muted-foreground",
         className,
+        over && "text-danger",
       )}
     >
-      {t.rich(over ? "budgetBeyond" : "budgetRemaining", {
-        amount: () => (
-          <MoneyValue value={result.exceeded ?? result.available} />
-        ),
-      })}
+      {untouched
+        ? t("budgetUntouched")
+        : t.rich(over ? "budgetBeyond" : "budgetRemaining", {
+            amount: () => (
+              <MoneyValue value={result.exceeded ?? result.available} />
+            ),
+          })}
     </span>
   );
 }
-
-const isZero = (value: string) => /^-?0+(\.0+)?$/.test(value);
 
 /** The written side of the bar. What is expected only appears when there is something expected. */
 export function BudgetParts({

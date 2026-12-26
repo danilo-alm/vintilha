@@ -1,39 +1,36 @@
-import { Card } from "@/components/ui/card";
-import { PeriodBar } from "@/components/ui/period-bar";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  PageSkeleton,
   SkeletonButton,
-  SkeletonHeader,
-  SkeletonSegmented,
   SkeletonPanel,
   SkeletonRows,
+  SkeletonSegmented,
 } from "@/components/ui/page-skeleton";
+import { PlanningSkeleton } from "@/modules/planning/components/planning-skeleton";
 
-/** The timeline, which is what the page opens on; the calendar is a choice made from there. */
 export default function Loading() {
+  const view = <SkeletonSegmented widths={["w-10", "w-20"]} />;
   return (
-    <PageSkeleton>
-      <SkeletonHeader
-        title="w-40"
-        actions={<SkeletonButton className="w-36" />}
-      />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <Card className="min-w-0">
-          <PeriodBar period={<Skeleton className="mx-2.5 h-3 w-32" />}>
-            <SkeletonSegmented widths={["w-4", "w-4"]} />
-          </PeriodBar>
-          <SkeletonRows lead="md" count={7} />
-        </Card>
-        <div className="min-w-0 space-y-3">
-          <SkeletonPanel flush>
-            <SkeletonRows count={2} value={false} />
-          </SkeletonPanel>
-          <SkeletonPanel flush>
-            <SkeletonRows count={3} />
-          </SkeletonPanel>
+    <PlanningSkeleton
+      tools={
+        <>
+          {view}
+          <SkeletonButton className="w-40" />
+        </>
+      }
+      compact={
+        <div className="flex items-center justify-between gap-3">
+          {view}
+          <SkeletonButton className="w-24" />
         </div>
+      }
+    >
+      <div className="grid items-start gap-3 sm:gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <SkeletonPanel title="w-40">
+          <SkeletonRows count={8} lead="sm" />
+        </SkeletonPanel>
+        <SkeletonPanel title="w-24">
+          <SkeletonRows count={6} lead="sm" />
+        </SkeletonPanel>
       </div>
-    </PageSkeleton>
+    </PlanningSkeleton>
   );
 }

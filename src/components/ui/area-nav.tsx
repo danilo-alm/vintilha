@@ -29,6 +29,8 @@ const areaItemOn = "font-semibold text-foreground";
 export interface AreaItem {
   href: string;
   label: string;
+  /** On a phone, where the strip has less room. */
+  short?: string;
   current: boolean;
 }
 
@@ -123,7 +125,7 @@ export function AreaNav({
       <div data-area-scroller="" className={areaScroller}>
         <div className="relative w-max min-w-full">
           <ul className={areaList}>
-            {items.map(({ href, label: name, current }) => (
+            {items.map(({ href, label: name, short, current }) => (
               <li key={href} className="shrink-0">
                 <Link
                   href={href}
@@ -134,7 +136,14 @@ export function AreaNav({
                     current && !measured && ownLine,
                   )}
                 >
-                  {name}
+                  {short ? (
+                    <>
+                      <span className="sm:hidden">{short}</span>
+                      <span className="max-sm:hidden">{name}</span>
+                    </>
+                  ) : (
+                    name
+                  )}
                   <LinkAsked
                     onChange={(on) =>
                       setAsked((now) => (on ? href : now === href ? null : now))

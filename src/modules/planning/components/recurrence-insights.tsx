@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 import { ActionButton } from "@/components/forms/action-button";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Panel } from "@/components/ui/panel";
+import type { PayAccount } from "@/modules/cards/components/pay-accounts";
+import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { Recurrence, RecurrenceSignal } from "../domain/recurrence";
 import { RecurrenceEditor } from "./recurrence-editor";
@@ -27,8 +29,8 @@ export function RecurrenceInsights({
     reason: "name" | "amount";
   }[];
   recurrences: Omit<Recurrence, "exceptions" | "links">[];
-  accounts: { id: string; nickname: string }[];
-  categories: { id: string; name: string }[];
+  accounts: readonly PayAccount[];
+  categories: readonly { id: string; name: string; icon: LabelIconKey }[];
   today: string;
 }) {
   const x = useTranslations("PlanningExtras");
@@ -46,6 +48,7 @@ export function RecurrenceInsights({
       // Only the key filters a dismissed insight; the signature never carries a value.
       body={{ key, signature }}
       label={x("insightDismiss")}
+      variant="text"
       reviewHref="/app/planning/agenda"
     />
   );
@@ -55,12 +58,12 @@ export function RecurrenceInsights({
         {shownSignals.map((signal) => {
           const recurrence = known(signal.recurrenceId)!;
           return (
-            <li key={signal.key} className="px-4 py-2.5">
-              <p className="text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+            <li key={signal.key} className="px-4 py-3 sm:px-5.5">
+              <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
                 {x(`insight_${signal.type}`, { name: recurrence.name })}
               </p>
               {signal.type === "price" ? (
-                <dl className="mt-0.5 flex flex-wrap gap-x-3 text-xs leading-4 text-muted-foreground">
+                <dl className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] leading-[1.125rem] text-muted-foreground">
                   <div className="flex gap-1">
                     <dt>{x("insightExpected")}</dt>
                     <dd>
@@ -75,14 +78,14 @@ export function RecurrenceInsights({
                   </div>
                 </dl>
               ) : (
-                <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                <p className="mt-0.5 text-[13px] leading-[1.125rem] text-muted-foreground">
                   {x("insightFrequencyDetail", {
                     observed: signal.observed,
                     expected: signal.expected,
                   })}
                 </p>
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <FormDialog
                   title={`${t("changeFuture")}: ${recurrence.name}`}
                   triggerLabel={x("insightReview")}
@@ -116,11 +119,11 @@ export function RecurrenceInsights({
             Recurrence,
           ];
           return (
-            <li key={pair.key} className="px-4 py-2.5">
-              <p className="text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+            <li key={pair.key} className="px-4 py-3 sm:px-5.5">
+              <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
                 {x("insightSimilar", { a: a.name, b: b.name })}
               </p>
-              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+              <p className="mt-0.5 text-[13px] leading-[1.125rem] text-muted-foreground">
                 {x(`insightSimilar_${pair.reason}`)}
               </p>
               <div className="mt-1">{dismiss(pair.key, pair.reason)}</div>

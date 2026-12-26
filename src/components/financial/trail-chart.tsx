@@ -18,6 +18,8 @@ export interface TrailMark {
   note?: string;
   /** Under the line, when there is no room over it. */
   below?: boolean;
+  /** Written only where there is room: its second line, or all of it. */
+  wide?: "note" | "all";
 }
 
 const text = "font-sans text-[13px]";
@@ -28,7 +30,7 @@ const text = "font-sans text-[13px]";
  * amounts next to it.
  */
 export function TrailChart({
-  points,
+  points: given,
   axis,
   label,
   height,
@@ -57,6 +59,13 @@ export function TrailChart({
   const fade = useId();
   const narrow = width < 480;
   const h = narrow ? phoneHeight : height;
+  const points = narrow
+    ? given.map((point) => ({
+        ...point,
+        label: point.wide === "all" ? undefined : point.label,
+        note: point.wide ? undefined : point.note,
+      }))
+    : given;
   const labelled = points.some((point) => point.label && !point.below);
   const noted = points.some((point) => point.note && !point.below);
   const top = noted ? 40 : labelled ? 30 : 14;
@@ -110,7 +119,11 @@ export function TrailChart({
   const ahead = now < 0 ? [] : placed.slice(now);
   const base = Y(zero ? 0 : low);
   return (
-    <div ref={box} className={cn("min-w-0", className)}>
+    <div
+      ref={box}
+      data-chart-graphic="trail"
+      className={cn("min-w-0", className)}
+    >
       <svg
         role="img"
         aria-label={label}

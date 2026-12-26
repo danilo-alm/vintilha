@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AreaPreviews } from "@/components/ui/area-swipe";
-import { PlanningTabs } from "@/modules/planning/components/planning-tabs";
+import { PlanningArea } from "@/modules/planning/components/planning-head";
 import Agenda from "./agenda/loading";
 import Budgets from "./budgets/loading";
 import Goals from "./goals/loading";
@@ -19,8 +19,7 @@ export default function PlanningLayout({ children }: { children: ReactNode }) {
         "/app/planning/projection": <Projection />,
       }}
     >
-      <PlanningTabs />
-      {children}
+      <PlanningArea>{children}</PlanningArea>
     </AreaPreviews>
   );
 }

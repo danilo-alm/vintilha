@@ -9,6 +9,7 @@ import { ScenarioBuilder } from "@/modules/planning/components/scenario-builder"
 import { ProjectionPageClient } from "@/modules/planning/components/projection-page-client";
 import { EntityStore } from "@/lib/entity-store";
 import { syntheticAccount, syntheticReference } from "./entities";
+import { PlanningArea } from "@/modules/planning/components/planning-head";
 import {
   jsonResponse,
   navigation,
@@ -18,6 +19,11 @@ import {
   stubFetch,
 } from "./render";
 
+/** The title belongs to the area; a page is there when its own frame leaves. */
+const opened = () =>
+  waitFor(() =>
+    expect(document.querySelector("[data-page-skeleton]")).toBeNull(),
+  );
 const clients: QueryClient[] = [];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -59,45 +65,48 @@ const cases = [
   {
     section: "agenda",
     view: <AgendaPageClient input={{}} skeleton={skeleton} />,
-    heading: "Calendar",
+    tab: "Calendar",
   },
   {
     section: "budgets",
     view: <BudgetsPageClient input={{}} skeleton={skeleton} />,
-    heading: "Budgets",
+    tab: "Budgets",
   },
   {
     section: "envelopes",
     view: <EnvelopesPageClient input={{}} skeleton={skeleton} />,
-    heading: "Budgets",
+    tab: "Budgets",
   },
   {
     section: "goals",
     view: <GoalsPageClient skeleton={skeleton} />,
-    heading: "Goals",
+    tab: "Goals",
   },
   {
     section: "projection",
     view: <ProjectionPageClient input={{}} skeleton={skeleton} />,
-    heading: "Projection",
+    tab: "Projection",
   },
 ] as const;
 
 it.each(cases)(
   "computes the $section screen from the synced entities with its skeleton",
-  async ({ view, heading }) => {
+  async ({ view, section, tab }) => {
     const fetch = serveEntities({});
-    renderUi(view, {
+    navigation.pathname = `/app/planning/${section === "envelopes" ? "budgets/envelopes" : section}`;
+    renderUi(<PlanningArea>{view}</PlanningArea>, {
       queryClient: makeClient(),
       entityStore: new EntityStore(),
       locale: "en",
     });
     expect(screen.getByRole("status")).toHaveAttribute("data-page-skeleton");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: heading, level: 1 }),
-      ).toBeVisible(),
-    );
+    await opened();
+    expect(
+      screen.getByRole("link", {
+        current: "page",
+        name: new RegExp(`${tab}$`, "u"),
+      }),
+    ).toBeVisible();
     expect(onlySnapshots(fetch)).toBe(true);
   },
 );
@@ -107,33 +116,46 @@ it("navigates projection filters in the client and computes them without new rea
   const client = makeClient();
   const entityStore = new EntityStore();
   const view = renderUi(
-    <ProjectionPageClient input={{}} skeleton={skeleton} />,
+    <PlanningArea>
+      <ProjectionPageClient input={{}} skeleton={skeleton} />
+    </PlanningArea>,
     { queryClient: client, entityStore, locale: "en" },
   );
-  await waitFor(() =>
-    expect(
-      screen.getByRole("heading", {
-        name: "Projection",
-        level: 1,
-      }),
-    ).toBeVisible(),
-  );
+  await opened();
   const reads = fetch.mock.calls.length;
-  const form = screen.getByRole("button", { name: "Apply" }).closest("form")!;
-  fireEvent.submit(form);
+  fireEvent.click(
+    screen.getByRole("button", { name: /^Project until when: /u }),
+  );
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Another date" }));
+  fireEvent.submit(
+    screen.getByRole("button", { name: "Apply" }).closest("form")!,
+  );
   expect(navigation.router.push).toHaveBeenCalledWith(
     "/app/planning/projection?until=2026-12-10",
+    { scroll: false },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: /^What to do with the money/u }),
+  );
+  fireEvent.click(
+    screen.getByRole("menuitemradio", { name: "Without deducting goals" }),
+  );
+  expect(navigation.router.push).toHaveBeenLastCalledWith(
+    "/app/planning/projection?reserve=no",
+    { scroll: false },
   );
   view.unmount();
   renderUi(
-    <ProjectionPageClient
-      input={{ until: "2026-12-10" }}
-      skeleton={skeleton}
-    />,
+    <PlanningArea>
+      <ProjectionPageClient
+        input={{ until: "2026-12-10" }}
+        skeleton={skeleton}
+      />
+    </PlanningArea>,
     { queryClient: client, entityStore, locale: "en" },
   );
   expect(
-    screen.getByRole("heading", { name: "Projection", level: 1 }),
+    screen.getByRole("heading", { name: "Planning", level: 1 }),
   ).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(reads);
 });
@@ -161,31 +183,37 @@ it("shows a budget over its limit and hides its values in privacy mode", async (
     "planning.recurrences": [recurrence],
   };
   serveEntities(collections);
-  const shown = renderUi(<BudgetsPageClient input={{}} skeleton={skeleton} />, {
-    queryClient: makeClient(),
-    entityStore: new EntityStore(),
-    locale: "pt-BR",
-  });
-  await waitFor(() =>
-    expect(screen.getAllByText("Limite sintético")[0]).toBeVisible(),
+  const shown = renderUi(
+    <PlanningArea>
+      <BudgetsPageClient input={{}} skeleton={skeleton} />
+    </PlanningArea>,
+    {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+    },
   );
+  expect(await screen.findByText("Passou do limite do mês em")).toBeVisible();
   expect(document.body.textContent).toMatch(/734,56/u);
   shown.unmount();
 
   serveEntities(collections);
-  renderUi(<BudgetsPageClient input={{}} skeleton={skeleton} />, {
-    queryClient: makeClient(),
-    entityStore: new EntityStore(),
-    locale: "pt-BR",
-    hidden: true,
-  });
-  await waitFor(() =>
-    expect(screen.getAllByText("Limite sintético")[0]).toBeVisible(),
+  renderUi(
+    <PlanningArea>
+      <BudgetsPageClient input={{}} skeleton={skeleton} />
+    </PlanningArea>,
+    {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+      hidden: true,
+    },
   );
+  expect(await screen.findByText("Passou do limite do mês em")).toBeVisible();
   expect(document.body.textContent).not.toMatch(/734,56|500,00/u);
 });
 
-it("groups the limits by whether they were passed, counting each group", async () => {
+it("lists the limits from the one that passed on, each with its state", async () => {
   const id = (digit: string) => budget.id.replace(/c/gu, digit);
   const label = (digit: string, name: string) => ({
     id: id(digit),
@@ -232,46 +260,54 @@ it("groups the limits by whether they were passed, counting each group", async (
     ],
     "planning.recurrences": [expected("a", "150.00"), expected("b", "90.00")],
   });
-  renderUi(<BudgetsPageClient input={{}} skeleton={skeleton} />, {
-    queryClient: makeClient(),
-    entityStore: new EntityStore(),
-    locale: "pt-BR",
-  });
-  const over = await screen.findByRole("region", { name: "Acima do limite 1" });
-  const inside = screen.getByRole("region", { name: "Dentro do limite 2" });
-  const names = (group: HTMLElement) =>
-    within(group)
-      .getAllByRole("heading", { level: 4 })
-      .map((heading) => heading.textContent);
-  expect(names(over)).toEqual(["Lazer"]);
-  expect(names(inside)).toEqual(["Mercado", "Casa"]);
-  // The heading already says it; only what is close to the limit keeps a badge.
-  expect(within(over).getAllByText("Acima do limite")).toHaveLength(1);
-  expect(within(inside).getAllByText("Atenção")).toHaveLength(1);
+  renderUi(
+    <PlanningArea>
+      <BudgetsPageClient input={{}} skeleton={skeleton} />
+    </PlanningArea>,
+    {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+    },
+  );
+  const heading = await screen.findByRole("heading", { name: "Por categoria" });
+  const region = heading.closest("section")!;
+  const rows = within(region).getAllByRole("listitem");
+  expect(
+    rows.map(
+      (row) => within(row).getAllByText(/^[A-Z][a-z]+$/u)[0]!.textContent,
+    ),
+  ).toEqual(["Lazer", "Mercado", "Casa"]);
+  expect(within(rows[0]!).getAllByText("Acima").length).toBeGreaterThan(0);
+  expect(rows[0]).toHaveTextContent(/R\$\s50,00 além/u);
+  expect(within(rows[1]!).getAllByText("Perto").length).toBeGreaterThan(0);
+  expect(rows[1]).toHaveTextContent(/90,00 previstos/u);
+  expect(rows[2]).toHaveTextContent("nada gasto");
 });
 
 it("shows an error with retry instead of a stale planning page", async () => {
   let fail = true;
   serveEntities({ "planning.budgets": [budget] }, () => fail);
-  renderUi(<BudgetsPageClient input={{}} skeleton={skeleton} />, {
-    queryClient: makeClient(),
-    entityStore: new EntityStore(),
-    locale: "en",
-  });
+  renderUi(
+    <PlanningArea>
+      <BudgetsPageClient input={{}} skeleton={skeleton} />
+    </PlanningArea>,
+    {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+      locale: "en",
+    },
+  );
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Planning data could not be loaded",
+      "Planning could not be loaded",
     ),
   );
-  expect(screen.queryAllByText("Limite sintético")).toHaveLength(0);
+  expect(screen.queryByText("Still fits this month")).toBeNull();
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() =>
-    expect(
-      screen.getByRole("heading", { name: "Budgets", level: 1 }),
-    ).toBeVisible(),
-  );
-  expect(screen.getAllByText("Limite sintético")[0]).toBeVisible();
+  await opened();
+  expect(screen.getByText("Still fits this month")).toBeVisible();
 });
 
 it("says how many months an emergency reserve covers and what is still free in its account", async () => {
@@ -300,14 +336,22 @@ it("says how many months an emergency reserve covers and what is still free in i
       },
     ],
   });
-  renderUi(<GoalsPageClient skeleton={skeleton} />, {
-    queryClient: makeClient(),
-    entityStore: new EntityStore(),
-    locale: "pt-BR",
-  });
-  expect(await screen.findByText("Cobre 1,5 mês")).toBeVisible();
+  renderUi(
+    <PlanningArea>
+      <GoalsPageClient skeleton={skeleton} />
+    </PlanningArea>,
+    {
+      queryClient: makeClient(),
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+    },
+  );
+  expect(await screen.findByText(/cobre 1,5 mês/u)).toBeVisible();
   // The rule behind the figure opens on demand.
-  fireEvent.click(screen.getAllByText("Detalhes")[0]!);
+  const name = screen.getByRole("button", { name: "Reserva sintética" });
+  expect(name).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(name);
+  expect(name).toHaveAttribute("aria-expanded", "true");
   expect(
     screen.getByText(/O alvo são 6 meses da base mensal que você informou/u),
   ).toHaveTextContent(/2\.000,00/u);

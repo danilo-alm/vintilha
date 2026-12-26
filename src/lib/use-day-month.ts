@@ -27,15 +27,18 @@ export function useRecordDay() {
     });
 }
 
-/** "dezembro", with the year when it is not the current one; "dez" in the short form. */
+/**
+ * "dezembro", with the year when it is not the current one; "dez" in the short form and "dezembro"
+ * alone, without the year, in the bare one.
+ */
 export function useMonthName() {
   const format = useFormatter();
   const year = todayInBrazil().slice(0, 4);
-  return (month: string, style: "long" | "short" = "long") =>
+  return (month: string, style: "long" | "short" | "bare" = "long") =>
     format
       .dateTime(new Date(`${month.slice(0, 7)}-15T12:00:00Z`), {
-        month: style,
-        ...(style === "short" || month.startsWith(year)
+        month: style === "short" ? "short" : "long",
+        ...(style !== "long" || month.startsWith(year)
           ? {}
           : { year: "numeric" }),
         timeZone: "UTC",

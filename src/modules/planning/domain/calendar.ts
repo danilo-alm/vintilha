@@ -53,23 +53,45 @@ export function easter(year: number) {
  * Days when Brazilian banks do not settle: national holidays plus Carnival Monday/Tuesday.
  * State and municipal holidays are not modelled, so a business day here is a best estimate.
  */
-export function bankHolidays(year: number) {
+export type BankHoliday =
+  | "newYear"
+  | "carnival"
+  | "goodFriday"
+  | "tiradentes"
+  | "labour"
+  | "corpusChristi"
+  | "independence"
+  | "aparecida"
+  | "allSouls"
+  | "republic"
+  | "blackAwareness"
+  | "christmas";
+function namedHolidays(year: number) {
   const easterDay = easter(year);
-  return new Set([
-    `${year}-01-01`,
-    addDays(easterDay, -48),
-    addDays(easterDay, -47),
-    addDays(easterDay, -2),
-    `${year}-04-21`,
-    `${year}-05-01`,
-    addDays(easterDay, 60),
-    `${year}-09-07`,
-    `${year}-10-12`,
-    `${year}-11-02`,
-    `${year}-11-15`,
-    ...(year >= 2024 ? [`${year}-11-20`] : []),
-    `${year}-12-25`,
+  return new Map<string, BankHoliday>([
+    [`${year}-01-01`, "newYear"],
+    [addDays(easterDay, -48), "carnival"],
+    [addDays(easterDay, -47), "carnival"],
+    [addDays(easterDay, -2), "goodFriday"],
+    [`${year}-04-21`, "tiradentes"],
+    [`${year}-05-01`, "labour"],
+    [addDays(easterDay, 60), "corpusChristi"],
+    [`${year}-09-07`, "independence"],
+    [`${year}-10-12`, "aparecida"],
+    [`${year}-11-02`, "allSouls"],
+    [`${year}-11-15`, "republic"],
+    ...(year >= 2024
+      ? [[`${year}-11-20`, "blackAwareness"] as [string, BankHoliday]]
+      : []),
+    [`${year}-12-25`, "christmas"],
   ]);
+}
+export function bankHolidays(year: number) {
+  return new Set(namedHolidays(year).keys());
+}
+/** Which national bank holiday a day is, or null. */
+export function bankHoliday(day: string) {
+  return namedHolidays(Number(day.slice(0, 4))).get(day) ?? null;
 }
 export function isBusinessDay(day: string) {
   const w = weekday(day);

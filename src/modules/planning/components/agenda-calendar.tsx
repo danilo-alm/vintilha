@@ -1,25 +1,22 @@
 "use client";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Check } from "lucide-react";
-import { toneClasses } from "@/components/ui/icon-tile";
+import { StateDot, type DotState } from "@/components/financial/state-dot";
 import { cn } from "@/lib/utils";
-import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { agendaStyle, type AgendaCategory } from "./agenda-categories";
 
 export interface CalendarChip {
   key: string;
-  category: AgendaCategory;
   title: string;
-  amount: string | null;
-  sign: "+" | "−" | "";
-  done: boolean;
+  amount: ReactNode;
+  state: DotState;
 }
 export interface CalendarDay {
   date: string;
   number: number;
-  inMonth: boolean;
+  /** Short name of the month, on its first day and on the first cell. */
+  month: string | null;
+  past: boolean;
   today: boolean;
   selected: boolean;
   business: boolean;
@@ -28,8 +25,7 @@ export interface CalendarDay {
   chips: CalendarChip[];
 }
 
-const visibleChips = 2;
-const visibleMarkers = 3;
+const visibleChips = 3;
 const shifted = (date: string, days: number) => {
   const next = new Date(`${date}T12:00:00Z`);
   next.setUTCDate(next.getUTCDate() + days);
@@ -37,8 +33,8 @@ const shifted = (date: string, days: number) => {
 };
 
 /**
- * The month as a grid of links: the day is chosen through the URL, so it works without script and
- * survives a reload. Narrow containers show one marker per kind; text only where it fits.
+ * Whole weeks as a grid of links: the day is chosen through the URL, so it works without script and
+ * survives a reload. Narrow containers show one hollow dot per item; text only where it fits.
  */
 export function AgendaCalendar({
   label,
@@ -46,13 +42,14 @@ export function AgendaCalendar({
   weeks,
 }: {
   label: string;
-  weekdays: { short: string; narrow: string; long: string }[];
+  weekdays: { short: string; long: string }[];
   weeks: CalendarDay[][];
 }) {
   const t = useTranslations("PlanningExtras");
+  const p = useTranslations("Plans");
   const grid = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState<string | null>(null);
-  const days = weeks.flat().filter((day) => day.inMonth);
+  const days = weeks.flat();
   const selected = days.find((day) => day.selected)?.date ?? days[0]?.date;
   const tabStop = days.some((day) => day.date === focused) ? focused : selected;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -75,21 +72,22 @@ export function AgendaCalendar({
   };
   return (
     <div className="@container">
-      <div ref={grid} role="grid" aria-label={label} onKeyDown={onKeyDown}>
-        <div role="row" className="grid grid-cols-7 border-b border-divider">
+      <div
+        ref={grid}
+        role="grid"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        className="space-y-[3px]"
+      >
+        <div role="row" className="grid grid-cols-7 gap-[3px]">
           {weekdays.map((weekday) => (
             <div
               key={weekday.long}
               role="columnheader"
               aria-label={weekday.long}
-              className="min-w-0 py-1.5 text-center text-xs leading-4 font-medium text-muted-foreground @xl:px-2 @xl:text-start"
+              className="min-w-0 py-1 text-center text-[13px] leading-5 text-muted-foreground @xl:px-2 @xl:text-start"
             >
-              <span aria-hidden="true" className="@xl:hidden">
-                {weekday.narrow}
-              </span>
-              <span aria-hidden="true" className="hidden @xl:inline">
-                {weekday.short}
-              </span>
+              <span aria-hidden="true">{weekday.short}</span>
             </div>
           ))}
         </div>
@@ -97,128 +95,91 @@ export function AgendaCalendar({
           <div
             key={week[0]!.date}
             role="row"
-            className="grid grid-cols-7 divide-x divide-divider border-b border-divider last:border-b-0"
+            className="grid grid-cols-7 gap-[3px]"
           >
-            {week.map((day) => {
-              const categories = [
-                ...new Set(day.chips.map((chip) => chip.category)),
-              ];
-              return (
-                <div
-                  key={day.date}
-                  role="gridcell"
-                  aria-selected={day.inMonth ? day.selected : undefined}
+            {week.map((day) => (
+              <div
+                key={day.date}
+                role="gridcell"
+                aria-selected={day.selected}
+                className="min-w-0"
+              >
+                <Link
+                  href={day.href}
+                  scroll={false}
+                  data-date={day.date}
+                  tabIndex={day.date === tabStop ? 0 : -1}
+                  aria-current={day.today ? "date" : undefined}
+                  onFocus={() => setFocused(day.date)}
                   className={cn(
-                    "min-w-0",
-                    !day.business && day.inMonth && "bg-subtle/60",
+                    "flex h-full min-h-14.5 min-w-0 flex-col items-center gap-1.5 rounded-sm py-1.5 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @xl:min-h-31 @xl:items-stretch @xl:gap-1 @xl:px-2",
+                    !day.business && "bg-background",
+                    day.past && "text-muted-foreground",
+                    day.selected &&
+                      "bg-primary-soft inset-ring-2 inset-ring-primary hover:bg-primary-soft",
                   )}
                 >
-                  {day.inMonth ? (
-                    <Link
-                      href={day.href}
-                      scroll={false}
-                      data-date={day.date}
-                      tabIndex={day.date === tabStop ? 0 : -1}
-                      aria-current={day.today ? "date" : undefined}
-                      onFocus={() => setFocused(day.date)}
+                  <span className="sr-only">{day.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className="flex items-baseline gap-1 text-[15px] leading-5 @xl:text-base @xl:leading-5"
+                  >
+                    <span
                       className={cn(
-                        "flex h-full min-h-14 min-w-0 flex-col items-center gap-1 p-1 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @xl:min-h-24 @xl:items-stretch @xl:p-1.5",
-                        day.selected &&
-                          "bg-primary-soft/50 inset-ring-2 inset-ring-primary hover:bg-primary-soft/50",
+                        "tabular-nums",
+                        (day.today || day.chips.length > 0) && "font-semibold",
+                        day.today &&
+                          "rounded-full bg-primary px-[7px] text-primary-foreground",
                       )}
                     >
-                      <span className="sr-only">{day.label}</span>
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "flex size-6 shrink-0 items-center justify-center rounded-full text-xs leading-none tabular-nums",
-                          day.today
-                            ? "bg-primary font-semibold text-primary-foreground"
-                            : "text-foreground",
-                        )}
-                      >
-                        {day.number}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="flex flex-wrap items-center justify-center gap-0.5 @xl:hidden"
-                      >
-                        {categories.slice(0, visibleMarkers).map((category) => {
-                          const { icon: Icon, text } = agendaStyle[category];
-                          return (
-                            <Icon
-                              key={category}
-                              className={cn("size-3 shrink-0", text)}
-                            />
-                          );
-                        })}
-                        {categories.length > visibleMarkers && (
-                          <span className="text-xs leading-4 font-semibold text-muted-foreground">
-                            +
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="hidden min-w-0 flex-col gap-1 @xl:flex"
-                      >
-                        {day.chips.slice(0, visibleChips).map((chip) => {
-                          const { icon: Icon, tone } =
-                            agendaStyle[chip.category];
-                          return (
-                            <span
-                              key={chip.key}
-                              title={chip.title}
-                              className={cn(
-                                "block min-w-0 rounded px-1 py-0.5 text-xs leading-4",
-                                chip.category === "debit"
-                                  ? "border border-dashed border-input text-muted-foreground"
-                                  : toneClasses[tone],
-                                // Done items lose emphasis by the check mark and line, keeping contrast.
-                                chip.done && "line-through decoration-1",
-                              )}
-                            >
-                              <span className="flex min-w-0 items-center gap-1 font-medium">
-                                {chip.done ? (
-                                  <Check className="size-3 shrink-0" />
-                                ) : (
-                                  <Icon className="size-3 shrink-0" />
-                                )}
-                                <span className="min-w-0 truncate">
-                                  {chip.title}
-                                </span>
-                              </span>
-                              {chip.amount && (
-                                <span className="block truncate text-foreground/80 tabular-nums">
-                                  {chip.sign}
-                                  <MoneyValue value={chip.amount} />
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })}
-                        {day.chips.length > visibleChips && (
-                          <span className="px-1 text-xs leading-4 font-medium text-muted-foreground">
-                            {t("calendarMore", {
-                              count: day.chips.length - visibleChips,
-                            })}
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="flex min-h-14 flex-col items-center p-1 @xl:min-h-24 @xl:items-start @xl:p-1.5"
-                    >
-                      <span className="flex size-6 items-center justify-center text-xs leading-none text-muted-foreground tabular-nums">
-                        {day.number}
-                      </span>
+                      {day.number}
                     </span>
-                  )}
-                </div>
-              );
-            })}
+                    {day.month && (
+                      <span className="text-xs text-muted-foreground">
+                        {day.month}
+                      </span>
+                    )}
+                    {day.today && (
+                      <span className="hidden text-xs text-muted-foreground @xl:inline">
+                        {p("todayLower")}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-2 items-center justify-center gap-[3px] @xl:hidden"
+                  >
+                    {day.chips.slice(0, 3).map((chip) => (
+                      <StateDot key={chip.key} state={chip.state} size={8} />
+                    ))}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden min-w-0 flex-col gap-1 text-[13px] leading-[1.05rem] @xl:flex"
+                  >
+                    {day.chips.slice(0, visibleChips).map((chip) => (
+                      <span key={chip.key} className="block min-w-0">
+                        <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                          {chip.title}
+                        </span>
+                        {chip.amount && (
+                          <span className="block font-semibold tracking-tight">
+                            {chip.amount}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                    {day.chips.length > visibleChips && (
+                      <span className="text-muted-foreground">
+                        {t("calendarMore", {
+                          count: day.chips.length - visibleChips,
+                        })}
+                      </span>
+                    )}
+                  </span>
+                </Link>
+              </div>
+            ))}
           </div>
         ))}
       </div>

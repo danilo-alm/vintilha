@@ -7,6 +7,11 @@ import en from "@/messages/en.json";
 import pt from "@/messages/pt-BR.json";
 import { renderUi, serveEntities } from "./render";
 
+const skeleton = (
+  <div role="status" data-page-skeleton>
+    Loading
+  </div>
+);
 const clients: QueryClient[] = [];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -92,7 +97,7 @@ it("computes the planning home from the synced entities and reuses them on revis
   const fetch = serveEntities(withBalance);
   const client = makeClient();
   const entityStore = new EntityStore();
-  const first = renderUi(<PlanningHomeClient />, {
+  const first = renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: client,
     entityStore,
     locale: "pt-BR",
@@ -101,9 +106,6 @@ it("computes the planning home from the synced entities and reuses them on revis
   await waitFor(() =>
     expect(screen.getAllByText("Despesa sintética")[0]).toBeInTheDocument(),
   );
-  expect(
-    screen.getByRole("heading", { name: pt.Planning.title }),
-  ).toBeInTheDocument();
   expect(screen.getByText("Limite sintético")).toBeInTheDocument();
   expect(screen.getAllByText(/1\.234,56/u).length).toBeGreaterThan(0);
   // Past the limit: how far past, without a sign, and the same words for screen readers.
@@ -116,8 +118,9 @@ it("computes the planning home from the synced entities and reuses them on revis
   expect(limit.getByText(/Uso do orçamento/u)).toHaveTextContent(
     /247% \(R\$\s734,56 acima de R\$\s500,00\)$/u,
   );
-  // The budget counts the expected occurrence; the projection runs to a month ahead.
-  expect(screen.getByText(/3\.765,44/u)).toBeInTheDocument();
+  // The balance ahead already counts the bill, and says it aloud.
+  expect(screen.getByText(pt.Plans.aheadTitle)).toBeInTheDocument();
+  expect(screen.getAllByText(/3\.765,44/u).length).toBeGreaterThan(0);
   const reads = fetch.mock.calls.length;
   expect(
     fetch.mock.calls.every(([input]) =>
@@ -126,7 +129,7 @@ it("computes the planning home from the synced entities and reuses them on revis
   ).toBe(true);
   first.unmount();
 
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: client,
     entityStore,
     locale: "pt-BR",
@@ -137,7 +140,7 @@ it("computes the planning home from the synced entities and reuses them on revis
 
 it("shows a neutral zero with the next step when the projection has no balance (D-37)", async () => {
   serveEntities(planning);
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: makeClient(),
     entityStore: new EntityStore(),
     locale: "en",
@@ -152,7 +155,7 @@ it("shows a neutral zero with the next step when the projection has no balance (
 
 it("hides every value in privacy mode", async () => {
   serveEntities(withBalance);
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: makeClient(),
     entityStore: new EntityStore(),
     locale: "pt-BR",
@@ -167,7 +170,7 @@ it("hides every value in privacy mode", async () => {
 it("shows no values when the entities cannot be read, and retries in English", async () => {
   let failing = true;
   serveEntities(withBalance, () => failing);
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: makeClient(),
     entityStore: new EntityStore(),
     locale: "en",
@@ -183,7 +186,7 @@ it("shows no values when the entities cannot be read, and retries in English", a
   );
 });
 
-it("tells an invoice's closing from its due date and shows its amount once", async () => {
+it("shows an invoice on the day it is due, and leaves its closing to the agenda", async () => {
   const cardId = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
   serveEntities({
     "accounts.accounts": [account],
@@ -223,17 +226,17 @@ it("tells an invoice's closing from its due date and shows its amount once", asy
       },
     ],
   });
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: makeClient(),
     entityStore: new EntityStore(),
     locale: "pt-BR",
   });
-  expect(await screen.findByText(/fechamento/u)).toBeVisible();
-  expect(screen.getByText(/vencimento/u)).toBeVisible();
+  expect(await screen.findByText("Fatura do cartão")).toBeVisible();
+  expect(screen.queryByText(/^Fecha a fatura/u)).toBeNull();
   expect(screen.getAllByText(/42,00/u)).toHaveLength(1);
 });
 
-it("shows a goal as what is set aside of its target", async () => {
+it("shows how far a goal is", async () => {
   serveEntities({
     ...withBalance,
     "planning.goals": [
@@ -257,13 +260,11 @@ it("shows a goal as what is set aside of its target", async () => {
       },
     ],
   });
-  renderUi(<PlanningHomeClient />, {
+  renderUi(<PlanningHomeClient skeleton={skeleton} />, {
     queryClient: makeClient(),
     entityStore: new EntityStore(),
     locale: "pt-BR",
   });
   const name = await screen.findByText("Viagem sintética");
-  expect(name.closest("p")).toHaveTextContent(
-    /R\$\s500,00 de R\$\s2\.000,00$/u,
-  );
+  expect(name.closest("li")).toHaveTextContent(/25%/u);
 });

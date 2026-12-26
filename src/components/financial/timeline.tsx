@@ -16,14 +16,20 @@ export interface TimelineItem {
   state?: DotState;
   /** One next step for this item. */
   action?: ReactNode;
+  /** Shows or hides what can be done with the item, when that is not in sight. */
+  onToggle?: () => void;
+  expanded?: boolean;
 }
 
 /** Dates in the order they come, on the same line as the trail. A day is written once. */
 export function Timeline({
   items,
+  phoneLimit,
   className,
 }: {
   items: readonly TimelineItem[];
+  /** On a phone, only this many; the page offers the rest. */
+  phoneLimit?: number;
   className?: string;
 }) {
   const format = useFormatter();
@@ -36,7 +42,10 @@ export function Timeline({
     <ol className={className}>
       {items.map((item, index) => {
         const last = index === items.length - 1;
-        const repeated = items[index - 1]?.date === item.date;
+        const before = items[index - 1]?.date;
+        const repeated = before === item.date;
+        // The month is written where it starts; the others only say it aloud.
+        const sameMonth = before?.slice(0, 7) === item.date.slice(0, 7);
         const state = item.state ?? "plan";
         const body = (
           <>
@@ -61,7 +70,15 @@ export function Timeline({
         const row =
           "flex items-start gap-2 py-2.5 max-[22.4rem]:flex-wrap max-[22.4rem]:gap-y-1 sm:gap-2.5";
         return (
-          <li key={item.key} className="flex gap-3">
+          <li
+            key={item.key}
+            className={cn(
+              "flex gap-3",
+              phoneLimit !== undefined &&
+                index >= phoneLimit &&
+                "max-sm:hidden",
+            )}
+          >
             <time
               dateTime={item.date}
               className="flex w-8 shrink-0 flex-col items-end pt-2.5 leading-[1.1] sm:w-11"
@@ -70,7 +87,12 @@ export function Timeline({
                 <span className="block text-end text-lg leading-5 font-semibold tabular-nums">
                   {part(item.date, { day: "numeric" })}
                 </span>
-                <span className="block text-end text-xs leading-3.5 text-muted-foreground">
+                <span
+                  className={cn(
+                    "block text-end text-xs leading-3.5 text-muted-foreground",
+                    sameMonth && "sr-only",
+                  )}
+                >
                   {part(item.date, { month: "short" }).replace(".", "")}
                 </span>
               </span>
@@ -106,6 +128,18 @@ export function Timeline({
                 >
                   {body}
                 </Link>
+              ) : item.onToggle ? (
+                <button
+                  type="button"
+                  aria-expanded={Boolean(item.expanded)}
+                  onClick={item.onToggle}
+                  className={cn(
+                    row,
+                    "-mx-2 w-[calc(100%+1rem)] rounded-lg px-2 text-start transition-colors hover:bg-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                  )}
+                >
+                  {body}
+                </button>
               ) : (
                 <div className={row}>{body}</div>
               )}

@@ -1,8 +1,12 @@
 import { contractProblems } from "@/modules/flows/contracts/problems";
-import { addMonths } from "@/modules/cards/domain/card";
 import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
 import { recurrenceDetailsSchema } from "../contracts/validation";
-import { daysInMonthOf, weekday } from "../domain/calendar";
+import {
+  addDays,
+  bankHoliday,
+  isBusinessDay,
+  nextBusinessDay,
+} from "../domain/calendar";
 import {
   seriesDates,
   type RecurrenceDetails,
@@ -52,35 +56,39 @@ export const recurrenceDetailsOf = (
 export const recurrenceProblems = (answers: Answers) =>
   contractProblems(recurrenceDetailsSchema, recurrenceDetailsOf(answers));
 
-/** Three months from the first date, with the days the series falls on, and the next dates. */
-export function recurrenceMonths(
-  details: RecurrenceDetails,
-  /** First day shown, when the series began long ago. */
-  since = details.startDate,
-) {
-  const first = (since > details.startDate ? since : details.startDate).slice(
-    0,
-    7,
+/** What is still to be answered, in the order of the sentence. */
+export const recurrenceParts = [
+  "kind",
+  "name",
+  "cadence",
+  "startDate",
+  "amount",
+  "accountId",
+] as const;
+export type RecurrencePart = (typeof recurrenceParts)[number];
+const partOf: Partial<Record<string, RecurrencePart>> = {
+  unit: "cadence",
+  interval: "cadence",
+  name: "name",
+  startDate: "startDate",
+  amount: "amount",
+  accountId: "accountId",
+};
+export const openParts = (answers: Answers) => {
+  const missing = new Set(
+    recurrenceProblems(answers).map((field) => partOf[field]),
   );
-  const last = addMonths(first, 2);
-  const dates = seriesDates(details, `${first}-01`, `${last}-31`);
+  return recurrenceParts.filter((part) => missing.has(part));
+};
+
+/** The first date from a day on, where it really falls and why it moved. */
+export function firstOccurrence(details: RecurrenceDetails, since: string) {
+  const from = since > details.startDate ? since : details.startDate;
+  const date = seriesDates(details, from, addDays(from, 366 * 11))[0];
+  if (!date) return null;
   return {
-    /** The next three, however far apart they are. */
-    next: seriesDates(details, since, `${addMonths(first, 120)}-31`).slice(
-      0,
-      3,
-    ),
-    months: [0, 1, 2].map((step) => {
-      const month = addMonths(first, step);
-      const [year, number] = month.split("-").map(Number) as [number, number];
-      return {
-        month,
-        /** Empty cells before day 1, with the week starting on Sunday. */
-        offset: weekday(`${month}-01`),
-        days: Array.from({ length: daysInMonthOf(year, number) }, (_, day) =>
-          dates.includes(`${month}-${String(day + 1).padStart(2, "0")}`),
-        ),
-      };
-    }),
-  };
+    date,
+    effective: isBusinessDay(date) ? date : nextBusinessDay(date),
+    movedBy: isBusinessDay(date) ? null : (bankHoliday(date) ?? "weekend"),
+  } as const;
 }

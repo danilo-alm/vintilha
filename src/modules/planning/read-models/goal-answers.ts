@@ -110,3 +110,39 @@ export const categoryAverages = <C extends { id: string }>(
       average: essentialMonthly([...entries], new Set([category.id]), today),
     }))
     .sort((a, b) => new Money(b.average ?? 0).cmp(a.average ?? 0));
+
+/** What the money is for comes first; the rest is one screen. */
+export const goalSteps = [{ id: "kind" }] as const;
+
+/**
+ * Money set aside or taken back, as typed: what the goal comes to and whether the account has that
+ * much without a goal. `free` is null while the balance is not known, and then nothing is refused.
+ */
+export function movementReading(
+  typed: string,
+  mode: "reserve" | "take",
+  goal: { reserved: string; target: string | null },
+  free: string | null,
+) {
+  const amount = positiveAmount(typed);
+  const signed = amount
+    ? new Money(amount).times(mode === "take" ? -1 : 1)
+    : null;
+  const after = new Money(goal.reserved).plus(signed ?? 0);
+  return {
+    /** What the route receives: minus takes it back. */
+    signed: signed?.toFixed(2) ?? null,
+    after: after.toFixed(2),
+    percent:
+      goal.target && new Money(goal.target).gt(0)
+        ? Math.min(
+            Math.max(after.div(goal.target).times(100).floor().toNumber(), 0),
+            100,
+          )
+        : null,
+    /** More than the account has without a goal. */
+    short: mode === "reserve" && !!signed && free !== null && signed.gt(free),
+    /** More than what the goal holds. */
+    beyond: mode === "take" && after.isNegative(),
+  };
+}

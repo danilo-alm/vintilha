@@ -10,13 +10,11 @@ import {
 } from "@/modules/planning/commands/planning";
 import type { PlanningState } from "@/modules/planning/domain/state";
 import {
-  budgetGroups,
   budgetShares,
   byAttention,
   envelopeProgress,
   envelopesTotals,
   liveState,
-  projectionSteps,
 } from "@/modules/planning/read-models/planning";
 import {
   agendaPage,
@@ -251,7 +249,13 @@ describe("planning read models", () => {
         spent: "10.00",
         available: "20.00",
       } as never),
-    ).toEqual({ over: false, exceeded: null, percent: 33 });
+    ).toEqual({
+      over: false,
+      exceeded: null,
+      percent: 33,
+      had: "30.00",
+      left: 67,
+    });
     expect(
       envelopeProgress({
         carry: "0.00",
@@ -259,7 +263,13 @@ describe("planning read models", () => {
         spent: "5.00",
         available: "-5.00",
       } as never),
-    ).toEqual({ over: true, exceeded: "5.00", percent: 100 });
+    ).toEqual({
+      over: true,
+      exceeded: "5.00",
+      percent: 100,
+      had: "0.00",
+      left: 0,
+    });
     expect(
       envelopeProgress({
         carry: "0.00",
@@ -267,7 +277,13 @@ describe("planning read models", () => {
         spent: "0.00",
         available: "0.00",
       } as never),
-    ).toEqual({ over: false, exceeded: null, percent: 0 });
+    ).toEqual({
+      over: false,
+      exceeded: null,
+      percent: 0,
+      had: "0.00",
+      left: 100,
+    });
   });
 });
 
@@ -291,6 +307,7 @@ describe("planning screens", () => {
         {
           id: "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
           nickname: "Conta sintética",
+          institutionId: null,
           type: "checking",
           currency: "BRL",
           archived: false,
@@ -309,14 +326,14 @@ describe("planning screens", () => {
     expect(() => budgetsOf(sources(), { month: "2026-13" })).toThrow();
   });
 
-  it("shows the month grid with the week before it, and the default range otherwise", () => {
+  it("shows five whole weeks around the chosen month, and the default range otherwise", () => {
     const calendar = agendaPage(sources(), {
       view: "calendar",
       month: "2026-12",
     });
     expect([calendar.agenda.from, calendar.agenda.to]).toEqual([
-      "2026-11-24",
-      "2026-12-31",
+      "2026-11-22",
+      "2027-01-02",
     ]);
     expect(calendar.agenda.items.map((item) => item.date)).toEqual([
       "2026-11-30",
@@ -336,15 +353,12 @@ describe("planning screens", () => {
 
   it("keeps the summary when the projection cannot run and counts the agenda exactly", () => {
     const summary = planningSummaryPage(sources());
-    expect(summary.projection).toEqual({
-      projected: null,
-      until: expect.any(String),
-    });
+    expect(summary).toMatchObject({ today: "2026-11-10", trail: null });
     expect(summary.agenda.map((item) => [item.date, item.amount])).toEqual([
       ["2026-11-30", "1500.00"],
       ["2026-12-30", "1500.00"],
     ]);
-    expect(summary.goals).toEqual({ totalReserved: "0.00", items: [] });
+    expect(summary.goals).toEqual([]);
   });
 
   it("sizes a budget by its limit with the carry-over, and an exceeded one by its use", () => {
@@ -380,48 +394,5 @@ describe("planning screens", () => {
     expect(
       byAttention({ items } as never).map(({ budget }) => budget.id),
     ).toEqual(["over", "alert", "close", "calm"]);
-  });
-
-  it("keeps in the path only what changes the balance, with its sign", () => {
-    expect(
-      projectionSteps({
-        incomes: "100.00",
-        expenses: "30.00",
-        invoices: "0.00",
-        pending: "-5.00",
-        reserved: "0.00",
-      } as never),
-    ).toEqual([
-      { key: "incomes", amount: "100.00" },
-      { key: "expenses", amount: "-30.00" },
-      { key: "pending", amount: "-5.00" },
-    ]);
-  });
-});
-
-describe("the groups of the limits", () => {
-  const item = (id: string, state: "ok" | "alert" | "over") => ({
-    id,
-    result: { state },
-  });
-  it("puts only what passed the limit apart, keeping the order", () => {
-    const groups = budgetGroups([
-      item("a", "over"),
-      item("b", "over"),
-      item("c", "alert"),
-      item("d", "ok"),
-    ]);
-    expect(
-      groups.map(({ key, items }) => [key, items.map(({ id }) => id)]),
-    ).toEqual([
-      ["over", ["a", "b"]],
-      ["within", ["c", "d"]],
-    ]);
-  });
-  it("leaves out a group with nothing in it", () => {
-    expect(budgetGroups([item("a", "ok")]).map(({ key }) => key)).toEqual([
-      "within",
-    ]);
-    expect(budgetGroups([])).toEqual([]);
   });
 });

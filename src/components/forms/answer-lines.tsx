@@ -321,3 +321,68 @@ export function DayLine({
     />
   );
 }
+
+/** A day that may be absent: the usual ones in the menu, none, or another one that is typed. */
+export function OptionalDayLine({
+  name,
+  label,
+  none,
+  usual = [],
+  value,
+  onChange,
+  error,
+}: {
+  name: string;
+  label: string;
+  /** What no date means; absent when one is needed. */
+  none?: string;
+  usual?: readonly { value: string; label: string }[];
+  value: string;
+  onChange: (date: string) => void;
+  error?: string | false;
+}) {
+  const t = useTranslations("Steps");
+  const format = useFormatter();
+  const [typing, setTyping] = useState(false);
+  if (typing || (!value && none === undefined))
+    return (
+      <li className="min-w-0 px-2 py-1.5">
+        <Field label={label} error={error}>
+          <DateField
+            autoFocus={typing}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </Field>
+      </li>
+    );
+  return (
+    <MenuLine
+      name={name}
+      label={label}
+      error={error}
+      options={[
+        ...(none === undefined ? [] : [{ value: "", label: none }]),
+        ...usual,
+        ...(value && !usual.some((day) => day.value === value)
+          ? [
+              {
+                value,
+                label: format.dateTime(new Date(`${value}T12:00:00Z`), {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                  timeZone: "UTC",
+                }),
+              },
+            ]
+          : []),
+        { value: "other", label: t("otherDay") },
+      ]}
+      value={value}
+      onChoose={(chosen) =>
+        chosen === "other" ? setTyping(true) : onChange(chosen)
+      }
+    />
+  );
+}

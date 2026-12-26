@@ -1,7 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
-import { CascadeChart } from "@/components/financial/cascade-chart";
 import { ShareBar } from "@/components/financial/share-bar";
 import { LimitBar } from "@/modules/cards/components/limit-bar";
 import {
@@ -46,19 +45,6 @@ const drawing = (
         />
       </AnchorFigure>
     </Anchor>
-    <CascadeChart
-      zero={10}
-      rows={[
-        {
-          key: "from",
-          label: "Hoje",
-          value: <MoneyValue value="40.00" />,
-          start: 10,
-          width: 60,
-          fill: "1",
-        },
-      ]}
-    />
     <LimitBar
       limit={{
         limit: "500.00",
@@ -105,7 +91,6 @@ describe("the night block and its bars", () => {
     renderUi(drawing, { hidden: true });
     expect(document.querySelectorAll("[data-share-bar]")).toHaveLength(3);
     expect(document.querySelectorAll("[data-part]")).toHaveLength(0);
-    expect(document.querySelectorAll("[data-cascade]")).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/\d%|\d,\d{2}/u);
   });
 

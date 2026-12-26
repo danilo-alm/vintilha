@@ -85,7 +85,7 @@ describe("the selection slides", () => {
     await strip.evaluate((element) => element.setAttribute("data-same", ""));
     await follow("[data-area-mark]");
     await strip.getByRole("link", { name: "Metas" }).click();
-    await ui(page.locator("main h1")).toHaveText(/Metas/u);
+    await ui(page).toHaveURL(/\/goals$/u);
     await ui(strip.locator("[aria-current=page]")).toHaveText("Metas");
     await ui(strip).toHaveAttribute("data-same", "");
     // The strip may still be sliding to bring the open page into view: both are read together.
