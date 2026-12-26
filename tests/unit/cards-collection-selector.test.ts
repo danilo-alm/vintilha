@@ -35,6 +35,7 @@ describe("cards collection", () => {
         id: "synthetic-account",
         nickname: "Conta sintética",
         institutionId: "bb",
+        type: "checking",
       },
     ]);
     expect(page.overview).toEqual([]);

@@ -217,6 +217,7 @@ export function ColumnsChart({
                     <Link
                       href={column.href}
                       aria-label={name}
+                      aria-current={column.current ? "true" : undefined}
                       title={name}
                       className={target}
                     />

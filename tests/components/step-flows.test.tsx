@@ -40,15 +40,18 @@ afterEach(async () => {
   await waitFor(() => expect(entries()).toBe(0));
 });
 
-describe("a card asked one thing at a time", () => {
-  const upTo = async (user: ReturnType<typeof userEvent.setup>) => {
+describe("a card, from its bank", () => {
+  const field = (name: string) => screen.getByLabelText(name, { exact: true });
+  const days = async (
+    user: ReturnType<typeof userEvent.setup>,
+    closing = "28",
+    due = "5",
+  ) => {
     await user.click(button("Nubank"));
-    await heading("Que dia a fatura vence?");
-    await user.click(button("Dia 5"));
-    await user.click(button("Dia 28"));
-    await heading("Qual é o limite?");
+    await user.type(field("Fecha no dia"), closing);
+    await user.type(field("Vence no dia"), due);
   };
-  it("builds the figure and sends what the old form sent", async () => {
+  it("asks the bank and then the bill in one screen", async () => {
     const spy = stubFetch(jsonResponse({ card: { id: "card-1" } }, 201));
     renderUi(
       inDialog(
@@ -59,6 +62,7 @@ describe("a card asked one thing at a time", () => {
               id: "0b7d5a1e-6f1c-4a53-9a55-0d6c2f1f0a11",
               nickname: "Corrente",
               institutionId: null,
+              type: "checking",
             },
           ]}
         />,
@@ -66,25 +70,15 @@ describe("a card asked one thing at a time", () => {
     );
     const user = userEvent.setup({ delay: null });
     await user.click(button("Abrir"));
-    expect(screen.getByText("Passo 1 de 5")).toBeVisible();
-    expect(
-      screen.getByRole("img", { name: "Cartão ainda em branco" }),
-    ).toBeInTheDocument();
-    await upTo(user);
-    const limit = screen.getByLabelText("Limite do cartão");
-    await waitFor(() => expect(limit).toHaveFocus());
-    await user.type(limit, "800000{Enter}");
-    await heading("Confira e salve");
-    expect(
-      screen.getByRole("img", {
-        name: /Nubank, Cartão Nubank, fecha dia 28, vence dia 5 e limite R\$\s8\.000,00/u,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Passo 1 de 2")).toBeVisible();
+    await days(user);
+    expect(screen.getByText("Passo 2 de 2")).toBeVisible();
     // A purchase made today, on the 23rd, closes this month and is due in the next one.
     expect(
-      screen.getByRole("list", { name: "Uma compra feita hoje" }),
-    ).toHaveTextContent(/23 de dez.*28 de dez.*5 de jan/u);
-    await user.click(button("Salvar cartão"));
+      screen.getByText("Compras até 28 de dez. vencem em 5 de jan."),
+    ).toBeVisible();
+    await user.type(field("Limite"), "800000");
+    await user.click(button("Criar cartão"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe("/api/cards");
     expect(sentBody(spy)).toEqual({
@@ -114,14 +108,13 @@ describe("a card asked one thing at a time", () => {
       </FormDialog>,
     );
     const user = userEvent.setup({ delay: null });
-    await upTo(user);
-    await user.click(button("Pular por enquanto"));
-    await user.click(button("Salvar cartão"));
+    await days(user);
+    await user.click(button("Criar cartão"));
     await screen.findByRole("alert");
     const go = vi
       .spyOn(window.history, "go")
       .mockImplementation(() => undefined);
-    await user.click(button("Salvar cartão"));
+    await user.click(button("Criar cartão"));
     await waitFor(() =>
       expect(navigation.router.push).toHaveBeenCalledWith(
         expect.stringMatching(/^\/app\/cards\/[0-9a-f-]{36}$/u),
@@ -130,65 +123,46 @@ describe("a card asked one thing at a time", () => {
     go.mockRestore();
     window.history.go(-entries());
   });
-  it("adds a datum in the review, and refuses it there while it is wrong", async () => {
+  it("refuses each wrong datum next to it, before the server does", async () => {
+    const spy = stubFetch(jsonResponse({}));
     renderUi(<CardForm accounts={[]} today={today} />);
     const user = userEvent.setup({ delay: null });
-    await upTo(user);
-    await user.click(button("Pular por enquanto"));
-    await user.click(button("Final do cartão"));
-    await user.type(screen.getByLabelText("Final do cartão"), "123");
-    // Leaving the field is enough to hear it; there is nothing to confirm.
-    await user.tab();
-    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
-    expect(screen.getByText("Use exatamente quatro dígitos.")).toBeVisible();
-    await user.type(screen.getByLabelText("Final do cartão"), "4{Enter}");
-    expect(button(/^Final do cartão/u)).toHaveTextContent("1234");
+    await days(user, "38");
+    await user.type(field("Limite"), "0");
+    await user.type(field("Final"), "123");
+    expect(screen.queryByText(/^Compras até/u)).toBeNull();
+    await user.click(button("Criar cartão"));
+    expect(field("Fecha no dia")).toBeInvalid();
+    await waitFor(() => expect(field("Fecha no dia")).toHaveFocus());
+    expect(screen.getByText("Use um dia de 1 a 31")).toBeVisible();
+    expect(field("Vence no dia")).toBeValid();
+    expect(field("Limite")).toBeInvalid();
+    expect(field("Final")).toBeInvalid();
+    expect(spy).not.toHaveBeenCalled();
   });
-  it("refuses a limit of zero next to the limit, before the server does", async () => {
-    renderUi(<CardForm accounts={[]} today={today} />);
-    const user = userEvent.setup({ delay: null });
-    await upTo(user);
-    await user.type(screen.getByLabelText("Limite do cartão"), "0{Enter}");
-    expect(
-      await screen.findByText("Informe um limite maior que zero."),
-    ).toBeVisible();
-    expect(screen.getByLabelText("Limite do cartão")).toBeInvalid();
-    expect(
-      screen.queryByRole("heading", { name: "Confira e salve" }),
-    ).toBeNull();
-  });
-  it("keeps the limit out of the figure while values are hidden", async () => {
-    renderUi(<CardForm accounts={[]} today={today} />, { hidden: true });
-    const user = userEvent.setup({ delay: null });
-    await upTo(user);
-    await user.type(screen.getByLabelText("Limite do cartão"), "800000{Enter}");
-    await heading("Confira e salve");
-    expect(document.body.textContent).not.toMatch(/8\.000/u);
-    expect(
-      screen.getByRole("img", { name: /limite Valor oculto/u }),
-    ).toBeInTheDocument();
-  });
-  it("walks the days with the arrows, with one stop for Tab", async () => {
+  it("keeps a name of its own when the bank changes", async () => {
     renderUi(<CardForm accounts={[]} today={today} />);
     const user = userEvent.setup({ delay: null });
     await user.click(button("Nubank"));
-    button("Dia 1").focus();
-    await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
-    await heading("E que dia ela fecha?");
-    expect(button("Dia 3, vence")).toBeVisible();
+    expect(field("Nome do cartão")).toHaveValue("Cartão Nubank");
+    await user.click(button("Voltar"));
+    await user.click(button("Caixa"));
+    expect(field("Nome do cartão")).toHaveValue("Cartão Caixa");
+    await user.clear(field("Nome do cartão"));
+    await user.type(field("Nome do cartão"), "Viagens");
+    await user.click(button("Voltar"));
+    await user.click(button("Nubank"));
+    expect(field("Nome do cartão")).toHaveValue("Viagens");
   });
   it("asks in English with the same meaning", async () => {
     renderUi(<CardForm accounts={[]} today={today} />, { locale: "en" });
     const user = userEvent.setup({ delay: null });
     await user.click(button("Nubank"));
-    await user.click(button("Day 5"));
-    await user.click(button("Day 28"));
-    await user.click(button("Skip for now"));
+    await user.type(field("Closes on day"), "28");
+    await user.type(field("Due on day"), "5");
     expect(
-      screen.getByRole("img", {
-        name: "Card so far: Nubank, Nubank card, closes on day 28, due on day 5",
-      }),
-    ).toBeInTheDocument();
+      screen.getByText("Purchases until Dec 28 are due on Jan 5"),
+    ).toBeVisible();
   });
 });
 
@@ -205,11 +179,7 @@ describe("going back and closing", () => {
     const { user } = await open();
     await waitFor(() => expect(entries()).toBe(1));
     await user.click(button("Nubank"));
-    await user.click(button("Dia 5"));
-    await waitFor(() => expect(entries()).toBe(3));
-    window.history.back();
-    await heading("Que dia a fatura vence?");
-    expect(button("Dia 5")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(entries()).toBe(2));
     window.history.back();
     await heading("De que banco é o cartão?");
     window.history.back();
@@ -219,7 +189,7 @@ describe("going back and closing", () => {
   it("goes back from the header and leaves no entry behind when it closes", async () => {
     const { user } = await open();
     await user.click(button("Nubank"));
-    await user.click(button("Voltar uma etapa"));
+    await user.click(button("Voltar"));
     await heading("De que banco é o cartão?");
     await waitFor(() => expect(entries()).toBe(1));
     await user.click(button("Fechar"));
@@ -239,11 +209,11 @@ describe("going back and closing", () => {
   it("keeps what was answered for the same person only, and can start over", async () => {
     const { user, store } = await open();
     await user.click(button("Nubank"));
-    await user.click(button("Dia 5"));
+    await user.type(screen.getByLabelText("Fecha no dia"), "28");
     await user.click(button("Fechar"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(button("Abrir"));
-    await heading("E que dia ela fecha?");
+    expect(await screen.findByLabelText("Fecha no dia")).toHaveValue("28");
     expect(screen.getByText("Seus dados continuam aqui.")).toBeVisible();
     await user.click(button("Recomeçar"));
     await heading("De que banco é o cartão?");
@@ -257,7 +227,9 @@ describe("going back and closing", () => {
     cleanup();
     await waitFor(() => expect(entries()).toBe(0));
     await open(store);
-    await heading("Que dia a fatura vence?");
+    expect(await screen.findByLabelText("Nome do cartão")).toHaveValue(
+      "Cartão Bradesco",
+    );
   });
   it("sends the same key after closing on a failure, so nothing is created twice", async () => {
     const spy = stubFetch(
@@ -301,6 +273,21 @@ describe("changing a card", () => {
     currency: "BRL",
     brand: null,
   } as unknown as Card;
+  it("refuses a day outside the month next to it, and keeps the rest typed", async () => {
+    const spy = stubFetch(jsonResponse({}));
+    renderUi(<CardForm card={card} accounts={[]} today={today} />);
+    const user = userEvent.setup({ delay: null });
+    await user.type(screen.getByLabelText("Produto"), "Crédito");
+    await user.clear(screen.getByLabelText("Fecha no dia"));
+    await user.type(screen.getByLabelText("Fecha no dia"), "38");
+    await user.click(button("Salvar cartão"));
+    expect(screen.getByText("Use um dia de 1 a 31")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Fecha no dia")).toHaveFocus(),
+    );
+    expect(screen.getByLabelText("Produto")).toHaveValue("Crédito");
+    expect(spy).not.toHaveBeenCalled();
+  });
   it("asks from which statement new days apply and saves only after the preview", async () => {
     const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       void init;
@@ -313,19 +300,22 @@ describe("changing a card", () => {
       <CardForm card={card} accounts={[]} cycles={["2026-12"]} today={today} />,
     );
     const user = userEvent.setup({ delay: null });
-    await user.click(button(/^Fatura/u));
-    const due = screen.getByLabelText("Dia de vencimento");
+    const due = screen.getByLabelText("Vence no dia");
     await user.clear(due);
     await user.type(due, "10");
     expect(screen.getByLabelText(/Novas datas valem a partir/u)).toBeVisible();
     // The preview has not arrived: nothing is saved yet.
-    await user.click(button("Salvar"));
+    await user.click(button("Salvar cartão"));
     expect(spy.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(
       false,
     );
     await screen.findByText(/Nenhuma fatura registrada muda/u);
-    await user.click(button("Salvar"));
-    expect(await screen.findByText("Cartão salvo.")).toBeVisible();
+    await user.click(button("Salvar cartão"));
+    await waitFor(() =>
+      expect(spy.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(
+        true,
+      ),
+    );
     const patch = spy.mock.calls.find(([, init]) => init?.method === "PATCH")!;
     expect(JSON.parse(String(patch[1]!.body))).toMatchObject({
       action: "edit",
@@ -338,9 +328,8 @@ describe("changing a card", () => {
     const spy = stubFetch(jsonResponse({ card: { ...card, version: 3 } }));
     renderUi(<CardForm card={card} accounts={[]} today={today} />);
     const user = userEvent.setup({ delay: null });
-    await user.click(button(/^Limite/u));
-    await user.clear(screen.getByLabelText("Limite do cartão"));
-    await user.click(button("Salvar"));
+    await user.clear(screen.getByRole("textbox", { name: "Limite" }));
+    await user.click(button("Salvar cartão"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toMatchObject({ details: { creditLimit: null } });
     expect(sentBody(spy)).not.toHaveProperty("effectiveFromCycle");
@@ -453,22 +442,6 @@ describe("an asset or debt, question by question", () => {
   });
 });
 
-describe("a line left open", () => {
-  it("is confirmed by opening the next one while creating", async () => {
-    renderUi(<CardForm accounts={[]} today={today} />);
-    const user = userEvent.setup({ delay: null });
-    await user.click(button("Nubank"));
-    await user.click(button("Dia 5"));
-    await user.click(button("Dia 28"));
-    await user.click(button("Pular por enquanto"));
-    await user.click(button("Final do cartão"));
-    await user.type(screen.getByLabelText("Final do cartão"), "1234");
-    await user.click(button("Produto"));
-    expect(button(/^Final do cartão/u)).toHaveTextContent("1234");
-    expect(screen.getByLabelText(/^Produto/u)).toHaveFocus();
-  });
-});
-
 describe("a form of one screen", () => {
   const account = {
     id: "acc-1",
@@ -524,6 +497,7 @@ describe("which bank", () => {
     id: nickname,
     nickname,
     institutionId,
+    type: "checking" as const,
   });
   const cardGroup = "De que banco é o cartão?";
   const placeGroup = "Onde fica este dinheiro?";
@@ -551,7 +525,7 @@ describe("which bank", () => {
     expect(new Set(names(cardGroup)).size).toBe(names(cardGroup).length);
     expect(names(cardGroup).at(-1)).toBe("Não está na lista");
     await userEvent.setup().click(button("Caixa"));
-    await heading("Que dia a fatura vence?");
+    expect(await screen.findByLabelText("Fecha no dia")).toBeVisible();
   });
   it("suggests the most used for a card when no account has a bank", () => {
     renderUi(<CardForm today={today} accounts={[account("Carteira", null)]} />);

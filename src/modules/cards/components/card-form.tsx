@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { CardCreate } from "./card-create";
 import { CardEdit } from "./card-edit";
 
-/** Creating asks one thing at a time; editing changes one datum at a time. */
+/** Creating starts from the bank; editing has everything in one screen. */
 export function CardForm(
   props:
     | ComponentProps<typeof CardEdit>

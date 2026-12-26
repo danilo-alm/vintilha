@@ -40,8 +40,8 @@ export function Timeline({
         const state = item.state ?? "plan";
         const body = (
           <>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-start gap-2 text-[15px] leading-5 font-medium">
+            <span className="min-w-0 flex-1 max-[22.4rem]:basis-full">
+              <span className="flex items-start gap-1.5 text-[15px] sm:gap-2 leading-5 font-medium">
                 {item.lead}
                 <span className="min-w-0 break-words">{item.title}</span>
               </span>
@@ -52,13 +52,14 @@ export function Timeline({
               )}
             </span>
             {item.value && (
-              <span className="shrink-0 text-end text-[15px] leading-5 font-semibold">
+              <span className="shrink-0 text-end text-[15px] leading-5 font-semibold max-[22.4rem]:order-last max-[22.4rem]:basis-full max-[22.4rem]:text-start">
                 {item.value}
               </span>
             )}
           </>
         );
-        const row = "flex items-start gap-2.5 py-2.5";
+        const row =
+          "flex items-start gap-2 py-2.5 max-[22.4rem]:flex-wrap max-[22.4rem]:gap-y-1 sm:gap-2.5";
         return (
           <li key={item.key} className="flex gap-3">
             <time

@@ -51,6 +51,8 @@ describe("card detail screen", () => {
       {
         id: "synthetic-account",
         nickname: "Conta sintética",
+        institutionId: "bb",
+        type: "checking",
         archived: false,
         version: 2,
       },
@@ -66,6 +68,7 @@ describe("card detail screen", () => {
         id: "synthetic-category",
         name: "Categoria sintética",
         type: "category",
+        icon: "food",
       },
       { id: "synthetic-tag", name: "Marcador sintético", type: "tag" },
     ];
@@ -111,8 +114,22 @@ describe("card detail screen", () => {
       obligations: [],
       installmentCandidates: [],
       today: "2026-11-11",
-      accounts: [{ id: "synthetic-account", nickname: "Conta sintética" }],
-      categories: [{ id: "synthetic-category", name: "Categoria sintética" }],
+      accounts: [
+        {
+          id: "synthetic-account",
+          nickname: "Conta sintética",
+          institutionId: "bb",
+          type: "checking",
+        },
+      ],
+      categories: [
+        {
+          id: "synthetic-category",
+          name: "Categoria sintética",
+          type: "category",
+          icon: "food",
+        },
+      ],
     });
     expect(body.charges[0]).not.toHaveProperty("externalId");
   });

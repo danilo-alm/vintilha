@@ -22,6 +22,7 @@ export function DeleteAction({
   redirectTo,
   reviewHref,
   triggerVariant = "outline",
+  triggerCompact,
   triggerSize,
 }: {
   url: string;
@@ -33,7 +34,9 @@ export function DeleteAction({
   conflictMessage: string;
   redirectTo?: string;
   reviewHref: string;
-  triggerVariant?: "outline" | "ghost";
+  triggerVariant?: "outline" | "ghost" | "danger-soft";
+  /** On a phone, only its icon. */
+  triggerCompact?: boolean;
   triggerSize?: "sm" | "default";
 }) {
   const router = useRouter();
@@ -49,6 +52,7 @@ export function DeleteAction({
       triggerLabel={triggerLabel}
       triggerVariant={triggerVariant}
       triggerSize={triggerSize}
+      triggerCompact={triggerCompact}
       triggerIcon={<Trash2 aria-hidden="true" />}
       onOpenChange={() => setFailed(false)}
       onConfirm={async () => {

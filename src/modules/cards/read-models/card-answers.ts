@@ -24,13 +24,8 @@ export type CardAnswers = {
 };
 export const otherBank = "other";
 
-/** From the logo everyone knows to the number that asks for thinking, in the order of the bill. */
-export const cardSteps: readonly Step<CardAnswers>[] = [
-  { id: "bank" },
-  { id: "dueDay" },
-  { id: "closingDay" },
-  { id: "creditLimit" },
-];
+/** Only the bank is a question of its own; the rest is one screen, in the order of the bill. */
+export const cardSteps: readonly Step<CardAnswers>[] = [{ id: "bank" }];
 
 export const newCardAnswers: CardAnswers = {
   bank: "",

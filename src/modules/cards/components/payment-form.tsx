@@ -1,138 +1,198 @@
 "use client";
-import { notify } from "@/lib/notify";
-import { MoneyInput } from "@/components/ui/money-input";
-import { useRef, useState } from "react";
+
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useHydrated } from "@/lib/use-hydrated";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
+import {
+  answerLines,
+  MenuLine,
+  PillLine,
+} from "@/components/forms/answer-lines";
+import { BigMoney } from "@/components/forms/big-money";
+import { InstitutionMark } from "@/components/financial/institution-identity";
+import { CardsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { useFormDialog } from "@/components/ui/form-dialog";
-import { Select } from "@/components/ui/select";
+import { DateField } from "@/components/ui/date-field";
+import { Field } from "@/components/ui/field";
+import { useFormDialog } from "@/components/ui/form-dialog-context";
+import { FormFooter } from "@/components/ui/form-footer";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { notify } from "@/lib/notify";
+import { useDayMonth } from "@/lib/use-day-month";
+import { useHydrated } from "@/lib/use-hydrated";
+import { findInstitution } from "@/modules/institutions/catalog";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { Field } from "@/components/ui/field";
-import { DateField } from "@/components/ui/date-field";
-import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
+import type { Card, Invoice } from "../domain/card";
+import { accountOptions, type PayAccount } from "./pay-accounts";
 
+const payable = /^(?=.*[1-9])(0|[1-9]\d{0,11})(\.\d{1,2})?$/u;
+
+/** What left the account to settle a statement: all of it, today, from the usual account. */
 export function PaymentForm({
-  cardId,
-  cycle,
-  outstanding,
+  card,
+  invoice,
   accounts,
-  defaultAccountId,
   today,
-  description,
 }: {
-  cardId: string;
-  cycle: string;
-  outstanding: string;
-  accounts: { id: string; nickname: string }[];
-  defaultAccountId: string | null;
+  card: Pick<Card, "id" | "nickname" | "institutionId" | "payAccountId">;
+  invoice: Pick<Invoice, "cycle" | "due" | "outstanding" | "status">;
+  accounts: readonly PayAccount[];
   today: string;
-  /** Names the outflow in the ledger, in the person's language. */
-  description: string;
 }) {
   const t = useTranslations("Cards");
   const router = useRouter();
+  const format = useFormatter();
+  const day = useDayMonth();
   const dialog = useFormDialog();
-  const { pending, error, send } = useMutation();
   const ready = useHydrated();
-  const requestId = useRef(crypto.randomUUID());
+  const { pending, error, send } = useMutation();
+  const [requestId] = useState(() => crypto.randomUUID());
   const [accountId, setAccountId] = useState(
-    accounts.find((a) => a.id === defaultAccountId)?.id ??
+    accounts.find((account) => account.id === card.payAccountId)?.id ??
       accounts[0]?.id ??
       "",
   );
   const [date, setDate] = useState(today);
-  const [amount, setAmount] = useState(outstanding);
-  const [invalid, setInvalid] = useState(false);
-  const id = `pay-${cycle}`;
+  const [typing, setTyping] = useState(false);
+  const [amount, setAmount] = useState(invoice.outstanding);
+  const [refused, setRefused] = useState(false);
+  const bank = findInstitution(card.institutionId);
+  const normalized = normalizeAmount(amount);
   if (accounts.length === 0)
     return (
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="text-[15px] leading-6 text-muted-foreground">
         {t("payNeedsAccount")}
       </p>
     );
+  const save = async (form: HTMLFormElement) => {
+    if (!payable.test(normalized) || !date) {
+      setRefused(true);
+      focusFirstInvalid(form);
+      return;
+    }
+    const saved = await send(`/api/cards/${card.id}/payments`, "POST", {
+      requestId,
+      cycle: invoice.cycle,
+      accountId,
+      date,
+      amount: normalized,
+      // Names the outflow in the ledger, in the person's language.
+      description: t("payDescription", {
+        month: format.dateTime(new Date(`${invoice.cycle}-15T12:00:00Z`), {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+        card: card.nickname,
+      }),
+    });
+    if (!saved) return;
+    if (dialog) dialog.complete(t("paySaved"));
+    else notify(t("paySaved"));
+    router.refresh();
+  };
+  const quick = [today, ...(invoice.due > today ? [invoice.due] : [])];
   return (
     <form
       noValidate
-      className="@container grid gap-3"
-      onSubmit={async (event) => {
+      className="@container"
+      onSubmit={(event) => {
         event.preventDefault();
-        const normalized = amount.trim().replace(",", ".");
-        if (
-          !/^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(normalized) ||
-          Number(normalized) <= 0
-        ) {
-          setInvalid(true);
-          focusFirstInvalid(event.currentTarget);
-          return;
-        }
-        setInvalid(false);
-        const result = await send(`/api/cards/${cardId}/payments`, "POST", {
-          requestId: requestId.current,
-          cycle,
-          accountId,
-          date,
-          amount: normalized,
-          description,
-        });
-        if (result) {
-          requestId.current = crypto.randomUUID();
-          if (dialog) dialog.complete(t("paySaved"));
-          else notify(t("paySaved"));
-          router.refresh();
-        }
+        void save(event.currentTarget);
       }}
     >
       <fieldset
         disabled={!ready || pending}
-        className="grid gap-3 @md:grid-cols-2"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4.5"
       >
-        <legend className="sr-only">{t("payTitle", { cycle })}</legend>
-        <Field
-          id={`${id}-account`}
-          label={t("payAccountShort")}
-          className="@md:col-span-2"
-        >
-          <Select
-            value={accountId}
-            onValueChange={setAccountId}
-            options={accounts.map((a) => ({ value: a.id, label: a.nickname }))}
+        <legend className="sr-only">{t("registerPayment")}</legend>
+        <div className="flex items-center gap-2.5">
+          <InstitutionMark
+            accent={bank?.accent}
+            secondaryAccent={bank?.secondaryAccent}
+            logo={bank?.logo}
+            icon={CardsIcon}
           />
-        </Field>
-        <Field id={`${id}-date`} label={t("payDate")}>
-          <DateField value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-        <Field id={`${id}-amount`} label={t("payAmount")}>
-          <MoneyInput
+          <div className="min-w-0">
+            <p className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">
+              {card.nickname}
+            </p>
+            <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+              {t("payState", {
+                state: invoice.status,
+                late: String(invoice.due < today),
+                date: day(invoice.due),
+              })}
+            </p>
+          </div>
+        </div>
+        <Field
+          label={t("payQuestion")}
+          error={refused && !payable.test(normalized) && t("amountError")}
+        >
+          <BigMoney
             currency="BRL"
             value={amount}
-            aria-invalid={invalid}
             onValueChange={setAmount}
+            autoComplete="off"
           />
         </Field>
-        <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4 @md:col-span-2">
-          {dialog && (
-            <Button variant="outline" onClick={dialog.close} disabled={pending}>
-              {t("cancel")}
-            </Button>
-          )}
-          <Button type="submit" aria-busy={pending}>
-            {t(pending ? "saving" : "pay")}
-          </Button>
-        </div>
-      </fieldset>
-      <div>
-        {invalid && (
-          <p role="alert" className="text-sm text-danger">
-            {t("amountError")}
-          </p>
+        <PillLine
+          name="date"
+          label={t("payWhen")}
+          quick={[...quick, "other"]}
+          options={[
+            { value: today, label: t("payToday") },
+            ...(invoice.due > today
+              ? [{ value: invoice.due, label: t("payOnDue") }]
+              : []),
+            { value: "other", label: t("payOther") },
+          ]}
+          value={typing || !quick.includes(date) ? "other" : date}
+          more={t("payOther")}
+          onChoose={(chosen) => {
+            setTyping(chosen === "other");
+            if (chosen !== "other") setDate(chosen);
+          }}
+        />
+        {typing && (
+          <Field
+            label={t("payDate")}
+            error={refused && !date && t("dateError")}
+          >
+            <DateField
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </Field>
         )}
-        <MutationError error={error} reviewHref={`/app/cards/${cardId}`} />
+        <ul className={answerLines}>
+          <MenuLine
+            name="accountId"
+            label={t("payFrom")}
+            options={accountOptions(accounts)}
+            value={accountId}
+            onChoose={setAccountId}
+          />
+        </ul>
+      </fieldset>
+      <div className="mt-3 empty:hidden">
+        <MutationError error={error} reviewHref={`/app/cards/${card.id}`} />
       </div>
+      <FormFooter>
+        <Button
+          type="submit"
+          className="max-sm:grow"
+          disabled={!ready || pending}
+          aria-busy={pending}
+        >
+          {t(pending ? "saving" : "pay")}
+        </Button>
+      </FormFooter>
     </form>
   );
 }

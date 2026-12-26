@@ -20,6 +20,11 @@ const tap = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true }).click();
 const heading = (page: Page, name: string) =>
   ui(page.getByRole("heading", { name, exact: true })).toBeVisible();
+/** The two days of the statement, on the second step of a card. */
+const bill = async (page: Page, closing: string, due: string) => {
+  await page.getByLabel("Fecha no dia", { exact: true }).fill(closing);
+  await page.getByLabel("Vence no dia", { exact: true }).fill(due);
+};
 /** Room of the dialog: nothing wider than it, at any step. */
 const fits = async (page: Page) => {
   await expectNoOverflow(page);
@@ -46,12 +51,9 @@ it("creates a card step by step, with the back of the browser undoing one at a t
   await heading(page, "De que banco é o cartão?");
   await expectAccessible(page, "card, bank");
   await tap(page, "Caixa");
-  await tap(page, "Dia 5");
-  await heading(page, "E que dia ela fecha?");
+  await page.getByLabel("Fecha no dia", { exact: true }).fill("28");
   await fits(page);
 
-  await page.goBack();
-  await heading(page, "Que dia a fatura vence?");
   await page.goBack();
   await heading(page, "De que banco é o cartão?");
   await page.goBack();
@@ -66,16 +68,15 @@ it("creates a card step by step, with the back of the browser undoing one at a t
   await ui(page.getByText("Seus dados continuam aqui.")).toBeVisible();
   await page.getByLabel("Buscar banco pelo nome").fill("nu");
   await tap(page, "Nubank");
-  await heading(page, "E que dia ela fecha?");
-  await tap(page, "Dia 28");
+  await ui(page.getByLabel("Fecha no dia", { exact: true })).toHaveValue("28");
+  await page.getByLabel("Vence no dia", { exact: true }).fill("5");
   await page
-    .getByLabel("Limite do cartão", { exact: true })
+    .getByLabel("Limite", { exact: true })
     .pressSequentially("99999999999999");
-  await page.keyboard.press("Enter");
-  await heading(page, "Confira e salve");
+  await ui(page.getByText(/^Compras até 28 de/u)).toBeVisible();
   await fits(page);
-  await expectAccessible(page, "card, review");
-  await tap(page, "Salvar cartão");
+  await expectAccessible(page, "card, its bill");
+  await tap(page, "Criar cartão");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(page.getByRole("link", { name: "Cartão Nubank" })).toBeVisible();
   // No step stays in the history: one back leaves for the page of before.
@@ -90,10 +91,8 @@ it("creates a card on its own page and lands on it, without the steps behind", a
   await page.goto(`${e2e().origin}/app/cards/new`);
   await page.getByLabel("Buscar banco pelo nome").fill("inter");
   await page.keyboard.press("Enter");
-  await tap(page, "Dia 10");
-  await tap(page, "Dia 3");
-  await tap(page, "Pular por enquanto");
-  await tap(page, "Salvar cartão");
+  await bill(page, "3", "10");
+  await tap(page, "Criar cartão");
   await ui(page).toHaveURL(/\/app\/cards\/[0-9a-f-]{36}$/u);
   await ui(
     page.getByRole("heading", { name: "Cartão Inter", exact: true }),
@@ -109,13 +108,11 @@ it("changes the days of a card only from the chosen statement", async () => {
   await applyDisplay(context, page, phone);
   await page.goto(`${e2e().origin}/app/cards/new`);
   await tap(page, "Nubank");
-  await tap(page, "Dia 5");
-  await tap(page, "Dia 28");
-  await tap(page, "Pular por enquanto");
-  await tap(page, "Salvar cartão");
-  await tap(page, "Editar cartão");
-  await page.getByRole("button", { name: /^Fatura/u }).click();
-  await page.getByLabel("Dia de vencimento", { exact: true }).fill("10");
+  await bill(page, "28", "5");
+  await tap(page, "Criar cartão");
+  await tap(page, "Mais opções do cartão");
+  await page.getByRole("menuitem", { name: "Editar cartão" }).click();
+  await page.getByLabel("Vence no dia", { exact: true }).fill("10");
   await ui(
     page.getByRole("combobox", { name: /Novas datas valem a partir/u }),
   ).toBeVisible();
@@ -124,11 +121,9 @@ it("changes the days of a card only from the chosen statement", async () => {
   ).toBeVisible();
   await fits(page);
   await expectAccessible(page, "card, statement days");
-  await tap(page, "Salvar");
+  await tap(page, "Salvar cartão");
   await ui(page.getByText("Cartão salvo.", { exact: true })).toBeVisible();
-  await ui(
-    page.getByRole("button", { name: /Fecha dia 28, vence dia 10/u }),
-  ).toBeFocused();
+  await ui(page.getByRole("dialog")).toHaveCount(0);
 });
 
 it("registers a debt with its installments and shows it among the debts", async () => {
@@ -246,7 +241,7 @@ it("creates an account on the narrowest phone, with nothing past the edge", asyn
     page.getByRole("button", { name: "Nubank", exact: true }),
   ).toBeVisible();
   await tap(page, "Caixa");
-  await heading(page, "Que dia a fatura vence?");
+  await fits(page);
 });
 
 it("updates what is still owed, line by line, without leaving the dialog", async () => {
@@ -288,9 +283,7 @@ it("creates one card when only the answer of the first try was lost", async () =
   await applyDisplay(context, page, phone);
   await page.goto(`${e2e().origin}/app/cards/new`);
   await tap(page, "Nubank");
-  await tap(page, "Dia 5");
-  await tap(page, "Dia 28");
-  await tap(page, "Pular por enquanto");
+  await bill(page, "28", "5");
   let lost = false;
   await page.route("**/api/cards", async (route) => {
     if (lost || route.request().method() !== "POST") return route.continue();
@@ -299,9 +292,9 @@ it("creates one card when only the answer of the first try was lost", async () =
     await route.fetch();
     await route.abort();
   });
-  await tap(page, "Salvar cartão");
-  await ui(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await tap(page, "Salvar cartão");
+  await tap(page, "Criar cartão");
+  await ui(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await tap(page, "Criar cartão");
   await ui(page).toHaveURL(/\/app\/cards\/[0-9a-f-]{36}$/u);
   const response = await context.request.get(
     `${e2e().origin}/api/sync/snapshot?collections=cards.cards`,

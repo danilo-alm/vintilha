@@ -62,10 +62,8 @@ const drawing = (
     <LimitBar
       limit={{
         limit: "500.00",
-        used: "100.00",
         available: "400.00",
         usedShare: 20,
-        shares: { pending: 5, open: 5, future: 10 },
       }}
     />
     <BudgetBar
