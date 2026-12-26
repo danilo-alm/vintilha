@@ -32,6 +32,7 @@ Acertos usam tabelas próprias para divisões e obrigações. A exportação int
 
 ## Acertos
 
+- **Dividir ao lançar:** em um gasto em reais, “Dividir” oferece “Entre categorias” ou “Com alguém”. Com alguém, salvar leva a `/app/sharing?split=<id>`, que abre a divisão preenchida e pergunta só com quem. Compra no cartão é copiada, sem vínculo com o lançamento.
 - **Dividir uma despesa:** partes iguais, proporcionais ou por valor; mantém quem pagou, vínculo opcional ao lançamento e os significados de Desembolso/Minha parte.
 - **Registrar uma obrigação:** devedor, recebedor, valor em BRL, data e descrição. A pessoa escolhe Vou receber ou Vou pagar e informa a outra parte; o cadastro não cria despesa nem lançamento artificial.
 - **Liquidar:** pagamentos parciais usam uma conta BRL e um lançamento de reembolso. Não contam como receita/despesa. Saldo exato e limite são verificados sob lock transacional; excesso, duplicação e referências de outro tenant são recusados.

@@ -69,7 +69,7 @@ Um rótulo de valor traz o mesmo número em toda tela. Se o critério muda, muda
 | Saldo das contas / Balance of all accounts | Todas as contas | Contas mostra as partes quando há mais de uma |
 | Saldo sem poupança / In accounts, not savings | O que pode ser gasto; base de Livre para gastar | Dinheiro em conta, menos poupança |
 | Despesas em conta / Spent from accounts | Despesas pagas pelas contas, sem pagamento de fatura | Compras no cartão, na linha abaixo |
-| Compras no cartão / Card purchases | Compras do mês, inteiras, na data da compra (`monthPurchases`) | Soma-se a Despesas em conta nos orçamentos |
+| Compras no cartão / Card purchases | Compras do mês, inteiras, na data da compra (`monthPurchases`) | Soma-se a Despesas em conta nos limites |
 | Faturas a pagar / Card bills to pay | Faturas fechadas e ainda não pagas | Desconta de Livre para gastar |
 | Pagamentos de fatura / Card bill payments | Saídas das contas para pagar fatura; não são despesa | Fica fora de Despesas em conta |
 | Resultado · período / Result · period | Em Lançamentos, o rótulo diz o que o filtro de data cobre: “todo o período”, “1 – 31 de out.”, “desde” ou “até” (`usePeriod`) | Resultado do mês, no Início |
@@ -81,7 +81,9 @@ Meta mostra “R$ 500,00 de R$ 2.000,00” em Metas e Início (`GoalAmount`); se
 
 Opção vazia concorda com o rótulo do campo: “Nenhuma” para conta, categoria e bandeira; “Todas” ou “Todos” nos filtros.
 
-Orçamento dentro do limite mostra “R$ 48,10 disponíveis de R$ 400,00”; depois dele, “R$ 634,00 acima de R$ 15,00”, sem sinal, em vermelho e com o selo. Nunca há valor negativo “disponível”. O valor vem de `exceeded` e o limite, já com o saldo carregado, de `cap`, em `budgetMonth`; a tela usa `BudgetLeft`. O CSV mantém o número com sinal.
+O gasto dentro do limite mostra “R$ 48,10 disponíveis de R$ 400,00”; depois dele, “R$ 634,00 acima de R$ 15,00”, sem sinal, em vermelho e com o selo. Nunca há valor negativo “disponível”. O valor vem de `exceeded` e o limite, já com o saldo carregado, de `cap`, em `budgetMonth`; a tela usa `BudgetLeft`. O CSV mantém o número com sinal.
+
+O teto de gastos do mês se chama **limite** (em inglês, *limit*), geral ou por categoria; “orçamento” não aparece na interface. A despesa anual com data é **conta anual** (*yearly bill*), não “provisão”. Em inglês, Acertos (D-45) é *Shared expenses*. O código, a API e a fila mantêm `budget`, `provision` e `sharing`.
 
 ## Entrada e formatação
 
@@ -90,7 +92,7 @@ Orçamento dentro do limite mostra “R$ 48,10 disponíveis de R$ 400,00”; dep
 - Todo campo de dinheiro mostra o símbolo da moeda dentro. `currency` é obrigatório em `MoneyInput`; preço unitário e taxa usam `Input` ou `ResourceForm` com `currency`. O filtro de valor de Lançamentos fica sem símbolo só quando as contas filtradas têm moedas diferentes.
 
 - `DateField` e `MonthField` apresentam datas em ordem local e mantêm valores canônicos `YYYY-MM-DD` e `YYYY-MM`. Em um valor completo, digitar no fim recomeça o campo e digitar no meio substitui os dígitos à frente. Valor incompleto permanece vazio; datas inválidas ou fora dos limites bloqueiam o envio no cliente e no servidor.
-- `MoneyInput` preserva strings decimais exatas e vazio. Nos campos de duas casas, digitar `300` resulta em `3,00` em pt-BR e `3.00` em inglês; `399` resulta em `3,99`/`3.99`. Não converta dinheiro para ponto flutuante binário. Taxas, percentuais, pesos, quantidades e preços unitários mantêm sua precisão própria.
+- `MoneyInput` preserva strings decimais exatas e vazio. Nos campos de duas casas, número inteiro é a quantia inteira: digitar `300` resulta em `300,00` em pt-BR e `300.00` em inglês, e a vírgula (ou o ponto) abre os centavos: `3,99`/`3.99`. Não converta dinheiro para ponto flutuante binário. Taxas, percentuais, pesos, quantidades e preços unitários mantêm sua precisão própria.
 - Limites de texto são validados no cliente e no servidor, sem truncar registros existentes. Justificativas da conciliação aceitam até 300 caracteres; notas e fechamento até 500; buscas até 160. Áreas de texto mantêm altura definida e usam rolagem interna.
 - Para CSV/importação, confirme formato quando `1.234,56` e `1,234.56` puderem ser ambíguos.
 
