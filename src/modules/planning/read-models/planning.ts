@@ -419,7 +419,14 @@ function dueMovements({
         ).value;
         return amount === null
           ? []
-          : [{ accountId: leg.accountId, date: leg.date, amount }];
+          : [
+              {
+                accountId: leg.accountId,
+                date: leg.date,
+                amount,
+                name: e.description,
+              },
+            ];
       }),
     );
   return { invoices, pending };
@@ -431,7 +438,7 @@ const reservationsOf = (state: PlanningState) =>
   }));
 
 /** Accounts people pay daily expenses from; savings and investments are not free to spend. */
-const dailyAccounts: ReadonlySet<AccountType> = new Set([
+export const dailyAccounts: ReadonlySet<AccountType> = new Set([
   "checking",
   "payment",
   "cash",
@@ -486,6 +493,87 @@ export function freeToSpendView(
       ),
     }
   );
+}
+
+/** At most this many parts are written one by one; more than that are added by kind. */
+const listedDues = 3;
+
+/** One line of the account from what there is to what is free. */
+export interface FreeLine {
+  key: string;
+  kind: "invoice" | "bill" | "pending" | "reserved";
+  /** Card, recurrence or account; null for a sum of several. */
+  refId: string | null;
+  name: string | null;
+  institutionId: string | null;
+  /** Null for a sum over several dates. */
+  date: string | null;
+  count: number;
+  amount: string;
+}
+
+/** What is taken from the balance, in reading order: with the balance it closes to what is free. */
+export function freeLines(
+  free: Pick<
+    NonNullable<ReturnType<typeof freeToSpendView>>,
+    "dues" | "reserved"
+  >,
+  cards: readonly {
+    id: string;
+    nickname: string;
+    institutionId: string | null;
+  }[],
+): FreeLine[] {
+  const cardOf = (id: string) => cards.find((card) => card.id === id);
+  const dues =
+    free.dues.length <= listedDues
+      ? free.dues.map((due, index): FreeLine => {
+          const card = due.kind === "invoice" ? cardOf(due.refId) : undefined;
+          return {
+            key: `${due.kind}-${due.refId}-${index}`,
+            kind: due.kind,
+            refId: due.refId,
+            name: card?.nickname ?? due.name,
+            institutionId: card?.institutionId ?? null,
+            date: due.date,
+            count: 1,
+            amount: due.amount,
+          };
+        })
+      : (["invoice", "bill", "pending"] as const).flatMap((kind) => {
+          const of = free.dues.filter((due) => due.kind === kind);
+          return of.length
+            ? [
+                {
+                  key: kind,
+                  kind,
+                  refId: null,
+                  name: null,
+                  institutionId: null,
+                  date: null,
+                  count: of.length,
+                  amount: of
+                    .reduce((sum, due) => sum.plus(due.amount), new Money(0))
+                    .toFixed(2),
+                },
+              ]
+            : [];
+        });
+  return new Money(free.reserved).isZero()
+    ? dues
+    : [
+        ...dues,
+        {
+          key: "reserved",
+          kind: "reserved",
+          refId: null,
+          name: null,
+          institutionId: null,
+          date: null,
+          count: 1,
+          amount: free.reserved,
+        },
+      ];
 }
 
 /** What changes a balance until the date, signed; what is zero is no step at all. */
@@ -768,17 +856,23 @@ export function goalsPageView(
   };
 }
 
-/** Sizes of the budget bar: spent, expected and what is left of the limit plus its carry-over. */
+/** Sizes of the budget bar: spent, expected and the limit plus its carry-over. */
 export const budgetShares = (
   result: Pick<
     ReturnType<typeof budgetMonth>,
     "realized" | "committed" | "available" | "projected"
   >,
-) =>
-  sharesOf(
-    { realized: result.realized, committed: result.committed },
-    new Money(result.available).plus(result.projected).toFixed(2),
-  );
+) => {
+  const cap = new Money(result.available).plus(result.projected).toFixed(2);
+  return {
+    ...sharesOf(
+      { realized: result.realized, committed: result.committed },
+      cap,
+    ),
+    /** Where the limit is on the bar: its end, or before it once spending goes past. */
+    limit: sharesOf({ cap }, result.projected).cap,
+  };
+};
 
 const severity = { over: 0, alert: 1, ok: 2 } as const;
 /** What needs attention first; among equals, the one closest to its limit. */

@@ -355,7 +355,7 @@ describe("planning screens", () => {
         projected: "75.00",
         available: "125.00",
       }),
-    ).toEqual({ realized: 25, committed: 12.5 });
+    ).toEqual({ realized: 25, committed: 12.5, limit: 100 });
     expect(
       budgetShares({
         realized: "300.00",
@@ -363,7 +363,7 @@ describe("planning screens", () => {
         projected: "400.00",
         available: "-200.00",
       }),
-    ).toEqual({ realized: 75, committed: 25 });
+    ).toEqual({ realized: 75, committed: 25, limit: 50 });
   });
 
   it("puts what is over the limit first and then what is closest to it", () => {

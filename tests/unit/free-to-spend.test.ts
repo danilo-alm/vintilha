@@ -70,7 +70,19 @@ describe("free to spend until the next income", () => {
       perDay: "30.76",
       days: 13,
       negative: false,
+      accountIds: ["a"],
+      // One by one, in the order of the dates: they add up to the bills and the invoices.
+      dues: expect.arrayContaining([
+        expect.objectContaining({ date: "2026-12-24", amount: "49.90" }),
+        expect.objectContaining({ date: "2026-12-28", amount: "300.00" }),
+        expect.objectContaining({ date: "2026-12-30", amount: "150.10" }),
+      ]),
     });
+    expect(free!.dues.map(({ date }) => date)).toEqual([
+      "2026-12-24",
+      "2026-12-28",
+      "2026-12-30",
+    ]);
   });
   it("counts an overdue invoice and says when the money does not cover it", () => {
     const free = freeToSpend({

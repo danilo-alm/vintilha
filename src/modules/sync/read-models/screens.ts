@@ -87,6 +87,7 @@ import {
   withPositions,
 } from "@/modules/investments/read-models/investments";
 import { overviewQuerySchema } from "@/modules/overview/contracts/validation";
+import { homeView } from "@/modules/overview/read-models/home";
 import {
   overviewInput,
   overviewMonth,
@@ -300,7 +301,13 @@ export function overviewPageOf(
   const accounts = accountsOf(state);
   const ledger = ledgerStateOf(state);
   const support = overviewSupport(accounts, ledger.labels);
-  const empty = { ...support, data: null, monthly: [], balance: null };
+  const empty = {
+    ...support,
+    data: null,
+    monthly: [],
+    balance: null,
+    home: null,
+  };
   if (!support.accounts.length) return empty;
   const parsed = overviewQuerySchema.safeParse(
     overviewInput(new URLSearchParams(query)),
@@ -320,48 +327,51 @@ export function overviewPageOf(
       "balances.references",
     ).map(toBalanceReference);
     const dates = monthEnds(today, plan.netWorthMonths);
+    const balances = {
+      accounts,
+      references,
+      entries: ledger.entries,
+      rates: ledger.rates,
+    };
+    const overview = cardOverview(cards, payments, today);
+    const agenda = agendaView(
+      {
+        live: liveState(planning, ledger.entries),
+        ledger,
+        cards: invoices,
+        today,
+      },
+      plan.agenda,
+    );
+    const budgets = budgetsView(
+      { state: planning, ledger, charges: cards.charges, today },
+      { month: plan.month },
+    );
+    const free = freeToSpendOf(planningSourcesOf(state, today));
+    const queue = reviewQueue(ledger, summaries, planning);
     const month = overviewMonth({
       ...plan,
       today,
       current: ask(plan.current),
       before: ask(plan.before),
-      cardOverview: cardOverview(cards, payments, today),
-      agenda: agendaView(
-        {
-          live: liveState(planning, ledger.entries),
-          ledger,
-          cards: invoices,
-          today,
-        },
-        plan.agenda,
-      ),
-      budgets: budgetsView(
-        { state: planning, ledger, charges: cards.charges, today },
-        { month: plan.month },
-      ),
+      cardOverview: overview,
+      agenda,
+      budgets,
       goals: goalsView({ state: planning, ledger, summaries, today }),
       series: netWorthSeriesView({
         state: investmentsStateOf(state),
         accounts,
         cards: invoices,
         dates,
-        balancesByDate: balancesOn(
-          {
-            accounts,
-            references,
-            entries: ledger.entries,
-            rates: ledger.rates,
-          },
-          dates,
-        ),
+        balancesByDate: balancesOn(balances, dates),
       }),
-      free: freeToSpendOf(planningSourcesOf(state, today)),
-      queue: reviewCounts(reviewQueue(ledger, summaries, planning)),
+      free,
+      queue: reviewCounts(queue),
       purchases: parsed.data.accountIds
         ? null
         : monthPurchases(cards.charges, plan.month),
     });
-    return overviewPage({
+    const page = overviewPage({
       accounts: support.accounts,
       labels: support.labels,
       month,
@@ -372,6 +382,40 @@ export function overviewPageOf(
         parsed.data.accountIds,
       ),
     });
+    return {
+      ...page,
+      home: homeView({
+        today,
+        periods: plan,
+        accounts,
+        accountIds: parsed.data.accountIds ?? [],
+        balances,
+        entries: ledger.entries,
+        rates: ledger.rates,
+        labels: ledger.labels,
+        cards: cards.cards,
+        charges: cards.charges,
+        overdue: overview.flatMap((item) =>
+          item.pending
+            .filter((invoice) => invoice.due < today)
+            .map((invoice) => ({
+              cardId: item.card.id,
+              due: invoice.due,
+              amount: invoice.outstanding,
+            })),
+        ),
+        free,
+        agenda: agenda.items,
+        budgets,
+        // A month without records in the accounts can still have card purchases.
+        totals: month.totals ?? {
+          income: "0.00",
+          expense: "0.00",
+          result: "0.00",
+        },
+        review: queue,
+      }),
+    };
   } catch (error) {
     if (
       isApplicationFailure(error) &&

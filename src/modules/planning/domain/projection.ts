@@ -23,6 +23,8 @@ export interface PendingMovement {
   date: string;
   /** Signed: income positive, expense negative. */
   amount: string;
+  /** How the person knows it, for a screen that lists what is due. */
+  name?: string;
 }
 export interface Reservation {
   accountId: string | null;
@@ -146,6 +148,16 @@ export function projectCash(input: ProjectionInput): Projection {
   return { until: input.until, accounts, consolidated, limitations };
 }
 
+/** One thing that leaves the accounts before the next income. */
+export interface FreeDue {
+  kind: "invoice" | "bill" | "pending";
+  /** Card, recurrence or account behind it. */
+  refId: string;
+  /** Null for an invoice: the card names it. */
+  name: string | null;
+  date: string;
+  amount: string;
+}
 export interface FreeToSpend {
   /** Last day covered: the eve of the next income, or the end of the window without one. */
   until: string;
@@ -160,6 +172,10 @@ export interface FreeToSpend {
   perDay: string | null;
   days: number;
   negative: boolean;
+  /** Every part of bills and invoices, by date; together they add up to both. */
+  dues: FreeDue[];
+  /** Accounts whose balance is counted. */
+  accountIds: string[];
 }
 /**
  * What is left to spend before the next income, with every part shown. No expected income enters,
@@ -190,18 +206,56 @@ export function freeToSpend(
     )
     .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))[0];
   const until = next ? addDays(next.effectiveDate, -1) : input.withoutIncome;
+  const expenses = input.occurrences.filter((o) => o.kind === "expense");
+  // An unpaid invoice counts today even after its due date.
+  const invoices = input.invoices.map((i) => ({
+    ...i,
+    due: i.due < today ? today : i.due,
+  }));
+  const pending = input.pending.filter(
+    (p) => ids.has(p.accountId) && new Money(p.amount).lt(0),
+  );
+  const dues: FreeDue[] = [
+    ...invoices
+      .filter((i) => i.due <= until && new Money(i.outstanding).gt(0))
+      .map((i) => ({
+        kind: "invoice" as const,
+        refId: i.cardId,
+        name: null,
+        date: i.due,
+        amount: new Money(i.outstanding).toFixed(2),
+      })),
+    ...expenses
+      .filter(
+        (o) =>
+          o.status === "expected" &&
+          o.effectiveDate >= today &&
+          o.effectiveDate <= until,
+      )
+      .map((o) => ({
+        kind: "bill" as const,
+        refId: o.recurrenceId,
+        name: o.name,
+        date: o.effectiveDate,
+        amount: new Money(o.amount).toFixed(2),
+      })),
+    ...pending
+      .filter((p) => p.date <= until)
+      .map((p) => ({
+        kind: "pending" as const,
+        refId: p.accountId,
+        name: p.name ?? null,
+        date: p.date < today ? today : p.date,
+        amount: new Money(p.amount).negated().toFixed(2),
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   const { consolidated } = projectCash({
     today,
     until,
     accounts,
-    occurrences: input.occurrences.filter((o) => o.kind === "expense"),
-    invoices: input.invoices.map((i) => ({
-      ...i,
-      due: i.due < today ? today : i.due,
-    })),
-    pending: input.pending.filter(
-      (p) => ids.has(p.accountId) && new Money(p.amount).lt(0),
-    ),
+    occurrences: expenses,
+    invoices,
+    pending,
     // A reserve kept in an account left out of this sum is already out of it.
     reservations: input.reservations.filter(
       (r) => r.accountId === null || ids.has(r.accountId),
@@ -227,6 +281,8 @@ export function freeToSpend(
       : null,
     days,
     negative: amount.lt(0),
+    dues,
+    accountIds: accounts.map((a) => a.id),
   };
 }
 

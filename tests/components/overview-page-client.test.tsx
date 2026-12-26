@@ -127,6 +127,7 @@ it("shows no values when the entities cannot be read, and retries in English", a
 });
 
 it("lists the open invoice of a card once, as a link to it", async () => {
+  vi.setSystemTime(new Date("2026-11-12T15:00:00Z"));
   serve({
     ...base,
     "cards.cards": [
@@ -170,19 +171,17 @@ it("lists the open invoice of a card once, as a link to it", async () => {
     entityStore: new EntityStore(),
     locale: "pt-BR",
   });
-  await waitFor(() =>
-    expect(
-      screen.getByRole("link", { name: /Cartão sintético/u }),
-    ).toBeVisible(),
+  const next = within(
+    (await screen.findByRole("heading", { name: "O que vem agora" })).closest(
+      "section",
+    )!,
   );
-  expect(screen.getAllByText("Cartão sintético")).toHaveLength(1);
-  fireEvent.click(
-    screen.getByRole("button", { name: /Resultado de novembro/u }),
+  expect(next.getByRole("link", { name: /Fatura do cartão/u })).toHaveAttribute(
+    "href",
+    "/app/cards/synthetic-card",
   );
-  expect(
-    await screen.findByText(/Despesas em conta soma só o que saiu das contas/u),
-  ).toBeInTheDocument();
-  expect(screen.getAllByText(/42,00/u).length).toBeGreaterThan(0);
+  expect(next.getAllByText(/Cartão sintético/u)).toHaveLength(1);
+  expect(next.getByText(/42,00/u)).toBeVisible();
 });
 
 it("changes account filters through the client router and computes each one locally", async () => {
@@ -303,28 +302,28 @@ const panel = (title: RegExp) =>
       .closest<HTMLElement>("section, article, [data-panel], .rounded-xl")!,
   );
 
-it("opens with one sum: accounts, investments and debts down to the net worth", async () => {
+it("opens with what is free and an account that closes on the same number", async () => {
   serve({
     ...base,
     "cards.cards": [card],
     "cards.charges": [charge("2026-11", "2026-11-05", "42.00")],
   });
   show();
-  const position = within(
-    await screen.findByRole("region", { name: "Patrimônio" }),
-  );
-  const terms = position.getAllByRole("term").map((term) => term.textContent);
-  expect(terms.at(0)).toBe("Dinheiro em conta");
-  expect(terms.at(-1)).toBe("Faturas e dívidas");
-  const figure = document.querySelector("[data-anchor-value]")!;
-  expect(figure.textContent!.replace(/\s/gu, " ")).toBe("R$ 958,00");
-  // The debt is said to be taken away, not only drawn in another color.
-  expect(position.getAllByRole("definition").at(-1)!.textContent).toMatch(
-    /menos .*42,00/u,
-  );
+  await screen.findByText(/^Livre para gastar até/u);
+  const text = (node: Element | null) =>
+    node!.textContent!.replace(/\s/gu, " ");
+  expect(text(document.querySelector("[data-anchor-value]"))).toBe("R$ 958,00");
+  const terms = screen.getAllByRole("term").map(text);
+  expect(terms[0]).toBe("Nas contas do dia a dia");
+  expect(terms[1]).toMatch(/Fatura do cartão, 25 de nov/u);
+  // The invoice is said to be taken away, not only drawn in another way.
+  expect(text(screen.getAllByRole("definition")[1]!)).toMatch(/menos .*42,00/u);
   expect(
-    position.getByRole("link", { name: /Dinheiro em conta/u }),
+    screen.getByRole("link", { name: "Nas contas do dia a dia" }),
   ).toHaveAttribute("href", "/app/accounts");
+  expect(
+    screen.getByRole("img", { name: /Saldo das contas do dia a dia no mês/u }),
+  ).toBeVisible();
 });
 
 const twoMonths = {
@@ -348,15 +347,15 @@ const twoMonths = {
 it("compares a running month in plain words, without a percentage", async () => {
   serve(twoMonths);
   show();
-  await screen.findByRole("heading", { name: "Resultado de novembro" });
-  const month = panel(/Resultado de novembro/u);
-  expect(month.getByText(/vs\. 1 – 10 de out/u)).toBeVisible();
-  expect(
-    month.getAllByRole("definition").map((item) => item.textContent),
-  ).toContainEqual(
-    expect.stringMatching(
-      /Aumento de .*300,00 na comparação com os mesmos dias de outubro/u,
-    ),
+  await screen.findByRole("heading", { name: "Novembro até hoje" });
+  const month = panel(/Novembro até hoje/u);
+  const comparison = month.getByRole("link", { name: /a mais que/u });
+  expect(comparison).toHaveTextContent(
+    /300,00 a mais que de 1 a 10 de outubro/u,
+  );
+  expect(comparison).toHaveAttribute(
+    "href",
+    "/app/transactions?from=2026-10-01&to=2026-10-10",
   );
   expect(month.queryByText(/%/u)).toBeNull();
   expect(
@@ -367,13 +366,21 @@ it("compares a running month in plain words, without a percentage", async () => 
 it("does not call a closed month unfinished", async () => {
   serve(twoMonths);
   show({ month: "2026-10" });
-  await screen.findByRole("heading", { name: "Resultado de outubro" });
-  expect(screen.queryByText(/mesmos dias/u)).toBeNull();
+  await screen.findByRole("heading", { name: "Outubro" });
+  expect(screen.queryByText(/até hoje/u)).toBeNull();
   expect(
-    panel(/Resultado de outubro/u).getAllByText(/%/u).length,
-  ).toBeGreaterThan(0);
-  // What is free to spend only exists for the month under way.
-  expect(screen.queryByRole("heading", { name: /Livre para/u })).toBeNull();
+    panel(/^Outubro$/u).getByRole("link", { name: /a mais que/u }),
+  ).toHaveTextContent(/200,00 a mais que em setembro/u);
+  // What is free to spend only exists for the month under way: a past one shows how it ended.
+  expect(screen.queryByText(/Livre para gastar/u)).toBeNull();
+  expect(
+    screen.getByText(/Nas contas do dia a dia, em 31 de out/u),
+  ).toBeVisible();
+  expect(
+    document
+      .querySelector("[data-anchor-value]")!
+      .textContent!.replace(/\s/gu, " "),
+  ).toBe("R$ 1.800,00");
 });
 
 it("tells two invoices of the same card apart and marks the one due today", async () => {
@@ -383,27 +390,30 @@ it("tells two invoices of the same card apart and marks the one due today", asyn
     "cards.cards": [card],
     "cards.charges": [
       charge("2026-11", "2026-11-05", "42.00"),
-      charge("2026-12", "2026-11-20", "31.00"),
+      charge("2026-10", "2026-10-05", "31.00"),
     ],
   });
   show();
-  const rows = await screen.findAllByRole("link", {
-    name: /Cartão sintético/u,
-  });
+  const next = within(
+    (await screen.findByRole("heading", { name: "O que vem agora" })).closest(
+      "section",
+    )!,
+  );
+  const rows = next.getAllByRole("link", { name: /Fatura do cartão/u });
   expect(rows).toHaveLength(2);
-  const [due, next] = rows.map(
+  const [late, due] = rows.map(
     (row) => row.closest("li")?.textContent ?? row.textContent,
   );
   expect(due).toMatch(/Vence hoje.*42,00/u);
-  expect(next).toMatch(/Vence em 25 de dez.*31,00/u);
-  expect(next).not.toMatch(/Vence hoje/u);
+  expect(late).toMatch(/Vencida.*31,00/u);
+  expect(late).not.toMatch(/Vence hoje/u);
 });
 
 it("gives an empty account one first step instead of a page of zeros", async () => {
   serve({});
   show();
   expect(
-    await screen.findByRole("button", { name: "Nova conta" }),
+    await screen.findByRole("button", { name: "Adicionar primeira conta" }),
   ).toBeVisible();
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
   expect(screen.queryByText(/R\$/u)).toBeNull();
@@ -412,11 +422,16 @@ it("gives an empty account one first step instead of a page of zeros", async () 
 it("keeps the size of every bar out of the page while values are hidden", async () => {
   serve(twoMonths);
   show({}, { hidden: true });
-  await screen.findByRole("region", { name: "Patrimônio" });
+  await screen.findByRole("heading", { name: "Patrimônio" });
   expect(document.querySelectorAll("[data-share-bar]").length).toBeGreaterThan(
     0,
   );
   expect(document.querySelectorAll("[data-part]")).toHaveLength(0);
+  // Neither the trail nor the columns may give the size of a value away.
+  for (const chart of screen.getAllByRole("img", {
+    name: "Gráfico oculto no modo privado",
+  }))
+    expect(chart.querySelector(".stroke-trail")).toBeNull();
   expect(document.body.textContent).not.toMatch(/\d+,\d{2}/u);
 });
 
@@ -427,11 +442,16 @@ it("shows card purchases beside what left the accounts, on a line of their own",
     "cards.charges": [charge("2026-11", "2026-11-05", "42.00")],
   });
   show();
-  await screen.findByRole("heading", { name: "Resultado de novembro" });
-  const month = panel(/Resultado de novembro/u);
-  expect(month.getByText("Despesas em conta")).toBeVisible();
+  await screen.findByRole("heading", { name: "Novembro até hoje" });
+  const month = panel(/Novembro até hoje/u);
+  expect(month.getByText("Gastou").closest("div")).toHaveTextContent(/42,00/u);
   expect(
-    month.getByRole("link", { name: "Compras no cartão" }),
+    month.getByRole("link", { name: /42,00 no cartão, sai na fatura/u }),
   ).toHaveAttribute("href", "/app/cards?month=2026-11");
-  expect(month.getByText(/42,00/u)).toBeVisible();
+  // Nothing left the accounts: the result of the accounts alone stays apart and at zero.
+  expect(
+    month.getByRole("link", {
+      name: "Ver o que entrou em: Resultado de receitas e despesas",
+    }),
+  ).toHaveTextContent(/0,00/u);
 });

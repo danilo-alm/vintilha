@@ -161,11 +161,7 @@ export function BudgetsPageClient({
                 {...overall.result}
                 shares={overall.shares}
               />
-              <BudgetParts
-                className="mt-2"
-                state={overall.result.state}
-                result={overall.result}
-              />
+              <BudgetParts className="mt-2" result={overall.result} />
               {attentionLink}
               {details(overall, "mt-1")}
             </AnchorFigure>
@@ -259,11 +255,7 @@ export function BudgetsPageClient({
                         {...result}
                         shares={shares}
                       />
-                      <BudgetParts
-                        className="mt-1.5"
-                        state={result.state}
-                        result={result}
-                      />
+                      <BudgetParts className="mt-1.5" result={result} />
                       {details({ budget, result }, "mt-auto pt-1")}
                     </Card>
                   </li>

@@ -12,7 +12,7 @@ import { Panel } from "@/components/ui/panel";
 import { usePlanningSummary } from "@/lib/entity-selectors";
 import { useDayMonth } from "@/lib/use-day-month";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { BudgetBar, BudgetLeftShort } from "./budget-bar";
+import { BudgetBar, BudgetLeftText } from "./budget-bar";
 import { FreeFigure } from "./free-figure";
 import { PlanningHomeSkeleton } from "./planning-home-skeleton";
 
@@ -135,7 +135,7 @@ export function PlanningHomeClient() {
                     <span className="min-w-0 truncate font-medium">
                       {item.name}
                     </span>
-                    <BudgetLeftShort result={item} />
+                    <BudgetLeftText result={item} />
                   </p>
                   <BudgetBar {...item} className="mt-1" size="sm" />
                 </li>

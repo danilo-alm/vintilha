@@ -371,7 +371,7 @@ export function overviewPage<
 /**
  * What the home reads from each area for a month and account filter: the month and the same days
  * of the previous one, six months of history, the next two weeks of agenda, the month's budgets and
- * six months of net worth.
+ * seven months of net worth: six steps, as many as the months of history.
  */
 export function overviewRequests(
   today: string,
@@ -390,7 +390,7 @@ export function overviewRequests(
       ...(accountIds.length ? { accountIds } : {}),
     },
     agenda: { from: today, to: addDays(today, 14) },
-    netWorthMonths: 6,
+    netWorthMonths: 7,
   };
 }
 

@@ -1,22 +1,15 @@
 "use client";
 import { useTranslations } from "next-intl";
-import {
-  ShareBar,
-  ShareMark,
-  type ShareFill,
-} from "@/components/financial/share-bar";
+import { ShareBar, ShareMark } from "@/components/financial/share-bar";
 import { Masked } from "@/components/ui/meter";
 import { cn } from "@/lib/utils";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { BudgetMonth, BudgetState } from "../domain/budget";
 
-const fills: Record<BudgetState, ShareFill> = {
-  ok: "2",
-  alert: "warning",
-  over: "danger",
-};
-
-/** One limit in one bar: solid is spent, hatched is expected, and the empty end is what is left. */
+/**
+ * One limit in one bar: solid is spent, outlined is expected, and the empty end is what is left.
+ * Past the limit, a mark shows where it was and red is how far beyond.
+ */
 export function BudgetBar({
   name,
   state,
@@ -25,13 +18,16 @@ export function BudgetBar({
   cap,
   exceeded,
   size,
+  marker,
   className,
 }: {
   name: string;
   state: BudgetState;
   percent: number;
-  shares: { realized: number; committed: number };
-  size?: "sm" | "md" | "lg";
+  shares: { realized: number; committed: number; limit: number };
+  size?: "sm" | "md" | "lg" | "xl";
+  /** Today within the month, in percent. */
+  marker?: number;
   className?: string;
 } & Pick<BudgetMonth, "cap" | "exceeded">) {
   const t = useTranslations("Planning");
@@ -39,15 +35,23 @@ export function BudgetBar({
     <div className={className}>
       <ShareBar
         size={size}
-        parts={[
-          { key: "realized", share: shares.realized, fill: fills[state] },
-          {
-            key: "committed",
-            share: shares.committed,
-            fill: fills[state],
-            planned: true,
-          },
-        ]}
+        marker={state === "over" ? shares.limit : marker}
+        parts={
+          state === "over"
+            ? [
+                { key: "within", share: shares.limit, fill: "trail" },
+                { key: "beyond", share: 100 - shares.limit, fill: "danger" },
+              ]
+            : [
+                { key: "realized", share: shares.realized, fill: "trail" },
+                {
+                  key: "committed",
+                  share: shares.committed,
+                  fill: "trail",
+                  planned: true,
+                },
+              ]
+        }
       />
       <span className="sr-only">
         {t("usage", { name })}: <Masked>{percent}%</Masked>
@@ -97,17 +101,29 @@ export function BudgetLeftOf({
   );
 }
 
-/** `BudgetLeft` for a list line, where only being past the limit needs a word. */
-export function BudgetLeftShort({
+/** What is left in words, for a list line: "restam R$ 119,30" or "R$ 19,17 além". */
+export function BudgetLeftText({
   result,
+  className,
 }: {
   result: Pick<Left, "available" | "exceeded">;
+  className?: string;
 }) {
   const t = useTranslations("Planning");
+  const over = result.exceeded !== null;
   return (
-    <span className="shrink-0 whitespace-nowrap">
-      <BudgetLeft result={result} className="font-medium" />
-      {result.exceeded !== null && ` ${t("overShort")}`}
+    <span
+      className={cn(
+        "shrink-0 text-sm leading-5 whitespace-nowrap",
+        over ? "font-semibold text-danger" : "text-muted-foreground",
+        className,
+      )}
+    >
+      {t.rich(over ? "budgetBeyond" : "budgetRemaining", {
+        amount: () => (
+          <MoneyValue value={result.exceeded ?? result.available} />
+        ),
+      })}
     </span>
   );
 }
@@ -116,11 +132,9 @@ const isZero = (value: string) => /^-?0+(\.0+)?$/.test(value);
 
 /** The written side of the bar. What is expected only appears when there is something expected. */
 export function BudgetParts({
-  state,
   result,
   className,
 }: {
-  state: BudgetState;
   result: { realized: string; committed: string };
   className?: string;
 }) {
@@ -138,13 +152,9 @@ export function BudgetParts({
     >
       {parts.map(([key, planned]) => (
         <li key={key} className="flex items-center gap-1.5">
-          <ShareMark fill={fills[state]} planned={planned} />
+          <ShareMark fill="trail" planned={planned} />
           <span>
-            <MoneyValue
-              value={result[key]}
-              className="font-medium text-foreground"
-            />{" "}
-            {t(`part_${key}`)}
+            <MoneyValue value={result[key]} /> {t(`part_${key}`)}
           </span>
         </li>
       ))}
