@@ -103,7 +103,19 @@ it("computes the card and its charge details from the same synced entities", asy
     ).toBeInTheDocument(),
   );
   expect(screen.getAllByText(/42,50/u).length).toBeGreaterThan(0);
-  expect(fetch).toHaveBeenCalledTimes(reads);
+  // The history at the shop also needs the movements; what the tab already holds is not read again.
+  const read = fetch.mock.calls.map(([input]) =>
+    new URL(String(input), "https://synthetic.test").searchParams
+      .get("collections")!
+      .split(","),
+  );
+  const held = new Set(read.slice(0, reads).flat());
+  expect(
+    read
+      .slice(reads)
+      .flat()
+      .filter((name) => held.has(name)),
+  ).toEqual([]);
   expect(
     fetch.mock.calls.every(([input]) =>
       String(input).startsWith("/api/sync/snapshot"),
@@ -435,4 +447,90 @@ it("says a group was automatic and undoes it from the purchase", async () => {
     `/api/cards/${cardId}/installments/${groupId}`,
     { method: "DELETE" },
   ]);
+});
+
+const repeated = {
+  ...settled,
+  "cards.charges": [
+    ...settled["cards.charges"].map((charge) => ({
+      ...charge,
+      description: "Doceria Sintética",
+      merchant: "",
+      externalId: `line-${charge.date}`,
+    })),
+    {
+      ...purchase,
+      id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0f",
+      description: "Farmácia sintética",
+      merchant: "",
+    },
+  ],
+};
+
+it("searches the statement on the screen and all of them at once", async () => {
+  await show(<CardDetailClient id={cardId} />, repeated);
+  const field = screen.getByRole("searchbox", {
+    name: "Buscar nas faturas deste cartão",
+  });
+  fireEvent.change(field, { target: { value: "doceria sintetica" } });
+  const results = within(
+    screen.getByRole("region", { name: "Busca por “doceria sintetica”" }),
+  );
+  expect(
+    results.getByRole("radio", { name: "Nesta fatura (1)" }),
+  ).toBeChecked();
+  expect(results.getAllByRole("link")).toHaveLength(1);
+  fireEvent.click(results.getByRole("radio", { name: "Todas (2)" }));
+  expect(results.getAllByRole("link")).toHaveLength(2);
+  expect(results.getByText(/85,00/u)).toBeVisible();
+  expect(screen.queryByText("Farmácia sintética")).toBeNull();
+  expect(new URLSearchParams(window.location.search).get("in")).toBe("all");
+  fireEvent.change(field, { target: { value: "nada disso" } });
+  expect(
+    screen.getByText("Nada com esse nome ou valor neste cartão"),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /limpar/iu }));
+  expect(
+    screen.getByRole("link", { name: "Farmácia sintética" }),
+  ).toBeVisible();
+  expect(window.location.search).toBe("");
+});
+
+it("shows what was found elsewhere when this statement has nothing", async () => {
+  navigation.searchParams = new URLSearchParams({
+    invoice: "2026-10",
+    q: "farmácia",
+  });
+  await show(<CardDetailClient id={cardId} />, repeated);
+  expect(screen.getByRole("radio", { name: "Todas (1)" })).toBeChecked();
+  expect(
+    screen.getByRole("link", { name: "Farmácia sintética" }),
+  ).toBeVisible();
+  navigation.searchParams = new URLSearchParams();
+});
+
+it("shows the other purchases at the same place, month by month", async () => {
+  const view = <ChargeDetailClient id={cardId} chargeId={chargeId} />;
+  await show(view, repeated);
+  const history = within(
+    screen.getByRole("region", { name: "Com Doceria Sintética" }),
+  );
+  expect(
+    history.getByRole("link", { name: /Doceria Sintética/u }),
+  ).toHaveAttribute(
+    "href",
+    `/app/cards/${cardId}/charges/0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e`,
+  );
+  expect(history.getByRole("link", { name: "Ver os 2" })).toBeVisible();
+  expect(
+    history.getByRole("img", { name: "Doceria Sintética, mês a mês" }),
+  ).toBeVisible();
+  expect(history.getByText(/85,00/u)).toBeVisible();
+  cleanup();
+  await show(view, repeated, true);
+  expect(document.body).not.toHaveTextContent("42,50");
+  cleanup();
+  // The only time at a place has no history to show.
+  await show(view, collections);
+  expect(screen.queryByRole("region", { name: /^Com /u })).toBeNull();
 });

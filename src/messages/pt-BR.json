@@ -1120,7 +1120,17 @@
     "statusDue": "{status}, {late, select, true {venceu} other {vence}} em {date}",
     "brandUnknown": "Não informada",
     "purchasesTab": "Compras",
-    "installmentsTab": "Parcelas"
+    "installmentsTab": "Parcelas",
+    "inInstallments": "em {of} vezes",
+    "searchLabel": "Buscar nas faturas deste cartão",
+    "searchPlaceholder": "Buscar compra ou valor",
+    "searchTitle": "Busca por “{text}”",
+    "searchFound": "{count, plural, =0 {Nada encontrado} one {# resultado} other {# resultados}}",
+    "searchScope": "Onde buscar",
+    "searchIn_statement": "Nesta fatura ({count})",
+    "searchIn_all": "Todas ({count})",
+    "searchNothing": "Nada com esse nome ou valor neste cartão",
+    "searchNothingHere": "Nada com esse nome ou valor nesta fatura"
   },
   "Planning": {
     "freeLabel": "Livre para gastar",

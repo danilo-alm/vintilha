@@ -95,7 +95,8 @@ function payeeRecords({ entries, charges, rates }: PayeeSources) {
       value: amount,
       pending: false,
       isolated: charge.installmentNumber !== null,
-      payee: charge.merchant,
+      // A bank sends the name of the shop as the text of the purchase, and nothing else.
+      payee: charge.merchant || (charge.externalId ? charge.description : ""),
       typed: !charge.externalId,
     });
   }
@@ -123,10 +124,28 @@ function payeeGroups(sources: PayeeSources) {
     groups.get(normalized(record.payee || record.description))?.push(record);
   return groups;
 }
+/**
+ * The records under a name. A purchase typed without a merchant is nobody's in the list of payees,
+ * but its own page still finds the other ones with the same description.
+ */
+function recordsNamed(sources: PayeeSources, name: string) {
+  const key = normalized(name);
+  if (!key) return null;
+  const group = payeeGroups(sources).get(key);
+  if (group) return group;
+  const described = payeeRecords(sources)
+    .filter(
+      ({ source, payee, description }) =>
+        source === "charge" && !payee.trim() && normalized(description) === key,
+    )
+    .sort(newestFirst);
+  return described.length ? described : null;
+}
 /** The latest spelling the person used, or else the latest one. */
 function displayName(records: readonly PayeeRecord[]) {
   const named = records.filter((record) => record.payee.trim());
-  return (named.find((record) => record.typed) ?? named[0]!).payee.trim();
+  const chosen = named.find((record) => record.typed) ?? named[0];
+  return (chosen?.payee ?? records[0]!.description).trim();
 }
 
 export interface PayeeSuggestion {
@@ -323,7 +342,7 @@ function payeeColumns(byMonth: ReadonlyMap<string, readonly PayeeRecord[]>) {
 
 /** One payee: totals, its latest months and every record by month. Null when no record names it. */
 export function payeeDetailPage(sources: PayeeSources, name: string) {
-  const records = payeeGroups(sources).get(normalized(name));
+  const records = recordsNamed(sources, name);
   if (!records) return null;
   const added = counted(records);
   const byMonth = new Map<string, PayeeRecord[]>();

@@ -1,6 +1,11 @@
 import { Money } from "@/modules/transactions/domain/ledger";
-import type { Charge, Invoice, ScheduledItem } from "../domain/card";
-import { chargesInCategory } from "./cards";
+import {
+  schedule,
+  type Charge,
+  type Invoice,
+  type ScheduledItem,
+} from "../domain/card";
+import { chargesInCategory, typedMatcher } from "./cards";
 
 /** How many statements the chart of a card shows at once, and where the one being read stands. */
 export const shownInvoices = 12;
@@ -45,6 +50,8 @@ export interface InvoiceLine {
   /** Known alone: the other installments were never informed. */
   isolated: boolean;
   linked: boolean;
+  /** The purchase in full, not what one statement has of it. */
+  whole?: boolean;
 }
 
 const negated = (amount: string) => new Money(amount).negated().toFixed(2);
@@ -52,6 +59,27 @@ const sum = (items: readonly Pick<ScheduledItem, "amount">[]) =>
   items
     .reduce((total, item) => total.plus(item.amount), new Money(0))
     .toFixed(2);
+
+const itemLine = (
+  item: ScheduledItem,
+  charge: PageCharge | undefined,
+): InvoiceLine => ({
+  key: `${item.chargeId}-${item.kind}-${item.number}`,
+  chargeId: item.chargeId,
+  kind: item.kind,
+  obligation: obligationKinds.has(item.kind),
+  date: item.date ?? null,
+  description: item.description,
+  merchant: charge?.merchant ?? "",
+  categoryId: charge?.categoryId ?? null,
+  value: negated(item.amount),
+  number: item.number,
+  of: item.of,
+  isolated: !item.planned && item.of > 1,
+  linked: !!charge?.planGroupId,
+});
+const newestFirst = (a: InvoiceLine, b: InvoiceLine) =>
+  (b.date ?? "").localeCompare(a.date ?? "");
 
 /** Which statements are drawn: around today, or around the one that was asked for beyond it. */
 function shownWindow<T extends PageInvoice>(
@@ -94,24 +122,8 @@ export function invoicePage<I extends PageInvoice>(
     ordered.at(-1) ??
     null;
   const chargeById = new Map(charges.map((charge) => [charge.id, charge]));
-  const line = (item: ScheduledItem): InvoiceLine => {
-    const charge = chargeById.get(item.chargeId);
-    return {
-      key: `${item.chargeId}-${item.kind}-${item.number}`,
-      chargeId: item.chargeId,
-      kind: item.kind,
-      obligation: obligationKinds.has(item.kind),
-      date: item.date ?? null,
-      description: item.description,
-      merchant: charge?.merchant ?? "",
-      categoryId: charge?.categoryId ?? null,
-      value: negated(item.amount),
-      number: item.number,
-      of: item.of,
-      isolated: !item.planned && item.of > 1,
-      linked: !!charge?.planGroupId,
-    };
-  };
+  const line = (item: ScheduledItem) =>
+    itemLine(item, chargeById.get(item.chargeId));
   const items = invoice?.items ?? [];
   const divided = items.filter(
     (item) => item.of > 1 && !obligationKinds.has(item.kind),
@@ -125,9 +137,7 @@ export function invoicePage<I extends PageInvoice>(
     return lines.filter(({ chargeId }) => ids.has(chargeId));
   };
   // The newest first; what has no day of its own, such as a financed balance, at the end.
-  const purchases = inCategory(single.map(line)).sort((a, b) =>
-    (b.date ?? "").localeCompare(a.date ?? ""),
-  );
+  const purchases = inCategory(single.map(line)).sort(newestFirst);
   const shownIds = new Set(purchases.map(({ key }) => key));
   return {
     invoice,
@@ -154,13 +164,14 @@ export function invoicePage<I extends PageInvoice>(
   };
 }
 
-/** Everything the card has in a category, in any statement. */
-export function categoryLines(
-  charges: readonly (PageCharge &
-    Pick<Charge, "installments" | "installmentNumber">)[],
-  categoryId: string,
-): InvoiceLine[] {
-  return chargesInCategory(charges, categoryId).map((charge) => ({
+type WholeCharge = PageCharge &
+  Pick<
+    Charge,
+    "installments" | "installmentNumber" | "firstCycle" | "settlement"
+  >;
+
+function chargeLine(charge: WholeCharge): InvoiceLine {
+  return {
     key: charge.id,
     chargeId: charge.id,
     kind: charge.kind,
@@ -174,7 +185,64 @@ export function categoryLines(
     of: charge.installments,
     isolated: charge.installmentNumber !== null,
     linked: !!charge.planGroupId,
-  }));
+    whole: charge.installmentNumber === null,
+  };
+}
+
+/** Everything the card has in a category, in any statement. */
+export const categoryLines = (
+  charges: readonly WholeCharge[],
+  categoryId: string,
+) => chargesInCategory(charges, categoryId).map(chargeLine);
+
+const found = (lines: InvoiceLine[]) => ({
+  lines: lines.sort(newestFirst),
+  /** What the lines add up to, positive when money left, as in the total of a statement. */
+  total: lines
+    .reduce((total, line) => total.minus(line.value), new Money(0))
+    .toFixed(2),
+});
+
+/**
+ * What is typed, looked for in one statement and in the whole card, by name, merchant, category or
+ * amount. A purchase in installments counts once in the card, in full; in the statement, only by
+ * its installment there. Debts of the card itself are not purchases and stay out of both.
+ */
+export function searchCard(
+  {
+    charges,
+    invoice,
+    categories,
+  }: {
+    charges: readonly WholeCharge[];
+    invoice: Pick<Invoice, "items"> | null;
+    categories: readonly { id: string; name: string }[];
+  },
+  typed: string,
+) {
+  const matches = typedMatcher(typed);
+  const names = new Map(categories.map(({ id, name }) => [id, name]));
+  const matched = new Map(
+    charges
+      .filter(
+        (charge) =>
+          !charge.settlement &&
+          matches(
+            `${charge.description} ${charge.merchant} ${names.get(charge.categoryId ?? "") ?? ""}`,
+            [charge.amount, ...schedule(charge).map(({ amount }) => amount)],
+          ),
+      )
+      .map((charge) => [charge.id, charge]),
+  );
+  return {
+    statement: found(
+      (invoice?.items ?? []).flatMap((item) => {
+        const charge = matched.get(item.chargeId);
+        return charge ? [itemLine(item, charge)] : [];
+      }),
+    ),
+    all: found([...matched.values()].map(chargeLine)),
+  };
 }
 
 /** Where a purchase stands: which installment is the one of now, and what is left after it. */
