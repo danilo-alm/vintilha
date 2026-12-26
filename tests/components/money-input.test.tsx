@@ -40,65 +40,98 @@ const paste = (input: HTMLElement, text: string) =>
   fireEvent.paste(input, { clipboardData: { getData: () => text } });
 
 describe("MoneyInput", () => {
-  it("fills cents from the right as digits arrive", async () => {
+  it("takes a whole number as whole units and completes the cents on leaving", async () => {
     const onValue = vi.fn();
     const { user, input } = setup({ onValue });
-    await user.type(input, "1234");
+    await user.type(input, "8000");
+    expect(input).toHaveValue("8.000");
+    expect(onValue).toHaveBeenLastCalledWith("8000.00");
+    await user.tab();
+    expect(input).toHaveValue("8.000,00");
+  });
+  it("opens the cents at the separator and stops at two places", async () => {
+    const onValue = vi.fn();
+    const { user, input } = setup({ onValue });
+    await user.type(input, "12,345");
     expect(input).toHaveValue("12,34");
     expect(onValue).toHaveBeenLastCalledWith("12.34");
   });
   it("groups thousands while typing and keeps the caret on the same digit", async () => {
     const { user, input } = setup();
-    await user.type(input, "123456789");
+    await user.type(input, "1234567,89");
     expect(input).toHaveValue("1.234.567,89");
     input.setSelectionRange(1, 1);
     await user.keyboard("{Delete}");
     expect(input).toHaveValue("134.567,89");
     expect(input.selectionStart).toBe(1);
   });
-  it("uses the decimal separator of the language", async () => {
+  it("uses the decimal separator of the language, from either key", async () => {
     const { user, input } = setup({}, "en");
-    await user.type(input, "123456");
+    await user.type(input, "1234,56");
     expect(input).toHaveValue("1,234.56");
   });
   it("keeps the value exact for amounts beyond a float's precision", async () => {
     const onValue = vi.fn();
     const { user, input } = setup({ onValue });
-    await user.type(input, "123456789012345");
+    await user.type(input, "1234567890123,45");
     expect(onValue).toHaveBeenLastCalledWith("1234567890123.45");
   });
   it("removes the last digit on Backspace", async () => {
     const { user, input } = setup({ initial: "12.34" });
     await user.click(input);
     await user.keyboard("{End}{Backspace}");
-    expect(input).toHaveValue("1,23");
-  });
-  it("ignores typed separators: the position is fixed", async () => {
-    const onValue = vi.fn();
-    const { user, input } = setup({ onValue });
-    await user.type(input, "1,5");
-    expect(input).toHaveValue("0,15");
+    expect(input).toHaveValue("12,3");
+    await user.keyboard("{Backspace}{Backspace}");
+    expect(input).toHaveValue("12");
   });
   it("ignores letters", async () => {
     const { user, input } = setup();
     await user.type(input, "1a2b");
-    expect(input).toHaveValue("0,12");
+    expect(input).toHaveValue("12");
   });
-  it("shows a locale placeholder and asks for a numeric keyboard", () => {
+  it("reads a value filled at once, with either separator", () => {
+    const onValue = vi.fn();
+    const { input } = setup({ onValue });
+    fireEvent.change(input, { target: { value: "1234.56" } });
+    expect(onValue).toHaveBeenLastCalledWith("1234.56");
+  });
+  it("reads a suggestion of the keyboard whole, but not a composition", () => {
+    const { input } = setup({}, "en");
+    const insert = (value: string, inputType: string) =>
+      fireEvent(
+        input,
+        (() => {
+          Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!.call(input, value);
+          return new InputEvent("input", {
+            bubbles: true,
+            data: value,
+            inputType,
+          });
+        })(),
+      );
+    insert("40,00", "insertText");
+    expect(input).toHaveValue("40.00");
+    insert("12", "insertCompositionText");
+    expect(input).toHaveValue("12");
+  });
+  it("shows a locale placeholder and asks for a keyboard with the separator", () => {
     const { input } = setup();
     expect(input).toHaveAttribute("placeholder", "0,00");
-    expect(input).toHaveAttribute("inputmode", "numeric");
+    expect(input).toHaveAttribute("inputmode", "decimal");
   });
   describe("sign", () => {
     it("refuses a minus unless allowed", async () => {
       const { user, input } = setup();
       await user.type(input, "-12");
-      expect(input).toHaveValue("0,12");
+      expect(input).toHaveValue("12");
     });
     it("toggles the sign when allowed", async () => {
       const onValue = vi.fn();
       const { user, input } = setup({ allowNegative: true, onValue });
-      await user.type(input, "1234");
+      await user.type(input, "12,34");
       await user.keyboard("-");
       expect(onValue).toHaveBeenLastCalledWith("-12.34");
       await user.keyboard("-");
@@ -174,6 +207,7 @@ describe("MoneyInput", () => {
       </form>,
     );
     const user = userEvent.setup();
+    await user.clear(field());
     await user.type(field(), "5");
     expect(field()).not.toHaveValue("10,00");
     fireEvent.reset(screen.getByTestId("form"));

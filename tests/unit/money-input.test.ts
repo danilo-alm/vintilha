@@ -1,61 +1,103 @@
 import { describe, expect, it } from "vitest";
 import {
-  deleteMoneyDigit,
+  editMoneyText,
   formatMoneyInput,
-  moneyCaretFromRight,
-  moneyFromDigits,
+  moneyFromText,
   normalizeMoneyValue,
   parseMoneyPaste,
 } from "@/lib/money-input";
 
-describe("cents-first monetary input", () => {
-  it("enters 300 and 399 without typing a decimal separator", () => {
-    for (const [digits, decimal] of [
-      ["3", "0.03"],
-      ["30", "0.30"],
-      ["300", "3.00"],
-      ["399", "3.99"],
+/** Types one key at a time at the end of the text. */
+const typed = (keys: string, locale = "pt-BR", allowNegative = false) =>
+  [...keys].reduce(
+    (text, data) =>
+      editMoneyText(
+        text,
+        { raw: text + data, caret: text.length + 1, data },
+        locale,
+        allowNegative,
+      ).text,
+    "",
+  );
+
+describe("monetary input", () => {
+  it("reads a whole number as whole units and opens the cents at the separator", () => {
+    for (const [keys, text, value] of [
+      ["3", "3", "3.00"],
+      ["120", "120", "120.00"],
+      ["8000", "8.000", "8000.00"],
+      ["3,", "3,", "3.00"],
+      ["3,5", "3,5", "3.50"],
+      ["1234,567", "1.234,56", "1234.56"],
+      [",5", "0,5", "0.50"],
+      ["007", "7", "7.00"],
+      ["0", "0", "0.00"],
+      ["1,2,3", "1,23", "1.23"],
     ] as const) {
-      expect(moneyFromDigits(digits)).toBe(decimal);
+      expect(typed(keys)).toBe(text);
+      expect(moneyFromText(typed(keys), "pt-BR")).toBe(value);
     }
-    expect(moneyFromDigits("0,033")).toBe("0.33");
-    expect(moneyFromDigits("0,303")).toBe("3.03");
-    expect(formatMoneyInput("3.99", "pt-BR")).toBe("3,99");
-    expect(formatMoneyInput("3.99", "en")).toBe("3.99");
   });
 
-  it("groups thousands while typing without changing the stored value", () => {
-    expect(formatMoneyInput("999.99", "pt-BR")).toBe("999,99");
-    expect(formatMoneyInput("1234567.89", "pt-BR")).toBe("1.234.567,89");
-    expect(formatMoneyInput("-1234.56", "en")).toBe("-1,234.56");
-    expect(moneyFromDigits("1.234,567")).toBe("12345.67");
-    // Backspace right after a separator removes the digit before it.
-    expect(deleteMoneyDigit("1.234,56", 2, 2, true)).toEqual({
-      raw: ".234,56",
-      position: 0,
-    });
+  it("takes either separator key in both languages", () => {
+    expect(typed("1234.5")).toBe("1.234,5");
+    expect(typed("1234,5", "en")).toBe("1,234.5");
+    expect(moneyFromText("1,234.5", "en")).toBe("1234.50");
   });
 
-  it("preserves empty, initial values, zero and financial precision", () => {
-    expect(moneyFromDigits("")).toBe("");
-    expect(moneyFromDigits("0")).toBe("0.00");
-    expect(normalizeMoneyValue("300")).toBe("300.00");
-    expect(normalizeMoneyValue("3,99")).toBe("3.99");
-    expect(moneyFromDigits("900719925474099399")).toBe("9007199254740993.99");
+  it("keeps values beyond the precision of a float", () => {
+    expect(moneyFromText(typed("9007199254740993,99"), "pt-BR")).toBe(
+      "9007199254740993.99",
+    );
     expect(formatMoneyInput("9007199254740993.99", "pt-BR")).toBe(
       "9.007.199.254.740.993,99",
     );
   });
 
-  it("supports signed balances only when requested", () => {
-    expect(moneyFromDigits("-399", true)).toBe("-3.99");
-    expect(moneyFromDigits("-", true)).toBe("-");
-    expect(moneyFromDigits("-399")).toBe("3.99");
+  it("supports the sign only when requested", () => {
+    expect(typed("-3,99", "pt-BR", true)).toBe("-3,99");
+    expect(typed("3-", "pt-BR", true)).toBe("-3");
+    expect(typed("3--", "pt-BR", true)).toBe("3");
+    expect(moneyFromText(typed("-", "pt-BR", true), "pt-BR")).toBe("-");
+    expect(typed("-3")).toBe("3");
     expect(formatMoneyInput("-300", "pt-BR")).toBe("-300,00");
   });
 
-  it("preserves pasted decimal meaning in both locales and handles raw digits", () => {
-    expect(parseMoneyPaste("399", "pt-BR")).toBe("3.99");
+  it("deletes the digit beside a thousands separator", () => {
+    expect(
+      editMoneyText(
+        "1.234",
+        { raw: "1234", caret: 1, inputType: "deleteContentBackward" },
+        "pt-BR",
+      ),
+    ).toEqual({ text: "234", caret: 0 });
+    expect(
+      editMoneyText(
+        "1.234",
+        { raw: "1234", caret: 1, inputType: "deleteContentForward" },
+        "pt-BR",
+      ),
+    ).toEqual({ text: "134", caret: 1 });
+  });
+
+  it("keeps the caret after the same digit when groups move", () => {
+    expect(
+      editMoneyText("1.234", { raw: "19.234", caret: 2, data: "9" }, "pt-BR"),
+    ).toEqual({ text: "19.234", caret: 2 });
+    expect(
+      editMoneyText("234", { raw: "2934", caret: 2, data: "9" }, "pt-BR"),
+    ).toEqual({ text: "2.934", caret: 3 });
+  });
+
+  it("completes stored values", () => {
+    expect(normalizeMoneyValue("300")).toBe("300.00");
+    expect(normalizeMoneyValue("3,99")).toBe("3.99");
+    expect(formatMoneyInput("1234567.89", "pt-BR")).toBe("1.234.567,89");
+    expect(formatMoneyInput("-1234.56", "en")).toBe("-1,234.56");
+  });
+
+  it("preserves pasted meaning in both locales", () => {
+    expect(parseMoneyPaste("399", "pt-BR")).toBe("399.00");
     expect(parseMoneyPaste("R$ 1.234,56", "pt-BR")).toBe("1234.56");
     expect(parseMoneyPaste("$1,234.56", "en")).toBe("1234.56");
     expect(parseMoneyPaste("1,234", "en")).toBe("1234.00");
@@ -66,30 +108,5 @@ describe("cents-first monetary input", () => {
     expect(parseMoneyPaste("\u2212R$ 3,99", "pt-BR", true)).toBe("-3.99");
     expect(parseMoneyPaste("-3,99", "pt-BR")).toBeNull();
     expect(parseMoneyPaste("3,999", "pt-BR")).toBeNull();
-  });
-
-  it("deletes digits across the fixed separator and respects selections", () => {
-    expect(deleteMoneyDigit("3,99", 2, 2, true)).toEqual({
-      raw: ",99",
-      position: 0,
-    });
-    expect(deleteMoneyDigit("3,99", 1, 1, false)).toEqual({
-      raw: "3,9",
-      position: 2,
-    });
-    expect(deleteMoneyDigit("3,99", 0, 4, true)).toEqual({
-      raw: "",
-      position: 0,
-    });
-    expect(deleteMoneyDigit("0,00", 4, 4, true)).toEqual({
-      raw: "",
-      position: 0,
-    });
-    expect(deleteMoneyDigit("0,00", 0, 0, true)).toEqual({
-      raw: "0,00",
-      position: 0,
-    });
-    expect(moneyCaretFromRight("123,45", 2)).toBe(4);
-    expect(moneyCaretFromRight("0,03", 0)).toBe(4);
   });
 });
