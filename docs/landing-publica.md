@@ -4,19 +4,22 @@ As três telas públicas: `/` apresenta o produto, `/register` cria a conta e `/
 
 ## A ideia
 
-A página mostra o aplicativo (D-68). Cada seção é uma tela real com um título e, no máximo, duas frases curtas. Não há seção só de frases nem de contas com números soltos.
+A página é a trilha do aplicativo (D-80, D-82): a mesma linha atravessa a abertura e desce até o botão do fim. Cheia é o que aconteceu, o ponto violeta é hoje, pontilhada é o que está previsto, e o anel é o destino. Tudo o que está ao lado dela é tela real (D-68), com um título e, no máximo, duas frases curtas.
 
-| Seção | O que mostra |
-| --- | --- |
-| Abertura | Título, chamada e o Início inteiro no computador. Abaixo de 1024 px, três telas de celular lado a lado, que deslizam |
-| Perguntas (`#telas`) | Cinco perguntas; cada uma abre a tela que responde, ao lado da lista ou, abaixo de 1024 px, embaixo da pergunta |
-| Revisão | A tela que separa duplicados, transferências e itens sem categoria |
-| Vencimentos | O calendário do mês, sem legenda nem nota, os próximos 14 dias e, no computador, as faturas |
-| Celular | Três telas de celular. Só a partir de 1024 px: abaixo disso elas já estão na abertura |
-| Dúvidas (`#duvidas`) | Seis blocos que abrem, com uma linha sobre segurança ao lado; incluem a importação e “É pago?” |
-| Fechamento | A chamada de novo |
+| Parada | Marca | O que mostra |
+| --- | --- | --- |
+| Abertura | A linha vai de uma borda à outra da janela e passa por dentro do gráfico do celular | A pergunta “Quanto dá para gastar até o próximo salário?”, a chamada e o Início no celular |
+| O que já aconteceu (`#telas`) | Cheia | Limites do mês anterior, evolução da carteira e a revisão de repetidos |
+| Hoje | Ponto violeta, sobre `data-soft` | O Início inteiro no computador; abaixo de 1024 px, “O que vem agora” no celular |
+| O que vem | Pontilhada | Calendário, faturas, meta da viagem e projeção |
+| Dúvidas (`#duvidas`) | A linha continua, sem marca | Seis blocos que abrem, com uma linha sobre segurança ao lado; incluem a importação e “É pago?” |
+| Fechamento | Anel violeta | A chamada de novo |
 
-A barra e a abertura, e a faixa do celular, usam o azul da faixa (token `band`, sobre `night`); fechamento e rodapé, o azul-noite. No tema escuro as duas são quase pretas, como o bloco principal do aplicativo (D-61). O resto fica no papel, com `data-soft` na revisão e atrás das respostas. A barra não acompanha a rolagem.
+`HeroTrail` desenha os dois lados da abertura. A altura em que a linha encontra a tela vem da captura (`captures.json`, terceiro e quarto números de `home`), por idioma e tema: não a escreva à mão. Os nomes sobre a linha (Mercado, Salário, Fatura paga, Aluguel) não têm valor nem data, e só aparecem a partir de 1280 px. `Stop` desenha cada parada. No celular, os títulos ficam ao lado da linha e as telas passam por cima dela, na largura toda.
+
+Os recortes de computador entram a partir de 1280 px, para a letra deles continuar legível; antes disso valem os de celular.
+
+A barra e a abertura usam o azul da faixa (token `band`, sobre `night`); fechamento e rodapé, o azul-noite. No tema escuro as duas são quase pretas. O resto fica no papel. A barra não acompanha a rolagem.
 
 O desenho de celular em volta das telas tem cantos próprios (`landing.module.css`), porque representa um aparelho e não um componente.
 
@@ -51,8 +54,8 @@ Sessão inválida ou ambiente privado indisponível conta como visitante sem ses
 
 As imagens de `public/product/` são telas e recortes reais, em dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve o que se vê, com os valores principais. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`npm run capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
 
-`ProductImage` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura. Os dois temas e as duas disposições estão no HTML, e o que não vale para o visitante fica escondido: como toda imagem é sob demanda (`loading="lazy"`), a escondida não é baixada. Só a primeira de cada disposição pede prioridade.
+`ProductImage` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura. Os dois temas e as duas disposições estão no HTML, e o que não vale para o visitante fica escondido: como toda imagem é sob demanda (`loading="lazy"`), a escondida não é baixada. Só a da abertura pede prioridade.
 
 ## Movimento
 
-A tela da abertura sobe uma vez ao abrir, e a resposta que entra no lugar de outra sobe um pouco. Nada muda de opacidade: a imagem é visível desde o primeiro quadro. Com movimento reduzido, tudo já está no lugar. Sem JavaScript, cada resposta aparece embaixo da sua pergunta.
+A linha da abertura se desenha uma vez ao abrir: primeiro a cheia, até o celular, depois a pontilhada. É o único movimento da página. Textos, botões e telas estão no lugar desde o primeiro quadro, e com movimento reduzido a linha também. Sem JavaScript, tudo aparece.

@@ -43,6 +43,8 @@ const actions = {
     ...terminal,
     "provision-admin",
   ],
+  // Followed by what the image runs: one backup now, unless told otherwise.
+  backup: ["run", "--rm", "--no-deps", "-T", "backup"],
 };
 const required = [
   "APP_URL",
@@ -56,6 +58,12 @@ const required = [
   "OBJECT_STORAGE_BUCKET",
   "OBJECT_STORAGE_ACCESS_KEY_ID",
   "OBJECT_STORAGE_SECRET_ACCESS_KEY",
+];
+const backupRequired = [
+  "R2_ACCOUNT_ID",
+  "R2_ACCESS_KEY_ID",
+  "R2_SECRET_ACCESS_KEY",
+  "BACKUP_AGE_RECIPIENT",
 ];
 class Refusal extends Error {}
 
@@ -107,15 +115,21 @@ function configuration() {
   );
   if (values.ENCRYPTION_KEY_PROVIDER === "gcp-kms" && !values.GCP_KMS_KEY_NAME)
     missing.push("GCP_KMS_KEY_NAME");
-  const bundled = (values.COMPOSE_PROFILES ?? "")
-    .split(",")
-    .includes("bundled");
+  const profiles = (values.COMPOSE_PROFILES ?? "").split(",");
+  const bundled = profiles.includes("bundled");
   if (bundled && !values.POSTGRES_PASSWORD) missing.push("POSTGRES_PASSWORD");
+  if (profiles.includes("backup")) {
+    if (!bundled)
+      throw new Refusal(
+        "The backup profile copies the bundled database; use COMPOSE_PROFILES=bundled,backup.",
+      );
+    missing.push(...backupRequired.filter((name) => !values[name]?.trim()));
+  }
   if (missing.length)
     throw new Refusal(`Fill in ${file}: ${missing.join(", ")}`);
   if (statSync(file).mode & 0o077)
     console.warn(`Other users can read ${file}; run: chmod 600 ${file}`);
-  return { bundled, values };
+  return { bundled, backup: profiles.includes("backup"), values };
 }
 
 /** Output of a quiet step can carry credentials, so it is never shown. */
@@ -268,8 +282,16 @@ try {
       throw new Refusal(
         `Keys not found in ${dirname(keys[0])}; run npm run prod:keys, or restore them from the backup.`,
       );
+    const extra = action === "backup" ? process.argv.slice(3) : [];
+    if (action === "backup") {
+      if (!config.backup)
+        throw new Refusal(
+          `Backup is off; add the backup profile to COMPOSE_PROFILES in ${file}.`,
+        );
+      if (!extra.length) extra.push("run");
+    }
     if (action in steps) steps[action](config, process.argv[3]);
-    else if (!compose(actions[action]))
+    else if (!compose([...actions[action], ...extra]))
       throw new Refusal(
         `Production ${action} failed; see the output above and check Docker.`,
       );

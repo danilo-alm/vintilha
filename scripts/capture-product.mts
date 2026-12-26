@@ -80,10 +80,10 @@ const themes = ["light", "dark"];
 // `device` is what fits a phone's screen, with both bars in place.
 const viewports = {
   desktop: { width: 1440, height: 1395, dpr: 2 },
-  // Half a row of the overview, which the page shows a little larger.
-  half: { width: 1440, height: 1395, dpr: 3 },
+  // What a computer's screen shows at once.
+  screen: { width: 1440, height: 960, dpr: 2 },
   column: { width: 820, height: 2600, dpr: 2 },
-  device: { width: 390, height: 844, dpr: 3 },
+  device: { width: 390, height: 844, dpr: 2.25 },
   long: { width: 390, height: 3200, dpr: 3 },
 } as const;
 const sizes = ["wide", "phone"] as const;
@@ -107,156 +107,157 @@ interface Screen {
   whole?: boolean;
   /** What a whole screen is scrolled to, just below its bar. */
   from?: (page: Page) => Locator;
+  /** Pixels at the sides and above and below the parts, when they are not a whole card. */
+  pad?: [number, number];
+  /** Measures the balance line, which the page continues. */
+  trail?: boolean;
 }
 /** The parts of the application the landing shows, each by its own heading or list. */
 function captureScreens(
   seeded: Awaited<ReturnType<typeof seedTenant>>,
 ): Screen[] {
-  const section = (page: Page, heading: RegExp) =>
+  const panel = (page: Page, name: RegExp) =>
     page
-      .locator("section", { has: page.getByRole("heading", { name: heading }) })
+      .locator("main [data-slot=card]")
+      .filter({ has: page.getByRole("heading", { name }) })
       .first();
-  const panel = (page: Page, heading: RegExp) =>
-    section(page, heading).locator("[data-slot=card]").first();
+  const section = (page: Page, name: RegExp) =>
+    page
+      .locator("section", { has: page.getByRole("heading", { name }) })
+      .first();
   const anchor = (page: Page) => page.locator("main [data-anchor]").first();
   const lastMonth = addMonths(todayInBrazil().slice(0, 7), -1);
   const both = (
     screen: Omit<Screen, "size" | "viewport">,
     phone: Partial<Screen> = {},
+    wide: Partial<Screen> = {},
   ): Screen[] => [
-    { ...screen, size: "wide", viewport: "column" },
+    { ...screen, size: "wide", viewport: "column", ...wide },
     { ...screen, size: "phone", viewport: "long", ...phone },
   ];
-  const calendar = {
-    route: "/app/planning/agenda?view=calendar",
-    // The month and its days, without the legend and the note below them.
-    parts: (page: Page) => {
-      const blocks = page
-        .locator("main [data-slot=card]")
-        .filter({
-          has: page.getByRole("heading", {
-            name: /^(Calendário do mês|Month calendar)/u,
-          }),
-        })
-        .first()
-        .locator(":scope > div");
-      return [blocks.nth(0), blocks.nth(1)];
-    },
-  };
-  const days = {
-    id: "days",
-    route: "/app",
-    parts: (page: Page) => [panel(page, /^(Próximos 14 dias|Next 14 days)/u)],
-  };
-  const device = (
-    id: string,
-    route: string,
-    parts: Screen["parts"],
-    from?: Screen["from"],
-  ): Screen => ({
-    id,
-    size: "phone",
-    viewport: "device",
-    route,
-    parts,
-    whole: true,
-    from,
-  });
-  const budget = (page: Page) => panel(page, /^(Orçamento|Budget)$/u);
-  const goals = (page: Page) => page.locator("main ul.grid > li:has(h2)");
+  const portfolio = /^(Evolução da carteira|Portfolio over time)/u;
   return [
     {
       id: "overview",
       size: "wide",
-      viewport: "desktop",
+      viewport: "screen",
       route: "/app",
       parts: (page) => [page.locator("main")],
       whole: true,
     },
-    device("home", "/app", (page) => [anchor(page)]),
-    device("charts", "/app", (page) => [page.locator("main")], budget),
-    device("transactions", "/app/transactions", (page) => [anchor(page)]),
-    device("savings", "/app/planning/goals", (page) => [
-      anchor(page),
-      goals(page).first(),
-    ]),
-    device("inbox", "/app/review", (page) => [page.locator("main")]),
-    ...both({
-      id: "projection",
-      route: "/app/planning/projection",
+    {
+      id: "home",
+      size: "phone",
+      viewport: "device",
+      route: "/app",
       parts: (page) => [anchor(page)],
-    }),
-    ...both({
-      id: "cards",
-      route: "/app/cards",
-      parts: (page) => {
-        const cards = page.locator("main ul.grid > li");
-        return [anchor(page), cards.nth(0), cards.nth(1)];
-      },
-    }),
-    ...both({
-      id: "budgets",
-      // The month just closed: on the first days of a month, budgets are almost empty.
-      route: `/app/planning/budgets?month=${lastMonth}`,
-      parts: (page) => {
-        const budgets = page.locator("main ul.grid > li");
-        // From the first group's heading: the second group's heading falls inside the picture.
-        return [page.locator("#budgets-over"), budgets.nth(0), budgets.nth(1)];
-      },
-    }),
-    ...both(
-      {
-        id: "goals",
-        route: "/app/planning/goals",
-        parts: (page) => [0, 1, 2, 3].map((index) => goals(page).nth(index)),
-      },
-      {
-        // The trip alone, which is what the question asks about.
-        parts: (page) => [
-          goals(page).filter({
-            hasText: new RegExp(`^\\s*${seeded.examples.goal}`, "u"),
-          }),
-        ],
-      },
-    ),
-    ...both(
-      {
-        id: "portfolio",
-        route: "/app/investments",
-        parts: (page) => [
-          panel(page, /^(Evolução da carteira|Portfolio over time)/u),
-        ],
-      },
-      {
-        parts: (page) => [
-          anchor(page),
-          panel(page, /^(Evolução da carteira|Portfolio over time)/u),
-        ],
-      },
-    ),
+      whole: true,
+      trail: true,
+    },
+    {
+      id: "next",
+      size: "phone",
+      viewport: "device",
+      route: "/app",
+      parts: (page) => [page.locator("main")],
+      whole: true,
+      from: (page) =>
+        page
+          .locator("main")
+          .getByRole("heading", { name: /^(O que vem agora|Coming up)/u })
+          .first(),
+    },
     {
       id: "review",
-      size: "wide",
-      viewport: "column",
+      size: "phone",
+      viewport: "long",
       route: "/app/review",
       parts: (page) => [
         section(page, /^(Possíveis duplicados|Possible duplicates)/u),
         section(page, /^(Possíveis transferências|Possible transfers)/u),
       ],
     },
-    { ...calendar, id: "calendar", size: "wide", viewport: "desktop" },
-    { ...calendar, id: "month", size: "phone", viewport: "long" },
-    { ...days, size: "wide", viewport: "half" },
-    { ...days, size: "phone", viewport: "long" },
+    ...both({
+      id: "budgets",
+      // The month just closed: it belongs to what already happened.
+      route: `/app/planning/budgets?month=${lastMonth}`,
+      parts: (page) => [panel(page, /^(Por categoria|By category)/u)],
+    }),
+    ...both({
+      id: "portfolio",
+      route: "/app/investments",
+      parts: (page) => [panel(page, portfolio)],
+    }),
+    ...both(
+      {
+        id: "calendar",
+        route: "/app/planning/agenda?view=calendar",
+        // The weeks and their days, without the note below them.
+        parts: (page) => [
+          page
+            .locator("main [data-slot=card]")
+            .filter({ has: page.getByRole("grid") })
+            .getByRole("heading")
+            .first(),
+          page.locator("main").getByRole("grid"),
+        ],
+        pad: [16, 10],
+      },
+      {},
+      { viewport: "desktop" },
+    ),
+    ...both(
+      {
+        id: "cards",
+        route: "/app/cards",
+        parts: (page) => [anchor(page)],
+      },
+      {},
+      { viewport: "desktop" },
+    ),
     {
-      id: "invoices",
-      size: "wide",
-      viewport: "half",
-      route: "/app",
-      parts: (page) => [panel(page, /^(Faturas|Card bills)$/u)],
+      // The trip alone, which is what the question asks about.
+      id: "goals",
+      size: "phone",
+      viewport: "long",
+      route: "/app/planning/goals",
+      parts: (page) => [
+        page
+          .locator("main [data-slot=card] li")
+          .filter({ hasText: seeded.examples.goal })
+          .first(),
+      ],
+      // Inside the lines that separate it from the goals around it.
+      pad: [16, -2],
     },
+    ...both({
+      id: "projection",
+      route: "/app/planning/projection",
+      parts: (page) => [anchor(page)],
+    }),
   ];
 }
+/**
+ * Where the balance line of a screen starts and ends, as parts of the picture's height: the page
+ * continues it to both edges of the window.
+ */
+const trailEnds = (page: Page, clip: Clip) =>
+  page.evaluate(
+    ({ y, height }) =>
+      [
+        { name: "done", end: 0 },
+        { name: "plan", end: 1 },
+      ].map(({ name, end }) => {
+        const line = document.querySelector<SVGPathElement>(
+          `main [data-anchor] [data-trail=${name}]`,
+        )!;
+        const point = line
+          .getPointAtLength(end * line.getTotalLength())
+          .matrixTransform(line.getScreenCTM()!);
+        return Math.round(((point.y - y) / height) * 1e5) / 1e5;
+      }),
+    clip,
+  );
 /** Every chart container has drawn its SVG. Stability is confirmed by the screenshot loop. */
 const waitForCharts = (page: Page) =>
   page.waitForFunction(() =>
@@ -277,7 +278,10 @@ async function stableScreenshot(page: Page, clip: Clip) {
 }
 type Clip = { x: number; y: number; width: number; height: number };
 /** The smallest whole-pixel rectangle around the given parts. */
-async function around(parts: Locator[]): Promise<Clip> {
+async function around(
+  parts: Locator[],
+  [side, end]: [number, number] = [0, 0],
+): Promise<Clip> {
   const boxes = await Promise.all(
     parts.map(async (part) => {
       const box = await part.boundingBox();
@@ -285,13 +289,15 @@ async function around(parts: Locator[]): Promise<Clip> {
       return box;
     }),
   );
-  const x = Math.floor(Math.min(...boxes.map((box) => box.x)));
-  const y = Math.floor(Math.min(...boxes.map((box) => box.y)));
+  const x = Math.floor(Math.min(...boxes.map((box) => box.x)) - side);
+  const y = Math.floor(Math.min(...boxes.map((box) => box.y)) - end);
   return {
     x,
     y,
-    width: Math.ceil(Math.max(...boxes.map((box) => box.x + box.width))) - x,
-    height: Math.ceil(Math.max(...boxes.map((box) => box.y + box.height))) - y,
+    width:
+      Math.ceil(Math.max(...boxes.map((box) => box.x + box.width)) + side) - x,
+    height:
+      Math.ceil(Math.max(...boxes.map((box) => box.y + box.height)) + end) - y,
   };
 }
 async function seedTenant(
@@ -848,14 +854,15 @@ try {
     width: number;
     height: number;
     bytes: number;
+    trail?: number[];
     sha256: string;
   }[] = [];
   const errors: string[] = [];
   const consoleErrors = new Set<string>();
   const stale = new Set<string>();
-  for (const locale of selected("CAPTURE_LOCALES", locales)) {
+  const captureLocale = async (locale: Locale) => {
     const tenant = data.tenants[locale];
-    const base = await browser.newContext();
+    const base = await browser!.newContext();
     const login = await base.request.post(`${origin}/api/auth/sign-in/email`, {
       headers: { Origin: origin },
       data: { email: tenant.email, password: loginPassword },
@@ -877,7 +884,7 @@ try {
             ).includes(item.id),
         );
         if (!chosen.length) continue;
-        const context = await browser.newContext({
+        const context = await browser!.newContext({
           storageState: session,
           viewport: { width: viewport.width, height: viewport.height },
           deviceScaleFactor: viewport.dpr,
@@ -978,7 +985,8 @@ try {
               });
           await screen.from?.(page).evaluate((node) => {
             const bar = document.querySelector("header")!.offsetHeight;
-            window.scrollTo(0, node.getBoundingClientRect().top - bar - 8);
+            // The heading stands inside its card.
+            window.scrollTo(0, node.getBoundingClientRect().top - bar - 28);
           });
           const clip = screen.whole
             ? {
@@ -988,16 +996,16 @@ try {
                 width: await page.evaluate(() => document.body.offsetWidth),
                 height: viewport.height,
               }
-            : await around(screen.parts(page));
+            : await around(screen.parts(page), screen.pad);
           const shot = await stableScreenshot(page, clip);
           const seen = (
             await Promise.all(
               screen.parts(page).map((part) => part.innerText()),
             )
           ).join(" ");
-          for (const [amount] of descriptions[locale][screen.id]!.matchAll(
-            /R\$\s?[\d.,]+[.,]\d{2}/gu,
-          ))
+          for (const [amount] of (
+            descriptions[locale][screen.id] ?? ""
+          ).matchAll(/R\$\s?[\d.,]+[.,]\d{2}/gu))
             if (!figures(seen).includes(figures(amount)))
               stale.add(`${locale} ${screen.id}: ${amount}`);
           const filename = `${screen.id}-${locale}-${theme}-${screen.size}.webp`;
@@ -1015,19 +1023,24 @@ try {
             width,
             height,
             bytes: encoded.length,
+            ...(screen.trail && { trail: await trailEnds(page, clip) }),
             sha256: createHash("sha256").update(encoded).digest("hex"),
           });
           console.log(`Captured ${filename} (${encoded.length} bytes)`);
         }
         await context.close();
       }
-  }
+  };
+  // Side by side: each language has its own tenant and its own session.
+  await Promise.all(selected("CAPTURE_LOCALES", locales).map(captureLocale));
   if (errors.length)
     throw Error(`Browser reported ${errors.length} JavaScript errors`);
   if (consoleErrors.size)
     throw Error(
       `Browser console reported ${consoleErrors.size} errors; review before publishing captures: ${[...consoleErrors].join(" | ")}`,
     );
+  // The languages finish in any order; the files keep one.
+  captures.sort((a, b) => a.filename.localeCompare(b.filename));
   if (!partial) {
     const published = resolve("public/product");
     for (const name of await readdir(published))
@@ -1048,10 +1061,14 @@ try {
         2,
       ) + "\n",
     );
-    // What the page needs to reserve each image's space before it loads.
-    const spaces: Record<string, [number, number]> = {};
-    for (const { screen, locale, theme, size, width, height } of captures)
-      spaces[`${screen}-${locale}-${theme}-${size}`] = [width, height];
+    // What the page needs to reserve each image's space before it loads, and to meet its trail.
+    const spaces: Record<string, number[]> = {};
+    for (const item of captures)
+      spaces[`${item.screen}-${item.locale}-${item.theme}-${item.size}`] = [
+        item.width,
+        item.height,
+        ...(item.trail ?? []),
+      ];
     await writeFile(
       resolve("src/components/landing/captures.json"),
       await format(JSON.stringify(spaces), { parser: "json" }),

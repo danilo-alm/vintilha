@@ -73,7 +73,7 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 - Open Finance real: cobertura, jornada regulatória, termos, custos e limites da Polp ([gates](open-finance.md#cobertura-conservadora-e-pendências-de-produção)).
 - Cobrança da assinatura: preço, planos e meio de pagamento em aberto (D-58).
 - Confirmação de e-mail, recuperação de senha, termos de uso e política de privacidade, antes de publicar (D-59).
-- Operação de produção: backup, restauração e retenção ([aceite](entrega-e-aceite.md)).
+- Operação de produção: ensaio completo de restauração e política de retenção; o [backup diário](operacao.md#backup-e-recuperação) existe ([aceite](entrega-e-aceite.md)).
 - Avisos em tempo real por SSE ([fase 5](sincronizacao-por-entidades.md#eventos-em-tempo-real)).
 - QR para configurar a verificação em duas etapas; hoje a chave é copiada.
 - Procedência das bandeiras de cartão; até lá, texto sem logotipo.

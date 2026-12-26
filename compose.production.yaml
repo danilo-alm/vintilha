@@ -299,6 +299,42 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # COMPOSE_PROFILES=bundled,backup: every day at 03:00, the bundled database (encrypted with age)
+  # and the private objects go to Cloudflare R2. It signs in as the administrator because RLS would
+  # hide rows from any other role. It never receives the encryption keys.
+  backup:
+    profiles: [backup]
+    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-backup:${VINTILHA_IMAGE_TAG:-latest}
+    pull_policy: missing
+    init: true
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+      rustfs: { condition: service_healthy, required: false }
+    environment:
+      PGHOST: postgres
+      PGDATABASE: vintilha
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-vintilha-backups}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_HEALTHCHECK_URL: ${BACKUP_HEALTHCHECK_URL:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
   # Restricted roles and the private bucket, created once and checked again before each migration.
   # The launcher takes the role passwords from the connection URLs. Same tools as homologation.
   database-bootstrap:

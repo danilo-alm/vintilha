@@ -1,6 +1,6 @@
 {
   "classification": "Entirely synthetic authoring data; no real person, institution, account, merchant or asset. Every name and amount was invented for the public landing captures.",
-  "capturedOn": "2026-12-24",
+  "capturedOn": "2026-12-26",
   "font": "IBM Plex Sans",
   "encoding": {
     "lossless": true,
@@ -8,954 +8,10 @@
   },
   "captures": [
     {
-      "filename": "overview-pt-BR-light-wide.webp",
-      "screen": "overview",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 2864,
-      "height": 2790,
-      "bytes": 156624,
-      "sha256": "c218d63422618ea107193b106912c1ed3121c5b459e17aa7be999a3b08483ac3"
-    },
-    {
-      "filename": "calendar-pt-BR-light-wide.webp",
-      "screen": "calendar",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 1540,
-      "height": 1196,
-      "bytes": 32706,
-      "sha256": "c3ee8e035dcfb2043b3e230e9f1e79d8c8f8526b1898652aebb6b6c34543a5db"
-    },
-    {
-      "filename": "days-pt-BR-light-wide.webp",
-      "screen": "days",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 612,
-      "bytes": 20134,
-      "sha256": "b7367137fad7ffdc968f511599f205548ca4a3ff8131b98b7fa707e6df9162f0"
-    },
-    {
-      "filename": "invoices-pt-BR-light-wide.webp",
-      "screen": "invoices",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 774,
-      "bytes": 22010,
-      "sha256": "cc77cda10fdd2dd0c90c5947c3b55422a3a2b6b8ac62c024078e4f71a790f34e"
-    },
-    {
-      "filename": "projection-pt-BR-light-wide.webp",
-      "screen": "projection",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 678,
-      "bytes": 23496,
-      "sha256": "39fba1b07b1530665d39d0d17e63cba4c1c4038032b0ad66f69d350c9f281e2d"
-    },
-    {
-      "filename": "cards-pt-BR-light-wide.webp",
-      "screen": "cards",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 682,
-      "bytes": 35922,
-      "sha256": "b80c2dc63df87bb561843790eb6449d7a5421a18fd0bb2e6a5f2c166a2a15d02"
-    },
-    {
-      "filename": "budgets-pt-BR-light-wide.webp",
-      "screen": "budgets",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 832,
-      "bytes": 27628,
-      "sha256": "e350094df838dc68cd8f3890dd53e2571c55c93633ffc8ab0084aeede91caa94"
-    },
-    {
-      "filename": "goals-pt-BR-light-wide.webp",
-      "screen": "goals",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 816,
-      "bytes": 31930,
-      "sha256": "fa73fda54fe20b92537e139919f5d163125870e69bc152879051e4f4b76b3c9e"
-    },
-    {
-      "filename": "portfolio-pt-BR-light-wide.webp",
-      "screen": "portfolio",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 576,
-      "bytes": 13120,
-      "sha256": "d7b4b7bb0aa69d9d44e8d806b2c96d4d5ed62237281b1eccf589dbcacbe2d898"
-    },
-    {
-      "filename": "review-pt-BR-light-wide.webp",
-      "screen": "review",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 1100,
-      "bytes": 38420,
-      "sha256": "4fe665515af3cb7681d04e3ab8cc7ca2cd05aa26e02ac9be22d23374ee1113c8"
-    },
-    {
-      "filename": "home-pt-BR-light-phone.webp",
-      "screen": "home",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 80310,
-      "sha256": "4e735897b603aa7162dc89ed89303f6246a74bd0b43f0eea3c11012cd3ce6911"
-    },
-    {
-      "filename": "charts-pt-BR-light-phone.webp",
-      "screen": "charts",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 72498,
-      "sha256": "7b22daf53b36af6aea0b398796c6545fea18e8704c9d4cde5096994a16e506ee"
-    },
-    {
-      "filename": "transactions-pt-BR-light-phone.webp",
-      "screen": "transactions",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 81154,
-      "sha256": "8041b665a6234502a23a8550734a53965a32155906578a0c1ed19e9f7b5523a9"
-    },
-    {
-      "filename": "savings-pt-BR-light-phone.webp",
-      "screen": "savings",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 81932,
-      "sha256": "3b0822cb659827f6d2054532af1baf964657bd20ce2c9afd40c76654bf03af44"
-    },
-    {
-      "filename": "inbox-pt-BR-light-phone.webp",
-      "screen": "inbox",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 82364,
-      "sha256": "53795d238019f25ff6a52442202e9a47646a388868807f961a592406c34d9830"
-    },
-    {
-      "filename": "projection-pt-BR-light-phone.webp",
-      "screen": "projection",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1257,
-      "bytes": 34514,
-      "sha256": "66db108fb14e3790759ff08d79917a2cda74294a0451a48fab1f26483e7f8962"
-    },
-    {
-      "filename": "cards-pt-BR-light-phone.webp",
-      "screen": "cards",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1548,
-      "bytes": 51200,
-      "sha256": "672ca4a10e242caadec8573fef30fa260bcdd084c7da2bd7a95bc8d4a9522086"
-    },
-    {
-      "filename": "budgets-pt-BR-light-phone.webp",
-      "screen": "budgets",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1251,
-      "bytes": 35370,
-      "sha256": "7d7ff69bd2e01be16a61753d40af0bc12617f7f9c3e0ff146a480798072cdea8"
-    },
-    {
-      "filename": "goals-pt-BR-light-phone.webp",
-      "screen": "goals",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 597,
-      "bytes": 24468,
-      "sha256": "342459d069034515d5ec459303ab09e8502a86ec7942a2e522c5242bcd70ef10"
-    },
-    {
-      "filename": "portfolio-pt-BR-light-phone.webp",
-      "screen": "portfolio",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1746,
-      "bytes": 39238,
-      "sha256": "780e3cc8bc5dfffc91598b04b556a2346837693b553c94766bf9b01c706b3047"
-    },
-    {
-      "filename": "month-pt-BR-light-phone.webp",
-      "screen": "month",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1044,
-      "height": 1074,
-      "bytes": 20890,
-      "sha256": "376d9c15d71981cc0739328b1945bbf849d2375765fe780bab94b32c6c56f0b7"
-    },
-    {
-      "filename": "days-pt-BR-light-phone.webp",
-      "screen": "days",
-      "locale": "pt-BR",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 615,
-      "bytes": 20218,
-      "sha256": "0169e68c01b61c0cd77821cf9fd073cad4ee3c50a79a8b464a496c1159e5b221"
-    },
-    {
-      "filename": "overview-pt-BR-dark-wide.webp",
-      "screen": "overview",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 2864,
-      "height": 2790,
-      "bytes": 164862,
-      "sha256": "2581a6eb538b1e0a17d41653e91955ce1b24d94bf51a99ec3f786788d72b7537"
-    },
-    {
-      "filename": "calendar-pt-BR-dark-wide.webp",
-      "screen": "calendar",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 1540,
-      "height": 1196,
-      "bytes": 31280,
-      "sha256": "78e04ff169125a8223a318746ba29f2adff0774facb2ef3d42c9324a1f34cedd"
-    },
-    {
-      "filename": "days-pt-BR-dark-wide.webp",
-      "screen": "days",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 612,
-      "bytes": 20254,
-      "sha256": "e27039df26c65dcc7182a8a042204bf052c10bd1332d07c641dbdf251d5a8f35"
-    },
-    {
-      "filename": "invoices-pt-BR-dark-wide.webp",
-      "screen": "invoices",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 774,
-      "bytes": 21972,
-      "sha256": "96ecdbdc8d55c387ccf895913b4dbfbf17e5fb04f06a3c9c4f93df9e7710e2cf"
-    },
-    {
-      "filename": "projection-pt-BR-dark-wide.webp",
-      "screen": "projection",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 678,
-      "bytes": 23364,
-      "sha256": "c8b9a65f34b2987296d0ee75ff09b31d74cee3d87944c4db6d67c413e0195c45"
-    },
-    {
-      "filename": "cards-pt-BR-dark-wide.webp",
-      "screen": "cards",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 682,
-      "bytes": 34946,
-      "sha256": "465eb75e4d3c2c097daa63e30910839f58414b8df1d4c486f8c5435680fe916f"
-    },
-    {
-      "filename": "budgets-pt-BR-dark-wide.webp",
-      "screen": "budgets",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 832,
-      "bytes": 27372,
-      "sha256": "3e0ca6fb9d185992ff843c393b1f396c0f5eab892081e6106f529950ee3fc911"
-    },
-    {
-      "filename": "goals-pt-BR-dark-wide.webp",
-      "screen": "goals",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 816,
-      "bytes": 31530,
-      "sha256": "b9e7d1a20ab5d680415801821a1a63b18906922b1dfd5a5b731cd8e3969adae4"
-    },
-    {
-      "filename": "portfolio-pt-BR-dark-wide.webp",
-      "screen": "portfolio",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 576,
-      "bytes": 12470,
-      "sha256": "d3b42892a1b7e40e5e562f67700191acc23b20965ca73e1ba6b7ba6fb543b865"
-    },
-    {
-      "filename": "review-pt-BR-dark-wide.webp",
-      "screen": "review",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 1100,
-      "bytes": 37388,
-      "sha256": "ddf466d7d8f462fdc742455eaae5d384769c8aa41b53cbd5f22bb8627d2adb34"
-    },
-    {
-      "filename": "home-pt-BR-dark-phone.webp",
-      "screen": "home",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 77122,
-      "sha256": "eea061d0739fd84ea06e3cd038c317282eb5b0ab957b387be9a3fbb728e17002"
-    },
-    {
-      "filename": "charts-pt-BR-dark-phone.webp",
-      "screen": "charts",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 71432,
-      "sha256": "dc35931fa407dea09c3106c95f3a4870e9e0e256ec1959b2e9bc337bc3e7842b"
-    },
-    {
-      "filename": "transactions-pt-BR-dark-phone.webp",
-      "screen": "transactions",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 78738,
-      "sha256": "a2c2d65e94b623fabd358e3831cc53f2cde321347b8ad24968d5df250e38dec4"
-    },
-    {
-      "filename": "savings-pt-BR-dark-phone.webp",
-      "screen": "savings",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 81586,
-      "sha256": "7086e3a4caed9a48976dbb393afab8f1ddf3d5cbc60354037affdd7a968c1e59"
-    },
-    {
-      "filename": "inbox-pt-BR-dark-phone.webp",
-      "screen": "inbox",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 80488,
-      "sha256": "8da41906cb352907e2baea21c12573ab09dd79c1f7fee8036f99145dffd83ca7"
-    },
-    {
-      "filename": "projection-pt-BR-dark-phone.webp",
-      "screen": "projection",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1257,
-      "bytes": 34034,
-      "sha256": "9ac80593f8d2a0be295313286a7babad11aea8e8f3228893806f232af9daa4e0"
-    },
-    {
-      "filename": "cards-pt-BR-dark-phone.webp",
-      "screen": "cards",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1548,
-      "bytes": 50070,
-      "sha256": "a5a40af67ab00ed724ff39a853f7433f732dbaaa63069da314d7dde010e4cde6"
-    },
-    {
-      "filename": "budgets-pt-BR-dark-phone.webp",
-      "screen": "budgets",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1251,
-      "bytes": 35208,
-      "sha256": "90a3b55e073027f0dac7058354dde94421711479dbc416ae19b8600da26b2a79"
-    },
-    {
-      "filename": "goals-pt-BR-dark-phone.webp",
-      "screen": "goals",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 597,
-      "bytes": 23712,
-      "sha256": "e42e633cfda84a207414e01fe46fcf45a2d768939f36478f2d6946ed55e022e0"
-    },
-    {
-      "filename": "portfolio-pt-BR-dark-phone.webp",
-      "screen": "portfolio",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1746,
-      "bytes": 37776,
-      "sha256": "aabb47bd1a323dfffa5203495e9951fd96ad79fefa5e66ed31dd9d2b74a00349"
-    },
-    {
-      "filename": "month-pt-BR-dark-phone.webp",
-      "screen": "month",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1044,
-      "height": 1074,
-      "bytes": 20166,
-      "sha256": "da578128a39d9a1973d35ae19a19e06369629f5c32f24837e93b643d106f9249"
-    },
-    {
-      "filename": "days-pt-BR-dark-phone.webp",
-      "screen": "days",
-      "locale": "pt-BR",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 615,
-      "bytes": 20284,
-      "sha256": "470ff3b2d3769ca2de892299135cd2bd2210ff4bcc894a71857c9ae3b1dd53b7"
-    },
-    {
-      "filename": "overview-en-light-wide.webp",
-      "screen": "overview",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 2864,
-      "height": 2790,
-      "bytes": 148356,
-      "sha256": "5b623acb19aee6de3d5aed9dc7ebeb260f35ee906151ee681f84e7029d1c92fa"
-    },
-    {
-      "filename": "calendar-en-light-wide.webp",
-      "screen": "calendar",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 1540,
-      "height": 1196,
-      "bytes": 32344,
-      "sha256": "c82980bfdfd9ac05c4ea6752ef83842e73a4fccbec07f665dc7aba88c5e7d174"
-    },
-    {
-      "filename": "days-en-light-wide.webp",
-      "screen": "days",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 612,
-      "bytes": 19382,
-      "sha256": "a1325729e2b2c31b4b7b3d2af49f55c20a01ae16388d9ee8cb35e567e4be4830"
-    },
-    {
-      "filename": "invoices-en-light-wide.webp",
-      "screen": "invoices",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 774,
-      "bytes": 20622,
-      "sha256": "91f5fbf8a65ee96d97b23415deb8a4f0c88ba29c33178861eaf3aaf68a7cc6fe"
-    },
-    {
-      "filename": "projection-en-light-wide.webp",
-      "screen": "projection",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 678,
-      "bytes": 22550,
-      "sha256": "d578ae5c6da2b85997be339b449c18a4560715f69b15ab550f65ef483e26831c"
-    },
-    {
-      "filename": "cards-en-light-wide.webp",
-      "screen": "cards",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 682,
-      "bytes": 33982,
-      "sha256": "0dcf3f93ac8a5989bbeb6c97f411c9ad557b39e918e347aec8301b8516f9bbc0"
-    },
-    {
-      "filename": "budgets-en-light-wide.webp",
+      "filename": "budgets-en-dark-phone.webp",
       "screen": "budgets",
       "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 832,
-      "bytes": 26328,
-      "sha256": "04c37d27f2724660e948ff1c738832e1713de46bf0453785a44d5cd410b2c6b4"
-    },
-    {
-      "filename": "goals-en-light-wide.webp",
-      "screen": "goals",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 816,
-      "bytes": 31828,
-      "sha256": "fba9cc8ed003e4e4603bea9155d8eb6a32a1015eb2394f09bbbd408269ede900"
-    },
-    {
-      "filename": "portfolio-en-light-wide.webp",
-      "screen": "portfolio",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 576,
-      "bytes": 12474,
-      "sha256": "f52706843e9349e66b0abb80d1cd78f8bdbcdf2ae6a1082149b61d62d5000d4e"
-    },
-    {
-      "filename": "review-en-light-wide.webp",
-      "screen": "review",
-      "locale": "en",
-      "theme": "light",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 1100,
-      "bytes": 34682,
-      "sha256": "88207da130eff33270fd2819e7da0c04239a962ffdbebe6ec56f694569393b81"
-    },
-    {
-      "filename": "home-en-light-phone.webp",
-      "screen": "home",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 73800,
-      "sha256": "b6b8aa059a8d25a5d9ab7b0d10aeb8ca2ebeb862001c275e88388006b2f5f0e2"
-    },
-    {
-      "filename": "charts-en-light-phone.webp",
-      "screen": "charts",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 72224,
-      "sha256": "cd29ee21ced18d9dea53c970f9c73880cbc4b514a8e450cf835db0047f3c8168"
-    },
-    {
-      "filename": "transactions-en-light-phone.webp",
-      "screen": "transactions",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 76618,
-      "sha256": "bc1ae25aaedae17cff9834fd3b6bb6d79e43d9c96a18a69e8e076a77b89f3fb2"
-    },
-    {
-      "filename": "savings-en-light-phone.webp",
-      "screen": "savings",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 79400,
-      "sha256": "5761e9463add2c9305cc82faee10fc8dfb3e49c85d68a99890afdfc42d8c7b78"
-    },
-    {
-      "filename": "inbox-en-light-phone.webp",
-      "screen": "inbox",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 75832,
-      "sha256": "b645736680cc3e626706ac314e737d09ef4bcd4d4cf15f58f77e5efce8ff0e9f"
-    },
-    {
-      "filename": "projection-en-light-phone.webp",
-      "screen": "projection",
-      "locale": "en",
-      "theme": "light",
+      "theme": "dark",
       "size": "phone",
       "viewport": {
         "width": 390,
@@ -963,201 +19,9 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 1257,
-      "bytes": 32310,
-      "sha256": "7ff4ae70b18d21c7f421e8ea4a489f78195cae0cb16794f61388476c178107fb"
-    },
-    {
-      "filename": "cards-en-light-phone.webp",
-      "screen": "cards",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1548,
-      "bytes": 47154,
-      "sha256": "90aed57c889e4404fc89b23a34ce43b8d1585552e9e91185120427095733f088"
-    },
-    {
-      "filename": "budgets-en-light-phone.webp",
-      "screen": "budgets",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1251,
-      "bytes": 32960,
-      "sha256": "0f12525d7ee1210399e15b1b7dd408b69b09f24c05c4bd20ccdb37bbb69d8e9a"
-    },
-    {
-      "filename": "goals-en-light-phone.webp",
-      "screen": "goals",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 729,
-      "bytes": 22664,
-      "sha256": "f82b371840385a83cebcfc1d53e8990646ae07ecaad23327af6412df24c1c8b2"
-    },
-    {
-      "filename": "portfolio-en-light-phone.webp",
-      "screen": "portfolio",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 1680,
-      "bytes": 37870,
-      "sha256": "8d4515e01401e7c89ad15984a9ecde004dff76fb30892043ad4090a2945ffcfc"
-    },
-    {
-      "filename": "month-en-light-phone.webp",
-      "screen": "month",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1044,
-      "height": 1074,
-      "bytes": 20838,
-      "sha256": "4a8a9515443715cbd8fd01642d33c505b3421d32f0d4ab98aa85aea338a662af"
-    },
-    {
-      "filename": "days-en-light-phone.webp",
-      "screen": "days",
-      "locale": "en",
-      "theme": "light",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 3200
-      },
-      "dpr": 3,
-      "width": 1050,
-      "height": 615,
-      "bytes": 19362,
-      "sha256": "df15251104f0fd3e1264ede09d70e754f92cad5572b3d95fd3cf31884ef278f3"
-    },
-    {
-      "filename": "overview-en-dark-wide.webp",
-      "screen": "overview",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 2864,
-      "height": 2790,
-      "bytes": 156646,
-      "sha256": "8210a4ecdb8ef90c719ee46475331cd1cc87026df02380e16652c2cf9865ffcc"
-    },
-    {
-      "filename": "calendar-en-dark-wide.webp",
-      "screen": "calendar",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 2,
-      "width": 1540,
-      "height": 1196,
-      "bytes": 31176,
-      "sha256": "406e83ffd0e601335aefe35df3e7aca67406a4a2f37857f43e0772403f19a628"
-    },
-    {
-      "filename": "days-en-dark-wide.webp",
-      "screen": "days",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 612,
-      "bytes": 19074,
-      "sha256": "8eaad75a3cc6d3d72ac98daa19d1d5707cf945c8d9d68452311d8d5b75ed28d3"
-    },
-    {
-      "filename": "invoices-en-dark-wide.webp",
-      "screen": "invoices",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 1440,
-        "height": 1395
-      },
-      "dpr": 3,
-      "width": 1710,
-      "height": 774,
-      "bytes": 20210,
-      "sha256": "395690b2ae384c88616ba650f3c9cb2404659a833a032316a1d9a22d6eb8dce6"
-    },
-    {
-      "filename": "projection-en-dark-wide.webp",
-      "screen": "projection",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 678,
-      "bytes": 22432,
-      "sha256": "6a742623120c67bab2ba8f67eb1d939b9cf2d9aa7fbc8a19df60f5b4a2ae4fba"
-    },
-    {
-      "filename": "cards-en-dark-wide.webp",
-      "screen": "cards",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 682,
-      "bytes": 32268,
-      "sha256": "698fb9d9cd88ab9080cc3b7701cd77c3c934f2fcae720f04e0ac14650628b79c"
+      "height": 2325,
+      "bytes": 55308,
+      "sha256": "737418d5d6c4cf117a4d90a6da7ab4969a8c508fd4f5b6e455b3aedb85faeb24"
     },
     {
       "filename": "budgets-en-dark-wide.webp",
@@ -1171,15 +35,31 @@
       },
       "dpr": 2,
       "width": 1544,
-      "height": 832,
-      "bytes": 26062,
-      "sha256": "272b1fb734b35ee068e9a1a42cba892fe9159b31bc997d0dbbdf7c6df30465c6"
+      "height": 1460,
+      "bytes": 40112,
+      "sha256": "1dc226d0f724f45101282be217f9d9166df766dd52706dd173b041dffd18a663"
     },
     {
-      "filename": "goals-en-dark-wide.webp",
-      "screen": "goals",
+      "filename": "budgets-en-light-phone.webp",
+      "screen": "budgets",
       "locale": "en",
-      "theme": "dark",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 2325,
+      "bytes": 55254,
+      "sha256": "3932ebbc8586a52bdf8af0b3914b3ddd055e5b73d56624c5d275e35712b077db"
+    },
+    {
+      "filename": "budgets-en-light-wide.webp",
+      "screen": "budgets",
+      "locale": "en",
+      "theme": "light",
       "size": "wide",
       "viewport": {
         "width": 820,
@@ -1187,126 +67,14 @@
       },
       "dpr": 2,
       "width": 1544,
-      "height": 816,
-      "bytes": 31344,
-      "sha256": "a1f02e7c4f8059b6dd213102988ef51d74827c9509499345c2731494c0ba6f94"
+      "height": 1460,
+      "bytes": 40406,
+      "sha256": "0ac4b1050c567911642dfa709fbf28de7569ecda03fbfa5ae2a264c12c6687de"
     },
     {
-      "filename": "portfolio-en-dark-wide.webp",
-      "screen": "portfolio",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 576,
-      "bytes": 11908,
-      "sha256": "104da84a5f30f31b1c7acc698ff722163c5080d23f58db587186814377e1db94"
-    },
-    {
-      "filename": "review-en-dark-wide.webp",
-      "screen": "review",
-      "locale": "en",
-      "theme": "dark",
-      "size": "wide",
-      "viewport": {
-        "width": 820,
-        "height": 2600
-      },
-      "dpr": 2,
-      "width": 1544,
-      "height": 1100,
-      "bytes": 33740,
-      "sha256": "6606b3b6f47fcdfdb2ccaf74baf6c7cd7299d40ae6b0de940094d8784df64612"
-    },
-    {
-      "filename": "home-en-dark-phone.webp",
-      "screen": "home",
-      "locale": "en",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 72198,
-      "sha256": "e84aa95da5d384e3738a6406d1ae2ee20ebda0271cdbcc586f78bfcf3fa4e5cb"
-    },
-    {
-      "filename": "charts-en-dark-phone.webp",
-      "screen": "charts",
-      "locale": "en",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 69150,
-      "sha256": "d7a77d5b89ab825b9e8ea4d97d43bedabff20906e227433a76d3e8ed222721d3"
-    },
-    {
-      "filename": "transactions-en-dark-phone.webp",
-      "screen": "transactions",
-      "locale": "en",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 74998,
-      "sha256": "734fc7cb94626af1bdba6200dbc027b3c83fc9da425a142726856a0988533905"
-    },
-    {
-      "filename": "savings-en-dark-phone.webp",
-      "screen": "savings",
-      "locale": "en",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 79386,
-      "sha256": "01b5403287139684ac2011d589e608983ec226c4cc1db6c095b39f94c52e8d2a"
-    },
-    {
-      "filename": "inbox-en-dark-phone.webp",
-      "screen": "inbox",
-      "locale": "en",
-      "theme": "dark",
-      "size": "phone",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "dpr": 3,
-      "width": 1146,
-      "height": 2532,
-      "bytes": 74166,
-      "sha256": "6baf9dd1efc5ce571c04eefd4e791317c0f9919fae99fe5975a0b0ed15cc7ea6"
-    },
-    {
-      "filename": "projection-en-dark-phone.webp",
-      "screen": "projection",
-      "locale": "en",
+      "filename": "budgets-pt-BR-dark-phone.webp",
+      "screen": "budgets",
+      "locale": "pt-BR",
       "theme": "dark",
       "size": "phone",
       "viewport": {
@@ -1315,9 +83,185 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 1257,
-      "bytes": 31958,
-      "sha256": "c51d1fee6561dba21697dbdd2431b9ed1e1d8f1efd2c40199c7097cb131737e5"
+      "height": 2397,
+      "bytes": 58872,
+      "sha256": "8f0562ff7ce6a2768a1b2b114d588e9900598c6688385dd54ac0a8ccce2dfcd5"
+    },
+    {
+      "filename": "budgets-pt-BR-dark-wide.webp",
+      "screen": "budgets",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1460,
+      "bytes": 40762,
+      "sha256": "2d8537c6ef3f09c78588c693540430b6b00887b0876c79e6424644ce7d608092"
+    },
+    {
+      "filename": "budgets-pt-BR-light-phone.webp",
+      "screen": "budgets",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 2397,
+      "bytes": 59086,
+      "sha256": "bb828abde12c9ed3926670b7785df7a34de63b6aaa102933966d41e10f2bb933"
+    },
+    {
+      "filename": "budgets-pt-BR-light-wide.webp",
+      "screen": "budgets",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1460,
+      "bytes": 41064,
+      "sha256": "199684590046630519c01b9c43ee2b446bf18c0c54894633c5ab238115ec7bb3"
+    },
+    {
+      "filename": "calendar-en-dark-phone.webp",
+      "screen": "calendar",
+      "locale": "en",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1092,
+      "height": 1179,
+      "bytes": 24468,
+      "sha256": "fc6bdf51fb9957e5b880c8f4e168e260deefac1e5c4bbcabb56fec561e9c4113"
+    },
+    {
+      "filename": "calendar-en-dark-wide.webp",
+      "screen": "calendar",
+      "locale": "en",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1592,
+      "height": 1454,
+      "bytes": 38330,
+      "sha256": "867a96b80c1318e65d3dcc4b5df2a0b377acac73c8b756aafdf78f332ea390d2"
+    },
+    {
+      "filename": "calendar-en-light-phone.webp",
+      "screen": "calendar",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1092,
+      "height": 1179,
+      "bytes": 25190,
+      "sha256": "81b937f2328d108d9f11d3c210824ebfd9cbf4abe85e29c39dda9ce46c546062"
+    },
+    {
+      "filename": "calendar-en-light-wide.webp",
+      "screen": "calendar",
+      "locale": "en",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1592,
+      "height": 1454,
+      "bytes": 38728,
+      "sha256": "86f298f3a90b4e5b634bb63dfc8319bca9e892f3b4bec830a4620e2b89483937"
+    },
+    {
+      "filename": "calendar-pt-BR-dark-phone.webp",
+      "screen": "calendar",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1092,
+      "height": 1179,
+      "bytes": 25922,
+      "sha256": "31fb6c38733624dc6d29df6f224c47820f87124b7607f2f9ca95658e09466e34"
+    },
+    {
+      "filename": "calendar-pt-BR-dark-wide.webp",
+      "screen": "calendar",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1592,
+      "height": 1522,
+      "bytes": 42222,
+      "sha256": "71ccb8139f60278d89680f8d62ee65595f6d7716878f881133e22f81357b5ecc"
+    },
+    {
+      "filename": "calendar-pt-BR-light-phone.webp",
+      "screen": "calendar",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1092,
+      "height": 1179,
+      "bytes": 26484,
+      "sha256": "981f542955f4ad0c84a97cbae8f4d4c0f1d1f5c293c9dbec71ad3ef088b5c108"
+    },
+    {
+      "filename": "calendar-pt-BR-light-wide.webp",
+      "screen": "calendar",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1592,
+      "height": 1522,
+      "bytes": 42642,
+      "sha256": "4bda9aee50335d59741ca053ab142f61a15347fc1d56d11783c79adb0a9f394b"
     },
     {
       "filename": "cards-en-dark-phone.webp",
@@ -1331,14 +275,62 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 1548,
-      "bytes": 46140,
-      "sha256": "6ed16886830aae96a57ac784864a0e20737a21d8c8ee4d10fc505e8a54195d97"
+      "height": 1521,
+      "bytes": 42444,
+      "sha256": "2ce6e9f540f8b5564892d6e7941b739841a3e974dcdb0e3369b6e4cccf08f433"
     },
     {
-      "filename": "budgets-en-dark-phone.webp",
-      "screen": "budgets",
+      "filename": "cards-en-dark-wide.webp",
+      "screen": "cards",
       "locale": "en",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1432,
+      "height": 886,
+      "bytes": 27838,
+      "sha256": "9db7cd4ddaf67dcf1ae83fd89b23e008e47bc58fb3a5bef7db2cd1f38461a5e7"
+    },
+    {
+      "filename": "cards-en-light-phone.webp",
+      "screen": "cards",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1521,
+      "bytes": 40840,
+      "sha256": "859c2ca6dbeacd5fe85e3050c46e16abce3884005a51008a47f9891c115c2e4a"
+    },
+    {
+      "filename": "cards-en-light-wide.webp",
+      "screen": "cards",
+      "locale": "en",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1432,
+      "height": 886,
+      "bytes": 27532,
+      "sha256": "9d270df7908b8d1cd8db554ed2fafb44b64056fd6be629ce7210bc615df6de0f"
+    },
+    {
+      "filename": "cards-pt-BR-dark-phone.webp",
+      "screen": "cards",
+      "locale": "pt-BR",
       "theme": "dark",
       "size": "phone",
       "viewport": {
@@ -1347,9 +339,57 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 1251,
-      "bytes": 32688,
-      "sha256": "dac9cba83ef3d7cc74fc68be17f6d0478efc65dda54a11425e5aba989379e7e4"
+      "height": 1815,
+      "bytes": 44222,
+      "sha256": "3bba05b0cfb1343fe5d78c75f846f66b6d4f87e18a473e6a2a6168d7f52d1f4f"
+    },
+    {
+      "filename": "cards-pt-BR-dark-wide.webp",
+      "screen": "cards",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1432,
+      "height": 886,
+      "bytes": 29550,
+      "sha256": "470e316812c8eb2b930040df85fc4d992ab3ba7fca3d68e8ed5f0ee10aace6aa"
+    },
+    {
+      "filename": "cards-pt-BR-light-phone.webp",
+      "screen": "cards",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1815,
+      "bytes": 44276,
+      "sha256": "b2cb897bf62e1e53e19b84226b4cb37790fe16e3a5abf60194420639a6dcb65c"
+    },
+    {
+      "filename": "cards-pt-BR-light-wide.webp",
+      "screen": "cards",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 1395
+      },
+      "dpr": 2,
+      "width": 1432,
+      "height": 886,
+      "bytes": 30256,
+      "sha256": "f98877ec47a329355873da832e884755b014b8063e436bb7a9eea2190f2196ec"
     },
     {
       "filename": "goals-en-dark-phone.webp",
@@ -1362,10 +402,266 @@
         "height": 3200
       },
       "dpr": 3,
-      "width": 1050,
-      "height": 729,
-      "bytes": 22236,
-      "sha256": "6fac80b9a83e7410d6e46306a18334a1463671792c68d6a4cb3f5d4c7f98a495"
+      "width": 1044,
+      "height": 642,
+      "bytes": 27244,
+      "sha256": "2310275d3ca9d5be68026286e8441b167f95d942c40d76f1e416ed360529d05b"
+    },
+    {
+      "filename": "goals-en-light-phone.webp",
+      "screen": "goals",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1044,
+      "height": 642,
+      "bytes": 28026,
+      "sha256": "fdec6be5621af5d7921c12475ad97f783763885161bc769356faa869eb6e19f1"
+    },
+    {
+      "filename": "goals-pt-BR-dark-phone.webp",
+      "screen": "goals",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1044,
+      "height": 702,
+      "bytes": 30188,
+      "sha256": "40b7e96333b8e63470e1da27cb55a3c4a0b4c57a1b44dd057e5af5b96bdc5d6a"
+    },
+    {
+      "filename": "goals-pt-BR-light-phone.webp",
+      "screen": "goals",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1044,
+      "height": 702,
+      "bytes": 30618,
+      "sha256": "bd3a5a9cd2badcb3ae65fe8ca4e7a15e807a2c39c76fa62c79ecbe15c8906168"
+    },
+    {
+      "filename": "home-en-dark-phone.webp",
+      "screen": "home",
+      "locale": "en",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 95940,
+      "trail": [
+        0.42562,
+        0.43249
+      ],
+      "sha256": "3f62aa370fb2a2abd64726b13a87d36c8d0508a45ea055d61b30f9fd8e384e4d"
+    },
+    {
+      "filename": "home-en-light-phone.webp",
+      "screen": "home",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 97444,
+      "trail": [
+        0.42562,
+        0.43249
+      ],
+      "sha256": "6dcd46ae6d9eabec9a37ca70da836a14c4a542978a423e2ba5eb66763959dc9a"
+    },
+    {
+      "filename": "home-pt-BR-dark-phone.webp",
+      "screen": "home",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 101934,
+      "trail": [
+        0.42562,
+        0.43249
+      ],
+      "sha256": "95570dfc743ebc1d5f8a8aa8b530eebd1d755d43a654b53538b867f39862b805"
+    },
+    {
+      "filename": "home-pt-BR-light-phone.webp",
+      "screen": "home",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 102424,
+      "trail": [
+        0.42562,
+        0.43249
+      ],
+      "sha256": "c38e5cddb7a42fb6ef647c2472ea32b138f6c8b8c752cf6d330f1d58061cdec6"
+    },
+    {
+      "filename": "next-en-dark-phone.webp",
+      "screen": "next",
+      "locale": "en",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 62004,
+      "sha256": "c718fda3480fcffa93dc77b6e9e1e6cffa1ff24ed46b3e4d58a8f3c0532dfc27"
+    },
+    {
+      "filename": "next-en-light-phone.webp",
+      "screen": "next",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 65812,
+      "sha256": "aa8dda843a30b3f8497de2c0dd33c9c9eb17d6d550540289cd66770a9a69172c"
+    },
+    {
+      "filename": "next-pt-BR-dark-phone.webp",
+      "screen": "next",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 62078,
+      "sha256": "ed184668dd81c822cadcf2e9856deb8a418c3164681bb505588e0756396fd7ba"
+    },
+    {
+      "filename": "next-pt-BR-light-phone.webp",
+      "screen": "next",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 2.25,
+      "width": 860,
+      "height": 1899,
+      "bytes": 66238,
+      "sha256": "dfc07357d175a081634301661b4728d7920d36bc39cd50fc21807019206a559a"
+    },
+    {
+      "filename": "overview-en-dark-wide.webp",
+      "screen": "overview",
+      "locale": "en",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "dpr": 2,
+      "width": 2864,
+      "height": 1920,
+      "bytes": 184572,
+      "sha256": "bf7082aef6157dc7e109c1f4a9205ee5f69a2a71284e24b5b8ecdaf578982069"
+    },
+    {
+      "filename": "overview-en-light-wide.webp",
+      "screen": "overview",
+      "locale": "en",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "dpr": 2,
+      "width": 2864,
+      "height": 1920,
+      "bytes": 187786,
+      "sha256": "59a98ff3ef3137b4056777c8eedec7844a51f8a9de7fed4a4d49b9f2dda6079c"
+    },
+    {
+      "filename": "overview-pt-BR-dark-wide.webp",
+      "screen": "overview",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "dpr": 2,
+      "width": 2864,
+      "height": 1920,
+      "bytes": 189054,
+      "sha256": "e67ee42730d20cca051cda296cc96b60a2d798c75fd9dde3c43fb6e054c5e42b"
+    },
+    {
+      "filename": "overview-pt-BR-light-wide.webp",
+      "screen": "overview",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "dpr": 2,
+      "width": 2864,
+      "height": 1920,
+      "bytes": 191666,
+      "sha256": "47593d9aacc13cb670c18bcb95691a2b84160b40366d5940ae1107a6fb7a450f"
     },
     {
       "filename": "portfolio-en-dark-phone.webp",
@@ -1379,14 +675,62 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 1680,
-      "bytes": 37076,
-      "sha256": "514452963f42ac77f9546d3e686894bdf5c53b8700b7343afa5d0d349e90ce49"
+      "height": 891,
+      "bytes": 13154,
+      "sha256": "0bf37433ee62f09f5b3a8fcf6077b2f786904d695a8615820ed74c3f2c3882d2"
     },
     {
-      "filename": "month-en-dark-phone.webp",
-      "screen": "month",
+      "filename": "portfolio-en-dark-wide.webp",
+      "screen": "portfolio",
       "locale": "en",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 608,
+      "bytes": 12340,
+      "sha256": "07c83b4f7f8edccef2e586e952bbcc8fa5e638686e39d61630d3445a248a86a9"
+    },
+    {
+      "filename": "portfolio-en-light-phone.webp",
+      "screen": "portfolio",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 891,
+      "bytes": 13688,
+      "sha256": "22ae78313f417d68ddf4a2bb9cea4e8843534174c2e4a850c969d3192d112ac5"
+    },
+    {
+      "filename": "portfolio-en-light-wide.webp",
+      "screen": "portfolio",
+      "locale": "en",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 608,
+      "bytes": 12638,
+      "sha256": "c8dba9130e74124069ec69c421ad97fc66952e32c0ad900261e51cc066110ffd"
+    },
+    {
+      "filename": "portfolio-pt-BR-dark-phone.webp",
+      "screen": "portfolio",
+      "locale": "pt-BR",
       "theme": "dark",
       "size": "phone",
       "viewport": {
@@ -1394,14 +738,62 @@
         "height": 3200
       },
       "dpr": 3,
-      "width": 1044,
-      "height": 1074,
-      "bytes": 19976,
-      "sha256": "dd21d7ae73d28bfee23959969ccbb664cb007dca2ef173fd0916b47cd44d9c23"
+      "width": 1050,
+      "height": 891,
+      "bytes": 14902,
+      "sha256": "a2a922449ce882df9dca68182930fd98c7ded3f57988a6c1aa9271be5839d129"
     },
     {
-      "filename": "days-en-dark-phone.webp",
-      "screen": "days",
+      "filename": "portfolio-pt-BR-dark-wide.webp",
+      "screen": "portfolio",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 608,
+      "bytes": 13028,
+      "sha256": "cd12a91ae77128de3e302169355259cdd644f3c4a12b4b717d49818bf1af336b"
+    },
+    {
+      "filename": "portfolio-pt-BR-light-phone.webp",
+      "screen": "portfolio",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 891,
+      "bytes": 15170,
+      "sha256": "808f9bfe14e1ade36f9dd35f2b17f11fc2db2a9f7e920e82ba4a7319a8a19f0d"
+    },
+    {
+      "filename": "portfolio-pt-BR-light-wide.webp",
+      "screen": "portfolio",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 608,
+      "bytes": 13456,
+      "sha256": "7969a2ff6e65ebd3dd1cfac472a58c1c7f3b4e956bc4825c250ebf1507f1b74c"
+    },
+    {
+      "filename": "projection-en-dark-phone.webp",
+      "screen": "projection",
       "locale": "en",
       "theme": "dark",
       "size": "phone",
@@ -1411,9 +803,185 @@
       },
       "dpr": 3,
       "width": 1050,
-      "height": 615,
-      "bytes": 19292,
-      "sha256": "d6e971cdb3a25390912af3516a706f325ac00572785c1920b280c3aa0de38b6a"
+      "height": 1695,
+      "bytes": 61584,
+      "sha256": "a06b903e9c2fa2c22e1919bcc23e3657c9175a339cce9041bb3cf59f6d765b58"
+    },
+    {
+      "filename": "projection-en-dark-wide.webp",
+      "screen": "projection",
+      "locale": "en",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1162,
+      "bytes": 44402,
+      "sha256": "6f162f41bb9b083fb1d4804674250e367c4d893b447f7bbb552c76a27c78a284"
+    },
+    {
+      "filename": "projection-en-light-phone.webp",
+      "screen": "projection",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1695,
+      "bytes": 62886,
+      "sha256": "affb03de89a9890d5ef163f839e29de382e2279d4d718d0456de5b380921a235"
+    },
+    {
+      "filename": "projection-en-light-wide.webp",
+      "screen": "projection",
+      "locale": "en",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1162,
+      "bytes": 44036,
+      "sha256": "688fd97e928d171af269662c79d9817c90fb002225fc4c1a69abcba23d7797fd"
+    },
+    {
+      "filename": "projection-pt-BR-dark-phone.webp",
+      "screen": "projection",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1695,
+      "bytes": 63882,
+      "sha256": "cfa97706d0fde64a414a45f82a66ebf3e4464a9072d81599c7c3b05599e301cd"
+    },
+    {
+      "filename": "projection-pt-BR-dark-wide.webp",
+      "screen": "projection",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1162,
+      "bytes": 44938,
+      "sha256": "4275d3acde8ef1c5834ea2a07ecaf9f393191118784865f40e5b53df32ae79b9"
+    },
+    {
+      "filename": "projection-pt-BR-light-phone.webp",
+      "screen": "projection",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1695,
+      "bytes": 64118,
+      "sha256": "d11865bbb8a93e80cf106f81b5df4aa363648b36c6e0797012fb40bc5a2e2f47"
+    },
+    {
+      "filename": "projection-pt-BR-light-wide.webp",
+      "screen": "projection",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "wide",
+      "viewport": {
+        "width": 820,
+        "height": 2600
+      },
+      "dpr": 2,
+      "width": 1544,
+      "height": 1162,
+      "bytes": 44050,
+      "sha256": "5a9ce2492d417f7ad2f1799391b53093956da280ab79df796c28ab29c71afec1"
+    },
+    {
+      "filename": "review-en-dark-phone.webp",
+      "screen": "review",
+      "locale": "en",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1668,
+      "bytes": 50570,
+      "sha256": "b33beeaa61056dc64ba5cf45a59f36ebe7633f687bf5a477f6ae5981474e273e"
+    },
+    {
+      "filename": "review-en-light-phone.webp",
+      "screen": "review",
+      "locale": "en",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1668,
+      "bytes": 51640,
+      "sha256": "6e4a99cb80b7b8c5251412296f971344f66d6b93b9d0108b55597a8235e1779d"
+    },
+    {
+      "filename": "review-pt-BR-dark-phone.webp",
+      "screen": "review",
+      "locale": "pt-BR",
+      "theme": "dark",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1668,
+      "bytes": 54848,
+      "sha256": "af07874b8152a973303188be6c66938294da553e4eecdf2837d653696c50e043"
+    },
+    {
+      "filename": "review-pt-BR-light-phone.webp",
+      "screen": "review",
+      "locale": "pt-BR",
+      "theme": "light",
+      "size": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 3200
+      },
+      "dpr": 3,
+      "width": 1050,
+      "height": 1668,
+      "bytes": 56054,
+      "sha256": "1ebd12a7f0056dd0b075a5738d1a688c6330c216e8f9887d2493b87b946ba0af"
     }
   ]
 }

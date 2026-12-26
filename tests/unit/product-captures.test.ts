@@ -24,6 +24,7 @@ interface Capture {
   width: number;
   height: number;
   bytes: number;
+  trail?: number[];
   sha256: string;
 }
 /** The widest the page shows any image of each layout, on a screen of density 2. */
@@ -32,20 +33,14 @@ const minimumWidth = { wide: 614 * 2, phone: 400 * 2 };
 const screens: Record<string, Capture["size"][]> = {
   overview: ["wide"],
   home: ["phone"],
-  charts: ["phone"],
-  transactions: ["phone"],
-  savings: ["phone"],
-  inbox: ["phone"],
-  projection: ["wide", "phone"],
-  cards: ["wide", "phone"],
+  next: ["phone"],
+  review: ["phone"],
   budgets: ["wide", "phone"],
-  goals: ["wide", "phone"],
   portfolio: ["wide", "phone"],
-  review: ["wide"],
-  calendar: ["wide"],
-  month: ["phone"],
-  days: ["wide", "phone"],
-  invoices: ["wide"],
+  calendar: ["wide", "phone"],
+  cards: ["wide", "phone"],
+  goals: ["phone"],
+  projection: ["wide", "phone"],
 };
 
 describe("landing captures", () => {
@@ -63,7 +58,7 @@ describe("landing captures", () => {
       expect(width, capture.filename).toBeGreaterThanOrEqual(
         minimumWidth[capture.size],
       );
-      // Only the opening is a full desktop screen; everything else has to stay light.
+      // Only this one is a full desktop screen; everything else has to stay light.
       expect(file.length, capture.filename).toBeLessThan(
         capture.screen === "overview" ? 200_000 : 110_000,
       );
@@ -108,11 +103,27 @@ describe("landing captures", () => {
       size,
       width,
       height,
+      trail = [],
     } of manifest.captures as Capture[])
       expect(spaces[`${screen}-${locale}-${theme}-${size}`]).toEqual([
         width,
         height,
+        ...trail,
       ]);
+  });
+
+  it("knows where the balance line meets both sides of the opening's screen", () => {
+    for (const { filename, screen, trail } of manifest.captures as Capture[]) {
+      if (screen !== "home") {
+        expect(trail, filename).toBeUndefined();
+        continue;
+      }
+      expect(trail, filename).toHaveLength(2);
+      for (const height of trail!) {
+        expect(height, filename).toBeGreaterThan(0.2);
+        expect(height, filename).toBeLessThan(0.7);
+      }
+    }
   });
 });
 

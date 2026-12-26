@@ -6,6 +6,10 @@ import spaces from "./captures.json";
 /** Screens by the name of their description in `Landing.screens`. */
 export type ProductScreen = keyof typeof messages.Landing.screens;
 
+/** Whether a screen was captured in a layout. */
+export const captured = (screen: ProductScreen, size: "wide" | "phone") =>
+  `${screen}-pt-BR-light-${size}` in spaces;
+
 /**
  * A screen of the real application, captured from an entirely fictional tenant. Both themes are in
  * the page and one is hidden: a hidden image that loads lazily is never fetched, so each visitor
@@ -48,7 +52,7 @@ export function ProductImage({
         fetchPriority={priority ? "high" : undefined}
         decoding="async"
         className={cn(
-          "h-auto w-full",
+          "h-auto w-full rounded-xl",
           theme === "light" ? "block dark:hidden" : "hidden dark:block",
           className,
         )}

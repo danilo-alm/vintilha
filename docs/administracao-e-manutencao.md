@@ -76,9 +76,9 @@ Migração de produção: [operação](operacao.md#migrações-de-produção-sob
 
 ## Regras para rotinas de manutenção
 
-Ainda não há ferramentas de backup, restauração ou reparo. Quando existirem:
+O backup diário e a restauração manual estão em [operação](operacao.md#backup-e-recuperação). Ainda não há ferramenta de reparo. Regras:
 
-- Backup cobre todos os tenants, objetos, chaves protegidas e referências, com manifesto. `pg_dump` sob RLS pode falhar ou omitir linhas: não chame um dump parcial de backup ([pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)).
+- Backup cobre todos os tenants, objetos, chaves protegidas e referências. `pg_dump` sob RLS pode falhar ou omitir linhas: não chame um dump parcial de backup ([pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)).
 - Restauração é testada em ambiente isolado, com relações, objetos, RLS e chaves, antes de substituir uma instalação.
 - Reparo tem prévia de impacto, é idempotente e abre dados só pelo serviço de criptografia, com identidade autorizada.
 - Limpeza de objetos confirma ausência de referência e dá margem para uploads e jobs em andamento.
