@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { usePayeeDetail } from "@/lib/entity-selectors";
 import { useMonthName, useRecordDay } from "@/lib/use-day-month";
+import { cn } from "@/lib/utils";
 import { payeeHref } from "../presentation/payee-href";
 import { MoneyValue } from "./money-value";
 import { PayeeColumns } from "./payee-columns";
@@ -15,21 +16,33 @@ import { PayeeColumns } from "./payee-columns";
 const latest = 6;
 
 /** The other times with whoever a record names: how much by month and the latest ones. */
-export function PayeeCard({ name, except }: { name: string; except: string }) {
+export function PayeeCard({
+  name,
+  except,
+  className,
+}: {
+  name: string;
+  /** The record on the screen, and the ones it already shows elsewhere. */
+  except: readonly string[];
+  className?: string;
+}) {
   const t = useTranslations("Payees");
   const monthName = useMonthName();
   const recordDay = useRecordDay();
   const payee = usePayeeDetail(name).data?.payee;
-  if (!payee || payee.records.length < 2) return null;
-  const others = payee.records.filter(({ id }) => id !== except);
+  const others = payee?.records.filter(({ id }) => !except.includes(id));
+  if (!payee || !others?.length) return null;
   return (
     <Panel
-      className="min-w-0"
+      className={cn("min-w-0", className)}
       title={t("with", { name: payee.name })}
-      note={t.rich("sinceMonth", {
-        amount: () => <MoneyValue value={payee[payee.main]} />,
-        month: monthName(payee.since),
-      })}
+      note={
+        payee.times > 0 &&
+        t.rich("sinceMonth", {
+          amount: () => <MoneyValue value={payee[payee.main]} />,
+          month: monthName(payee.since),
+        })
+      }
       actions={
         <Button asChild variant="text" size="sm">
           <Link href={payeeHref(payee.name)}>

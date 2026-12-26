@@ -471,15 +471,8 @@ export function refundablePurchases(
     }));
 }
 
-/**
- * Purchases whose name, merchant or day has every word typed, or whose amount starts with the
- * number typed. A short list: the rest appears by typing more.
- */
-export function matchingPurchases(
-  purchases: readonly RefundablePurchase[],
-  typed: string,
-  limit = 20,
-) {
+/** Whether a text has every word typed, or one of the amounts starts with the number typed. */
+export function typedMatcher(typed: string) {
   const words = normalized(typed).split(" ").filter(Boolean);
   // "1.234,5" and "1,234.5" both mean the start of 1234.50.
   const number = /^(?:r\$\s*)?(\d[\d.,]*?)(?:[.,](\d{0,2}))?$/iu.exec(
@@ -489,14 +482,26 @@ export function matchingPurchases(
     number &&
     number[1]!.replace(/\D/g, "") +
       (number[2] === undefined ? "" : `.${number[2]}`);
+  return (text: string, amounts: readonly string[]) => {
+    const known = normalized(text);
+    return (
+      words.every((word) => known.includes(word)) ||
+      (!!start && amounts.some((amount) => amount.startsWith(start)))
+    );
+  };
+}
+
+/** Purchases found by name, merchant, day or amount. A short list: typing more brings the rest. */
+export function matchingPurchases(
+  purchases: readonly RefundablePurchase[],
+  typed: string,
+  limit = 20,
+) {
+  const matches = typedMatcher(typed);
   return purchases
-    .filter(({ label, merchant = "", amount = "" }) => {
-      const text = normalized(`${label} ${merchant}`);
-      return (
-        words.every((word) => text.includes(word)) ||
-        (!!start && amount.startsWith(start))
-      );
-    })
+    .filter(({ label, merchant = "", amount = "" }) =>
+      matches(`${label} ${merchant}`, [amount]),
+    )
     .slice(0, limit);
 }
 

@@ -5,6 +5,7 @@ import {
   categoryLines,
   chargeProgress,
   invoicePage,
+  searchCard,
   shownInvoices,
 } from "@/modules/cards/read-models/invoice-page";
 
@@ -44,6 +45,7 @@ const charge = (id: string, categoryId: string | null, patch: object = {}) =>
     amount: "10.00",
     installments: 1,
     installmentNumber: null,
+    firstCycle: "2026-12",
     planGroupId: null,
     ...patch,
   }) as Charge;
@@ -120,6 +122,75 @@ describe("one statement of a card", () => {
     expect(cycles("2027-05")).not.toEqual(cycles());
     expect(cycles("2027-05")).toContain("2027-05");
     expect(cycles("2027-12")).toHaveLength(shownInvoices);
+  });
+});
+
+describe("search in a card", () => {
+  const charges = [
+    charge("a", "food", { description: "Doceria Sintética" }),
+    charge("b", null, {
+      description: "DOCERIA SINTETICA",
+      date: "2026-11-04",
+      amount: "15.50",
+      firstCycle: "2026-11",
+    }),
+    charge("c", null, {
+      description: "Notebook",
+      merchant: "Loja Azul",
+      amount: "100.00",
+      installments: 3,
+      firstCycle: "2026-11",
+    }),
+    charge("d", null, {
+      kind: "refund",
+      description: "Doceria sintética",
+      amount: "4.00",
+      date: "2026-10-01",
+    }),
+    charge("e", null, { description: "Doceria paga", settlement: true }),
+  ];
+  const statement = {
+    items: [
+      item("a", "10.00"),
+      item("c", "33.33", { number: 2, of: 3 }),
+      item("divida", "30.00", { kind: "revolving", description: "Doceria" }),
+    ],
+  };
+  const find = (typed: string) => {
+    const { statement: here, all } = searchCard(
+      {
+        charges,
+        invoice: statement,
+        categories: [{ id: "food", name: "Alimentação" }],
+      },
+      typed,
+    );
+    const seen = ({ lines, total }: typeof all) => [
+      lines.map(({ chargeId }) => chargeId).join(""),
+      total,
+    ];
+    return { here: seen(here), all: seen(all) };
+  };
+  it("ignores accents and case, and takes refunds from the total", () => {
+    expect(find("doceria sint")).toEqual({
+      here: ["a", "10.00"],
+      all: ["abd", "21.50"],
+    });
+  });
+  it("finds by merchant, category and amount, with an installment by its own value", () => {
+    expect(find("azul")).toEqual({
+      here: ["c", "33.33"],
+      all: ["c", "100.00"],
+    });
+    expect(find("alimentacao").all).toEqual(["a", "10.00"]);
+    expect(find("15,5").all).toEqual(["b", "15.50"]);
+    expect(find("33,33").all).toEqual(["c", "100.00"]);
+  });
+  it("adds up to zero when nothing matches", () => {
+    expect(find("inexistente")).toEqual({
+      here: ["", "0.00"],
+      all: ["", "0.00"],
+    });
   });
 });
 

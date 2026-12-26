@@ -86,6 +86,7 @@ Abre com o que está livre para gastar e a trilha que leva até o próximo receb
 - Comparação é seta e valor. Com o mês em andamento a seta não tem cor nem percentual, porque a diferença reflete contas que ainda não venceram; a frase completa fica para leitores de tela.
 - Fatura vencida e “Vence hoje” têm selo; as outras mostram só o vencimento.
 - O detalhe do cartão abre na fatura atual com as compras à vista (D-78). As que pedem pagamento também ficam à vista; as pagas, atrás de “faturas anteriores”, e as futuras, em outra linha. Um link para uma fatura (`?invoice=`) abre a linha onde ela está.
+- O detalhe do cartão tem uma busca por nome, estabelecimento, categoria ou valor (`searchCard`). O resultado toma o lugar das listas, com a soma e a escolha entre “Nesta fatura” e “Todas”, que já dizem quantos há em cada uma; sem nada nesta, abre em todas. Em “Todas”, a compra parcelada aparece uma vez, com o valor inteiro. A busca fica no endereço, para o Voltar encontrá-la.
 - Uma conta vazia mostra o primeiro passo, não uma página de zeros.
 
 ## Cantos (D-63)
