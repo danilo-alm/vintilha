@@ -148,6 +148,62 @@ export function projectCash(input: ProjectionInput): Projection {
   return { until: input.until, accounts, consolidated, limitations };
 }
 
+/** One thing that enters or leaves the accounts until a date. */
+export interface ProjectionMovement {
+  kind: "income" | "bill" | "invoice" | "pending";
+  /** Recurrence, card or account behind it. */
+  refId: string;
+  /** Null for an invoice: the card names it. */
+  name: string | null;
+  accountId: string | null;
+  date: string;
+  /** Signed. */
+  amount: string;
+}
+/** The movements that `projectCash` adds up, one by one: together they are its four totals. */
+export function projectionMovements(
+  input: Pick<
+    ProjectionInput,
+    "today" | "until" | "occurrences" | "invoices" | "pending"
+  >,
+): ProjectionMovement[] {
+  const inWindow = (date: string) => date >= input.today && date <= input.until;
+  return [
+    ...input.occurrences
+      .filter((o) => o.status === "expected" && inWindow(o.effectiveDate))
+      .map((o) => ({
+        kind: o.kind === "income" ? ("income" as const) : ("bill" as const),
+        refId: o.recurrenceId,
+        name: o.name,
+        accountId: o.accountId,
+        date: o.effectiveDate,
+        amount: new Money(
+          o.kind === "income" ? o.amount : `-${o.amount}`,
+        ).toFixed(2),
+      })),
+    ...input.invoices
+      .filter((i) => inWindow(i.due) && new Money(i.outstanding).gt(0))
+      .map((i) => ({
+        kind: "invoice" as const,
+        refId: i.cardId,
+        name: null,
+        accountId: i.accountId,
+        date: i.due,
+        amount: new Money(i.outstanding).negated().toFixed(2),
+      })),
+    ...input.pending
+      .filter((p) => p.date <= input.until)
+      .map((p) => ({
+        kind: "pending" as const,
+        refId: p.accountId,
+        name: p.name ?? null,
+        accountId: p.accountId,
+        date: p.date,
+        amount: new Money(p.amount).toFixed(2),
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** One thing that leaves the accounts before the next income. */
 export interface FreeDue {
   kind: "invoice" | "bill" | "pending";

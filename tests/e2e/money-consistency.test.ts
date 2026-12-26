@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
-import { expect, it } from "vitest";
+import { it } from "vitest";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { suggestCycle } from "@/modules/cards/domain/card";
 import {
@@ -103,18 +103,17 @@ it("keeps an invoice payment apart from expenses and transfers", async () => {
   await ui(page.getByText("100.00").first()).toBeVisible();
 });
 
-it("tells the invoice closing from its due date on the planning summary", async () => {
+it("shows an invoice once on the planning summary, and its closing in the agenda", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
   await seedOpenInvoice(context);
   await applyDisplay(context, page, english);
   await page.goto(`${origin}/app/planning`);
-  await ui(page.getByText(/· closing$/u)).toBeVisible();
-  const due = page.getByRole("listitem").filter({ hasText: /· due/u });
-  await ui(due).toContainText("100.00");
-  expect(
-    await page.getByRole("listitem").filter({ hasText: "100.00" }).count(),
-  ).toBe(1);
+  const due = page.getByRole("listitem").filter({ hasText: "100.00" });
+  await ui(due).toHaveCount(1);
+  await ui(page.getByText(/ closes$/u)).toHaveCount(0);
+  await page.goto(`${origin}/app/planning/agenda`);
+  await ui(page.getByText(/ closes$/u).first()).toBeVisible();
 });
 
 it("records today's movement by default and lets a complete date be typed over", async () => {

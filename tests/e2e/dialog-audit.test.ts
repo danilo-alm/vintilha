@@ -54,7 +54,7 @@ const dialogs: Dialog[] = [
     "net-worth",
     "/app/investments/net-worth",
   ),
-  same("New budget", "Novo orçamento", "budgets", "/app/planning/budgets"),
+  same("New limit", "Novo limite", "budgets", "/app/planning/budgets"),
   same("New recurrence", "Nova recorrência", "agenda", "/app/planning/agenda"),
   same("New goal", "Nova meta", "goals", "/app/planning/goals"),
   same(
@@ -156,6 +156,10 @@ describe("contextual creation dialogs", () => {
           await ui(dialog).toBeVisible();
           await ui(select).toBeFocused();
         }
+        // What the fixed footer covers comes out from under it by scrolling.
+        await dialog
+          .locator("[data-dialog-body]")
+          .evaluate((body) => body.scrollTo(0, body.scrollHeight));
         if (width === 1440 || width === 360)
           await expectAccessible(page, `${path} dialog`);
         if (["investments", "scenarios"].includes(item.key)) {

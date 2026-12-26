@@ -15,6 +15,7 @@ export function SegmentedNav({
   className,
   scroll,
   iconsOnly = false,
+  fill = false,
 }: {
   label: string;
   items: {
@@ -27,6 +28,8 @@ export function SegmentedNav({
   scroll?: boolean;
   /** In a `PeriodBar`: the labels stay for screen readers and show from 26rem of container on. */
   iconsOnly?: boolean;
+  /** Shares the whole width instead of hugging the names. */
+  fill?: boolean;
 }) {
   return (
     <nav
@@ -34,15 +37,20 @@ export function SegmentedNav({
       data-control="view"
       className={cn("max-w-full min-w-0", className)}
     >
-      <ul className="scroll-fade relative isolate flex w-fit max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-control bg-subtle p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul
+        className={cn(
+          fill ? "w-full" : "w-fit",
+          "scroll-fade relative isolate flex max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-control bg-subtle p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        )}
+      >
         {items.map(({ href, label: name, current, icon: Icon }) => (
-          <li key={href} className="shrink-0">
+          <li key={href} className={fill ? "min-w-0 flex-1" : "shrink-0"}>
             <Link
               href={href}
               scroll={scroll}
               title={iconsOnly ? name : undefined}
               aria-current={current ? "page" : undefined}
-              className="flex min-h-10 items-center justify-center gap-1.5 rounded-control px-3 text-center text-[13px] leading-4 font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-input aria-[current=page]:ring-inset pointer-fine:min-h-8"
+              className="flex min-h-10 items-center justify-center gap-1.5 rounded-control px-3.5 text-center text-sm leading-4 font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-outline aria-[current=page]:ring-inset pointer-fine:min-h-8.5"
             >
               {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
               {iconsOnly ? (

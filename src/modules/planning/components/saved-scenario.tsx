@@ -28,29 +28,32 @@ export function SavedScenario({
 }) {
   const t = useTranslations("Planning");
   return (
-    <li className="px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <li className="border-b border-divider py-3 last:border-b-0 last:pb-0">
+      <div className="space-y-2">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium break-words">{scenario.name}</p>
-          <p className="text-xs leading-4 text-muted-foreground">{summary}</p>
+          <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
+            {scenario.name}
+          </p>
+          <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+            {summary}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <FormDialog
             title={`${t("scenarioResult")}: ${scenario.name}`}
             triggerLabel={t("run")}
             triggerVariant="soft"
+            triggerSize="sm"
             triggerIcon="none"
-            size="lg"
           >
             <RunSavedScenario id={scenario.id} />
           </FormDialog>
           <FormDialog
             title={`${t("edit")}: ${scenario.name}`}
             triggerLabel={t("edit")}
-            triggerVariant="outline"
-            triggerIcon="pencil"
-            description={t("scenariosNote")}
-            size="lg"
+            triggerVariant="text"
+            triggerSize="sm"
+            triggerIcon="none"
           >
             <ScenarioBuilder
               scenario={scenario}
@@ -66,6 +69,7 @@ export function SavedScenario({
               archived: true,
             }}
             label={t("archive")}
+            variant="text"
             reviewHref="/app/planning/projection"
           />
         </div>

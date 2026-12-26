@@ -96,16 +96,21 @@ const floors = (page: Page, content: string) =>
     return rows.length;
   }, content);
 
-const pages: [path: string | (() => string), content: string][] = [
+const pages: [
+  path: string | (() => string),
+  content: string,
+  /** Floors on a phone, where the month and the way of budgeting do not share a line. */
+  phoneFloors?: number,
+][] = [
   ["/app", "[data-anchor-value]"],
   ["/app/transactions", "[data-anchor-value]"],
   ["/app/accounts", "[data-anchor-value]"],
   [() => `/app/accounts/${space.account.id}`, "[data-anchor-value]"],
   ["/app/cards", "[data-anchor-value]"],
   ["/app/planning", "[data-anchor-value]"],
-  ["/app/planning/budgets", "[data-anchor-value], h2"],
-  ["/app/planning/budgets/envelopes", "[data-anchor-value]"],
-  ["/app/planning/agenda", "ol.rows > li"],
+  ["/app/planning/budgets", "[data-anchor-value], h2", 2],
+  ["/app/planning/budgets/envelopes", "[data-anchor-value]", 2],
+  ["/app/planning/agenda", "ol > li"],
   ["/app/planning/agenda?view=calendar", "[role=grid]"],
   ["/app/planning/goals", "[data-anchor-value]"],
   ["/app/planning/projection", "[data-anchor-value]"],
@@ -118,11 +123,13 @@ const pages: [path: string | (() => string), content: string][] = [
 describe.each(widths)("at %i px", (width) => {
   it.each(pages)(
     "keeps each control in one line and one floor before the content: %s",
-    async (path, content) => {
+    async (path, content, phoneFloors = 1) => {
       const page = await visit(typeof path === "string" ? path : path(), width);
       for (const control of await lines(page))
         expect(control, page.url()).toMatchObject({ lines: 1 });
-      expect(await floors(page, content)).toBeLessThanOrEqual(1);
+      expect(await floors(page, content)).toBeLessThanOrEqual(
+        width < 640 ? phoneFloors : 1,
+      );
       await expectNoOverflow(page);
     },
   );
@@ -153,9 +160,6 @@ it.each([
   "/app/transactions",
   "/app/accounts",
   "/app/cards",
-  "/app/planning/budgets",
-  "/app/planning/agenda",
-  "/app/planning/goals",
   "/app/organization",
 ])(
   "keeps the title and the action in one line at 390, for a finger: %s",
@@ -169,6 +173,30 @@ it.each([
       .boundingBox())!;
     expect(action.height).toBeGreaterThanOrEqual(44);
     expect(action.y).toBeLessThan(title.y + title.height);
+  },
+);
+
+it.each(widths)(
+  "fills the line with the page actions at %i (D-75)",
+  async (width) => {
+    const page = await visit("/app/investments", width);
+    const row = page.locator("main .page-actions").first();
+    await ui(row.getByRole("link").first()).toBeVisible();
+    // The blank at the right of the last button of each line, in pixels.
+    const blanks = await row.evaluate((element) => {
+      const end = element.getBoundingClientRect().right;
+      const lines = new Map<number, number>();
+      for (const button of element.querySelectorAll(
+        ':scope > button, :scope > a, :scope > :not(dialog) > [data-slot="button"]',
+      )) {
+        const box = button.getBoundingClientRect();
+        const line = Math.round(box.top);
+        lines.set(line, Math.max(lines.get(line) ?? 0, box.right));
+      }
+      return [...lines.values()].map((right) => Math.round(end - right));
+    });
+    expect(blanks.length).toBeGreaterThan(0);
+    for (const blank of blanks) expect(blank).toBeLessThanOrEqual(1);
   },
 );
 

@@ -338,9 +338,9 @@ export function MonthBlock({
   return (
     <section>
       <BlockTitle title={title} note={t("purchaseDay")} />
-      <dl className="mt-3.5 space-y-3.5">
+      <div className="mt-3.5 space-y-3.5">
         <div>
-          <div className="flex items-baseline justify-between gap-3">
+          <dl className="flex items-baseline justify-between gap-3">
             <dt className="text-[15px] leading-5">
               <Link
                 href={evidenceOf("income")}
@@ -353,7 +353,7 @@ export function MonthBlock({
             <dd className="text-[19px] leading-6 font-semibold">
               <MoneyValue value={month.income} />
             </dd>
-          </div>
+          </dl>
           <ShareBar
             className="mt-1.5 h-3"
             parts={[
@@ -385,12 +385,12 @@ export function MonthBlock({
           )}
         </div>
         <div>
-          <div className="flex items-baseline justify-between gap-3">
+          <dl className="flex items-baseline justify-between gap-3">
             <dt className="text-[15px] leading-5">{t("spent")}</dt>
             <dd className="text-[19px] leading-6 font-semibold">
               <MoneyValue value={month.spent} />
             </dd>
-          </div>
+          </dl>
           <ShareBar
             className="mt-1.5 h-3"
             parts={[
@@ -426,7 +426,7 @@ export function MonthBlock({
             )}
           </p>
         </div>
-        <div className="border-t-2 border-foreground pt-2.5">
+        <dl className="border-t-2 border-foreground pt-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-[15px] leading-5 font-semibold">
               {t("leftOver")}
@@ -447,8 +447,8 @@ export function MonthBlock({
               </Link>
             </dd>
           </div>
-        </div>
-      </dl>
+        </dl>
+      </div>
     </section>
   );
 }

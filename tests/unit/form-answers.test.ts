@@ -16,7 +16,8 @@ import {
 import {
   recurrenceAnswers,
   recurrenceDetailsOf,
-  recurrenceMonths,
+  firstOccurrence,
+  openParts,
   recurrenceProblems,
 } from "@/modules/planning/read-models/recurrence-answers";
 import {
@@ -280,28 +281,41 @@ describe("recurrence answers", () => {
       "endDate",
     ]);
   });
-  it("shows three months with short ones on their last day, and the next dates", () => {
-    const { months, next } = recurrenceMonths(details());
-    expect(next).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
-    expect(months.map(({ month, offset }) => [month, offset])).toEqual([
-      ["2027-01", 5],
-      ["2027-02", 1],
-      ["2027-03", 1],
+  it("lists the gaps of the sentence in the order they are read", () => {
+    const empty = recurrenceAnswers({ today, accountId: "" });
+    expect(openParts(empty)).toEqual([
+      "name",
+      "startDate",
+      "amount",
+      "accountId",
     ]);
-    expect(months.map(({ days }) => days.lastIndexOf(true) + 1)).toEqual([
-      31, 28, 31,
-    ]);
+    const filled = recurrenceAnswers(start, details());
+    expect(openParts(filled)).toEqual([]);
+    expect(openParts({ ...filled, interval: "37" })).toEqual(["cadence"]);
   });
-  it("starts from a later day when the series is old, and finds dates years apart", () => {
-    const old = details({ startDate: "2020-05-10", unit: "year" });
-    expect(recurrenceMonths(old, today)).toMatchObject({
-      next: ["2027-05-10", "2028-05-10", "2029-05-10"],
-      months: [
-        { month: "2026-12" },
-        { month: "2027-01" },
-        { month: "2027-02" },
-      ],
+  it("finds the first date from a day on, and says why it moved", () => {
+    expect(
+      firstOccurrence(details({ startDate: "2027-01-10" }), today),
+    ).toEqual({
+      date: "2027-01-10",
+      effective: "2027-01-11",
+      movedBy: "weekend",
     });
+    expect(
+      firstOccurrence(details({ startDate: "2027-02-08" }), today),
+    ).toEqual({
+      date: "2027-02-08",
+      effective: "2027-02-10",
+      movedBy: "carnival",
+    });
+    const old = details({ startDate: "2020-05-10", unit: "year" });
+    expect(firstOccurrence(old, today)).toEqual({
+      date: "2027-05-10",
+      effective: "2027-05-10",
+      movedBy: null,
+    });
+    const over = details({ startDate: "2020-05-10", endDate: "2021-05-10" });
+    expect(firstOccurrence(over, today)).toBeNull();
   });
 });
 

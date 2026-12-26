@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  api,
   applyDisplay,
   displayName,
   e2e,
@@ -33,9 +34,27 @@ describe("contextual help (D-42)", () => {
       });
       await applyDisplay(context, page, display);
       const pt = locale === "pt-BR";
+      await api(context).post(
+        "/api/planning/goals",
+        {
+          kind: "goal",
+          name: "Meta sintética",
+          target: "1200.00",
+          deadline: null,
+          priority: 1,
+          accountId: null,
+          categoryId: null,
+          emergencyMonths: null,
+          essentialCategoryIds: [],
+          essentialMonthly: null,
+        },
+        201,
+      );
       await page.goto(`${origin}/app/planning/goals`);
       const pageHelp = page.getByRole("button", {
-        name: pt ? "Ajuda sobre Metas" : "Help about Goals",
+        name: pt
+          ? "Ajuda sobre Guardado para metas"
+          : "Help about Saved for goals",
         exact: true,
       });
       await pageHelp.click();
@@ -126,7 +145,6 @@ describe("contextual help (D-42)", () => {
         .fill(
           "Meta sintética com nome longo para conferir a largura disponível",
         );
-      await page.keyboard.press("Enter");
       expect(
         await dialog.evaluate(
           (element) => element.scrollWidth <= element.clientWidth,
@@ -134,13 +152,15 @@ describe("contextual help (D-42)", () => {
       ).toBe(true);
       await dialog
         .getByRole("button", {
-          name: pt ? "Continuar" : "Continue",
+          name: pt ? "Criar meta" : "Create goal",
           exact: true,
         })
         .click();
       await ui(dialog.getByRole("alert")).toBeVisible();
       await ui(
-        dialog.getByLabel(pt ? "Valor alvo" : "Target amount", { exact: true }),
+        dialog.getByLabel(pt ? "Quanto precisa?" : "How much do you need?", {
+          exact: true,
+        }),
       ).toHaveAttribute("aria-invalid", "true");
       await page.keyboard.press("Escape");
       await ui(dialog).toHaveCount(0);

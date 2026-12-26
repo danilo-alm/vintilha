@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { EntityStore } from "@/lib/entity-store";
@@ -7,7 +7,10 @@ import { ObligationForm } from "@/modules/cards/components/obligation-form";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { RateForm } from "@/modules/currencies/components/rate-form";
 import { BudgetEditor } from "@/modules/planning/components/budget-editor";
-import { GoalEditor } from "@/modules/planning/components/goal-editor";
+import {
+  GoalContribution,
+  GoalEditor,
+} from "@/modules/planning/components/goal-editor";
 import { RecurrenceEditor } from "@/modules/planning/components/recurrence-editor";
 import { StartReconciliationForm } from "@/modules/reconciliation/components/start-form";
 import { NewRecordForm } from "@/modules/sharing/components/new-record";
@@ -27,14 +30,29 @@ const [account, food, home] = [1, 2, 3].map(
   (digit) => `00000000-0000-4000-8000-${String(digit).padStart(12, "0")}`,
 ) as [string, string, string];
 const categories = [
-  { id: food, name: "Alimentação sintética" },
-  { id: home, name: "Moradia sintética" },
+  { id: food, name: "Alimentação sintética", icon: "food" as const },
+  { id: home, name: "Moradia sintética", icon: "home" as const },
 ];
-const accounts = [{ id: account, nickname: "Corrente sintética" }];
+const accounts = [
+  {
+    id: account,
+    nickname: "Corrente sintética",
+    type: "checking" as const,
+    institutionId: null,
+  },
+];
+const enter = async (
+  user: ReturnType<typeof start>,
+  label: string | RegExp,
+  text: string,
+) => {
+  const field = screen.getByLabelText(label);
+  await user.clear(field);
+  await user.type(field, text);
+};
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const heading = (name: string) => screen.findByRole("heading", { name });
 const review = () => heading("Confira e salve");
-const day = (name: RegExp) => screen.getByRole("gridcell", { name });
 const start = () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${now}T15:00:00Z`) });
   return userEvent.setup({ delay: null });
@@ -99,25 +117,32 @@ describe("a recurrence written as a sentence", () => {
       )
       .replace(/(Pay or receive|Name|Repeats|Amount|Start|Account): /gu, "")
       .replace(/\u00a0/gu, " ");
-  it("completes the sentence and sends what the old form sent", async () => {
+  it("opens one gap after the other and says when the first one shows up", async () => {
     const spy = stubFetch(jsonResponse({ recurrence: { id: "r" } }, 201));
     const user = start();
     renderUi(form());
     expect(sentence()).toBe(
-      "Pago o quê? todo mês, no valor de quanto?, a partir de quando?, pela conta Corrente sintética.",
+      "Pago o quê? todo mês a partir de quando? o valor de quanto? pela Corrente sintética",
     );
-    await user.type(screen.getByLabelText("Nome"), "Aluguel sintético");
-    await user.type(screen.getByLabelText("Valor"), "150000{Enter}");
-    await heading("Quando vence a próxima?");
-    await user.click(day(/31 de dezembro de 2026/u));
-    await review();
+    // Nothing answered yet: the gap says so, and nothing is sent.
+    await user.click(button("Continuar"));
+    expect(screen.getByLabelText("O que você paga?")).toBeInvalid();
+    await user.type(
+      screen.getByLabelText("O que você paga?"),
+      "Aluguel sintético{Enter}",
+    );
+    await user.type(
+      screen.getByLabelText("Quando vence a próxima?"),
+      "10012027{Enter}",
+    );
+    await user.type(screen.getByLabelText("Valor"), "150000");
     expect(sentence()).toBe(
-      "Pago Aluguel sintético todo mês, no valor de R$ 1.500,00, a partir de 31 de dez., pela conta Corrente sintética.",
+      "Pago Aluguel sintético todo mês no dia 10 o valor de R$ 1.500,00 pela Corrente sintética",
     );
-    expect(screen.getByText(/^Próximas datas/u)).toHaveTextContent(
-      "Próximas datas: 31 de dez., 31 de jan. de 2027 e 28 de fev. de 2027.",
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^A primeira aparece em 11 de jan\. de 2027, porque dia 10 é domingo\.$/u,
     );
-    await user.click(button("Salvar recorrência"));
+    await user.click(button("Criar recorrência"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.calls[0]![0]).toBe("/api/planning/recurrences");
     expect(sentBody(spy)).toEqual({
@@ -127,7 +152,7 @@ describe("a recurrence written as a sentence", () => {
       amountType: "fixed",
       unit: "month",
       interval: 1,
-      startDate: "2026-12-31",
+      startDate: "2027-01-10",
       endDate: null,
       accountId: account,
       categoryId: null,
@@ -139,17 +164,15 @@ describe("a recurrence written as a sentence", () => {
     renderUi(form());
     await user.click(button(/^Pago ou recebo/u));
     await user.click(button("Recebo um valor"));
-    await heading("O que você recebe, e quanto?");
     await user.click(button(/^Repetição/u));
     await user.click(button("Outro intervalo"));
-    const interval = screen.getByLabelText("Repete a cada");
-    await user.clear(interval);
-    await user.type(interval, "37{Enter}");
+    await enter(user, "Repete a cada", "37");
+    await user.click(button("Continuar"));
     expect(screen.getByText("Use um número de 1 a 36.")).toBeVisible();
-    await user.clear(interval);
-    await user.type(interval, "3{Enter}");
-    await heading("O que você recebe, e quanto?");
-    expect(sentence()).toMatch(/^Recebo o quê\? a cada 3 meses, .*na conta/u);
+    await enter(user, "Repete a cada", "3");
+    await user.click(button("Continuar"));
+    expect(screen.getByLabelText("O que você recebe?")).toBeVisible();
+    expect(sentence()).toMatch(/^Recebo o quê\? a cada 3 meses .*na Corrente/u);
   });
   it("is one sentence of its own in English, with values hidden when asked", async () => {
     const user = start();
@@ -164,16 +187,18 @@ describe("a recurrence written as a sentence", () => {
       }),
       { locale: "en", hidden: true },
     );
-    // A suggestion already answers everything: it opens at the review.
-    await heading("Check and save");
+    // A suggestion already answers everything: it can be created right away.
+    expect(button("Create recurring item")).toBeEnabled();
     expect(sentence()).toMatch(
-      /^I pay Synthetic gym every month, about .+ each time, starting Jan 5, 2027, from Corrente sintética\.$/u,
+      /^I pay Synthetic gym every month on day 5 about .+ from Corrente sintética$/u,
     );
+    await user.click(button(/^Name/u));
     expect(document.body.textContent).not.toContain("90.00");
-    await user.click(button(/^Amount/u));
-    await heading("What do you pay, and how much?");
+    expect(screen.getByLabelText("What do you pay?")).toHaveValue(
+      "Synthetic gym",
+    );
   });
-  it("changes one line of a saved one, and only the future when asked", async () => {
+  it("changes one part of a saved one, and only the future when asked", async () => {
     const recurrence = {
       id: "rec-1",
       version: 4,
@@ -195,10 +220,9 @@ describe("a recurrence written as a sentence", () => {
     const user = start();
     const view = renderUi(form({ mode: "edit", recurrence }));
     await user.click(button(/^Repetição/u));
-    const interval = screen.getByLabelText("Repete a cada");
-    await user.clear(interval);
-    await user.type(interval, "2");
-    await user.click(button("Salvar"));
+    await user.click(button("Outro intervalo"));
+    await enter(user, "Repete a cada", "2");
+    await user.click(button("Salvar alterações"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     expect(sentBody(spy)).toMatchObject({
       action: "edit",
@@ -208,23 +232,15 @@ describe("a recurrence written as a sentence", () => {
     view.unmount();
 
     renderUi(form({ mode: "future", recurrence }));
-    const amount = screen.getByLabelText("Valor");
-    expect(amount).toHaveValue("1.500,00");
-    await user.clear(amount);
-    await user.type(amount, "160000{Enter}");
-    await heading("A partir de quando?");
-    await user.click(day(/31 de dezembro de 2026/u));
-    await review();
-    expect(
-      screen.getByText(/antes de 31 de dez\. continuam como estão/u),
-    ).toBeVisible();
+    expect(screen.getByLabelText("Valor")).toHaveValue("1.500,00");
+    await enter(user, "Valor", "160000");
     await user.click(button("Alterar a série futura"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(spy.mock.calls[1]![1]!.method).toBe("PATCH");
     expect(sentBody(spy, 1)).toMatchObject({
       action: "changeFuture",
       version: 4,
-      from: "2026-12-31",
+      from: now,
       details: {
         amount: "1600.00",
         startDate: "2026-01-10",
@@ -247,17 +263,16 @@ describe("a goal, a yearly bill and a reserve", () => {
     const spy = stubFetch(jsonResponse({ goal: { id: "g" } }, 201));
     const user = open();
     await user.click(button(/^Juntar para algo/u));
-    await user.type(screen.getByLabelText("Nome"), "Viagem{Enter}");
-    await user.type(screen.getByLabelText("Valor alvo"), "0{Enter}");
+    await user.type(screen.getByLabelText("Nome"), "Viagem");
+    await user.click(button("Criar meta"));
     expect(screen.getByText("Informe um valor maior que zero.")).toBeVisible();
-    await user.type(screen.getByLabelText("Valor alvo"), "120000{Enter}");
-    await heading("Até quando?");
-    await user.click(button(/^Em 6 meses/u));
-    await review();
-    expect(screen.getByText(/^Guarde por mês/u)).toHaveTextContent(
-      /R\$\s200,00 durante 6 meses, para chegar a R\$\s1\.200,00/u,
+    await user.type(screen.getByLabelText("Quanto precisa?"), "120000");
+    await user.click(screen.getByRole("combobox", { name: "Até quando" }));
+    await user.click(
+      await screen.findByRole("option", { name: /^Em 6 meses/u }),
     );
-    await user.click(button("Salvar meta"));
+    expect(document.body).toHaveTextContent(/R\$\s200,00 por mês/u);
+    await user.click(button("Criar meta"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toEqual({
       kind: "goal",
@@ -272,20 +287,22 @@ describe("a goal, a yearly bill and a reserve", () => {
       essentialMonthly: null,
     });
   });
-  it("takes a goal without a deadline, and asks a yearly bill for its due date", async () => {
+  it("takes a goal without a date, but a yearly bill needs its own", async () => {
+    const spy = stubFetch(jsonResponse({ goal: { id: "g" } }, 201));
     const user = open();
-    await user.click(button(/^Juntar para algo/u));
-    await user.type(screen.getByLabelText("Nome"), "Carro{Enter}");
-    await user.type(screen.getByLabelText("Valor alvo"), "120000{Enter}");
-    await user.click(button("Sem prazo"));
-    await review();
-    expect(button(/^Prazo/u)).toHaveTextContent("Sem prazo");
-    expect(screen.getByText(/^Sem prazo, você guarda/u)).toBeVisible();
-    await user.click(button(/^Tipo/u));
     await user.click(button(/^Pagar uma conta/u));
-    await heading("Quando vence?");
-    await user.click(day(/31 de dezembro de 2026/u));
-    await review();
+    await user.type(screen.getByLabelText("Nome"), "IPVA");
+    await user.type(screen.getByLabelText("Quanto precisa?"), "120000");
+    await user.click(button("Criar meta"));
+    expect(screen.getByText("Escolha a data do vencimento.")).toBeVisible();
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(button("Voltar"));
+    await user.click(button(/^Juntar para algo/u));
+    // What was typed stays when the kind changes.
+    expect(screen.getByLabelText("Nome")).toHaveValue("IPVA");
+    await user.click(button("Criar meta"));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy)).toMatchObject({ kind: "goal", deadline: null });
   });
   it("sizes the reserve from the categories, and refuses it without a base", async () => {
     const store = await quarter();
@@ -293,7 +310,7 @@ describe("a goal, a yearly bill and a reserve", () => {
     const user = open(store);
     await user.click(button(/^Ter uma reserva/u));
     await user.click(button("6 meses"));
-    await user.click(button("Continuar"));
+    await user.click(button("Criar meta"));
     expect(
       screen.getByText("Escolha ao menos uma categoria ou informe um valor."),
     ).toBeVisible();
@@ -304,10 +321,7 @@ describe("a goal, a yearly bill and a reserve", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       /300,00.*× 6.*1\.800,00/u,
     );
-    await user.click(button("Continuar"));
-    await review();
-    expect(button(/^Nome/u)).toHaveTextContent("Reserva de emergência");
-    await user.click(button("Salvar meta"));
+    await user.click(button("Criar meta"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toMatchObject({
       kind: "emergency",
@@ -318,20 +332,58 @@ describe("a goal, a yearly bill and a reserve", () => {
       essentialMonthly: null,
     });
   });
-  it("takes a typed base instead of categories, and any number of months", async () => {
+  it("takes any number of months, up to the limit", async () => {
     const user = open();
     await user.click(button(/^Ter uma reserva/u));
     await user.click(button("Outro número"));
-    await user.type(screen.getByLabelText(/^Meses/u), "61{Enter}");
+    await enter(user, /^Meses/u, "61");
+    await user.click(button("Criar meta"));
     expect(screen.getByText("Use um número de 1 a 60.")).toBeVisible();
-    await user.type(screen.getByLabelText(/^Meses/u), "{Backspace}{Enter}");
-    await user.click(button("Prefiro informar um valor"));
-    await user.type(
-      screen.getByLabelText("Quanto você gasta em um mês"),
-      "100000{Enter}",
+  });
+  it("sets money aside or takes it back, and refuses what the account does not have", async () => {
+    const spy = stubFetch(jsonResponse({ goal: { id: "g" } }));
+    const user = start();
+    renderUi(
+      <GoalContribution
+        goal={
+          {
+            id: "g",
+            version: 3,
+            name: "Viagem sintética",
+            kind: "goal",
+          } as never
+        }
+        progress={{
+          reserved: "100.00",
+          target: "400.00",
+          percent: 25,
+          monthlyNeeded: "50.00",
+        }}
+        account={{ ...accounts[0]!, free: "80.00" }}
+        today={now}
+      />,
     );
-    await review();
-    expect(screen.getByRole("status")).toHaveTextContent(/6\.000,00/u);
+    await user.click(button("Movimentar"));
+    const amount = screen.getByLabelText("Quanto?");
+    await user.type(amount, "8001");
+    await user.click(button("Reservar"));
+    expect(screen.getByText(/^Essa conta tem/u)).toHaveTextContent(/80,00/u);
+    // The refused value goes nowhere: the goal stays where it is.
+    expect(document.body).not.toHaveTextContent(/Vai a/u);
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(button("Usar o valor do mês"));
+    expect(amount).toHaveValue("50,00");
+    expect(document.body).toHaveTextContent(
+      /Vai a R\$\s150,00 de R\$\s400,00/u,
+    );
+    await user.click(screen.getByRole("radio", { name: "Tirar" }));
+    await enter(user, "Quanto?", "10001");
+    await user.click(button("Tirar"));
+    expect(screen.getByText(/^A meta tem/u)).toHaveTextContent(/100,00/u);
+    await enter(user, "Quanto?", "4000");
+    await user.click(button("Tirar"));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(sentBody(spy)).toMatchObject({ amount: "-40.00", version: 3 });
   });
 });
 
@@ -343,32 +395,27 @@ describe("a limit over the last three months", () => {
       limited={limited}
     />
   );
-  it("shows what each category costs and what the limit would do", async () => {
+  it("shows what the category costs and what the limit would do", async () => {
     const store = await quarter();
     const spy = stubFetch(jsonResponse({ budget: { id: "b" } }, 201));
     const user = start();
     renderUi(form([home]), { entityStore: store });
-    expect(button(/^Moradia sintética/u)).toHaveTextContent("Já tem limite");
-    expect(button(/^Alimentação sintética/u)).toHaveTextContent(/210,00/u);
-    await user.click(button(/^Alimentação sintética/u));
-    await heading("Quanto por mês em Alimentação sintética?");
-    const limit = screen.getByLabelText("Limite");
-    await user.type(limit, "0{Enter}");
+    expect(screen.getByText("Moradia sintética já tem limite.")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Moradia sintética" }),
+    ).toBeNull();
+    await user.click(button("Criar limite"));
+    expect(screen.getByText("Escolha para que é o limite.")).toBeVisible();
     expect(screen.getByText("Informe um limite maior que zero.")).toBeVisible();
+    await user.click(button("Alimentação sintética"));
+    const limit = screen.getByLabelText("Limite por mês");
     await user.type(limit, "20000");
     expect(
       screen.getByText("Um dos três últimos meses passaria deste limite."),
     ).toBeVisible();
-    expect(
-      within(
-        screen.getByRole("list", { name: "Gasto nos três últimos meses" }),
-      ).getAllByRole("listitem"),
-    ).toHaveLength(3);
-    await user.click(button(/^Usar a média/u));
+    await user.click(button(/^Usar R\$\s210,00/u));
     expect(limit).toHaveValue("210,00");
-    await user.click(button("Continuar"));
-    await review();
-    await user.click(button("Salvar orçamento"));
+    await user.click(button("Criar limite"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toEqual({
       name: "Alimentação sintética",
@@ -380,32 +427,18 @@ describe("a limit over the last three months", () => {
       alertPercent: 80,
     });
   });
-  it("finds a category by its name when there are many", async () => {
-    const user = start();
-    renderUi(
-      <BudgetEditor
-        defaultMonth="2026-12"
-        categories={Array.from({ length: 30 }, (_, index) => ({
-          id: `00000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`,
-          name: `Categoria ${index + 1}`,
-        }))}
-      />,
-    );
-    await user.type(screen.getByRole("searchbox"), "29");
-    expect(button("Categoria 29")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Categoria 3" })).toBeNull();
-  });
   it("hides every amount, and says so when there is nothing to compare", async () => {
     const user = start();
     const view = renderUi(form(), {
       entityStore: await quarter(),
       hidden: true,
     });
-    await user.click(button(/^Alimentação sintética/u));
+    await user.click(button("Alimentação sintética"));
     expect(document.body.textContent).not.toMatch(/210,00|330,00/u);
     view.unmount();
     renderUi(form());
-    await user.click(button(/^Geral/u));
+    await user.click(screen.getByRole("combobox", { name: /Para quê/u }));
+    await user.click(await screen.findByRole("option", { name: /Geral/u }));
     expect(
       screen.getByText("Ainda não há gastos aqui para comparar."),
     ).toBeVisible();

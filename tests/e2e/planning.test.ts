@@ -24,24 +24,26 @@ it("computes the planning home and its five screens from synced entities, readin
   await heading("Planning").toBeVisible();
   await page.getByRole("link", { name: "Budgets", exact: true }).click();
   await ui(
-    page.getByRole("button", { name: "New budget", exact: true }),
+    page.getByRole("button", { name: "New limit", exact: true }),
   ).toBeVisible();
   const months = page.getByRole("navigation", { name: "Browse by month" });
   await months.getByRole("link", { name: /Previous month/u }).click();
   await ui(page).toHaveURL(/month=/u);
   await months.getByRole("link", { name: /Next month/u }).click();
-  await heading("Budgets").toBeVisible();
+  await heading("Planning").toBeVisible();
   await page.getByRole("link", { name: "Envelopes", exact: true }).click();
   await ui(page).toHaveURL(/\/envelopes/u);
   await page.locator('a[href="/app/planning/goals"]').click();
-  await heading("Goals").toBeVisible();
+  await ui(
+    page.getByRole("button", { name: "New goal" }).first(),
+  ).toBeVisible();
   await page.locator('a[href="/app/planning/projection"]').click();
-  await heading("Projection").toBeVisible();
-  await page.getByText("Change date or reserves", { exact: true }).click();
+  await page.getByRole("button", { name: /^Project until when/u }).click();
+  await page.getByRole("menuitemradio", { name: "Another date" }).click();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await ui(page).toHaveURL(/until=/u);
   await page.locator('a[href="/app/planning/agenda"]').click();
-  await heading("Calendar").toBeVisible();
+  await ui(page.getByRole("link", { name: "List", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Summary", exact: true }).click();
   await heading("Planning").toBeVisible();
 
@@ -58,13 +60,12 @@ describe("goals", () => {
     await page.getByRole("button", { name: "New goal", exact: true }).click();
     await page.getByRole("button", { name: /^Save for something/u }).click();
     await page.getByLabel("Name", { exact: true }).fill("Meta sintética");
-    await page.keyboard.press("Enter");
-    await page.getByLabel("Target amount", { exact: true }).fill("120000");
-    await page.keyboard.press("Enter");
     await page
-      .getByRole("button", { name: "No deadline", exact: true })
+      .getByLabel("How much do you need?", { exact: true })
+      .fill("120000");
+    await page
+      .getByRole("button", { name: "Create goal", exact: true })
       .click();
-    await page.getByRole("button", { name: "Save goal", exact: true }).click();
     await ui(
       page.getByRole("heading", { name: "Meta sintética", exact: true }),
     ).toBeVisible();

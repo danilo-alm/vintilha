@@ -6,7 +6,6 @@ import {
   CreateToken,
   RevokeToken,
 } from "@/modules/settings/components/api-tokens";
-import { Delta } from "@/modules/overview/components/delta";
 import { EntryDelete } from "@/modules/transactions/components/entry-delete";
 import { FormDialogContext } from "@/components/ui/form-dialog-context";
 import pt from "@/messages/pt-BR.json";
@@ -177,56 +176,6 @@ describe("API token creation", () => {
     await waitFor(() => expect(navigation.router.refresh).toHaveBeenCalled());
     expect(spy.mock.calls[1]![0]).toBe("/api/tokens/t1");
     expect(spy.mock.calls[1]![1]!.method).toBe("DELETE");
-  });
-});
-
-describe("Delta against the reference period", () => {
-  const change = { amount: "-50.00", percent: "-25.0" };
-  it("renders nothing without a comparison", () => {
-    const { container } = renderUi(<Delta change={null} rising="good" />);
-    expect(container).toBeEmptyDOMElement();
-  });
-  it.each([
-    ["a fall in expense", "bad", "text-success"],
-    ["a fall in income", "good", "text-danger"],
-  ] as const)("reads %s by what it means", (_, rising, tone) => {
-    const { container } = renderUi(<Delta change={change} rising={rising} />);
-    expect(container.querySelector("svg")).toHaveClass(tone);
-  });
-  it("shows the magnitude and percent, with the direction in words", () => {
-    const { container } = renderUi(<Delta change={change} rising="bad" />);
-    expect(container.textContent).toContain(pt.OverviewExtras.deltaDown);
-    expect(container.textContent).toMatch(/50,00/u);
-    expect(container.textContent).toMatch(/25\s?%/u);
-    expect(container.textContent).not.toContain("-");
-  });
-  it("omits a percent that has no base", () => {
-    const { container } = renderUi(
-      <Delta change={{ amount: "50.00", percent: null }} rising="good" />,
-    );
-    expect(container.textContent).not.toContain("%");
-    expect(container.textContent).toContain(pt.OverviewExtras.deltaUp);
-  });
-  it("says equal for no change", () => {
-    renderUi(
-      <Delta change={{ amount: "0.00", percent: "0.0" }} rising="good" />,
-    );
-    expect(screen.getByText(pt.OverviewExtras.deltaSame)).toBeVisible();
-  });
-  it("reveals neither direction nor percent in privacy mode", () => {
-    const { container } = renderUi(<Delta change={change} rising="bad" />, {
-      hidden: true,
-    });
-    expect(container.textContent).not.toMatch(/\d/u);
-    expect(container.textContent).not.toContain(pt.OverviewExtras.deltaDown);
-    expect(container.querySelector(".text-success, .text-danger")).toBeNull();
-  });
-  it("does not reveal an unchanged value in privacy mode", () => {
-    const { container } = renderUi(
-      <Delta change={{ amount: "0.00", percent: "0.0" }} rising="good" />,
-      { hidden: true },
-    );
-    expect(container.textContent).not.toContain(pt.OverviewExtras.deltaSame);
   });
 });
 

@@ -144,7 +144,14 @@ describe("planning use cases", () => {
     expect(envelopes.items[0]?.envelope).not.toHaveProperty("allocations");
     const goals = await planning.goalsPage(session);
     expect(goals.accounts).toEqual([
-      { id: account.id, nickname: account.nickname, archived: false },
+      {
+        id: account.id,
+        nickname: account.nickname,
+        archived: false,
+        type: account.type,
+        currency: account.currency,
+        institutionId: account.institutionId,
+      },
     ]);
     const projection = await planning.projectionPage(session, {
       until: "2026-12-10",
@@ -156,10 +163,12 @@ describe("planning use cases", () => {
       month: "2026-11",
     });
     expect(agenda.agenda.from).toBe("2026-10-25");
-    expect(agenda.agenda.to).toBe("2026-11-30");
+    expect(agenda.agenda.to).toBe("2026-12-05");
     expect(agenda.accounts).toEqual([
       {
         id: account.id,
+        type: account.type,
+        institutionId: account.institutionId,
         nickname: account.nickname,
         currency: "BRL",
         archived: false,
@@ -193,30 +202,31 @@ describe("planning use cases", () => {
 
     const summary = await planning.summary(session);
     expect(Object.keys(summary)).toEqual([
+      "today",
       "free",
-      "projection",
       "goals",
-      "budgets",
+      "limits",
+      "icons",
       "agenda",
+      "trail",
     ]);
-    expect(summary.goals).toEqual({ totalReserved: "0.00", items: [] });
-    expect(summary.budgets).toEqual({
-      count: 1,
-      alerts: 1,
-      items: [
-        {
-          id: budget.id,
-          name: "Limite sintético",
-          available: "-500.00",
-          cap: "500.00",
-          exceeded: "500.00",
-          percent: 200,
-          state: "over",
-          shares: { realized: 0, committed: 100, limit: 50 },
-        },
-      ],
-    });
-    expect(summary.agenda[0]).toEqual({
+    expect(summary.goals).toEqual([]);
+    expect(summary.limits).toEqual([
+      {
+        id: budget.id,
+        name: "Limite sintético",
+        categoryId: null,
+        realized: "0.00",
+        projected: "1000.00",
+        available: "-500.00",
+        cap: "500.00",
+        exceeded: "500.00",
+        percent: 200,
+        state: "over",
+        shares: { realized: 0, committed: 100, limit: 50 },
+      },
+    ]);
+    expect(summary.agenda[0]).toMatchObject({
       type: "occurrence",
       refId: recurrence.id,
       date: "2026-11-14",
@@ -225,10 +235,6 @@ describe("planning use cases", () => {
       amount: "1000.00",
       kind: "expense",
     });
-    if (summary.projection)
-      expect(Object.keys(summary.projection)).toEqual(["projected", "until"]);
-    expect(JSON.stringify(summary)).not.toContain('"accountId"');
-    expect(JSON.stringify(summary)).not.toContain('"candidates"');
     await expect(planning.summary(undefined)).rejects.toMatchObject({
       code: "unauthenticated",
     });
@@ -292,11 +298,11 @@ describe("planning use cases", () => {
 
     const a = await planning.summary(session);
     const b = await planning.summary(otherSession);
-    expect(a.budgets.items[0]?.name).toBe("Orçamento somente A");
+    expect(a.limits[0]?.name).toBe("Orçamento somente A");
     expect(a.agenda[0]?.title).toBe("Recorrência somente A");
-    expect(b.budgets).toEqual({ count: 0, alerts: 0, items: [] });
+    expect(b.limits).toEqual([]);
     expect(b.agenda).toEqual([]);
-    expect(b.goals).toEqual({ totalReserved: "0.00", items: [] });
+    expect(b.goals).toEqual([]);
     expect(
       (await planning.agendaPage(session)).accounts.some(
         (item) => item.id === account.id,

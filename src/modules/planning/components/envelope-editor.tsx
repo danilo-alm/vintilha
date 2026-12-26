@@ -2,269 +2,367 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Archive, MoreHorizontal, PencilLine } from "lucide-react";
-import { TransactionsIcon } from "@/components/icons";
+import { Archive } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
-import { ResourceForm, normalizeMoney } from "@/components/forms/resource-form";
+import { answerLines, MenuLine } from "@/components/forms/answer-lines";
+import { BigMoney } from "@/components/forms/big-money";
+import { FieldControl } from "@/components/forms/field-control";
+import { OneScreenForm } from "@/components/forms/one-screen-form";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Dropdown, MenuItem } from "@/components/ui/dropdown";
+import { Field } from "@/components/ui/field";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { useFormDialog } from "@/components/ui/form-dialog-context";
+import { Input } from "@/components/ui/input";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { notify } from "@/lib/notify";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { MenuDialog } from "./menu-dialog";
+import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
+import { positiveAmount } from "@/modules/transactions/read-models/amounts";
 
 const review = "/app/planning/budgets/envelopes";
 type Option = { id: string; name: string };
+export interface EnvelopeOption extends Option {
+  version: number;
+  /** What it already received in the month. */
+  assigned: string;
+}
 
-function DetailsForm({
-  id,
+function useDone() {
+  const t = useTranslations("Planning");
+  const router = useRouter();
+  const dialog = useFormDialog();
+  return () => {
+    if (dialog) dialog.complete(t("saved"));
+    else notify(t("saved"));
+    router.refresh();
+  };
+}
+
+/** What the envelope is for, which spending leaves it and, for a new one, how much it starts with. */
+export function EnvelopeForm({
+  envelope,
+  start,
+  month,
+  monthLabel,
   categories,
-  initial,
-  endpoint,
-  method,
-  build,
-  submitLabel,
-  resetOnSuccess,
 }: {
-  id: string;
-  categories: Option[];
-  initial: { name: string; categoryIds: string };
-  endpoint: string;
-  method: "POST" | "PATCH";
-  build: (details: { name: string; categoryIds: string[] }) => unknown;
-  submitLabel: string;
-  resetOnSuccess?: boolean;
+  envelope?: Option & { version: number; categoryIds: readonly string[] };
+  /** A limit that the new envelope starts from. */
+  start?: { name: string; categoryId: string; limit: string };
+  month: string;
+  monthLabel: string;
+  categories: readonly Option[];
 }) {
   const t = useTranslations("Planning");
   const x = useTranslations("PlanningExtras");
+  const p = useTranslations("Plans");
+  const done = useDone();
+  const { pending, error, send, create } = useMutation();
+  const [requestId] = useState(() => crypto.randomUUID());
+  /** Already created, when only its amount was refused: a second attempt does not create another. */
+  const created = useRef<{ id: string; version: number } | null>(null);
+  const [name, setName] = useState(envelope?.name ?? start?.name ?? "");
+  const [chosen, setChosen] = useState(
+    envelope?.categoryIds.join("|") ?? start?.categoryId ?? "",
+  );
+  const [amount, setAmount] = useState(start?.limit ?? "");
+  const [refused, setRefused] = useState(false);
+  const save = async (form: HTMLFormElement) => {
+    if (!name.trim()) {
+      setRefused(true);
+      focusFirstInvalid(form);
+      return;
+    }
+    const details = {
+      name: name.trim(),
+      categoryIds: chosen.split("|").filter(Boolean),
+    };
+    if (envelope) {
+      const saved = await send(
+        `/api/planning/envelopes/${envelope.id}`,
+        "PATCH",
+        { action: "edit", version: envelope.version, ...details },
+      );
+      if (saved) done();
+      return;
+    }
+    if (!created.current) {
+      const saved = await create("/api/planning/envelopes", details, requestId);
+      if (!saved) return;
+      created.current = {
+        id: saved.envelope?.id ?? requestId,
+        version: saved.envelope?.version ?? 1,
+      };
+    }
+    const first = positiveAmount(amount);
+    if (
+      first &&
+      !(await send(`/api/planning/envelopes/${created.current.id}`, "PATCH", {
+        action: "allocate",
+        version: created.current.version,
+        month,
+        amount: first,
+      }))
+    )
+      return;
+    done();
+  };
   return (
-    <ResourceForm
-      id={id}
-      fields={[
-        { name: "name", label: t("name"), type: "text", max: 80, wide: true },
-        {
+    <OneScreenForm
+      legend={envelope ? `${t("edit")}: ${envelope.name}` : x("envelopeNew")}
+      submitLabel={envelope ? t("saveChanges") : x("envelopeCreate")}
+      pending={pending}
+      error={error}
+      reviewHref={review}
+      onSubmit={(form) => void save(form)}
+    >
+      <Field
+        label={t("name")}
+        error={refused && !name.trim() && p("nameError")}
+      >
+        <Input
+          maxLength={80}
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Field>
+      {!envelope && (
+        <Field label={p("envelopeStart", { month: monthLabel })}>
+          <BigMoney
+            currency="BRL"
+            autoComplete="off"
+            value={amount}
+            onValueChange={setAmount}
+          />
+        </Field>
+      )}
+      <FieldControl
+        id="envelope-categories"
+        field={{
           name: "categoryIds",
           label: x("envelopeCategories"),
           type: "multi",
-          optional: true,
-          wide: true,
           hint: x("envelopeCategoriesHint"),
           options: categories.map((c) => ({ value: c.id, label: c.name })),
-        },
-      ]}
-      initial={initial}
-      endpoint={endpoint}
-      method={method}
-      build={(v) =>
-        build({
-          name: String(v.name).trim(),
-          categoryIds: String(v.categoryIds).split("|").filter(Boolean),
-        })
-      }
-      submitLabel={submitLabel}
-      savingLabel={t("saving")}
-      savedLabel={t("saved")}
-      invalidLabel={t("invalidField")}
-      reviewHref={review}
-      resetOnSuccess={resetOnSuccess}
-    />
-  );
-}
-
-export function NewEnvelope({ categories }: { categories: Option[] }) {
-  const x = useTranslations("PlanningExtras");
-  return (
-    <FormDialog
-      title={x("envelopeNew")}
-      triggerLabel={x("envelopeNew")}
-      description={x("envelopeNote")}
-    >
-      <DetailsForm
-        id="envelope-new"
-        categories={categories}
-        initial={{ name: "", categoryIds: "" }}
-        endpoint="/api/planning/envelopes"
-        method="POST"
-        build={(details) => details}
-        submitLabel={x("envelopeCreate")}
-        resetOnSuccess
+        }}
+        value={chosen}
+        onChange={(value) => setChosen(String(value))}
       />
-    </FormDialog>
+    </OneScreenForm>
   );
 }
 
-/** Distributing is the next step of an envelope; everything else waits in the menu. */
+/** How much one envelope has in the month: the amount takes the place of the one before. */
+export function DistributeForm({
+  envelopes,
+  month,
+  monthLabel,
+}: {
+  envelopes: readonly EnvelopeOption[];
+  month: string;
+  monthLabel: string;
+}) {
+  const x = useTranslations("PlanningExtras");
+  const p = useTranslations("Plans");
+  const t = useTranslations("Planning");
+  const done = useDone();
+  const { pending, error, send } = useMutation();
+  const [id, setId] = useState(envelopes[0]!.id);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
+  const envelope = envelopes.find((one) => one.id === id)!;
+  const value = typed ?? envelope.assigned;
+  const amount = normalizeAmount(value);
+  const valid = /^\d+(\.\d{1,2})?$/.test(amount);
+  return (
+    <OneScreenForm
+      legend={x("envelopeAllocate")}
+      submitLabel={x("envelopeAllocate")}
+      pending={pending}
+      error={error}
+      reviewHref={review}
+      onSubmit={(form) => {
+        if (!valid) {
+          setRefused(true);
+          focusFirstInvalid(form);
+          return;
+        }
+        void send(`/api/planning/envelopes/${id}`, "PATCH", {
+          action: "allocate",
+          version: envelope.version,
+          month,
+          amount,
+        }).then((saved) => saved && done());
+      }}
+    >
+      <ul className={answerLines}>
+        <MenuLine
+          name="envelope"
+          label={p("envelope")}
+          options={envelopes.map((one) => ({ value: one.id, label: one.name }))}
+          value={id}
+          onChoose={(next) => {
+            setId(next);
+            setTyped(null);
+          }}
+        />
+      </ul>
+      <Field
+        label={p("envelopeTotalIn", { month: monthLabel })}
+        hint={p("envelopeTotalNote")}
+        error={refused && !valid && t("invalidField")}
+      >
+        <BigMoney
+          currency="BRL"
+          autoComplete="off"
+          value={value}
+          onValueChange={setTyped}
+        />
+      </Field>
+    </OneScreenForm>
+  );
+}
+
+/** From one envelope to another, without changing what was distributed in total. */
+export function MoveForm({
+  envelopes,
+  month,
+  monthLabel,
+}: {
+  envelopes: readonly EnvelopeOption[];
+  month: string;
+  monthLabel: string;
+}) {
+  const x = useTranslations("PlanningExtras");
+  const p = useTranslations("Plans");
+  const cards = useTranslations("Cards");
+  const done = useDone();
+  const { pending, error, send } = useMutation();
+  const [fromId, setFrom] = useState(envelopes[0]!.id);
+  const [toId, setTo] = useState(envelopes[1]!.id);
+  const [value, setValue] = useState("");
+  const [refused, setRefused] = useState(false);
+  const from = envelopes.find((one) => one.id === fromId)!;
+  const amount = positiveAmount(value);
+  const options = (except: string) =>
+    envelopes
+      .filter((one) => one.id !== except)
+      .map((one) => ({ value: one.id, label: one.name }));
+  return (
+    <OneScreenForm
+      legend={p("envelopeMove")}
+      submitLabel={p("moveSubmit")}
+      pending={pending}
+      error={error}
+      reviewHref={review}
+      onSubmit={(form) => {
+        if (!amount) {
+          setRefused(true);
+          focusFirstInvalid(form);
+          return;
+        }
+        void send(`/api/planning/envelopes/${fromId}`, "PATCH", {
+          action: "move",
+          version: from.version,
+          month,
+          amount,
+          toId,
+        }).then((saved) => saved && done());
+      }}
+    >
+      <Field
+        label={p("howMuch")}
+        error={refused && !amount && cards("amountError")}
+      >
+        <BigMoney
+          currency="BRL"
+          autoComplete="off"
+          value={value}
+          onValueChange={setValue}
+        />
+      </Field>
+      <ul className={answerLines}>
+        <MenuLine
+          name="from"
+          label={p("moveFrom")}
+          options={envelopes.map((one) => ({ value: one.id, label: one.name }))}
+          value={fromId}
+          onChoose={(next) => {
+            setFrom(next);
+            if (next === toId)
+              setTo(envelopes.find((one) => one.id !== next)!.id);
+          }}
+        />
+        <MenuLine
+          name="toId"
+          label={p("moveTo")}
+          options={options(fromId)}
+          value={toId}
+          onChoose={setTo}
+        />
+      </ul>
+      <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+        {x("envelopeMoveNote", { month: monthLabel })}
+      </p>
+    </OneScreenForm>
+  );
+}
+
+/** Changing or archiving one envelope, in the line that it opens. */
 export function EnvelopeActions({
   envelope,
   month,
   monthLabel,
-  assigned,
-  others,
   categories,
 }: {
-  envelope: {
-    id: string;
-    version: number;
-    name: string;
-    categoryIds: string[];
-  };
+  envelope: Option & { version: number; categoryIds: readonly string[] };
   month: string;
   monthLabel: string;
-  assigned: string;
-  others: Option[];
-  categories: Option[];
+  categories: readonly Option[];
 }) {
   const t = useTranslations("Planning");
   const x = useTranslations("PlanningExtras");
   const router = useRouter();
   const { error, send } = useMutation();
-  const root = useRef<HTMLDivElement>(null);
-  const fallback = useRef<HTMLElement | null>(null);
-  const [dialog, setDialog] = useState<"move" | "edit" | "archive" | null>(
-    null,
-  );
-  const endpoint = `/api/planning/envelopes/${envelope.id}`;
-  const open = (next: "move" | "edit" | "archive", close: () => void) => {
-    fallback.current = root.current?.querySelector(
-      "button[aria-haspopup=menu]",
-    ) as HTMLElement | null;
-    close();
-    setDialog(next);
-  };
+  const [archiving, setArchiving] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
-    <div ref={root} className="flex shrink-0 items-center gap-1">
+    <div className="flex flex-wrap items-center gap-2">
       <FormDialog
-        title={x("envelopeAllocateTitle", { name: envelope.name })}
-        description={x("envelopeAllocateNote", { month: monthLabel })}
-        triggerLabel={x("envelopeAllocate")}
+        title={`${t("edit")}: ${envelope.name}`}
+        triggerLabel={t("edit")}
         triggerVariant="soft"
         triggerSize="sm"
         triggerIcon="none"
       >
-        <ResourceForm
-          id={`allocate-${envelope.id}`}
-          fields={[
-            {
-              name: "amount",
-              label: x("envelopeAssignedIn", { month: monthLabel }),
-              type: "money",
-              wide: true,
-            },
-          ]}
-          initial={{ amount: assigned }}
-          endpoint={endpoint}
-          method="PATCH"
-          build={(v) => ({
-            action: "allocate",
-            version: envelope.version,
-            month,
-            amount: normalizeMoney(String(v.amount)),
-          })}
-          submitLabel={x("envelopeAllocate")}
-          savingLabel={t("saving")}
-          savedLabel={t("saved")}
-          invalidLabel={t("invalidField")}
-          reviewHref={review}
+        <EnvelopeForm
+          envelope={envelope}
+          month={month}
+          monthLabel={monthLabel}
+          categories={categories}
         />
       </FormDialog>
-      <Dropdown
-        label={x("moreActions", { name: envelope.name })}
-        trigger={<MoreHorizontal aria-hidden="true" className="size-4" />}
+      <Button
+        ref={button}
+        variant="text"
+        size="sm"
+        onClick={() => setArchiving(true)}
       >
-        {(close) => (
-          <>
-            {others.length > 0 && (
-              <MenuItem
-                icon={<TransactionsIcon className="size-4" />}
-                onSelect={() => open("move", close)}
-              >
-                {x("envelopeMove")}
-              </MenuItem>
-            )}
-            <MenuItem
-              icon={<PencilLine className="size-4" />}
-              onSelect={() => open("edit", close)}
-            >
-              {t("edit")}
-            </MenuItem>
-            <MenuItem
-              icon={<Archive className="size-4" />}
-              onSelect={() => open("archive", close)}
-            >
-              {t("archive")}
-            </MenuItem>
-          </>
-        )}
-      </Dropdown>
-      {dialog === "move" && (
-        <MenuDialog
-          title={x("envelopeMoveTitle", { name: envelope.name })}
-          description={x("envelopeMoveNote", { month: monthLabel })}
-          fallbackFocus={fallback}
-          onClose={() => setDialog(null)}
-        >
-          <ResourceForm
-            id={`move-${envelope.id}`}
-            fields={[
-              {
-                name: "toId",
-                label: x("envelopeMoveTo"),
-                type: "select",
-                options: others.map((o) => ({ value: o.id, label: o.name })),
-              },
-              { name: "amount", label: t("amount"), type: "money" },
-            ]}
-            initial={{ toId: others[0]?.id ?? "", amount: "" }}
-            endpoint={endpoint}
-            method="PATCH"
-            build={(v) => ({
-              action: "move",
-              version: envelope.version,
-              month,
-              amount: normalizeMoney(String(v.amount)),
-              toId: v.toId,
-            })}
-            submitLabel={x("envelopeMove")}
-            savingLabel={t("saving")}
-            savedLabel={t("saved")}
-            invalidLabel={t("invalidField")}
-            reviewHref={review}
-          />
-        </MenuDialog>
-      )}
-      {dialog === "edit" && (
-        <MenuDialog
-          title={`${t("edit")}: ${envelope.name}`}
-          fallbackFocus={fallback}
-          onClose={() => setDialog(null)}
-        >
-          <DetailsForm
-            id={`envelope-${envelope.id}`}
-            categories={categories}
-            initial={{
-              name: envelope.name,
-              categoryIds: envelope.categoryIds.join("|"),
-            }}
-            endpoint={endpoint}
-            method="PATCH"
-            build={(details) => ({
-              action: "edit",
-              version: envelope.version,
-              ...details,
-            })}
-            submitLabel={t("saveChanges")}
-          />
-        </MenuDialog>
-      )}
-      {dialog === "archive" && (
+        <Archive aria-hidden="true" />
+        {t("archive")}
+      </Button>
+      {archiving && (
         <ConfirmDialog
           open
           onOpenChange={(next) => {
-            if (!next) setDialog(null);
+            if (!next) setArchiving(false);
           }}
-          returnFocusRef={fallback}
+          returnFocusRef={button}
           title={x("envelopeArchiveTitle", { name: envelope.name })}
           description={x("envelopeArchiveNote")}
           confirmLabel={t("archive")}
@@ -274,7 +372,7 @@ export function EnvelopeActions({
             ) : undefined
           }
           onConfirm={async () =>
-            (await send(endpoint, "PATCH", {
+            (await send(`/api/planning/envelopes/${envelope.id}`, "PATCH", {
               action: "archive",
               version: envelope.version,
               archived: true,

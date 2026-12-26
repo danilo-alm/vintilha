@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { cascade, sharesOf } from "@/modules/transactions/domain/shares";
+import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import {
   dailyAccounts,
@@ -30,7 +30,6 @@ import {
   envelopeMonth,
   toAssign,
   type BudgetFacts,
-  type BudgetState,
 } from "../domain/budget";
 import {
   addDays,
@@ -50,7 +49,7 @@ import {
   compareSeries,
   freeToSpend,
   projectCash,
-  type AccountProjection,
+  projectionMovements,
   type Adjustment,
   type DueInvoice,
   type PendingMovement,
@@ -65,6 +64,12 @@ import {
   type Occurrence,
 } from "../domain/recurrence";
 import type { PlanningState } from "../domain/state";
+import {
+  byDeadline,
+  projectionAccounts,
+  projectionLines,
+  projectionSplit,
+} from "./areas";
 
 type Ledger = Pick<LedgerState, "entries" | "labels" | "rates">;
 type CardInvoices = { card: Card; invoices: Invoice[] }[];
@@ -164,6 +169,30 @@ export const parentsOf = (ledger: Ledger) =>
 
 // ---- budgets and envelopes ----
 
+/** What the limits of a month are measured against. */
+export function budgetFactsOf(
+  {
+    state,
+    ledger,
+    charges,
+    today,
+  }: {
+    state: PlanningState;
+    ledger: Ledger;
+    charges: Charge[];
+    today: string;
+  },
+  month: string,
+): BudgetFacts {
+  return {
+    entries: budgetEntries(ledger.entries, ledger.rates),
+    charges,
+    occurrences: allOccurrences(state, `${month}-01`, `${month}-31`),
+    parents: parentsOf(ledger),
+    today,
+  };
+}
+
 export function budgetsView(
   sources: {
     state: PlanningState;
@@ -173,15 +202,9 @@ export function budgetsView(
   },
   query: z.infer<typeof monthQuerySchema>,
 ) {
-  const { state, ledger, charges, today } = sources;
+  const { state, ledger, today } = sources;
   const month = query.month ?? today.slice(0, 7);
-  const facts: BudgetFacts = {
-    entries: budgetEntries(ledger.entries, ledger.rates),
-    charges,
-    occurrences: allOccurrences(state, `${month}-01`, `${month}-31`),
-    parents: parentsOf(ledger),
-    today,
-  };
+  const facts = budgetFactsOf(sources, month);
   // Carry-over needs earlier months' recurrences only as realized history, already in the ledger.
   return {
     month,
@@ -395,7 +418,7 @@ export interface ProjectionSources {
 }
 
 /** Unpaid invoices and pending movements, in the presentation currency. */
-function dueMovements({
+export function dueMovements({
   ledger,
   cards,
 }: Pick<ProjectionSources, "ledger" | "cards">) {
@@ -573,18 +596,6 @@ export function freeLines(
       ];
 }
 
-/** What changes a balance until the date, signed; what is zero is no step at all. */
-export const projectionSteps = (row: AccountProjection) =>
-  (["incomes", "expenses", "invoices", "pending", "reserved"] as const)
-    .map((key) => ({
-      key,
-      amount:
-        key === "incomes" || key === "pending"
-          ? row[key]
-          : new Money(row[key]).negated().toFixed(2),
-    }))
-    .filter((step) => !new Money(step.amount).isZero());
-
 /** Cash projection until the next income (or a chosen date), from what is already known. */
 export function projectionView(
   sources: ProjectionSources,
@@ -602,6 +613,13 @@ export function projectionView(
   if (until < today || daysBetween(today, until) > 366)
     throw new ApplicationFailure("invalid");
   const { invoices, pending } = dueMovements(sources);
+  const movements = projectionMovements({
+    today,
+    until,
+    occurrences: all,
+    invoices,
+    pending,
+  });
   const result = projectCash({
     today,
     until,
@@ -623,22 +641,11 @@ export function projectionView(
     automaticUntil: !query.until,
     nextIncome: nextIncome?.effectiveDate ?? null,
     deductReservations: query.deductReservations !== "false",
-    projection: {
-      ...result,
-      accounts: result.accounts.map((row) => ({
-        ...row,
-        steps: projectionSteps(row),
-      })),
-    },
-    steps: projectionSteps(result.consolidated),
-    /** The path from today's balance to the projected one; none without a known balance. */
-    path:
-      result.consolidated.balance === null
-        ? null
-        : cascade(
-            result.consolidated.balance,
-            projectionSteps(result.consolidated),
-          ),
+    projection: result,
+    /** From today's balance to the projected one, written line by line. */
+    lines: projectionLines(movements),
+    split: projectionSplit(result.consolidated),
+    accounts: projectionAccounts(result.accounts, movements),
   };
 }
 
@@ -715,56 +722,40 @@ export function scenarioRun(
 
 /** Only the values and rows shown on the planning home; detail remains in each area. */
 export function planningSummary(views: {
-  projection: ReturnType<typeof projectionView> | undefined;
   goals: ReturnType<typeof goalsView>;
   budgets: ReturnType<typeof budgetsView>;
-  agenda: ReturnType<typeof agendaView>;
   free: ReturnType<typeof freeToSpendView>;
 }) {
-  const { projection, goals, budgets, agenda, free } = views;
+  const { goals, budgets, free } = views;
+  // The limit of everything is on its own page; here it only stands in when there is no other.
+  const limits = byAttention(budgets);
+  const categories = limits.filter(({ budget }) => budget.categoryId !== null);
   return {
     free,
-    projection: projection
-      ? {
-          projected: projection.projection.consolidated.projected,
-          until: projection.projection.until,
-        }
-      : null,
-    goals: {
-      totalReserved: goals.totalReserved,
-      items: goals.items.slice(0, 5).map(({ goal, progress }) => ({
+    goals: byDeadline(
+      goals.items.filter(({ goal }) => goal.status === "active"),
+    )
+      .slice(0, 5)
+      .map(({ goal, progress }) => ({
         id: goal.id,
         name: goal.name,
         percent: progress.percent,
-        reserved: progress.reserved,
-        target: progress.target,
       })),
-    },
-    budgets: {
-      count: budgets.items.length,
-      alerts: budgets.items.filter((item) => item.result.state !== "ok").length,
-      items: byAttention(budgets)
-        .slice(0, 5)
-        .map(({ budget, result }) => ({
-          id: budget.id,
-          name: budget.name,
-          available: result.available,
-          cap: result.cap,
-          exceeded: result.exceeded,
-          percent: result.percent,
-          state: result.state,
-          shares: budgetShares(result),
-        })),
-    },
-    agenda: agenda.items.slice(0, 5).map((item) => ({
-      type: item.type,
-      refId: item.refId,
-      date: item.date,
-      effectiveDate: item.effectiveDate,
-      title: item.title,
-      amount: item.amount,
-      kind: item.kind,
-    })),
+    limits: (categories.length ? categories : limits)
+      .slice(0, 5)
+      .map(({ budget, result }) => ({
+        id: budget.id,
+        name: budget.name,
+        categoryId: budget.categoryId,
+        realized: result.realized,
+        projected: result.projected,
+        available: result.available,
+        cap: result.cap,
+        exceeded: result.exceeded,
+        percent: result.percent,
+        state: result.state,
+        shares: budgetShares(result),
+      })),
   };
 }
 
@@ -810,9 +801,11 @@ export function envelopesPageView(view: ReturnType<typeof envelopesView>) {
   };
 }
 
-export function goalsPageView(
+export function goalsPageView<
+  A extends { id: string; nickname: string; archived: boolean },
+>(
   view: ReturnType<typeof goalsView>,
-  accounts: { id: string; nickname: string; archived: boolean }[],
+  accounts: A[],
   ledger: Pick<LedgerState, "labels">,
 ) {
   const categories = ledger.labels
@@ -882,17 +875,6 @@ export const byAttention = (
       b.result.percent - a.result.percent,
   );
 
-/** The limits in the two groups of the list, in the order received; a group with none is left out. */
-export const budgetGroups = <T extends { result: { state: BudgetState } }>(
-  items: readonly T[],
-) => {
-  const past = (item: T) => item.result.state === "over";
-  return [
-    { key: "over" as const, items: items.filter(past) },
-    { key: "within" as const, items: items.filter((item) => !past(item)) },
-  ].filter((group) => group.items.length > 0);
-};
-
 /** Totals of the envelopes of a month, and whether more was assigned than there was to assign. */
 export function envelopesTotals(
   view: Pick<ReturnType<typeof envelopesView>, "toAssign"> & {
@@ -918,14 +900,19 @@ export function envelopesTotals(
 export function envelopeProgress(result: ReturnType<typeof envelopeMonth>) {
   const base = new Money(result.carry).plus(result.assigned);
   const available = new Money(result.available);
+  const percent = base.gt(0)
+    ? Number(new Money(result.spent).div(base).times(100).toFixed(0))
+    : new Money(result.spent).gt(0)
+      ? 100
+      : 0;
   return {
     over: available.isNegative(),
+    /** Everything it had to spend: what came from the month before and what it received. */
+    had: base.toFixed(2),
+    /** What is left of it, in percent, for a bar that empties as the money goes. */
+    left: Math.min(Math.max(100 - percent, 0), 100),
+    percent,
     /** How far past what it had, without a sign; null within it. */
     exceeded: available.isNegative() ? available.abs().toFixed(2) : null,
-    percent: base.gt(0)
-      ? Number(new Money(result.spent).div(base).times(100).toFixed(0))
-      : new Money(result.spent).gt(0)
-        ? 100
-        : 0,
   };
 }

@@ -148,6 +148,7 @@ export function MonthSwitcher({
         className={cn(
           "flex min-h-11 min-w-0 items-center gap-1 rounded-control px-2 text-[13px] leading-5 font-semibold text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9",
           heading && "gap-1.5 px-1 text-base",
+          quiet && "min-w-11 justify-center pointer-fine:min-w-9",
         )}
       >
         <time

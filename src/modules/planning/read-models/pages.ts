@@ -11,12 +11,29 @@ import {
   projectionQuerySchema,
   rangeSchema,
 } from "../contracts/validation";
-import { addDays, daysInMonthOf } from "../domain/calendar";
+import { addDays, daysBetween, weekday } from "../domain/calendar";
 import type { PlanningState } from "../domain/state";
 import {
+  agendaLines,
+  agendaSections,
+  monthlySeries,
+  overdueInvoices,
+  trailAhead,
+} from "./agenda";
+import {
+  byDeadline,
+  envelopeIdeas,
+  monthPlace,
+  neededPerMonth,
+  withoutLimit,
+} from "./areas";
+import {
   agendaView,
+  allOccurrences,
+  budgetFactsOf,
   budgetsPageView,
   budgetsView,
+  dueMovements,
   envelopesPageView,
   envelopesView,
   freeToSpendView,
@@ -42,6 +59,7 @@ export interface PlanningSources {
   accounts: readonly {
     id: string;
     nickname: string;
+    institutionId: string | null;
     type: AccountType;
     currency: string;
     archived: boolean;
@@ -78,7 +96,7 @@ function orDefault<T>(view: (input: unknown) => T, input: unknown): T {
 const categoriesOf = (ledger: PlanningSources["ledger"]) =>
   ledger.labels
     .filter((label) => label.type === "category")
-    .map(({ id, name }) => ({ id, name }));
+    .map(({ id, name, icon }) => ({ id, name, icon }));
 
 export function budgetsOf(
   sources: Needs<"state" | "ledger" | "invoices" | "today">,
@@ -158,25 +176,44 @@ export function freeToSpendOf(
   });
 }
 
+/** Days that the planning home looks ahead. */
+const ahead = 60;
+
 /** Only the values and rows shown on the planning home; detail remains in each area. */
 export function planningSummaryPage(sources: PlanningSources) {
-  let projection: ReturnType<typeof projectionOf> | undefined;
-  try {
-    projection = projectionOf(sources);
-  } catch (error) {
-    if (
-      !isApplicationFailure(error) ||
-      !["invalid", "notFound"].includes(error.code)
-    )
-      throw error;
-  }
-  return planningSummary({
-    projection,
-    goals: goalsOf(sources),
-    budgets: budgetsOf(sources),
-    agenda: agendaOf(sources),
-    free: freeToSpendOf(sources),
-  });
+  const { state, ledger, invoices, today } = sources;
+  const free = freeToSpendOf(sources);
+  const agenda = agendaOf(sources);
+  return {
+    today,
+    ...planningSummary({
+      goals: goalsOf(sources),
+      budgets: budgetsOf(sources),
+      free,
+    }),
+    icons: categoriesOf(ledger).map(({ id, icon }) => ({ id, icon })),
+    agenda: agendaLines(
+      [...overdueInvoices(invoices.cards, today), ...agenda.items].filter(
+        (item) => item.type !== "invoice-closing" && item.status !== "realized",
+      ),
+      { accounts: sources.accounts, cards: invoices.cards },
+    ).slice(0, 5),
+    trail: free && {
+      until: addDays(today, ahead),
+      steps: trailAhead(
+        free,
+        {
+          occurrences: allOccurrences(
+            liveState(state, ledger.entries),
+            today,
+            addDays(today, ahead),
+          ),
+          ...dueMovements({ ledger, cards: invoices.cards }),
+        },
+        { today, days: ahead },
+      ),
+    },
+  };
 }
 
 /** The limits screen needs category names and editable budgets, not full label records. */
@@ -184,32 +221,65 @@ export function budgetsPage(
   sources: Needs<"state" | "ledger" | "invoices" | "today">,
   input: unknown = {},
 ) {
-  return budgetsPageView(
+  const { state, ledger, invoices, today } = sources;
+  const page = budgetsPageView(
     orDefault((query) => budgetsOf(sources, query), input),
   );
+  return {
+    ...page,
+    categories: categoriesOf(ledger),
+    place: monthPlace(page.month, today),
+    withoutLimit: withoutLimit(
+      state.budgets,
+      page.categories,
+      page.month,
+      budgetFactsOf(
+        { state, ledger, charges: invoices.charges, today },
+        page.month,
+      ),
+    ),
+  };
 }
 
 export function envelopesPage(
   sources: Needs<"state" | "ledger" | "today">,
   input: unknown = {},
 ) {
-  return envelopesPageView(
-    orDefault((query) => envelopesOf(sources, query), input),
-  );
+  return {
+    ...envelopesPageView(
+      orDefault((query) => envelopesOf(sources, query), input),
+    ),
+    categories: categoriesOf(sources.ledger),
+    ideas: envelopeIdeas(sources.state.budgets, sources.state.envelopes),
+  };
 }
 
 export function goalsPage(
   sources: Needs<"state" | "ledger" | "accounts" | "summaries" | "today">,
 ) {
-  return goalsPageView(
+  const page = goalsPageView(
     goalsOf(sources),
-    sources.accounts.map(({ id, nickname, archived }) => ({
-      id,
-      nickname,
-      archived,
-    })),
+    sources.accounts.map(
+      ({ id, nickname, archived, institutionId, type, currency }) => ({
+        id,
+        nickname,
+        archived,
+        institutionId,
+        type,
+        currency,
+      }),
+    ),
     sources.ledger,
   );
+  return {
+    ...page,
+    view: {
+      ...page.view,
+      items: byDeadline(page.view.items),
+      perMonth: neededPerMonth(page.view.items),
+    },
+    categories: categoriesOf(sources.ledger),
+  };
 }
 
 export function projectionPage(sources: PlanningSources, input: unknown = {}) {
@@ -217,30 +287,67 @@ export function projectionPage(sources: PlanningSources, input: unknown = {}) {
     view: orDefault((query) => projectionOf(sources, query), input),
     scenarios: { active: scenariosView(sources.state).active },
     categories: categoriesOf(sources.ledger),
+    accounts: sources.accounts.map(({ id, institutionId, type }) => ({
+      id,
+      institutionId,
+      type,
+    })),
+    cards: sources.invoices.cards.map(({ card }) => ({
+      id: card.id,
+      nickname: card.nickname,
+      institutionId: card.institutionId,
+    })),
   };
 }
 
-/** The agenda shows a month grid (with the week before it) or a list over a chosen range. */
+/** Weeks that the calendar shows at once. */
+export const calendarWeeks = 5;
+
+const isDay = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value) &&
+  !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+
+/** The first Sunday of the calendar: the week asked for, the first of a month, or the current one. */
+export function calendarStart(
+  input: { start?: string; month?: string; day?: string },
+  today: string,
+) {
+  const near = (value: string) => Math.abs(daysBetween(today, value)) < 3660;
+  const asked = isDay(input.start)
+    ? input.start
+    : typeof input.month === "string" &&
+        /^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)
+      ? `${input.month}-01`
+      : today;
+  const day = near(asked) ? asked : today;
+  return addDays(day, -weekday(day));
+}
+
+/** The agenda shows five weeks as a calendar or a list over a chosen range. */
 export function agendaPage(
   sources: Needs<"state" | "ledger" | "accounts" | "invoices" | "today">,
-  input: { view?: string; month?: string; from?: string; to?: string } = {},
+  input: {
+    view?: string;
+    month?: string;
+    start?: string;
+    from?: string;
+    to?: string;
+  } = {},
 ) {
-  const { state, ledger, today } = sources;
-  const month =
-    typeof input.month === "string" &&
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)
-      ? input.month
-      : today.slice(0, 7);
-  const first = `${month}-01`;
-  const last = `${month}-${String(daysInMonthOf(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).padStart(2, "0")}`;
-  const query =
-    input.view === "calendar"
-      ? { from: addDays(first, -7), to: last }
-      : Object.fromEntries(
-          Object.entries({ from: input.from, to: input.to }).filter(
-            ([, value]) => typeof value === "string" && value,
-          ),
-        );
+  const { state, ledger, today, invoices } = sources;
+  const calendar = input.view === "calendar";
+  const start = calendarStart(input, today);
+  const range = Object.fromEntries(
+    Object.entries({ from: input.from, to: input.to }).filter(
+      ([, value]) => typeof value === "string" && value,
+    ),
+  );
+  const query = calendar
+    ? // A date of the week before may still take the money within these ones.
+      { from: addDays(start, -7), to: addDays(start, calendarWeeks * 7 - 1) }
+    : range;
+  const chosen = Object.keys(range).length > 0;
   const recurrences = recurrencesView(state, today).map(
     ({ recurrence, next }) => ({
       recurrence: {
@@ -261,18 +368,43 @@ export function agendaPage(
       next,
     }),
   );
+  const agenda = orDefault((asked) => agendaOf(sources, asked), query);
+  const lines = agendaLines(
+    calendar || chosen
+      ? agenda.items
+      : [...overdueInvoices(invoices.cards, today), ...agenda.items],
+    { accounts: sources.accounts, cards: invoices.cards },
+  );
+  const income = agenda.items.find(
+    (item) =>
+      item.kind === "income" &&
+      item.status === "expected" &&
+      item.effectiveDate > today,
+  );
   return {
     today,
-    agenda: orDefault((range) => agendaOf(sources, range), query),
+    start,
+    agenda: { ...agenda, items: lines },
+    /** A range chosen by the person is read by month; the usual one stops first at the next income. */
+    chosen,
+    sections: agendaSections(lines, {
+      to: agenda.to,
+      eve: chosen || !income ? null : addDays(income.effectiveDate, -1),
+    }),
     recurrences,
+    series: monthlySeries(recurrences),
     suggestions: suggestionsView(state, ledger),
     insights: recurrenceInsightsView(liveState(state, ledger.entries), ledger),
-    accounts: sources.accounts.map(({ id, nickname, currency, archived }) => ({
-      id,
-      nickname,
-      currency,
-      archived,
-    })),
+    accounts: sources.accounts.map(
+      ({ id, nickname, currency, archived, institutionId, type }) => ({
+        id,
+        nickname,
+        currency,
+        archived,
+        institutionId,
+        type,
+      }),
+    ),
     categories: categoriesOf(ledger),
   };
 }

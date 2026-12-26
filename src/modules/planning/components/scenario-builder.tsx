@@ -2,7 +2,13 @@
 import { inset } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { notify } from "@/lib/notify";
-import { MoneyInput } from "@/components/ui/money-input";
+import { PillLine } from "@/components/forms/answer-lines";
+import { BigMoney } from "@/components/forms/big-money";
+import { twoFields } from "@/components/forms/one-screen-form";
+import { FormFooter } from "@/components/ui/form-footer";
+import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { useHydrated } from "@/lib/use-hydrated";
+import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -11,7 +17,7 @@ import { Notice } from "@/components/ui/notice";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { TableFrame } from "@/components/ui/table-frame";
 import { Select } from "@/components/ui/select";
-import { FormDialogCancel, useFormDialog } from "@/components/ui/form-dialog";
+import { useFormDialog } from "@/components/ui/form-dialog";
 import { normalizeMoney } from "@/components/forms/resource-form";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import {
@@ -23,7 +29,6 @@ import type { Scenario } from "../application/planning";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { MonthField } from "@/components/ui/date-field";
-import { FieldLegend } from "@/components/ui/field";
 
 type Row = {
   key: number;
@@ -67,6 +72,12 @@ function rowProblems(row: Row) {
       row.endMonth < row.startMonth,
   };
 }
+const adjustments = [
+  "purchase",
+  "recurring-expense",
+  "income-change",
+  "category-cut",
+] as const;
 const blank = (month: string, key: number): Row => ({
   key,
   type: "purchase",
@@ -90,6 +101,8 @@ export function ScenarioBuilder({
   scenario?: Scenario;
 }) {
   const t = useTranslations("Planning");
+  const p = useTranslations("Plans");
+  const ready = useHydrated();
   const router = useRouter();
   const dialog = useFormDialog();
   const id = useId();
@@ -118,9 +131,11 @@ export function ScenarioBuilder({
   /** Problems show after the first attempt and leave as each field is fixed. */
   const [checked, setChecked] = useState(false);
   const pending = run.pending || save.pending;
-  const badHorizon = !whole(horizon, 3, 24);
-  const invalid =
-    badHorizon || rows.some((r) => Object.values(rowProblems(r)).some(Boolean));
+  /** The usual spans, and the one a saved scenario already has. */
+  const horizons = ["3", "6", "12", "24"].includes(horizon)
+    ? ["3", "6", "12", "24"]
+    : [horizon, "3", "6", "12", "24"];
+  const invalid = rows.some((r) => Object.values(rowProblems(r)).some(Boolean));
   const update = (key: number, patch: Partial<Row>) =>
     setRows((current) =>
       current.map((r) => (r.key === key ? { ...r, ...patch } : r)),
@@ -160,92 +175,155 @@ export function ScenarioBuilder({
       adjustments,
     };
   };
+  const refuse = (form: HTMLFormElement) => {
+    setChecked(true);
+    if (invalid) focusFirstInvalid(form);
+    return invalid;
+  };
+  const simulate = async (form: HTMLFormElement) => {
+    if (refuse(form)) return;
+    const response = await run.send("/api/planning/scenarios/run", "POST", {
+      draft: draft(),
+    });
+    if (response) setResult(response as ScenarioRun);
+  };
+  const keep = async (form: HTMLFormElement) => {
+    if (refuse(form)) return;
+    const details = draft();
+    const saved = await save.send(
+      scenario
+        ? `/api/planning/scenarios/${scenario.id}`
+        : "/api/planning/scenarios",
+      scenario ? "PATCH" : "POST",
+      scenario
+        ? { action: "edit", version: scenario.version, details }
+        : details,
+    );
+    if (!saved) return;
+    if (dialog) dialog.complete(t("saved"));
+    else notify(t("saved"));
+    router.refresh();
+  };
   return (
-    <div className="min-w-0" aria-busy={pending}>
+    <form
+      noValidate
+      className="@container min-w-0"
+      aria-busy={pending}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void simulate(event.currentTarget);
+      }}
+    >
       <fieldset
-        disabled={pending}
-        className="min-w-0"
-        aria-label={t("scenario")}
+        disabled={!ready || pending}
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4.5"
       >
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          <Field id={`${id}-scenario-name`} label={t("name")}>
-            <Input
-              maxLength={80}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <Field
-            id={`${id}-scenario-horizon`}
-            label={t("horizon")}
-            error={checked && badHorizon && t("scenarioError_horizon")}
-          >
-            <Input
-              inputMode="numeric"
-              value={horizon}
-              onChange={(e) => setHorizon(e.target.value)}
-            />
-          </Field>
-        </div>
-        <ul className="mt-3.5 space-y-3">
-          {rows.map((row, index) => {
-            const problems = rowProblems(row);
-            const error = (name: keyof typeof problems) =>
-              checked && problems[name] && t(`scenarioError_${name}`);
-            return (
-              <li key={row.key} className="rounded-lg bg-subtle/60 p-3">
-                <fieldset className="grid gap-3 sm:grid-cols-2">
-                  <FieldLegend className="mb-0">
-                    {t("adjustment", { number: index + 1 })}
-                  </FieldLegend>
+        <legend className="sr-only">{t("scenario")}</legend>
+        <Field id={`${id}-scenario-name`} label={t("name")}>
+          <Input
+            maxLength={80}
+            autoComplete="off"
+            placeholder={t("scenarioDefaultName")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <PillLine
+          name="horizon"
+          label={p("lookUntil")}
+          quick={horizons}
+          options={horizons.map((months) => ({
+            value: months,
+            label: p("monthsShort", { count: Number(months) }),
+          }))}
+          value={horizon}
+          more=""
+          onChoose={setHorizon}
+        />
+        {rows.map((row, index) => {
+          const problems = rowProblems(row);
+          const error = (field: keyof typeof problems) =>
+            checked && problems[field] && t(`scenarioError_${field}`);
+          return (
+            <fieldset
+              key={row.key}
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4.5 border-t border-divider pt-4.5"
+            >
+              <legend className="sr-only">
+                {t("adjustment", { number: index + 1 })}
+              </legend>
+              <PillLine
+                name={`type-${row.key}`}
+                label={p("whatIfLabel")}
+                quick={adjustments.slice(0, 3)}
+                options={adjustments.map((type) => ({
+                  value: type,
+                  label: p(`adj_${type}`),
+                }))}
+                value={row.type}
+                more={p("another")}
+                onChoose={(type) =>
+                  update(row.key, { type: type as Row["type"] })
+                }
+              />
+              {row.type === "category-cut" ? (
+                <div className={twoFields}>
                   <Field
-                    id={`${id}-adj-type-${row.key}`}
-                    label={t("adjustmentType")}
+                    id={`${id}-adj-cat-${row.key}`}
+                    label={t("category")}
+                    error={error("category")}
                   >
                     <Select
-                      value={row.type}
+                      value={row.categoryId}
                       onValueChange={(value) =>
-                        update(row.key, { type: value as Row["type"] })
+                        update(row.key, { categoryId: value })
                       }
-                      options={(
-                        [
-                          "purchase",
-                          "recurring-expense",
-                          "income-change",
-                          "category-cut",
-                        ] as const
-                      ).map((v) => ({ value: v, label: t(`adj_${v}`) }))}
+                      options={[
+                        { value: "", label: t("none") },
+                        ...categories.map((c) => ({
+                          value: c.id,
+                          label: c.name,
+                        })),
+                      ]}
                     />
                   </Field>
-                  <Field id={`${id}-adj-name-${row.key}`} label={t("name")}>
+                  <Field
+                    id={`${id}-adj-pct-${row.key}`}
+                    label={t("cutPercent")}
+                    error={error("percent")}
+                  >
                     <Input
-                      maxLength={80}
-                      value={row.name}
+                      inputMode="numeric"
+                      value={row.percent}
                       onChange={(e) =>
-                        update(row.key, { name: e.target.value })
+                        update(row.key, { percent: e.target.value })
                       }
                     />
                   </Field>
-                  {row.type !== "category-cut" && (
-                    <Field
-                      id={`${id}-adj-amount-${row.key}`}
-                      label={
-                        row.type === "income-change"
-                          ? t("incomeDelta")
-                          : t("amount")
+                </div>
+              ) : (
+                <div className={twoFields}>
+                  <Field
+                    id={`${id}-adj-amount-${row.key}`}
+                    label={
+                      row.type === "purchase" ? t("amount") : p("perMonthLabel")
+                    }
+                    hint={
+                      row.type === "income-change"
+                        ? p("incomeDeltaHint")
+                        : undefined
+                    }
+                    error={error("amount")}
+                  >
+                    <BigMoney
+                      currency="BRL"
+                      allowNegative={row.type === "income-change"}
+                      value={row.amount}
+                      onValueChange={(value) =>
+                        update(row.key, { amount: value })
                       }
-                      error={error("amount")}
-                    >
-                      <MoneyInput
-                        currency="BRL"
-                        allowNegative={row.type === "income-change"}
-                        value={row.amount}
-                        onValueChange={(value) =>
-                          update(row.key, { amount: value })
-                        }
-                      />
-                    </Field>
-                  )}
+                    />
+                  </Field>
                   {row.type === "purchase" && (
                     <Field
                       id={`${id}-adj-inst-${row.key}`}
@@ -261,152 +339,101 @@ export function ScenarioBuilder({
                       />
                     </Field>
                   )}
-                  {row.type === "category-cut" && (
-                    <>
-                      <Field
-                        id={`${id}-adj-cat-${row.key}`}
-                        label={t("category")}
-                        error={error("category")}
-                      >
-                        <Select
-                          value={row.categoryId}
-                          onValueChange={(value) =>
-                            update(row.key, { categoryId: value })
-                          }
-                          options={[
-                            { value: "", label: t("none") },
-                            ...categories.map((c) => ({
-                              value: c.id,
-                              label: c.name,
-                            })),
-                          ]}
-                        />
-                      </Field>
-                      <Field
-                        id={`${id}-adj-pct-${row.key}`}
-                        label={t("cutPercent")}
-                        error={error("percent")}
-                      >
-                        <Input
-                          inputMode="numeric"
-                          value={row.percent}
-                          onChange={(e) =>
-                            update(row.key, { percent: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </>
-                  )}
-                  <Field
-                    id={`${id}-adj-start-${row.key}`}
-                    label={t("startMonth")}
-                    error={error("startMonth")}
-                  >
-                    <MonthField
-                      value={row.startMonth}
+                </div>
+              )}
+              <div className={twoFields}>
+                <Field
+                  id={`${id}-adj-start-${row.key}`}
+                  label={p("startsIn")}
+                  error={error("startMonth")}
+                >
+                  <MonthField
+                    value={row.startMonth}
+                    onChange={(e) =>
+                      update(row.key, { startMonth: e.target.value })
+                    }
+                  />
+                </Field>
+                {row.type === "purchase" ? (
+                  <Field id={`${id}-adj-name-${row.key}`} label={p("whatIsIt")}>
+                    <Input
+                      maxLength={80}
+                      autoComplete="off"
+                      placeholder={p("optional")}
+                      value={row.name}
                       onChange={(e) =>
-                        update(row.key, { startMonth: e.target.value })
+                        update(row.key, { name: e.target.value })
                       }
                     />
                   </Field>
-                  {row.type !== "purchase" && (
-                    <Field
-                      id={`${id}-adj-end-${row.key}`}
-                      label={t("endMonth")}
-                      error={error("endMonth")}
-                    >
-                      <MonthField
-                        value={row.endMonth}
-                        onChange={(e) =>
-                          update(row.key, { endMonth: e.target.value })
-                        }
-                      />
-                    </Field>
-                  )}
-                </fieldset>
-                {rows.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-3"
-                    onClick={() =>
-                      setRows((c) => c.filter((r) => r.key !== row.key))
-                    }
+                ) : (
+                  <Field
+                    id={`${id}-adj-end-${row.key}`}
+                    label={t("endMonth")}
+                    error={error("endMonth")}
                   >
-                    {t("removeAdjustment")}
-                  </Button>
+                    <MonthField
+                      value={row.endMonth}
+                      onChange={(e) =>
+                        update(row.key, { endMonth: e.target.value })
+                      }
+                    />
+                  </Field>
                 )}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="action-row mt-3.5 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={rows.length >= 20}
-            onClick={() => {
-              const row = blank(month, nextKey.current++);
-              setRows((current) => [...current, row]);
-            }}
-          >
-            {t("addAdjustment")}
-          </Button>
-          <Button
-            type="button"
-            disabled={pending}
-            onClick={async () => {
-              setChecked(true);
-              if (invalid) return;
-              const body = draft();
-              const response = await run.send(
-                "/api/planning/scenarios/run",
-                "POST",
-                { draft: body },
-              );
-              if (response) setResult(response as ScenarioRun);
-            }}
-          >
-            {run.pending ? t("simulating") : t("simulate")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={async () => {
-              setChecked(true);
-              if (invalid) return;
-              const details = draft();
-              if (
-                await save.send(
-                  scenario
-                    ? `/api/planning/scenarios/${scenario.id}`
-                    : "/api/planning/scenarios",
-                  scenario ? "PATCH" : "POST",
-                  scenario
-                    ? { action: "edit", version: scenario.version, details }
-                    : details,
-                )
-              ) {
-                if (dialog) dialog.complete(t("saved"));
-                else notify(t("saved"));
-                router.refresh();
-              }
-            }}
-          >
-            {save.pending
-              ? t("saving")
-              : t(scenario ? "saveChanges" : "saveScenario")}
-          </Button>
-          <FormDialogCancel />
-        </div>
+              </div>
+              {rows.length > 1 && (
+                <Button
+                  variant="text"
+                  className="w-fit"
+                  onClick={() =>
+                    setRows((c) => c.filter((r) => r.key !== row.key))
+                  }
+                >
+                  {t("removeAdjustment")}
+                </Button>
+              )}
+            </fieldset>
+          );
+        })}
+        <Button
+          variant="text"
+          className="w-fit"
+          disabled={rows.length >= 20}
+          onClick={() => {
+            const row = blank(month, nextKey.current++);
+            setRows((current) => [...current, row]);
+          }}
+        >
+          <Plus aria-hidden="true" />
+          {p("addAdjustment")}
+        </Button>
       </fieldset>
-      <MutationError
-        error={run.error ?? save.error}
-        reviewHref="/app/planning/projection"
-      />
+      <div className="mt-3 empty:hidden">
+        <MutationError
+          error={run.error ?? save.error}
+          reviewHref="/app/planning/projection"
+        />
+      </div>
       {result && <ScenarioResult result={result} />}
-    </div>
+      <FormFooter>
+        <Button
+          variant="soft"
+          disabled={!ready || pending}
+          onClick={(event) => void keep(event.currentTarget.form!)}
+        >
+          {save.pending
+            ? t("saving")
+            : t(scenario ? "saveChanges" : "saveScenario")}
+        </Button>
+        <Button
+          type="submit"
+          className="max-sm:grow"
+          disabled={!ready || pending}
+        >
+          {run.pending ? t("simulating") : t("simulate")}
+        </Button>
+      </FormFooter>
+    </form>
   );
 }
 export function ScenarioResult({ result }: { result: ScenarioRun }) {

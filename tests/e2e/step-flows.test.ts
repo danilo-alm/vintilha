@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { Page } from "@playwright/test";
+import { todayInBrazil } from "@/lib/brazil-date";
 import {
   api,
   applyDisplay,
@@ -314,24 +315,24 @@ it("writes a recurrence as a sentence and shows it in the agenda", async () => {
     .getByRole("button", { name: "Nova recorrência", exact: true })
     .first()
     .click();
+  const next = () => tap(page, "Continuar");
   await page
-    .getByLabel("Nome", { exact: true })
+    .getByLabel("O que você paga?", { exact: true })
     .fill("Aluguel sintético com um nome bem longo para a frase quebrar");
-  await page.getByLabel("Valor", { exact: true }).pressSequentially("99999999");
   await fits(page);
   await expectAccessible(page, "recurrence, what");
-  await page.keyboard.press("Enter");
-  await heading(page, "Quando vence a próxima?");
-  await tap(page, "Próximo mês");
+  await next();
+  const [year, month] = todayInBrazil().split("-").map(Number);
+  const due = new Date(Date.UTC(year!, month!, 15)).toISOString();
   await page
-    .getByRole("gridcell", { name: /, 15 de /u })
-    .first()
-    .click();
-  await heading(page, "Confira e salve");
-  await ui(page.getByText(/^Próximas datas/u)).toBeVisible();
+    .getByLabel("Quando vence a próxima?", { exact: true })
+    .fill(due.slice(0, 10).split("-").reverse().join("/"));
+  await next();
+  await page.getByLabel("Valor", { exact: true }).pressSequentially("99999999");
+  await ui(page.getByText(/^A primeira aparece em/u)).toBeVisible();
   await fits(page);
-  await expectAccessible(page, "recurrence, review");
-  await tap(page, "Salvar recorrência");
+  await expectAccessible(page, "recurrence, complete");
+  await tap(page, "Criar recorrência");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(page.getByText(/^Aluguel sintético/u).first()).toBeVisible();
 });
@@ -353,8 +354,7 @@ it("sizes an emergency fund and a yearly bill before saving them", async () => {
     .pressSequentially("100000");
   await ui(page.getByRole("dialog").getByText(/6\.000,00/u)).toBeVisible();
   await fits(page);
-  await page.keyboard.press("Enter");
-  await tap(page, "Salvar meta");
+  await tap(page, "Criar meta");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(
     page.getByRole("heading", { name: "Reserva de emergência", exact: true }),
@@ -363,22 +363,20 @@ it("sizes an emergency fund and a yearly bill before saving them", async () => {
   await start();
   await page.getByRole("button", { name: /^Pagar uma conta/u }).click();
   await page.getByLabel("Nome", { exact: true }).fill("Imposto sintético");
-  await page.keyboard.press("Enter");
   await page
-    .getByLabel("Valor alvo", { exact: true })
+    .getByLabel("Quanto precisa?", { exact: true })
     .pressSequentially("60000");
-  await page.keyboard.press("Enter");
-  await heading(page, "Quando vence?");
-  await tap(page, "Próximo mês");
-  await tap(page, "Próximo mês");
+  await tap(page, "Criar meta");
+  await ui(page.getByText("Escolha a data do vencimento.")).toBeVisible();
+  const [year, month] = todayInBrazil().split("-").map(Number);
+  const due = new Date(Date.UTC(year!, month! + 1, 15)).toISOString();
   await page
-    .getByRole("gridcell", { name: /, 15 de /u })
-    .first()
-    .click();
-  await ui(page.getByText(/^Guarde por mês/u)).toBeVisible();
+    .getByLabel("Vence em", { exact: true })
+    .fill(due.slice(0, 10).split("-").reverse().join("/"));
+  await ui(page.getByText(/por mês$/u).last()).toBeVisible();
   await fits(page);
-  await expectAccessible(page, "yearly bill, review");
-  await tap(page, "Salvar meta");
+  await expectAccessible(page, "yearly bill");
+  await tap(page, "Criar meta");
   await ui(
     page.getByRole("heading", { name: "Imposto sintético", exact: true }),
   ).toBeVisible();
@@ -428,22 +426,22 @@ it("sets a limit against the last three months of a category", async () => {
   await applyDisplay(context, page, phone);
   await page.goto(`${e2e().origin}/app/planning/budgets`);
   await page
-    .getByRole("button", { name: "Novo orçamento", exact: true })
+    .getByRole("button", { name: "Novo limite", exact: true })
     .first()
     .click();
-  await ui(
-    page.getByRole("button", { name: /^Mercado sintético/u }),
-  ).toContainText("210,00");
-  await page.getByRole("button", { name: /^Mercado sintético/u }).click();
-  await page.getByLabel("Limite", { exact: true }).pressSequentially("20000");
+  await tap(page, "Mercado sintético");
+  await ui(page.getByRole("button", { name: /^Usar/u })).toContainText(
+    "210,00",
+  );
+  await page
+    .getByLabel("Limite por mês", { exact: true })
+    .pressSequentially("20000");
   await ui(
     page.getByText("Um dos três últimos meses passaria deste limite."),
   ).toBeVisible();
   await fits(page);
   await expectAccessible(page, "budget, limit");
-  await page.keyboard.press("Enter");
-  await heading(page, "Confira e salve");
-  await tap(page, "Salvar orçamento");
+  await tap(page, "Criar limite");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(
     page
