@@ -67,11 +67,11 @@ Uma conta importada deve receber associação automática quando houver identida
 
 ### Sugestões do cadastro (D-67)
 
-A primeira etapa não mostra o catálogo inteiro, e sim uma lista curta com a busca sempre à vista, sem foco automático:
+A primeira etapa começa por uma lista curta, com a busca sempre à vista, sem foco automático:
 
 - **Cartão:** os bancos em que a pessoa tem conta ativa, sem repetir e em ordem alfabética. Sem nenhuma conta com banco, valem as sugestões da conta.
-- **Conta:** os bancos com mais clientes, na ordem do ranking, e “Dinheiro vivo”.
-- **Outro banco** abre a lista completa, em ordem alfabética, que termina em “Não está na lista”.
+- **Conta:** os bancos com mais clientes, na ordem do ranking.
+- **A lista rola** e segue com os outros bancos em ordem alfabética; a última opção, “Dinheiro na mão ou outra” ou “Outro banco”, fica sempre à vista (D-80).
 - **Busca:** ignora acento e maiúsculas e acha pelo nome completo, pelo curto e por `aliases` do catálogo (BB, CEF). Enter escolhe quando sobra um só. Sem resultado, oferece seguir com outro banco. `legalNames` guarda a razão social que difere do nome comercial e serve só para reconhecer o banco em textos importados.
 
 A lista dos mais usados é um dado em `src/modules/institutions/suggestions.ts`, sem consulta em tempo de execução. Vale só para essas sugestões; logo, cor e tamanho são iguais para todos.
