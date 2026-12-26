@@ -8373,6 +8373,68 @@ describe("Open Finance PostgreSQL integration", () => {
       ),
     ).toBe(false);
   });
+  it("stores a second bank whose movements join transfers of the first one", async () => {
+    const { cookie, services } = await workerPerson();
+    const bank = async (name: string, direction: "in" | "out") => {
+      const account = await services.accounts.create(
+        cookie,
+        { ...details, nickname: name },
+        randomUUID(),
+      );
+      const line = (id: string, amount: string) => ({
+        requestId: randomUUID(),
+        externalId: `${name}:${id}`,
+        connectionId: name,
+        resourceId: "accounts:synthetic",
+        institutionId: name,
+        consultedAt: "2026-11-07T12:00:00.000Z",
+        details: {
+          kind: "adjustment" as const,
+          direction,
+          amount,
+          currency: "BRL" as const,
+          accountId: account.id,
+          destinationAccountId: null,
+          date: "2026-11-05",
+          destinationDate: null,
+          description: "Transferência sintética",
+          payee: "",
+          notes: "",
+          categoryId: null,
+          tagIds: [],
+          status: "posted" as const,
+        },
+      });
+      return { account, line };
+    };
+    const first = await bank("first", "out");
+    const second = await bank("second", "in");
+    await services.ledger.importConnected(cookie, [first.line("a", "50.00")]);
+    const lines = [second.line("a", "50.00"), second.line("b", "7.00")];
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "created",
+      "created",
+    ]);
+    const { entries } = await services.ledger.query(cookie, {});
+    expect(entries).toHaveLength(2);
+    const transfer = entries.find((entry) => entry.kind === "transfer")!;
+    expect(transfer).toMatchObject({
+      accountId: first.account.id,
+      destinationAccountId: second.account.id,
+    });
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "duplicates",
+      "duplicates",
+    ]);
+    // Removing the transfer removes both ends: the bank sending one again does not bring it back.
+    await services.ledger.remove(cookie, transfer.id, {
+      version: transfer.version,
+    });
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "review",
+      "duplicates",
+    ]);
+  });
   it("synchronizes a confirmed consent autonomously with a task-bound tenant and keeps manual corrections", async () => {
     const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
       await import("../e2e/support/fake-polp");
