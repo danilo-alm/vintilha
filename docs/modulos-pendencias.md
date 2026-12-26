@@ -42,10 +42,11 @@ Acertos usam tabelas próprias para divisões e obrigações. A exportação int
 
 Não há tabela (D-64): tudo sai do texto dos lançamentos e do estabelecimento das compras, em `src/modules/transactions/read-models/payees.ts`.
 
-- **Quem é o mesmo:** nomes iguais sem contar acento, maiúscula e espaço. Vale a grafia mais recente que a pessoa escreveu. Registro sem favorecido entra quando a descrição é igual ao nome de um favorecido existente.
-- **Sugestão:** usa o que a aba já carregou e não faz leitura própria. Nomes escritos ou corrigidos pela pessoa, ou por regra dela, vêm antes dos que só o banco enviou; depois contam o uso e a data. Ao descrever um lançamento, vêm por último as descrições que a pessoa já escreveu sem favorecido; o texto vindo do banco não é sugerido.
+- **Quem é o mesmo:** nomes iguais sem contar acento, maiúscula e espaço. Vale a grafia mais recente que a pessoa escreveu. Registro sem favorecido entra quando a descrição é igual ao nome de um favorecido existente. Compra no cartão importada sem estabelecimento usa como nome a descrição enviada pelo banco (escolha provisória). A digitada sem estabelecimento não entra na lista, mas o detalhe dela ainda encontra as outras de mesma descrição.
+- **Sugestão:** usa o que a aba já carregou e não faz leitura própria. Nomes escritos ou corrigidos pela pessoa, ou por regra dela, vêm antes dos que só o banco enviou; depois contam o uso e a data. Ao descrever um lançamento, vêm por último as descrições que a pessoa já escreveu sem favorecido; o texto vindo do banco em um lançamento de conta não é sugerido.
 - **Categoria:** o nome escolhido, ou digitado inteiro, traz a última categoria usada com ele, do mesmo tipo, enquanto a pessoa não escolher outra. Em conta, uma regra dela vem antes. A categoria aparece antes de salvar, e o leitor de tela diz de onde ela veio.
 - **Totais:** gasto, recebido e reembolso ficam separados. Compra no cartão conta uma vez, na data da compra, sem o que foi estornado. Pagamento de fatura, transferência própria e ajuste ficam fora. Pendente, parcela avulsa e moeda sem taxa aparecem na lista, fora dos totais, com aviso.
+- **Histórico no registro:** o detalhe do lançamento e o da compra no cartão mostram o total, os meses e as últimas vezes com o mesmo nome (`PayeeCard`), com link para a página do favorecido. Sem outra vez, o bloco não aparece.
 - **Limite:** renomear um favorecido exige editar os lançamentos, em lote ou por regra. Nomes diferentes do mesmo lugar não se juntam sozinhos.
 
 ## Escolhas provisórias ainda abertas

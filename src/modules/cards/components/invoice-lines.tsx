@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { StateSteps } from "@/components/financial/state-dot";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
+import { todayInBrazil } from "@/lib/brazil-date";
 import { useGradualList } from "@/lib/use-gradual-list";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ export function PurchaseLines({
   const x = useTranslations("LedgerExtras");
   const format = useFormatter();
   const { hidden } = useFinancialPrivacy();
+  const today = todayInBrazil();
   const { shown, left, show, setButton } = useGradualList(
     lines,
     `card-${cardId}-${cycle ?? "all"}-${lines[0]?.key}`,
@@ -84,7 +86,9 @@ export function PurchaseLines({
             line.obligation && extras("notConsumption"),
             line.of > 1 &&
               !line.obligation &&
-              t("installmentOf", { number: line.number, of: line.of }),
+              (line.whole
+                ? t("inInstallments", { of: line.of })
+                : t("installmentOf", { number: line.number, of: line.of })),
           ].filter(Boolean);
           return (
             <li
@@ -120,7 +124,7 @@ export function PurchaseLines({
                           </span>
                         </>
                       ) : (
-                        `${part(line.date, { month: "short" }).replace(".", "")}${month && line.date.slice(0, 4) !== month.slice(0, 4) ? ` ${line.date.slice(2, 4)}` : ""}`
+                        `${part(line.date, { month: "short" }).replace(".", "")}${line.date.slice(0, 4) !== (month ?? today).slice(0, 4) ? ` ${line.date.slice(2, 4)}` : ""}`
                       )}
                     </span>
                   </time>

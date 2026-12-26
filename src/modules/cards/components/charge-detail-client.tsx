@@ -20,6 +20,7 @@ import { useDayMonth, useMonthName, useRecordDay } from "@/lib/use-day-month";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { LabelDisplay } from "@/modules/transactions/components/label-icon";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { PayeeCard } from "@/modules/transactions/components/payee-card";
 import { payeeHref } from "@/modules/transactions/presentation/payee-href";
 import { schedule } from "../domain/card";
 import { cardCategoryHref } from "../presentation/category-href";
@@ -243,7 +244,7 @@ export function ChargeDetailClient({
           </>
         }
       />
-      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_26.25rem]">
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_26.25rem] lg:grid-rows-[auto_1fr]">
         <Card className="min-w-0 px-4 py-4.5 sm:px-6 sm:pt-5.5 sm:pb-3.5">
           <p className="text-[15px] leading-6 text-muted-foreground">
             {t("chargeOn", {
@@ -388,7 +389,7 @@ export function ChargeDetailClient({
             {refundAction}
           </div>
         </Card>
-        <div className="grid min-w-0 gap-3 sm:gap-4">
+        <div className="grid min-w-0 gap-3 sm:gap-4 lg:row-span-2">
           <Panel title={extras(plan ? "inEachInvoice" : "inInvoice")}>
             <ul className="-mt-1 -mb-1.5">
               {progress.items.map((item, index) => {
@@ -522,6 +523,12 @@ export function ChargeDetailClient({
             </Panel>
           )}
         </div>
+        {charge.kind === "purchase" && (
+          <PayeeCard
+            name={charge.merchant || charge.description}
+            except={[charge.id, ...siblings.map((item) => item.id)]}
+          />
+        )}
       </div>
     </>
   );

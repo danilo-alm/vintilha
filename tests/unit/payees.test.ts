@@ -241,6 +241,48 @@ describe("payee view", () => {
     expect(payeeDetailPage(state, "")).toBeNull();
   });
 });
+describe("card purchases without a merchant", () => {
+  it("takes the text a bank sent as the name of the shop, month by month", () => {
+    const bought = (date: string, amount: string) =>
+      charge({
+        description: "Doceria Sintética",
+        externalId: `line-${date}`,
+        date,
+        amount,
+      });
+    const state = sources(
+      [],
+      [
+        bought("2026-10-03", "12.30"),
+        bought("2026-10-20", "7.70"),
+        bought("2026-11-05", "15.00"),
+      ],
+    );
+    expect(payeesPage(state)).toMatchObject([
+      { name: "Doceria Sintética", count: 3, spent: "35.00" },
+    ]);
+    expect(payeeDetailPage(state, "DOCERIA SINTETICA")!.columns).toEqual([
+      { month: "2026-10", spent: "20.00", received: "0.00" },
+      { month: "2026-11", spent: "15.00", received: "0.00" },
+    ]);
+  });
+  it("finds typed ones by description without listing them as payees", () => {
+    const state = sources(
+      [],
+      [
+        charge({ description: "Cinema" }),
+        charge({ description: "cinema", date: "2026-10-01" }),
+      ],
+    );
+    expect(payeesPage(state)).toEqual([]);
+    expect(payeeDetailPage(state, "Cinema")).toMatchObject({
+      name: "Cinema",
+      times: 2,
+      spent: "20.00",
+    });
+  });
+});
+
 it("ranks who was paid and who paid on separate scales, and keeps a pending one in sight", () => {
   const ranking = payeeRanking(
     payeesPage(

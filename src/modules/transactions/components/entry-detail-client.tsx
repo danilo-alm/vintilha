@@ -525,7 +525,7 @@ export function EntryDetailClient({
           />
         </div>
         {related?.by === "payee" && hasPayee(entry) ? (
-          <PayeeCard name={related.name} except={entry.id} />
+          <PayeeCard name={related.name} except={[entry.id]} />
         ) : (
           related &&
           relatedQuery && (

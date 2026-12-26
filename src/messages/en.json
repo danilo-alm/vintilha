@@ -1120,7 +1120,17 @@
     "statusDue": "{status}, {late, select, true {was due} other {due}} on {date}",
     "brandUnknown": "Not set",
     "purchasesTab": "Purchases",
-    "installmentsTab": "Installments"
+    "installmentsTab": "Installments",
+    "inInstallments": "in {of} installments",
+    "searchLabel": "Search the statements of this card",
+    "searchPlaceholder": "Search purchase or amount",
+    "searchTitle": "Search for “{text}”",
+    "searchFound": "{count, plural, =0 {Nothing found} one {# result} other {# results}}",
+    "searchScope": "Where to search",
+    "searchIn_statement": "This statement ({count})",
+    "searchIn_all": "All ({count})",
+    "searchNothing": "Nothing with that name or amount on this card",
+    "searchNothingHere": "Nothing with that name or amount in this statement"
   },
   "Planning": {
     "freeLabel": "Free to spend",
