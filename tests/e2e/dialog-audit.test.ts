@@ -63,7 +63,7 @@ const dialogs: Dialog[] = [
     "reconciliation",
     "/app/reconciliation",
   ),
-  same("New settlement", "Novo acerto", "sharing", "/app/sharing"),
+  same("New shared expense", "Novo acerto", "sharing", "/app/sharing"),
   same("Enter rate", "Informar taxa", "rates", "/app/accounts/rates"),
   same("New scenario", "Novo cenário", "scenarios", "/app/planning/projection"),
 ];

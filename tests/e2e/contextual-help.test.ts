@@ -71,9 +71,12 @@ describe("contextual help (D-42)", () => {
           : "Help about What do you want to save for?",
         exact: true,
       });
-      const explanation = dialog.getByText(pt ? "Provisão:" : "Yearly bill:", {
-        exact: false,
-      });
+      const explanation = dialog.getByText(
+        pt ? "Conta anual:" : "Yearly bill:",
+        {
+          exact: false,
+        },
+      );
       await ui(explanation).not.toBeVisible();
       await help.focus();
       await ui(explanation).not.toBeVisible();
@@ -187,7 +190,7 @@ describe("contextual help (D-42)", () => {
     expect(target!.width).toBeGreaterThanOrEqual(44);
     expect(target!.height).toBeGreaterThanOrEqual(44);
     await touchHelp.tap();
-    await ui(phone.getByText("Provisão:", { exact: false })).toBeVisible();
+    await ui(phone.getByText("Conta anual:", { exact: false })).toBeVisible();
     await phone
       .getByRole("button", { name: "Fechar ajuda", exact: true })
       .tap();

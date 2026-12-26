@@ -136,7 +136,7 @@ export async function verifySharingRecords(
   await dialog
     .locator("form:visible")
     .getByLabel("Valor (R$)", { exact: true })
-    .fill("23456");
+    .fill("234,56");
   await expect(
     dialog.locator("form:visible").getByLabel("Valor (R$)", { exact: true }),
   ).toHaveValue("234,56");
@@ -168,7 +168,7 @@ export async function verifySharingRecords(
   );
   await expect(field("Nome da pessoa")).toHaveValue("Credor sintético");
   await next();
-  await field("Valor").fill("7500");
+  await field("Valor").fill("75");
   await next();
   await field("Descrição").fill("Valor sintético que eu devo");
   await next();
@@ -186,7 +186,7 @@ export async function verifySharingRecords(
   await dialog
     .locator("form:visible")
     .getByLabel("Valor (R$)", { exact: true })
-    .fill("2500");
+    .fill("25");
   await dialog
     .getByRole("button", { name: "Registrar pagamento", exact: true })
     .click();
@@ -330,7 +330,7 @@ export async function verifySharingRecords(
     await page.goto(`${origin}/app/sharing`);
     await audit("collection");
     const trigger = page.getByRole("button", {
-      name: pt ? "Novo acerto" : "New settlement",
+      name: pt ? "Novo acerto" : "New shared expense",
       exact: true,
     });
     await trigger.click();
@@ -370,7 +370,7 @@ export async function verifySharingRecords(
         await proceed();
         await field(pt ? "Valor" : "Amount").fill("999999999999.99");
       } else {
-        await field("Total").fill("100000");
+        await field("Total").fill("1000");
         await proceed();
         await field(pt ? "Descrição" : "Description").fill("Jantar sintético");
         await proceed();

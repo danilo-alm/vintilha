@@ -44,6 +44,7 @@ import {
   reviewPageOf,
   sharingDetailOf,
   sharingPageOf,
+  nicknamesOf,
   spendingFactsOf,
   type PlanningPage,
 } from "@/modules/sync/read-models/screens";
@@ -101,6 +102,11 @@ export function useBalances() {
 /** Day of each account's opening balance, for the accounts already in this tab; reads nothing. */
 export function useOpeningDates() {
   return openingDatesOf(useLoadedState());
+}
+
+/** Names already in use, from what this tab holds; reads nothing. */
+export function useNicknames(collection: "accounts.accounts" | "cards.cards") {
+  return nicknamesOf(useLoadedState(), collection);
 }
 
 /** What goals keep in each account, from what this tab holds; reads nothing. */
@@ -316,16 +322,20 @@ export function useReconciliationDetail(id: string) {
   );
 }
 
-export function useSharingPage(person: string | null) {
+export function useSharingPage(
+  person: string | null,
+  splitId: string | null = null,
+) {
   return useSelected(
     [
       "accounts.accounts",
       "sharing.expenses",
       "sharing.obligations",
+      "cards.charges",
       ...ledgerCollections,
     ],
-    (state) => sharingPageOf(state, person, todayInBrazil()),
-    person ?? undefined,
+    (state) => sharingPageOf(state, person, todayInBrazil(), splitId),
+    `${person ?? ""}|${splitId ?? ""}`,
   );
 }
 

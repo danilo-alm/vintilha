@@ -79,6 +79,7 @@ function renderOperation(
   renderUi(
     <OperationForm
       assetId={assetId}
+      assetName="FICT11"
       accounts={accounts}
       today={today}
       quotes={[]}
@@ -162,6 +163,39 @@ describe("OperationForm", () => {
       costs: "0",
       note: "",
       recordQuote: false,
+      cashAccountId: null,
+    });
+  });
+  it("asks which account the money left, and says it only for a new trade", async () => {
+    const spy = route({
+      [marketUrl]: () => jsonResponse(marketView()),
+      [operationsUrl]: () => savedOperation(),
+    });
+    const checking = "00000000-0000-4000-8000-00000000c0c0";
+    const user = renderOperation({
+      cashAccounts: [
+        {
+          id: checking,
+          nickname: "Conta do dia a dia",
+          institutionId: null,
+          type: "checking",
+        },
+      ],
+    });
+    await toPrice(user);
+    await waitFor(() => expect(priceField()).toHaveValue("32,45"));
+    await press(user, "Continuar");
+    expect(
+      screen.getByRole("heading", { name: "De onde saiu o dinheiro?" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Não mexer em nenhuma conta" }),
+    ).toBeVisible();
+    await press(user, "Conta do dia a dia");
+    await press(user, "Registrar operação");
+    await waitFor(() => expect(calls(spy, operationsUrl)).toHaveLength(1));
+    expect(bodyOf(spy, operationsUrl)).toMatchObject({
+      cashAccountId: checking,
     });
   });
   it("records the quote when the person types the price, and says so before saving", async () => {
@@ -276,7 +310,7 @@ describe("OperationForm", () => {
     expect(total).toHaveAccessibleDescription(
       /Informe o total e a quantidade para ver o preço por unidade\./u,
     );
-    await user.type(total, "10000");
+    await user.type(total, "100");
     // 100.00 ÷ 3 to six places, half-even, as the server derives it.
     expect(total).toHaveAccessibleDescription(
       /Preço por unidade: R\$\s33,333333/u,
@@ -464,6 +498,7 @@ describe("OperationForm", () => {
       <FormDialog title="Registrar operação" triggerLabel="Abrir">
         <OperationForm
           assetId={assetId}
+          assetName="FICT11"
           accounts={accounts}
           today={today}
           quotes={[]}

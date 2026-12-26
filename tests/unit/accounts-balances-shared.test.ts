@@ -250,6 +250,59 @@ describe("balance read models", () => {
     expect(second).toMatchObject({ balance: null, presentation: null });
   });
 
+  it("leaves what is dated after today out of the balance, and counts it apart", () => {
+    const ahead = {
+      ...sources,
+      entries: [
+        ...sources.entries,
+        entry(a, "income", "2350.00", "2026-11-13"),
+        entry(b, "income", "1.00", "2026-11-13"),
+      ],
+    };
+    const [first, second] = balanceSummaries(ahead, [], "2026-11-12");
+    expect(first).toMatchObject({
+      balance: "1033.13",
+      movementsCounted: 2,
+      movementsBeforeReference: 1,
+      aheadCount: 1,
+      aheadAmount: "2350.00",
+    });
+    expect(second).toMatchObject({
+      movementsBeforeReference: 0,
+      aheadCount: 1,
+    });
+    // On its day it counts.
+    expect(balanceSummaries(ahead, [], "2026-11-13")[0]!.balance).toBe(
+      "3383.13",
+    );
+  });
+
+  it("works out the earlier opening balance that counts what came before, keeping today's", () => {
+    const older = {
+      ...sources,
+      entries: [...sources.entries, entry(a, "income", "50.00", "2026-10-05")],
+    };
+    const [first, second] = balanceSummaries(older, [], "2026-11-12");
+    expect(first!.earlierOpening).toEqual({
+      date: "2026-10-05",
+      amount: "950.10",
+    });
+    expect(second).not.toHaveProperty("earlierOpening");
+    const [moved] = balanceSummaries(
+      {
+        ...older,
+        references: [{ ...reference(a, "950.10"), date: "2026-10-05" }],
+      },
+      [],
+      "2026-11-12",
+    );
+    expect(moved).toMatchObject({
+      balance: first!.balance,
+      movementsBeforeReference: 0,
+    });
+    expect(moved).not.toHaveProperty("earlierOpening");
+  });
+
   it("compares the statement with the balance on its own date", () => {
     const [first, second] = balanceSummaries(
       sources,

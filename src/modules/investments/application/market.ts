@@ -31,7 +31,10 @@ export interface MarketReader {
   history(symbol: string): Promise<MarketHistoryView>;
   search(query: string): Promise<MarketSearchView>;
 }
-interface MarketInvestmentsRepository extends InvestmentsRepository {
+interface MarketInvestmentsRepository extends Pick<
+  InvestmentsRepository,
+  "read" | "change"
+> {
   activeTickerIds(
     context: AccessContext,
     tickers: readonly string[],

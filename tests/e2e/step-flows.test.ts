@@ -73,7 +73,7 @@ it("creates a card step by step, with the back of the browser undoing one at a t
   await page.getByLabel("Vence no dia", { exact: true }).fill("5");
   await page
     .getByLabel("Limite", { exact: true })
-    .pressSequentially("99999999999999");
+    .pressSequentially("999999999999,99");
   await ui(page.getByText(/^Compras até 28 de/u)).toBeVisible();
   await fits(page);
   await expectAccessible(page, "card, its bill");
@@ -138,12 +138,12 @@ it("registers a debt with its installments and shows it among the debts", async 
   await page.keyboard.press("Enter");
   await page
     .getByLabel("Valor atual", { exact: true })
-    .pressSequentially("240000");
+    .pressSequentially("2400");
   await page.keyboard.press("Enter");
   await tap(page, "Sim, em parcelas");
   await page
     .getByRole("textbox", { name: "Valor da parcela" })
-    .pressSequentially("30000");
+    .pressSequentially("300");
   await page.keyboard.press("Enter");
   await page.getByLabel("Parcelas restantes").fill("8");
   await page.keyboard.press("Enter");
@@ -224,7 +224,7 @@ it("creates an account on the narrowest phone, with nothing past the edge", asyn
   ).not.toHaveCSS("font-size", "0px");
   await page
     .getByLabel(/^Quanto há nela hoje/u)
-    .pressSequentially("99999999999999");
+    .pressSequentially("999999999999,99");
   await page.getByLabel("Está no negativo", { exact: true }).check();
   await fits(page);
   await expectAccessible(page, "account, review");
@@ -269,7 +269,7 @@ it("updates what is still owed, line by line, without leaving the dialog", async
   await page.getByRole("button", { name: /^Falta pagar/u }).click();
   const value = page.getByLabel("Valor atual", { exact: true });
   await value.fill("");
-  await value.pressSequentially("80000");
+  await value.pressSequentially("800");
   await fits(page);
   await tap(page, "Salvar");
   await ui(
@@ -328,7 +328,9 @@ it("writes a recurrence as a sentence and shows it in the agenda", async () => {
     .getByLabel("Quando vence a próxima?", { exact: true })
     .fill(due.slice(0, 10).split("-").reverse().join("/"));
   await next();
-  await page.getByLabel("Valor", { exact: true }).pressSequentially("99999999");
+  await page
+    .getByLabel("Valor", { exact: true })
+    .pressSequentially("999999,99");
   await ui(page.getByText(/^A primeira aparece em/u)).toBeVisible();
   await fits(page);
   await expectAccessible(page, "recurrence, complete");
@@ -351,7 +353,7 @@ it("sizes an emergency fund and a yearly bill before saving them", async () => {
   await tap(page, "6 meses");
   await page
     .getByLabel("Quanto você gasta em um mês", { exact: true })
-    .pressSequentially("100000");
+    .pressSequentially("1000");
   await ui(page.getByRole("dialog").getByText(/6\.000,00/u)).toBeVisible();
   await fits(page);
   await tap(page, "Criar meta");
@@ -365,7 +367,7 @@ it("sizes an emergency fund and a yearly bill before saving them", async () => {
   await page.getByLabel("Nome", { exact: true }).fill("Imposto sintético");
   await page
     .getByLabel("Quanto precisa?", { exact: true })
-    .pressSequentially("60000");
+    .pressSequentially("600");
   await tap(page, "Criar meta");
   await ui(page.getByText("Escolha a data do vencimento.")).toBeVisible();
   const [year, month] = todayInBrazil().split("-").map(Number);
@@ -435,7 +437,7 @@ it("sets a limit against the last three months of a category", async () => {
   );
   await page
     .getByLabel("Limite por mês", { exact: true })
-    .pressSequentially("20000");
+    .pressSequentially("200");
   await ui(
     page.getByText("Um dos três últimos meses passaria deste limite."),
   ).toBeVisible();

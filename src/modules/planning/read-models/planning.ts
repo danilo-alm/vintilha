@@ -50,6 +50,7 @@ import {
   freeToSpend,
   projectCash,
   projectionMovements,
+  recordedIncomes,
   type Adjustment,
   type DueInvoice,
   type PendingMovement,
@@ -417,11 +418,15 @@ export interface ProjectionSources {
   today: string;
 }
 
-/** Unpaid invoices and pending movements, in the presentation currency. */
+/**
+ * Unpaid invoices and what is recorded and not yet in a balance: pending movements, and the ones
+ * posted for a day ahead. In the presentation currency.
+ */
 export function dueMovements({
   ledger,
   cards,
-}: Pick<ProjectionSources, "ledger" | "cards">) {
+  today,
+}: Pick<ProjectionSources, "ledger" | "cards" | "today">) {
   const invoices: DueInvoice[] = cards.flatMap(({ card, invoices: list }) =>
     list
       .filter((i) => i.items.length > 0 && new Money(i.outstanding).gt(0))
@@ -433,28 +438,34 @@ export function dueMovements({
         accountId: card.payAccountId,
       })),
   );
-  const pending: PendingMovement[] = ledger.entries
-    .filter((e) => e.status === "pending")
-    .flatMap((e) =>
-      legs(e).flatMap((leg) => {
-        const amount = toPresentation(
-          leg.amount,
-          leg.currency,
-          leg.date,
-          ledger.rates,
-        ).value;
-        return amount === null
-          ? []
-          : [
-              {
-                accountId: leg.accountId,
-                date: leg.date,
-                amount,
-                name: e.description,
-              },
-            ];
-      }),
-    );
+  const pending: PendingMovement[] = ledger.entries.flatMap((e) =>
+    legs(e).flatMap((leg) => {
+      if (e.status !== "pending" && leg.date <= today) return [];
+      const amount = toPresentation(
+        leg.amount,
+        leg.currency,
+        leg.date,
+        ledger.rates,
+      ).value;
+      return amount === null
+        ? []
+        : [
+            {
+              accountId: leg.accountId,
+              date: leg.date,
+              amount,
+              name: e.description,
+              income: e.kind === "income" && e.status === "posted",
+              counterpartId:
+                e.kind === "transfer"
+                  ? leg.accountId === e.accountId
+                    ? e.destinationAccountId
+                    : e.accountId
+                  : null,
+            },
+          ];
+    }),
+  );
   return { invoices, pending };
 }
 const reservationsOf = (state: PlanningState) =>
@@ -479,9 +490,13 @@ export function freeToSpendView(
   const { live, summaries, today } = sources;
   const horizon = addDays(today, incomeHorizon);
   const occurrences = allOccurrences(live, today, horizon);
-  const hasIncome = occurrences.some(
+  const due = dueMovements(sources);
+  const hasIncome = [...occurrences, ...recordedIncomes(due.pending)].some(
     (o) =>
-      o.kind === "income" && o.status === "expected" && o.effectiveDate > today,
+      o.kind === "income" &&
+      o.status === "expected" &&
+      o.effectiveDate > today &&
+      o.effectiveDate <= horizon,
   );
   const free = freeToSpend({
     today,
@@ -495,7 +510,7 @@ export function freeToSpendView(
           summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
       })),
     occurrences,
-    ...dueMovements(sources),
+    ...due,
     reservations: reservationsOf(live),
   });
   return (
@@ -605,14 +620,18 @@ export function projectionView(
   const accounts = sources.accounts.filter((a) => !a.archived);
   const horizon = addDays(today, 366);
   const all = allOccurrences(state, today, horizon);
-  const nextIncome = all.find(
-    (o) =>
-      o.kind === "income" && o.status === "expected" && o.effectiveDate > today,
-  );
+  const { invoices, pending } = dueMovements(sources);
+  const nextIncome = [...all, ...recordedIncomes(pending)]
+    .filter(
+      (o) =>
+        o.kind === "income" &&
+        o.status === "expected" &&
+        o.effectiveDate > today,
+    )
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))[0];
   const until = query.until ?? nextIncome?.effectiveDate ?? addDays(today, 30);
   if (until < today || daysBetween(today, until) > 366)
     throw new ApplicationFailure("invalid");
-  const { invoices, pending } = dueMovements(sources);
   const movements = projectionMovements({
     today,
     until,
@@ -690,7 +709,18 @@ export function scenarioRun(
         .plus(invoice.outstanding)
         .toFixed(2);
     }
+  // Posted for days ahead: the balance of today does not have them. Transfers change no total.
+  const recorded = dueMovements({
+    ...sources,
+    ledger: {
+      ...sources.ledger,
+      entries: sources.ledger.entries.filter(
+        (e) => e.kind !== "transfer" && e.status === "posted",
+      ),
+    },
+  }).pending;
   const baseline = cashSeries({
+    recorded,
     startBalance,
     months,
     occurrences,
@@ -698,6 +728,7 @@ export function scenarioRun(
     adjustments: [],
   });
   const simulated = cashSeries({
+    recorded,
     startBalance,
     months,
     occurrences,

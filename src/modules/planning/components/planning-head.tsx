@@ -24,7 +24,6 @@ const ToolsPlace = createContext<HTMLElement | null>(null);
  */
 export function PlanningArea({ children }: { children: ReactNode }) {
   const t = useTranslations("Planning");
-  const p = useTranslations("Plans");
   const [place, setPlace] = useState<HTMLElement | null>(null);
   // The envelopes are inside the budgets: the second part of the address says which page it is.
   const current = usePathname().split("/")[3] ?? "";
@@ -36,7 +35,6 @@ export function PlanningArea({ children }: { children: ReactNode }) {
         items={tabs.map(([tab, name]) => ({
           href: `/app/planning${tab ? `/${tab}` : ""}`,
           label: t(name),
-          short: tab === "budgets" ? p("limitsTab") : undefined,
           current: current === tab,
         }))}
         period={

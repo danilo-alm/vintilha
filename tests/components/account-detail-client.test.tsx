@@ -89,6 +89,28 @@ it("computes the balance and movements of the account from the synced entities",
   ).toBe(true);
 });
 
+it("offers the earlier opening balance already worked out", async () => {
+  const data = collections();
+  serveEntities({
+    ...data,
+    "balances.references": [
+      { ...syntheticReference(id, "100.00"), date: "2026-11-11" },
+    ],
+  });
+  renderUi(<AccountDetailClient id={id} view="all" />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Contar no saldo" }),
+  );
+  // R$ 12,50 left before the opening balance of R$ 100,00.
+  expect(await screen.findByRole("textbox", { name: /Saldo/u })).toHaveValue(
+    "112,50",
+  );
+  expect(screen.getByText(pt.Balances.calculatedNote)).toBeVisible();
+});
+
 it("hides the balance in privacy mode", async () => {
   serveEntities(collections());
   renderUi(<AccountDetailClient id={id} view="all" />, {

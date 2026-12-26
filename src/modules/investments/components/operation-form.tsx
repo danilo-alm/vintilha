@@ -6,6 +6,10 @@ import { RecordForm } from "@/components/forms/record-form";
 import { Notice } from "@/components/ui/notice";
 import { moneyDecimalSeparator } from "@/lib/money-input";
 import { useRecordDay } from "@/lib/use-day-month";
+import {
+  accountOptions,
+  type PayAccount,
+} from "@/modules/cards/components/pay-accounts";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import {
   isZeroAmount,
@@ -98,14 +102,20 @@ function useMarketReference(assetId: string, suggest: boolean) {
  */
 export function OperationForm({
   assetId,
+  assetName,
   accounts,
+  cashAccounts = [],
   today,
   operation,
   quotes,
   marketEnabled,
 }: {
   assetId: string;
+  /** Names the transfer that pays for the trade. */
+  assetName: string;
   accounts: { id: string; nickname: string }[];
+  /** Where the money of a new trade may leave or arrive. */
+  cashAccounts?: readonly PayAccount[];
   today: string;
   operation?: Operation;
   /** The asset's quotes; a day listed here keeps its quote when the operation is saved. */
@@ -246,12 +256,13 @@ export function OperationForm({
       url="/api/investments/operations"
       recordKey="operation"
       change={{ action: undefined }}
-      answers={(record) =>
-        operationAnswers(
+      answers={(record) => ({
+        ...operationAnswers(
           { accountId: accounts[0]?.id ?? "", date: today },
           record,
-        )
-      }
+        ),
+        cashAccountId: "",
+      })}
       data={(values, record) => {
         const quantity = {
           name: "quantity",
@@ -356,6 +367,31 @@ export function OperationForm({
             extra: quotePreview,
           },
           {
+            id: "cashAccountId",
+            question:
+              record || !cashAccounts.length
+                ? undefined
+                : extras(
+                    values.type === "sell"
+                      ? "cashInQuestion"
+                      : "cashOutQuestion",
+                  ),
+            help: extras("cashHelp"),
+            label: extras(values.type === "sell" ? "cashIn" : "cashOut"),
+            fields: [
+              {
+                name: "cashAccountId",
+                label: extras(values.type === "sell" ? "cashIn" : "cashOut"),
+                type: "select",
+                options: [
+                  ...accountOptions(cashAccounts),
+                  { value: "", label: extras("cashNone") },
+                ],
+                when: () => !record && cashAccounts.length > 0,
+              },
+            ],
+          },
+          {
             id: "date",
             fields: [
               { name: "date", label: extras("operationDate"), type: "date" },
@@ -388,7 +424,22 @@ export function OperationForm({
           },
         ];
       }}
-      details={details}
+      details={(values, record) =>
+        record
+          ? details(values, record)
+          : {
+              ...details(values),
+              ...(values.cashAccountId
+                ? {
+                    cashAccountId: String(values.cashAccountId),
+                    cashDescription: extras(
+                      values.type === "sell" ? "cashSold" : "cashBought",
+                      { asset: assetName },
+                    ).slice(0, 160),
+                  }
+                : { cashAccountId: null }),
+            }
+      }
       problems={problems}
       message={(field) =>
         field === "quantity"

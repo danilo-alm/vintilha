@@ -27,14 +27,17 @@ import {
 /** Balances, direct debts and splits computed from the synced entities. */
 export function SharingPageClient({
   requestedPerson,
+  splitId = null,
   skeleton,
 }: {
   requestedPerson: string | null;
+  /** The expense the person came to split: its form opens with it. */
+  splitId?: string | null;
   skeleton: ReactNode;
 }) {
   const t = useTranslations("Sharing");
   const { dateTime } = useFormatter();
-  const query = useSharingPage(requestedPerson);
+  const query = useSharingPage(requestedPerson, splitId);
   if (query.error)
     return (
       <>
@@ -63,6 +66,7 @@ export function SharingPageClient({
     expenses,
     obligations,
     today,
+    start,
   } = query.data;
   const day = (value: string) =>
     dateTime(new Date(`${value}T12:00:00Z`), {
@@ -112,7 +116,13 @@ export function SharingPageClient({
         title={t("title")}
         description={t("intro")}
         actions={
-          <NewRecordAction today={today} people={people} entries={entries} />
+          <NewRecordAction
+            key={splitId}
+            today={today}
+            people={people}
+            entries={entries}
+            start={start}
+          />
         }
       />
       <Anchor bodyClassName="grid gap-x-10 gap-y-4 md:grid-cols-2">

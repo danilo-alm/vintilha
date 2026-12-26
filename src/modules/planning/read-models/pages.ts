@@ -208,7 +208,7 @@ export function planningSummaryPage(sources: PlanningSources) {
             today,
             addDays(today, ahead),
           ),
-          ...dueMovements({ ledger, cards: invoices.cards }),
+          ...dueMovements({ ledger, cards: invoices.cards, today }),
         },
         { today, days: ahead },
       ),

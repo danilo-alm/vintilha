@@ -14,8 +14,11 @@ import {
   addMonths,
   daysInMonth,
   withCardPart,
+  withCardSpending,
 } from "@/modules/cards/domain/card";
+import { hasPosition } from "@/modules/investments/read-models/investments";
 import type { Ledger } from "@/modules/transactions/application/ledger";
+import { Money } from "@/modules/transactions/domain/ledger";
 import { day } from "@/modules/transactions/contracts/validation";
 
 import {
@@ -120,6 +123,17 @@ export class Reports {
     if (accountIds && accountIds.length < allAccounts.length)
       limitations.push("accountsExcluded");
     if (query.transferBoundary) limitations.push("transferBoundary");
+    // Until the two sides are linked they are an income and an expense in these totals.
+    if (["summary", "categories", "cash-flow"].includes(type)) {
+      const inReport = new Set(query.entries.map((entry) => entry.id));
+      if (
+        (await ledger.transferMatches(session)).some(
+          (match) =>
+            inReport.has(match.outflowId) || inReport.has(match.inflowId),
+        )
+      )
+        limitations.push("possibleTransfer");
+    }
     const name = (id: string) =>
       allAccounts.find((account) => account.id === id)?.nickname ?? "";
     // Expenses here are only what left the accounts. What the cards add goes beside each category,
@@ -165,28 +179,47 @@ export class Reports {
         ]),
       };
     };
-    const budgetSection = async (): Promise<ReportSection> => ({
-      key: "budgets",
-      columns: ["budget", "limit", "realized", "committed", "available"],
-      rows: (
-        await planning.budgets(session, { month: to.slice(0, 7) })
-      ).items.map(({ budget, result }) => [
-        text(budget.name),
-        money(result.limit),
-        money(result.realized),
-        money(result.committed),
-        money(result.available),
-      ]),
-    });
+    const months: string[] = [];
+    for (
+      let cycle = from.slice(0, 7);
+      cycle <= to.slice(0, 7);
+      cycle = addMonths(cycle, 1)
+    )
+      months.push(cycle);
+    // A limit belongs to a month: each row says which one, so that no month passes for the period.
+    const budgetSection = async (): Promise<ReportSection> => {
+      const views = await Promise.all(
+        months.map(async (month) => ({
+          month,
+          items: (await planning.budgets(session, { month })).items,
+        })),
+      );
+      return {
+        key: "budgets",
+        columns: [
+          "budget",
+          ...(months.length > 1 ? ["month"] : []),
+          "limit",
+          "realized",
+          "committed",
+          "available",
+        ],
+        rows: views.flatMap(({ month, items }) =>
+          items
+            .filter(({ budget }) => budget.startMonth <= month)
+            .map(({ budget, result }) => [
+              text(budget.name),
+              ...(months.length > 1 ? [text(month)] : []),
+              money(result.limit),
+              money(result.realized),
+              money(result.committed),
+              money(result.available),
+            ]),
+        ),
+      };
+    };
     // Three bases, never added together: each column answers its own question.
     const cardSection = async (): Promise<ReportSection> => {
-      const months: string[] = [];
-      for (
-        let cycle = from.slice(0, 7);
-        cycle <= to.slice(0, 7);
-        cycle = addMonths(cycle, 1)
-      )
-        months.push(cycle);
       const views = await Promise.all(
         months.map((cycle) => cards.views(session, { month: cycle })),
       );
@@ -203,12 +236,27 @@ export class Reports {
     };
     switch (type) {
       case "summary": {
-        const before = await ledger.query(session, {
-          ...previousPeriod(from, to),
-          accountIds,
-        });
+        const earlier = previousPeriod(from, to);
+        const before = await ledger.query(session, { ...earlier, accountIds });
+        const cardless = limitations.includes("accountsExcluded");
+        // With the cards, as in the overview; cards belong to no account, so a selection has none.
+        const [spending, spendingBefore] = await Promise.all(
+          (
+            [
+              [query.totals, { from, to }],
+              [before.totals, earlier],
+            ] as const
+          ).map(async ([totals, period]) =>
+            cardless || !totals
+              ? null
+              : withCardSpending(
+                  totals,
+                  (await cards.purchasesBetween(session, period)).total,
+                ),
+          ),
+        );
         // Budgets and cards cover the whole space, so they stay out of an account selection.
-        const whole = limitations.includes("accountsExcluded")
+        const whole = cardless
           ? []
           : (await Promise.all([budgetSection(), cardSection()])).filter(
               ({ key, rows }) => (key === "budgets" ? rows.length > 0 : true),
@@ -221,20 +269,28 @@ export class Reports {
             {
               key: "totals",
               columns: ["metric", "amount", "previousAmount"],
-              rows: (
-                [
-                  "income",
-                  "expense",
-                  "result",
-                  "transferIn",
-                  "transferOut",
-                  "cardPayment",
-                ] as const
-              ).map((metric) => [
-                text(metric),
-                money(query.totals?.[metric] ?? null),
-                money(before.totals?.[metric] ?? null),
-              ]),
+              rows: [
+                "income" as const,
+                ...(cardless ? [] : (["spent", "left"] as const)),
+                "expense" as const,
+                "result" as const,
+                "transferIn" as const,
+                "transferOut" as const,
+                "cardPayment" as const,
+              ].map((metric) => {
+                const of = (
+                  totals: typeof query.totals,
+                  withCards: typeof spending,
+                ) =>
+                  metric === "spent" || metric === "left"
+                    ? (withCards?.[metric] ?? null)
+                    : (totals?.[metric] ?? null);
+                return [
+                  text(metric),
+                  money(of(query.totals, spending)),
+                  money(of(before.totals, spendingBefore)),
+                ];
+              }),
             },
             await categorySection(),
             {
@@ -322,7 +378,10 @@ export class Reports {
                   ["cash", current.result.cash],
                   ["investments", current.result.investments],
                   ["otherAssets", current.result.otherAssets],
-                  ["liabilities", current.result.liabilities],
+                  [
+                    "liabilities",
+                    new Money(0).minus(current.result.liabilities).toFixed(2),
+                  ],
                   ["total", current.result.total],
                 ] as const
               ).map(([metric, value]) => [text(metric), money(value)]),
@@ -330,10 +389,13 @@ export class Reports {
             {
               key: "evolution",
               columns: ["date", "amount"],
-              rows: series.map((point) => [
-                { kind: "date", value: point.date },
-                money(point.total),
-              ]),
+              // A month before the first balance is left out: it is not a net worth of zero.
+              rows: series
+                .filter(hasPosition)
+                .map((point) => [
+                  { kind: "date", value: point.date },
+                  money(point.total),
+                ]),
             },
           ],
         };

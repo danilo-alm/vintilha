@@ -64,9 +64,14 @@ export interface BalanceSummary {
   movementsCounted: number;
   /** Posted movements before the reference date: not counted, they require review (D-28). */
   movementsBeforeReference: number;
+  /** The opening balance that would count them and keep today's balance; only when there are any. */
+  earlierOpening?: { date: string; amount: string };
   pendingCount: number;
   pendingAmount: string;
   latestMovement: string | null;
+  /** Posted movements dated after today: they are expected and only count when their day comes. */
+  aheadCount: number;
+  aheadAmount: string;
 }
 /** What an account holds in investments, as the portfolio values it. */
 export interface AccountPositions {
@@ -104,6 +109,7 @@ export function summarizeBalance(
   const own = movements.filter((leg) => leg.accountId === accountId);
   const pending = own.filter((leg) => leg.status === "pending");
   const posted = own.filter((leg) => leg.status === "posted");
+  const ahead = posted.filter((leg) => leg.date > money.today);
   const base = {
     accountId,
     currency: money.currency,
@@ -114,6 +120,10 @@ export function summarizeBalance(
     latestMovement:
       posted.map((leg) => leg.date).sort((a, b) => b.localeCompare(a))[0] ??
       null,
+    aheadCount: ahead.length,
+    aheadAmount: ahead
+      .reduce((sum, leg) => sum.plus(leg.amount), new Money(0))
+      .toFixed(2),
   };
   if (!reference)
     return {
@@ -123,9 +133,12 @@ export function summarizeBalance(
       balance: null,
       presentation: null,
       movementsCounted: 0,
-      movementsBeforeReference: posted.length,
+      movementsBeforeReference: posted.length - ahead.length,
     };
-  const counted = posted.filter((leg) => leg.date >= reference.date);
+  const counted = posted.filter(
+    (leg) => leg.date >= reference.date && leg.date <= money.today,
+  );
+  const before = posted.filter((leg) => leg.date < reference.date);
   const balance = counted
     .reduce((sum, leg) => sum.plus(leg.amount), new Money(reference.amount))
     .toFixed(2);
@@ -147,7 +160,18 @@ export function summarizeBalance(
       money.rates,
     ).value,
     movementsCounted: counted.length,
-    movementsBeforeReference: posted.length - counted.length,
+    movementsBeforeReference: before.length,
+    ...(before.length > 0 && {
+      earlierOpening: {
+        date: before.map((leg) => leg.date).sort()[0]!,
+        amount: before
+          .reduce(
+            (sum, leg) => sum.minus(leg.amount),
+            new Money(reference.amount),
+          )
+          .toFixed(2),
+      },
+    }),
   };
 }
 

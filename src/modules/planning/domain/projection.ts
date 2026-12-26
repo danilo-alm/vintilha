@@ -25,6 +25,10 @@ export interface PendingMovement {
   amount: string;
   /** How the person knows it, for a screen that lists what is due. */
   name?: string;
+  /** An income already recorded for a day ahead: as certain as an expected one. */
+  income?: boolean;
+  /** The other account of an own transfer: between accounts of one sum, nothing leaves it. */
+  counterpartId?: string | null;
 }
 export interface Reservation {
   accountId: string | null;
@@ -204,6 +208,18 @@ export function projectionMovements(
   ].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Incomes recorded for a day ahead, in the shape of the ones that a series expects. */
+export const recordedIncomes = (pending: readonly PendingMovement[]) =>
+  pending
+    .filter((p) => p.income)
+    .map((p) => ({
+      kind: "income" as const,
+      status: "expected" as const,
+      name: p.name ?? "",
+      effectiveDate: p.date,
+      amount: p.amount,
+    }));
+
 /** One thing that leaves the accounts before the next income. */
 export interface FreeDue {
   kind: "invoice" | "bill" | "pending";
@@ -252,7 +268,10 @@ export function freeToSpend(
   const accounts = input.accounts.filter((a) => a.balance !== null);
   if (!accounts.length) return null;
   const ids = new Set(accounts.map((a) => a.id));
-  const next = input.occurrences
+  const next = [
+    ...input.occurrences,
+    ...recordedIncomes(input.pending.filter((p) => ids.has(p.accountId))),
+  ]
     .filter(
       (o) =>
         o.kind === "income" &&
@@ -269,7 +288,10 @@ export function freeToSpend(
     due: i.due < today ? today : i.due,
   }));
   const pending = input.pending.filter(
-    (p) => ids.has(p.accountId) && new Money(p.amount).lt(0),
+    (p) =>
+      ids.has(p.accountId) &&
+      new Money(p.amount).lt(0) &&
+      !(p.counterpartId && ids.has(p.counterpartId)),
   );
   const dues: FreeDue[] = [
     ...invoices
@@ -380,6 +402,8 @@ export interface SeriesInput {
   /** Month → invoices that fall due in it (cash timing). */
   invoicesByMonth: Record<string, string>;
   adjustments: Adjustment[];
+  /** Income and expenses already recorded for days ahead. */
+  recorded?: readonly { date: string; amount: string }[];
 }
 export interface SeriesPoint {
   month: string;
@@ -411,12 +435,23 @@ export function cashSeries(input: SeriesInput): SeriesPoint[] {
     const here = input.occurrences.filter(
       (o) => o.status === "expected" && o.date.startsWith(month),
     );
-    let income = sum(
-      here.filter((o) => o.kind === "income").map((o) => new Money(o.amount)),
-    );
-    const expenses = sum(
-      here.filter((o) => o.kind === "expense").map((o) => new Money(o.amount)),
-    );
+    const recorded = (input.recorded ?? [])
+      .filter((item) => item.date.startsWith(month))
+      .map((item) => new Money(item.amount));
+    let income = sum([
+      ...here
+        .filter((o) => o.kind === "income")
+        .map((o) => new Money(o.amount)),
+      ...recorded.filter((amount) => amount.gt(0)),
+    ]);
+    const expenses = sum([
+      ...here
+        .filter((o) => o.kind === "expense")
+        .map((o) => new Money(o.amount)),
+      ...recorded
+        .filter((amount) => amount.lt(0))
+        .map((amount) => amount.negated()),
+    ]);
     let delta = new Money(0);
     for (const a of input.adjustments) {
       if (a.type === "income-change" && within(month, a.startMonth, a.endMonth))

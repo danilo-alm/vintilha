@@ -23,6 +23,7 @@ export function BalanceReferenceForm({
   reference,
   today,
   currency = "BRL",
+  calculated,
 }: {
   accountId: string;
   /** The balance is informed in the account's own currency. */
@@ -34,6 +35,8 @@ export function BalanceReferenceForm({
     note: string;
   } | null;
   today: string;
+  /** An earlier opening balance worked out from the movements, to check and save. */
+  calculated?: { date: string; amount: string };
 }) {
   const t = useTranslations("Balances");
   const accountT = useTranslations("PersistentAccounts");
@@ -42,8 +45,12 @@ export function BalanceReferenceForm({
   const dialog = useFormDialog();
   const { pending, error, send } = useMutation();
   const ready = useHydrated();
-  const [date, setDate] = useState(reference?.date ?? today);
-  const [amount, setAmount] = useState(reference?.amount ?? "");
+  const [date, setDate] = useState(
+    calculated?.date ?? reference?.date ?? today,
+  );
+  const [amount, setAmount] = useState(
+    calculated?.amount ?? reference?.amount ?? "",
+  );
   const [note, setNote] = useState(reference?.note ?? "");
   const [invalidAmount, setInvalidAmount] = useState(false);
   return (
@@ -74,6 +81,11 @@ export function BalanceReferenceForm({
     >
       <fieldset disabled={!ready || pending} className="space-y-3.5">
         <legend className="sr-only">{t("formTitle")}</legend>
+        {calculated && (
+          <p className="text-[13px] leading-5 text-muted-foreground">
+            {t("calculatedNote")}
+          </p>
+        )}
         <Field
           id="reference-date"
           label={t("date")}

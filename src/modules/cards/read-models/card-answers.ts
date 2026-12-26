@@ -1,6 +1,7 @@
 import { contractProblems } from "@/modules/flows/contracts/problems";
 import type { Step } from "@/modules/flows/domain/step-flow";
-import { cardDetailsSchema } from "../contracts/validation";
+import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
+import { cardCreateSchema, cardDetailsSchema } from "../contracts/validation";
 import {
   closingDate,
   currentCycle,
@@ -21,6 +22,8 @@ export type CardAnswers = {
   brand: string;
   payAccountId: string;
   product: string;
+  /** What the current statement already has; asked only of a new card. */
+  openInvoice: string;
 };
 export const otherBank = "other";
 
@@ -37,6 +40,7 @@ export const newCardAnswers: CardAnswers = {
   brand: "",
   payAccountId: "",
   product: "",
+  openInvoice: "",
 };
 
 /** What the server receives. `suggestedName` stands while the person did not write another one. */
@@ -69,8 +73,26 @@ export function answersOfCard(card: CardDetails): CardAnswers {
     brand: card.brand ?? "",
     payAccountId: card.payAccountId ?? "",
     product: card.product,
+    openInvoice: "",
   };
 }
+
+/** A new card, with the current statement when the person said what it already has. */
+export const newCardOf = (
+  answers: CardAnswers,
+  suggestedName: string,
+  invoiceName: string,
+) => {
+  const amount = normalizeAmount(answers.openInvoice);
+  return {
+    ...cardDetailsOf(answers, suggestedName),
+    openInvoice: /[1-9]/.test(amount)
+      ? { amount, description: invoiceName }
+      : null,
+  };
+};
+export const newCardProblems = (card: ReturnType<typeof newCardOf>) =>
+  contractProblems(cardCreateSchema, card, { institutionId: "bank" });
 
 /** Which answers the contract refuses. */
 export const cardProblems = (details: CardDetails) =>

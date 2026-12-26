@@ -70,12 +70,12 @@ const cases = [
   {
     section: "budgets",
     view: <BudgetsPageClient input={{}} skeleton={skeleton} />,
-    tab: "Budgets",
+    tab: "Limits",
   },
   {
     section: "envelopes",
     view: <EnvelopesPageClient input={{}} skeleton={skeleton} />,
-    tab: "Budgets",
+    tab: "Limits",
   },
   {
     section: "goals",
@@ -101,11 +101,12 @@ it.each(cases)(
     });
     expect(screen.getByRole("status")).toHaveAttribute("data-page-skeleton");
     await opened();
+    // The limits also name one of the two methods inside their own tab.
     expect(
-      screen.getByRole("link", {
+      screen.getAllByRole("link", {
         current: "page",
         name: new RegExp(`${tab}$`, "u"),
-      }),
+      })[0],
     ).toBeVisible();
     expect(onlySnapshots(fetch)).toBe(true);
   },
@@ -355,9 +356,9 @@ it("says how many months an emergency reserve covers and what is still free in i
   expect(
     screen.getByText(/O alvo são 6 meses da base mensal que você informou/u),
   ).toHaveTextContent(/2\.000,00/u);
-  expect(
-    screen.getAllByText(/Conta sintética, fora das metas/iu)[0]!.closest("div"),
-  ).toHaveTextContent(/2\.000,00/u);
+  expect(screen.getByText(/^Conta sintética tem mais/u)).toHaveTextContent(
+    /2\.000,00 que ainda não separou/u,
+  );
 });
 
 it("names what is missing in a simulation and shows months in words", async () => {

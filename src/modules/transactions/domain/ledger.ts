@@ -538,6 +538,19 @@ export function transferCandidates(
   }
   return out;
 }
+/** How a possible transfer is named in the review, where it can be dismissed. */
+export const transferKey = (
+  match: Pick<TransferCandidate, "outflowId" | "inflowId">,
+) => `transfer:${match.outflowId}:${match.inflowId}`;
+/** The possible transfers that still wait for an answer. */
+export const openTransferCandidates = (
+  state: Pick<LedgerState, "entries" | "dismissals">,
+) => {
+  const answered = new Set(state.dismissals.map(({ key }) => key));
+  return transferCandidates(state.entries).filter(
+    (match) => !answered.has(transferKey(match)),
+  );
+};
 
 // ---- duplicates ----
 export interface DuplicateCandidate {

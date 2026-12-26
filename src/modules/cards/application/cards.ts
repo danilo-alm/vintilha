@@ -13,7 +13,6 @@ import {
   periodPurchases,
   termsImpact,
   type Card,
-  type CardDetails,
   type CardPayment,
   type CardsState,
 } from "../domain/card";
@@ -31,6 +30,7 @@ import {
   addObligation,
   changeCard,
   createCard,
+  createCardWithInvoice,
   importConnectedStatement,
   linkInstallments,
   removeCharge,
@@ -42,7 +42,7 @@ import { payInvoice } from "../commands/pay-invoice";
 import { insertEntryNeeds } from "@/modules/transactions/commands/needs";
 import {
   cardChangeSchema,
-  cardDetailsSchema,
+  cardCreateSchema,
   chargeEditSchema,
   chargeRemoveSchema,
   createChargeSchema,
@@ -90,11 +90,6 @@ export class Cards {
       newId: () => this.runtime.id(),
     };
   }
-  private validate(input: unknown): CardDetails {
-    const parsed = cardDetailsSchema.safeParse(input);
-    if (!parsed.success) throw new ApplicationFailure("invalid");
-    return parsed.data;
-  }
   private async checkAccount(session: string | undefined, id: string | null) {
     if (!id) return;
     const context = await this.access.authorize(session, "accounts:read");
@@ -123,10 +118,18 @@ export class Cards {
     connectionReference?: string,
   ) {
     const context = await this.access.authorize(session, "cards:write");
-    const details = this.validate(input);
+    const parsed = cardCreateSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const { openInvoice, ...details } = parsed.data;
     await this.checkAccount(session, details.payAccountId);
     return this.repository.change(context, (state) =>
-      createCard(state, { details, connectionReference }, this.context()),
+      openInvoice
+        ? createCardWithInvoice(
+            state,
+            { ...details, openInvoice },
+            this.context(),
+          )
+        : createCard(state, { details, connectionReference }, this.context()),
     );
   }
   async update(session: string | undefined, id: string, input: unknown) {

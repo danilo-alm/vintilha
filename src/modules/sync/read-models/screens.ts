@@ -420,6 +420,7 @@ export function overviewPageOf(
           expense: "0.00",
           result: "0.00",
         },
+        totalsBefore: month.referenceTotals,
         review: queue,
       }),
     };
@@ -806,11 +807,21 @@ function sharingStateOf(state: EntityState) {
   };
 }
 
+export const nicknamesOf = (
+  state: EntityState,
+  collection: "accounts.accounts" | "cards.cards",
+) =>
+  list<{ id: string; version: number; nickname: string }>(
+    state,
+    collection,
+  ).map(({ nickname }) => nickname);
+
 /** The sharing screen, narrowed to one person when `person` is among those involved. */
 export function sharingPageOf(
   state: EntityState,
   person: string | null,
   today: string,
+  splitId: string | null = null,
 ) {
   const accounts = accountsOf(state);
   return sharingPage(
@@ -826,8 +837,11 @@ export function sharingPageOf(
         }),
       ).entries,
       today,
+      entries: list(state, "ledger.entries"),
+      charges: list(state, "cards.charges"),
     },
     person,
+    splitId,
   );
 }
 

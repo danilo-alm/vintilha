@@ -138,6 +138,17 @@ function GoalRow({
           )}
         </p>
       </div>
+      {active &&
+        account &&
+        hasAmount(progress.remaining) &&
+        hasAmount(free) && (
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+            {p.rich("couldSeparate", {
+              account: account.nickname,
+              amount: () => <MoneyValue value={free} />,
+            })}
+          </p>
+        )}
       {goal.kind === "emergency" && progress.target === null && (
         <Notice className="mt-2.5">{t("emergencyNoBase")}</Notice>
       )}
@@ -168,15 +179,6 @@ function GoalRow({
               })}
             >
               <MoneyValue value={progress.anticipated.monthlyNeeded} />
-            </Stat>
-          )}
-          {active && hasAmount(progress.remaining) && hasAmount(free) && (
-            <Stat
-              className="col-span-2"
-              label={t("freeInAccount", { account: account?.nickname ?? "" })}
-              hint={t("freeInAccountStep")}
-            >
-              <MoneyValue value={free} />
             </Stat>
           )}
         </StatGrid>

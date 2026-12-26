@@ -9,7 +9,7 @@ import {
   type LedgerState,
   type RemovedEntry,
   presentEntry,
-  transferCandidates,
+  openTransferCandidates,
   sameText,
   type PaymentMethod,
 } from "../domain/ledger";
@@ -510,8 +510,7 @@ export class Ledger {
   // ---- own transfers ----
   async transferMatches(session: string | undefined) {
     const context = await this.access.authorize(session, "ledger:read");
-    const { entries } = await this.repository.readLedger(context);
-    return transferCandidates(entries);
+    return openTransferCandidates(await this.repository.readLedger(context));
   }
   /**
    * Associates an outflow and an inflow as one transfer. The inflow leaves the active list but is

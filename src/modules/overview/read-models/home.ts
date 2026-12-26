@@ -7,7 +7,7 @@ import {
   dailyAccounts,
   type AccountType,
 } from "@/modules/accounts/domain/account";
-import { type Charge } from "@/modules/cards/domain/card";
+import { withCardSpending, type Charge } from "@/modules/cards/domain/card";
 import { purchasesBetween } from "@/modules/cards/read-models/cards";
 import {
   budgetShares,
@@ -26,7 +26,7 @@ import {
   type Entry,
 } from "@/modules/transactions/domain/ledger";
 import { shareOfLargest } from "@/modules/transactions/domain/shares";
-import type { monthPeriods } from "./overview";
+import { change, type monthPeriods } from "./overview";
 
 type Account = {
   id: string;
@@ -109,6 +109,8 @@ export function homeView(sources: {
   agenda: readonly AgendaItem[];
   budgets: ReturnType<typeof budgetsView>;
   totals: { income: string; expense: string; result: string };
+  /** The accounts in the period of comparison; null when it has no records. */
+  totalsBefore: { income: string; expense: string } | null;
   review: readonly ReviewItem[];
 }) {
   const { today, periods, accounts, cards, charges, entries, free } = sources;
@@ -204,7 +206,20 @@ export function homeView(sources: {
     if (!names.has(key)) names.set(key, name.trim());
     return key;
   };
-  const spent = new Money(sources.totals.expense).plus(onCards).toFixed(2);
+  const { spent, left } = withCardSpending(sources.totals, onCards);
+  // The same accounts and cards, in the period that the income is compared with.
+  const cardsBefore = purchasesBetween(
+    filtered ? [] : charges,
+    periods.reference.from,
+    periods.reference.to,
+  );
+  const spentBefore =
+    sources.totalsBefore || cardsBefore.items.length
+      ? withCardSpending(
+          sources.totalsBefore ?? { income: "0.00", expense: "0.00" },
+          cardsBefore.total,
+        ).spent
+      : undefined;
   const flow = shareOfLargest([
     { amount: sources.totals.income },
     { amount: spent },
@@ -273,7 +288,8 @@ export function homeView(sources: {
       spent,
       accounts: sources.totals.expense,
       cards: onCards,
-      left: new Money(sources.totals.income).minus(spent).toFixed(2),
+      left,
+      spentChange: change(spent, spentBefore),
       result: sources.totals.result,
       shares: {
         income: flow(sources.totals.income),

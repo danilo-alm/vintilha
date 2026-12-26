@@ -68,7 +68,7 @@ export const assetChangeSchema = z.discriminatedUnion("action", [
  * The price comes in one of two forms: per unit, or (for a buy) as the traded total of the broker
  * note, from which the server derives the unit price. Costs never enter either one.
  */
-export const operationDetailsSchema = z
+const operationShape = z
   .object({
     assetId: uuid,
     accountId: uuid,
@@ -85,10 +85,21 @@ export const operationDetailsSchema = z
      */
     recordQuote: z.boolean().default(false),
   })
-  .strict()
-  .refine((v) => Number(v.quantity) > 0, { path: ["quantity"] })
-  .refine((v) => (v.unitPrice === null) !== (v.grossTotal === null))
-  .refine((v) => v.grossTotal === null || v.type === "buy");
+  .strict();
+const checkedOperation = <S extends typeof operationShape>(shape: S) =>
+  shape
+    .refine((v) => Number(v.quantity) > 0, { path: ["quantity"] })
+    .refine((v) => (v.unitPrice === null) !== (v.grossTotal === null))
+    .refine((v) => v.grossTotal === null || v.type === "buy");
+export const operationDetailsSchema = checkedOperation(operationShape);
+/** `cashAccountId`: the account the money left or reached; null leaves every account as it is. */
+export const operationCreateSchema = checkedOperation(
+  operationShape.extend({
+    cashAccountId: uuid.nullable().default(null),
+    /** Names the transfer in the ledger, in the language of the person. */
+    cashDescription: text(160).min(1).optional(),
+  }),
+);
 export const operationChangeSchema = z
   .object({
     version: z.number().int().positive(),

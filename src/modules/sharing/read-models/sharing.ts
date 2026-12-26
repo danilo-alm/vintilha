@@ -1,5 +1,6 @@
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
-import { Money } from "@/modules/transactions/domain/ledger";
+import type { Charge } from "@/modules/cards/domain/card";
+import { Money, type Entry } from "@/modules/transactions/domain/ledger";
 import {
   me,
   obligationOpen,
@@ -122,8 +123,19 @@ export function sharingPage(
       currency: string;
     }[];
     today: string;
+    /** Where `splitId` is looked for: the whole history, not only the recent expenses. */
+    entries?: readonly Pick<
+      Entry,
+      "id" | "kind" | "date" | "description" | "amount" | "currency"
+    >[];
+    charges?: readonly Pick<
+      Charge,
+      "id" | "kind" | "date" | "description" | "amount"
+    >[];
   },
   requestedPerson: string | null = null,
+  /** The expense or card purchase the person came to split. */
+  splitId: string | null = null,
 ) {
   const overview = sharingOverview(sources.state);
   // Reimbursements are recorded in BRL, the currency of every split.
@@ -158,8 +170,28 @@ export function sharingPage(
     requestedPerson !== null && people.includes(requestedPerson)
       ? requestedPerson
       : null;
+  const spent = sources.entries?.find(
+    ({ id, kind, currency }) =>
+      id === splitId &&
+      kind === "expense" &&
+      currency === "BRL" &&
+      !linked.has(id),
+  );
+  // Only a ledger entry is linked to a split; a card purchase lends what it says.
+  const bought = sources.charges?.find(
+    ({ id, kind }) => id === splitId && kind === "purchase",
+  );
+  const origin = spent ?? bought;
   return {
     ...balanceSides(overview.balances),
+    start: origin
+      ? {
+          entryId: spent?.id ?? null,
+          date: origin.date,
+          description: origin.description,
+          total: origin.amount,
+        }
+      : null,
     people,
     person,
     payable,

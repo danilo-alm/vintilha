@@ -73,7 +73,7 @@ describe("first steps", () => {
       .getByRole("button", { name: "Conta corrente", exact: true })
       .click();
     await page.getByLabel("Nome", { exact: true }).fill("Conta sintética");
-    await page.getByLabel(/^Quanto há nela hoje/u).pressSequentially("150000");
+    await page.getByLabel(/^Quanto há nela hoje/u).pressSequentially("1500");
     await page
       .getByRole("button", { name: "Criar conta", exact: true })
       .click();

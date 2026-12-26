@@ -276,6 +276,46 @@ describe("sharing list screen", () => {
     expect(page.obligations).toHaveLength(1);
   });
 
+  it("starts from the expense or purchase the person came to split", () => {
+    const spent = {
+      ...recentEntry("old", "2026-01-05"),
+      kind: "expense" as const,
+      currency: "BRL" as const,
+    };
+    const sources = {
+      state: empty(),
+      accounts,
+      recent: [],
+      today: "2026-11-12",
+      entries: [spent, { ...spent, id: "salary", kind: "income" as const }],
+      charges: [
+        {
+          id: "charge",
+          kind: "purchase" as const,
+          date: "2026-11-03",
+          description: "Jantar sintético",
+          amount: "90.00",
+        },
+      ],
+    };
+    const start = (id: string | null) => sharingPage(sources, null, id).start;
+    expect(start("old")).toEqual({
+      entryId: "old",
+      date: "2026-01-05",
+      description: spent.description,
+      total: spent.amount,
+    });
+    // A purchase on a card is no ledger entry: the split only copies it.
+    expect(start("charge")).toMatchObject({ entryId: null, total: "90.00" });
+    expect(start("salary")).toBeNull();
+    expect(start("unknown")).toBeNull();
+    expect(start(null)).toBeNull();
+    // Already split: it is not split again.
+    split(sources.state);
+    sources.state.expenses[0]!.entryId = "old";
+    expect(start("old")).toBeNull();
+  });
+
   it("narrows the lists to a known person and ignores an unknown one", () => {
     const state = empty();
     split(state);

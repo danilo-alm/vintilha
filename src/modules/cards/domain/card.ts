@@ -543,6 +543,20 @@ export const withCardPart = <T extends { categoryId: string | null }>(
       onCards: amount && new Money(amount).gt(0) ? amount : null,
     };
   });
+/**
+ * A period with the cards: what was spent wherever it was paid, a purchase on its own day, and what
+ * is left of the income. The result of the accounts alone is another figure, and both are shown.
+ */
+export function withCardSpending(
+  totals: { income: string; expense: string },
+  onCards: string,
+) {
+  const spent = new Money(totals.expense).plus(onCards);
+  return {
+    spent: spent.toFixed(2),
+    left: new Money(totals.income).minus(spent).toFixed(2),
+  };
+}
 export function monthViews(
   charges: Charge[],
   payments: CardPayment[],

@@ -1,6 +1,6 @@
 import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
-import type { AccountType } from "@/modules/accounts/domain/account";
+import type { Account, AccountType } from "@/modules/accounts/domain/account";
 import type {
   AccountPositions,
   BalanceSummary,
@@ -439,6 +439,18 @@ export function netWorthSeriesView(sources: {
   });
 }
 
+/** Whether something was known on that date: before the first balance, zero is only a gap. */
+export const hasPosition = (
+  point: Pick<
+    ReturnType<typeof netWorthSeriesView>[number],
+    "cash" | "investments" | "otherAssets" | "liabilities" | "limitations"
+  >,
+) =>
+  !point.limitations.length ||
+  [point.cash, point.investments, point.otherAssets, point.liabilities].some(
+    (value) => !new Money(value).isZero(),
+  );
+
 /** Income received in a year, from the events with a known total. */
 /** Received income of one year, or of the whole history without one. */
 export function receivedIncome(state: InvestmentsState, year = "") {
@@ -493,6 +505,15 @@ export function assetView(state: InvestmentsState, id: string) {
       }),
   };
 }
+
+/** An account the money of a trade can leave or reach: positions are in reais. */
+export const paysOperations = (
+  account: Pick<Account, "type" | "currency" | "archived">,
+) =>
+  !account.archived &&
+  account.currency === "BRL" &&
+  account.type !== "investment" &&
+  account.type !== "liability";
 
 /** Net worth today: accounts, investments, other assets, liabilities and card debt. */
 export function netWorthView(sources: {
@@ -625,12 +646,10 @@ export const assetCreditFilters = { kind: "income", status: "posted" } as const;
 export function assetDetailPage(
   sources: {
     state: InvestmentsState;
-    accounts: readonly {
-      id: string;
-      nickname: string;
-      type: AccountType;
-      archived: boolean;
-    }[];
+    accounts: readonly Pick<
+      Account,
+      "id" | "nickname" | "institutionId" | "type" | "currency" | "archived"
+    >[];
     /** Ledger entries matching `assetCreditFilters`. */
     credits: readonly {
       id: string;
@@ -706,9 +725,18 @@ export function assetDetailPage(
       costs: operation.costs,
       note: operation.note,
       source: operation.source,
+      cashEntryId: operation.cashEntryId ?? null,
       total: operation.total,
     })),
     events,
+    cashAccounts: sources.accounts
+      .filter(paysOperations)
+      .map(({ id: accountId, nickname, institutionId, type }) => ({
+        id: accountId,
+        nickname,
+        institutionId,
+        type,
+      })),
     brokers: accounts
       .filter((account) => !account.archived && account.type === "investment")
       .map(({ id: accountId, nickname }) => ({ id: accountId, nickname })),
