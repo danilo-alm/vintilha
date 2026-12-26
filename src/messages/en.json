@@ -1949,7 +1949,7 @@
       },
       "backup-restore": {
         "title": "Backup and restore test",
-        "detail": "A routine covering every workspace, object and key is missing."
+        "detail": "A full restore rehearsal, with objects and keys, is missing."
       },
       "audit-copy": {
         "title": "Independent copy of the audit trail",

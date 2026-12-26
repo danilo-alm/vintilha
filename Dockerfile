@@ -56,6 +56,17 @@ USER node
 HEALTHCHECK --interval=15s --timeout=10s --start-period=20s CMD node dist/check-worker.mjs
 CMD ["npm", "run", "worker:start"]
 
+# Same PostgreSQL version as compose.production.yaml: pg_dump must not be older than the server.
+# supercronic schedules without root and sends the job's output to the container log.
+FROM postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b AS backup
+RUN apk add --no-cache age bash curl rclone supercronic tzdata
+COPY docker/backup/crontab /etc/vintilha-backup.crontab
+COPY --chmod=0755 docker/backup/backup.sh /usr/local/bin/backup.sh
+ENV TZ=America/Sao_Paulo
+USER postgres
+ENTRYPOINT ["backup.sh"]
+CMD ["cron"]
+
 FROM node:22.22.3-bookworm-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0

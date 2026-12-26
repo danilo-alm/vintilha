@@ -23,8 +23,12 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | DATABASE_URL | Conexão PostgreSQL da aplicação web e repositórios. |
 | DATABASE_WORKER_URL | Conexão opcional dedicada ao worker/fila; se ausente, usa DATABASE_URL. |
 | DATABASE_MIGRATIONS_URL | Conexão administrativa de schema, exigida explicitamente pelo processo de migração e ausente de web/worker. Sem fallback para DATABASE_URL. |
-| COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, RustFS e Redis. Vazio: serviços externos. |
-| POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco e a preparação das roles a recebem. |
+| COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, RustFS e Redis; `bundled,backup` liga também o [backup diário](operacao.md#backup-e-recuperação). Vazio: serviços externos. |
+| POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco, a preparação das roles e o backup a recebem. |
+| R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Conta e token do Cloudflare R2, só no serviço `backup`. Obrigatórias com o profile `backup`. |
+| R2_BUCKET | Bucket privado dos backups. Padrão `vintilha-backups`. |
+| BACKUP_AGE_RECIPIENT | Chave **pública** do age que cifra o dump. Obrigatória com o profile `backup`; a privada nunca vai para o servidor. |
+| BACKUP_HEALTHCHECK_URL | Opcional: URL de ping do Healthchecks.io. |
 | DATABASE_ADMIN_URL | Conexão de manutenção, exigida pela ferramenta operacional que precisar dela e ausente de web/worker. Não usada no tráfego normal nem como fallback. |
 
 São URLs PostgreSQL completas. Copiar do serviço contratado as credenciais, host, parâmetros TLS e modo de conexão apropriados. Nunca substituir ausência de configuração de produção por uma URL local silenciosamente.

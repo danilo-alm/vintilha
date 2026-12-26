@@ -1949,7 +1949,7 @@
       },
       "backup-restore": {
         "title": "Backup e teste de restauração",
-        "detail": "Falta uma rotina cobrindo todos os espaços, objetos e chaves."
+        "detail": "Falta ensaiar a restauração completa, com objetos e chaves."
       },
       "audit-copy": {
         "title": "Cópia independente da auditoria",

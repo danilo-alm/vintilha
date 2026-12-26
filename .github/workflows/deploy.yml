@@ -49,7 +49,7 @@ jobs:
             printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin >/dev/null
             npm run --silent prod:deploy -- "${RELEASE_TAG#v}"
             # Removes other versions; an image in use refuses to go.
-            for image in vintilha vintilha-worker vintilha-tools; do
+            for image in vintilha vintilha-worker vintilha-tools vintilha-backup; do
               docker image ls "ghcr.io/danilo-alm/$image" --format '{{.Repository}}:{{.Tag}}' |
                 grep -v -x -e "ghcr.io/danilo-alm/$image:${RELEASE_TAG#v}" -e '.*:<none>' || true
             done | xargs -r docker image rm >/dev/null 2>&1 || true

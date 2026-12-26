@@ -299,6 +299,35 @@ process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
     expect(run("deploy", {}, version).output).toContain("deploy <version>");
     expect(() => statSync(capture)).toThrow();
   });
+  it("turns the daily backup on through its profile and needs only its credentials", () => {
+    const backup = { ...bundled, COMPOSE_PROFILES: "bundled,backup" };
+    configure(file, backup);
+    expect(run("up").output).toContain(
+      "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, BACKUP_AGE_RECIPIENT",
+    );
+    const complete = {
+      ...backup,
+      R2_ACCOUNT_ID: "synthetic",
+      R2_ACCESS_KEY_ID: "synthetic",
+      R2_SECRET_ACCESS_KEY: "synthetic-secret",
+      BACKUP_AGE_RECIPIENT: "age1synthetic",
+    };
+    configure(file, complete);
+    run("keys");
+    recorder();
+    expect(run("pull").status).toBe(0);
+    expect(calls()[0]!.profiles).toBe("bundled,backup,migrations,tools");
+    expect(run("backup").status).toBe(0);
+    expect(calls().at(-1)!.args).toBe("run --rm --no-deps -T backup run");
+    run("backup", {}, "fetch", "postgres/daily/x");
+    expect(calls().at(-1)!.args).toBe(
+      "run --rm --no-deps -T backup fetch postgres/daily/x",
+    );
+    configure(file, { ...complete, COMPOSE_PROFILES: "backup" });
+    expect(run("up").output).toContain("COMPOSE_PROFILES=bundled,backup");
+    configure(file, bundled);
+    expect(run("backup").output).toContain("Backup is off");
+  });
   it("asks for the bundled services' own credentials", () => {
     configure(file, { ...bundled, POSTGRES_PASSWORD: "" });
     expect(run("up").output).toContain("POSTGRES_PASSWORD");
@@ -328,6 +357,13 @@ describe("production services", () => {
     expect(migrate).toContain("- database_migrations_url");
     expect(migrate).toContain("profiles: [migrations]");
     expect(migrate).not.toMatch(/AUTH_SECRET|kek\.bin/u);
+  });
+  it("starts the backup only by profile and without the encryption keys", () => {
+    const backup = service("backup");
+    expect(backup).toContain("profiles: [backup]");
+    expect(backup).not.toMatch(/kek|identity-index|AUTH_SECRET|DATABASE_/u);
+    for (const name of ["web", "worker"])
+      expect(service(name)).not.toMatch(/R2_|BACKUP_|POSTGRES_PASSWORD/u);
   });
   it("starts web and worker with the private area and the server's own key", () => {
     for (const name of ["web", "worker"]) {

@@ -4,7 +4,7 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 
 ## Serviços e distribuição
 
-- O CI (`.github/workflows/ci.yml`) valida e publica no GHCR três imagens com a mesma tag, após push em `main`: web, `-worker` e `-tools`. Pull request só valida o build. Só uma release implanta ([releases](#releases-e-deploy-d-71)).
+- O CI (`.github/workflows/ci.yml`) valida e publica no GHCR quatro imagens com a mesma tag, após push em `main`: web, `-worker`, `-tools` e `-backup`. Pull request só valida o build. Só uma release implanta ([releases](#releases-e-deploy-d-71)).
 - `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, RustFS e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
 - Web e worker usam roles restritas. Migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
@@ -54,6 +54,7 @@ Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](a
 | `npm run prod:migrate` | Prepara os serviços `bundled` e aplica as migrações |
 | `npm run prod:up` / `prod:down` | Sobe e espera ficar saudável / para |
 | `npm run prod:status` / `prod:logs` | Estado / logs |
+| `npm run prod:backup` | Faz um [backup](#backup-e-recuperação) agora; aceita `-- fetch <objeto>` e `-- restore-storage` |
 | `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
 
 Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
@@ -68,7 +69,7 @@ As versões são betas (`0.1.0-beta`, `0.1.0-beta.1`, …), marcadas como pre-re
 
 Para implantar de novo uma versão publicada, rode o workflow Deploy com a tag. Voltar de versão não desfaz migração: se o schema mudou, restaure também a cópia do banco.
 
-A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups` (as cinco últimas). Está no mesmo disco e não inclui objetos nem chaves: serve para desfazer um deploy, não é backup.
+A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups` (as cinco últimas). Está no mesmo disco e não inclui objetos nem chaves: serve para desfazer um deploy, não é [backup](#backup-e-recuperação).
 
 ### A VPS
 
@@ -89,7 +90,62 @@ Em falha, o código de saída é **1** e a mensagem é sanitizada, porque a saí
 
 ## Backup e recuperação
 
-Backup/restauração de produção, retenção e recuperação conjunta de banco, objetos e chaves **não estão aceitos como operação pronta**. Um dump do banco não basta. Copie juntos o banco, os objetos, `vintilha.env` e, em lugar separado, as chaves. Valide em ambiente limpo a restauração de associações, permissões, objetos e DEKs protegidas antes de depender dela.
+O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia às **3h de Brasília** e envia ao Cloudflare R2 (D-85). Quem o liga é o profile: `COMPOSE_PROFILES=bundled,backup`. Ele só copia o PostgreSQL `bundled`; banco externo usa o backup do próprio fornecedor.
+
+| O quê | No bucket | Retenção |
+| --- | --- | --- |
+| Banco inteiro, cifrado com [age](https://age-encryption.org) | `postgres/daily/vintilha-<AAAA-MM-DD>T<HHMM>.dump.age` | 30 dias |
+| Cópia do dump do dia 1 | `postgres/monthly/` | 365 dias |
+| Anexos e PDFs, que o Vintilha já grava cifrados | `storage/` | sem expiração |
+
+- O dump vai do `pg_dump` ao R2 sem passar pelo disco e só recebe o nome final se terminar bem.
+- Ele é cifrado porque nomes, datas e descrições são legíveis no banco (D-36). O servidor só tem a chave pública: quem o invadir não abre os backups antigos.
+- A retenção é das regras de ciclo de vida do bucket, não do script. Anexo apagado no Vintilha continua em `storage/`.
+- **Ficam fora do backup, de propósito:** `kek.bin`, `identity-index.bin` e `vintilha.env`. Sem `kek.bin` os valores restaurados são ilegíveis. Guarde os três e a chave privada do age no gerenciador de senhas.
+- Sem `BACKUP_HEALTHCHECK_URL`, uma falha só aparece no log (`npm run prod:logs`). Com ela, o Healthchecks.io avisa quando o backup falha ou não roda.
+
+### Ligar o backup
+
+1. No R2, crie o bucket privado `vintilha-backups` com duas regras de ciclo de vida: `postgres/daily/` expira em 30 dias e `postgres/monthly/` em 365.
+2. Crie um token de API do R2 com permissão "Object Read & Write" restrita a esse bucket.
+3. Na sua máquina, rode `age-keygen -o vintilha-backup.key` e guarde o arquivo no gerenciador de senhas. No servidor entra só a chave pública (`age1…`).
+4. Em `vintilha.env`, preencha `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `BACKUP_AGE_RECIPIENT`, e use `COMPOSE_PROFILES=bundled,backup`.
+5. Rode `npm run prod:pull` e `npm run prod:up`. Os comandos `prod:*` param e citam a variável que faltar.
+6. Rode `npm run prod:backup` para fazer o primeiro na hora e conferir o R2.
+
+### Restaurar
+
+Substitui o banco inteiro. Em servidor novo, instale antes com as **mesmas** chaves e o mesmo `INSTALLATION_ID`, até `prod:migrate`, que cria as roles. Primeiro, da sua máquina, baixe o dump e confira que a chave o abre:
+
+```sh
+ssh vintilha@vps.daniloalm.cc 'cd /srv/vintilha && PATH=~/.local/bin:$PATH npm run --silent prod:backup -- fetch postgres/daily/<arquivo>' > vintilha.dump.age
+age --decrypt -i vintilha-backup.key vintilha.dump.age | head -c 5   # PGDMP
+```
+
+Só então, no servidor, pare tudo que usa o banco e recrie-o vazio:
+
+```sh
+docker stop vintilha-web-1 vintilha-worker-1 vintilha-backup-1
+docker exec vintilha-postgres-1 dropdb -U postgres vintilha
+docker exec vintilha-postgres-1 createdb -U postgres vintilha
+```
+
+Da sua máquina, para a chave privada não passar pelo servidor:
+
+```sh
+age --decrypt -i vintilha-backup.key vintilha.dump.age |
+  ssh vintilha@vps.daniloalm.cc 'docker exec -i vintilha-postgres-1 pg_restore -U postgres -d vintilha --exit-on-error --single-transaction'
+```
+
+De volta ao servidor, traga os anexos, reaplique as permissões do banco e suba:
+
+```sh
+npm run prod:backup -- restore-storage
+npm run prod:migrate
+npm run prod:up
+```
+
+O procedimento foi ensaiado só com dados sintéticos. O gate para dados de outras pessoas segue aberto até um ensaio com chaves e contas em ambiente limpo ([aceite](entrega-e-aceite.md)).
 
 ## Indisponibilidade de fornecedor
 

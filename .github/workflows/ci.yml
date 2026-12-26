@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        target: [production, worker, homolog-tools]
+        target: [production, worker, homolog-tools, backup]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -105,6 +105,8 @@ jobs:
             suffix: "-worker"
           - target: homolog-tools
             suffix: "-tools"
+          - target: backup
+            suffix: "-backup"
     permissions:
       contents: read
       packages: write
