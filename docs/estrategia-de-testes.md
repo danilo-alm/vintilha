@@ -28,7 +28,7 @@ A integração usa PostgreSQL, RustFS e Redis descartáveis. E2E usa servidor Ne
 
 Não configure repetição automática para esconder instabilidade. Erros de navegador e hidratação reprovam o cenário. Guarde capturas e logs em `test-results/`, nunca dados privados ou segredos.
 
-Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído.
+Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído. `npm run capture:screens` fotografa todas as telas em 390 e 320 px, com toque, e mede ações que deixam a linha vazia, alvos pequenos e texto cortado; o uso está em [revisão de interface](revisao-de-interface.md).
 
 ## Rodar os testes de navegador
 

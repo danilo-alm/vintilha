@@ -19,6 +19,9 @@ import {
   invoiceFigures,
   obligationPreview,
   pendingOutstanding,
+  linkableCredits,
+  matchingPurchases,
+  refundLinkDetails,
   refundablePurchases,
   installmentsLeft,
 } from "@/modules/cards/read-models/cards";
@@ -249,6 +252,7 @@ describe("card read models and shared rules", () => {
         amount: "50.00",
         refundOf: null,
         description: "A",
+        merchant: "Loja sintética",
         date: "2026-11-01",
       },
       {
@@ -257,6 +261,7 @@ describe("card read models and shared rules", () => {
         amount: "49.99",
         refundOf: "p",
         description: "B",
+        merchant: "",
         date: "2026-11-02",
       },
       {
@@ -265,17 +270,87 @@ describe("card read models and shared rules", () => {
         amount: "5.00",
         refundOf: null,
         description: "C",
+        merchant: "",
         date: "2026-11-03",
       },
     ];
-    expect(refundablePurchases(charges, (day) => day)).toEqual([
+    const purchases = refundablePurchases(charges, (day) => day);
+    expect(purchases).toMatchObject([
       { id: "p", label: "A · 2026-11-01", available: "0.01" },
       { id: "q", label: "C · 2026-11-03", available: "5.00" },
     ]);
+    // Found by name, merchant without accents, day or the start of the amount.
+    const found = (typed: string) =>
+      matchingPurchases(purchases, typed).map(({ id }) => id);
+    expect(found("")).toEqual(["p", "q"]);
+    expect(found("loja SINTETICA")).toEqual(["p"]);
+    expect(found("c 11-03")).toEqual(["q"]);
+    expect(found("R$ 50,0")).toEqual(["p"]);
+    expect(found("5")).toEqual(["p", "q"]);
+    expect(
+      matchingPurchases(
+        [{ id: "k", label: "K", available: "1.00", amount: "1234.50" }],
+        "1.234,5",
+      ),
+    ).toHaveLength(1);
+    expect(found("nada")).toEqual([]);
+    expect(matchingPurchases(purchases, "", 1)).toHaveLength(1);
     // Editing a refund frees its own amount.
     expect(
       refundablePurchases(charges, (day) => day, { id: "r", refundOf: "p" })[0],
     ).toMatchObject({ available: "50.00" });
+  });
+
+  it("offers for a purchase only the loose credits that could be its refund", () => {
+    const base = {
+      version: 1,
+      cardId: "card",
+      merchant: "",
+      installments: 1,
+      installmentNumber: null,
+      firstCycle: "2026-11",
+      categoryId: null,
+      refundOf: null,
+    };
+    const bought = {
+      ...base,
+      id: "p",
+      kind: "purchase" as const,
+      date: "2026-11-05",
+      description: "Compra",
+      amount: "50.00",
+    };
+    const credit = {
+      ...base,
+      id: "ok",
+      kind: "refund" as const,
+      date: "2026-11-06",
+      description: "Crédito",
+      amount: "50.00",
+    };
+    const charges = [
+      bought,
+      credit,
+      { ...credit, id: "above", amount: "50.01" },
+      { ...credit, id: "before", date: "2026-11-04" },
+      { ...credit, id: "payment", settlement: true as const },
+      { ...credit, id: "other", cardId: "another" },
+    ];
+    expect(linkableCredits(charges, bought).map(({ id }) => id)).toEqual([
+      "ok",
+    ]);
+    expect(
+      linkableCredits(
+        [...charges, { ...credit, id: "tied", amount: "0.01", refundOf: "p" }],
+        bought,
+      ),
+    ).toEqual([]);
+    expect(refundLinkDetails(credit, "p")).toMatchObject({
+      kind: "refund",
+      amount: "50.00",
+      firstCycle: "2026-11",
+      refundOf: "p",
+    });
   });
 
   it("sums what is owed and the obligation lines of an invoice exactly", () => {

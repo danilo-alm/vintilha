@@ -458,6 +458,98 @@ describe("connected card imports", () => {
       await send(cards, session, card.id, connected("a"), connected("b")),
     ).toEqual(["created", "created"]);
   });
+  const part = (
+    number: number,
+    cycle: string,
+    extra: Partial<Statement["lines"][number]> = {},
+  ) =>
+    connected(`${cycle}-${number}-${extra.amount ?? ""}`, {
+      date: `${cycle}-01`,
+      description: `Loja sintética ${number}/3`,
+      cycle,
+      installments: 3,
+      installmentNumber: number,
+      ...extra,
+    });
+  it("groups the installments of one purchase on its own, and later ones join", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const groups = async () =>
+      (await cards.getCharges(session, card.id))
+        .sort((a, b) => a.firstCycle.localeCompare(b.firstCycle))
+        .map(({ planGroupId, planLink }) => [planGroupId, planLink]);
+    await send(cards, session, card.id, part(1, "2026-09"));
+    expect(await groups()).toEqual([[null, undefined]]);
+    const lines = [part(1, "2026-09"), part(2, "2026-10")];
+    await send(cards, session, card.id, ...lines);
+    const [first] = await groups();
+    expect(first).toEqual([expect.any(String), "inferred"]);
+    expect(await groups()).toEqual([first, first]);
+    await send(cards, session, card.id, ...lines, part(3, "2026-11"));
+    expect(await groups()).toEqual([first, first, first]);
+  });
+  it("leaves in doubt what does not lead back to one purchase", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    // Two equal purchases, a month apart: installments 1 and 2 of different ones.
+    await send(
+      cards,
+      session,
+      card.id,
+      part(1, "2026-10"),
+      part(2, "2026-10"),
+      part(1, "2026-09", { amount: "42.12" }),
+      part(2, "2026-10", { amount: "99.00" }),
+    );
+    expect(
+      (await cards.getCharges(session, card.id)).every(
+        ({ planGroupId }) => !planGroupId,
+      ),
+    ).toBe(true);
+  });
+  it("never groups again what the person undid, unless they ask", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const lines = [part(1, "2026-09"), part(2, "2026-10")];
+    await send(cards, session, card.id, ...lines);
+    const [charge] = await cards.getCharges(session, card.id);
+    await cards.unlinkInstallments(session, card.id, charge!.planGroupId!);
+    lines.push(part(3, "2026-11"));
+    await send(cards, session, card.id, ...lines);
+    const after = await cards.getCharges(session, card.id);
+    expect(after.map(({ planGroupId }) => planGroupId)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    const { installmentCandidates } = await cards.invoices(session, card.id);
+    expect(installmentCandidates).toMatchObject([
+      { numbers: [1, 2, 3], refused: true },
+    ]);
+    await cards.linkInstallments(session, card.id, {
+      chargeIds: installmentCandidates[0]!.chargeIds,
+    });
+    await send(cards, session, card.id, ...lines);
+    const linked = await cards.getCharges(session, card.id);
+    expect(new Set(linked.map(({ planGroupId }) => planGroupId)).size).toBe(1);
+    expect(linked.every(({ planLink }) => planLink === undefined)).toBe(true);
+  });
+  it("withdraws an open installment the bank cancelled, even in an inferred group", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const first = part(1, "2026-09");
+    await send(
+      cards,
+      session,
+      card.id,
+      first,
+      part(2, "2026-10", { provisional: true }),
+    );
+    await send(cards, session, card.id, first);
+    expect(await cards.getCharges(session, card.id)).toMatchObject([
+      { installmentNumber: 1, planGroupId: null },
+    ]);
+  });
   it("follows an open charge until its invoice closes: new id, new cycle, or withdrawn", async () => {
     const { cards, session } = await setup();
     const card = await cards.create(session, cardInput);

@@ -41,6 +41,8 @@ import {
   type Charge,
   type ChargeKind,
 } from "@/modules/cards/domain/card";
+import { RefundPurchaseInput } from "@/modules/cards/components/refund-purchase-input";
+import type { RefundablePurchase } from "@/modules/cards/read-models/cards";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { addDays } from "@/modules/planning/domain/calendar";
 import {
@@ -158,6 +160,7 @@ export function MovementForm({
   card,
   purchases,
   refunded,
+  refundFor,
   initialPlaceId,
   fixedAccountId,
   returnQuery = "",
@@ -170,8 +173,10 @@ export function MovementForm({
   charge?: Omit<Charge, "requestId">;
   /** Opened from this card: only its charges are recorded. */
   card?: FormCard;
-  purchases?: readonly { id: string; label: string; available?: string }[];
+  purchases?: readonly RefundablePurchase[];
   refunded?: string;
+  /** Opened from this purchase: only its refund is recorded, starting with these answers. */
+  refundFor?: { id: string; amount: string; description: string };
   initialPlaceId?: string;
   fixedAccountId?: string;
   returnQuery?: string;
@@ -195,13 +200,23 @@ export function MovementForm({
   const form = useRef<HTMLFormElement>(null);
 
   const editing = !!(entry ?? charge);
-  const draftName = `movement:${card?.id ?? fixedAccountId ?? initialPlaceId ?? ""}`;
+  const draftName = refundFor
+    ? `movement:refund:${refundFor.id}`
+    : `movement:${card?.id ?? fixedAccountId ?? initialPlaceId ?? ""}`;
   const fresh = (): Draft => ({
     answers: entry
       ? entryAnswers(entry)
       : charge
         ? chargeAnswers(charge)
-        : newMovement(today, { placeId: initialPlaceId ?? "" }),
+        : newMovement(today, {
+            placeId: initialPlaceId ?? "",
+            ...(refundFor && {
+              chargeKind: "refund",
+              refundOf: refundFor.id,
+              amount: refundFor.amount,
+              description: refundFor.description,
+            }),
+          }),
     opened: [],
     requestId: crypto.randomUUID(),
   });
@@ -550,9 +565,14 @@ export function MovementForm({
           className="min-w-0 space-y-3"
         >
           <legend className="sr-only">
-            {card ? c("chargeTitle") : l(editing ? "edit" : "new")}
+            {refundFor
+              ? extras("refundTitle")
+              : card
+                ? c("chargeTitle")
+                : l(editing ? "edit" : "new")}
           </legend>
           {!editing &&
+            !refundFor &&
             (card ? (
               <SegmentedControl
                 fill
@@ -646,6 +666,15 @@ export function MovementForm({
               )}
             </Field>
           </div>
+          {view.refund && !refundFor && (
+            <Field label={c("refundOf")} error={errorOf("refundOf")}>
+              <RefundPurchaseInput
+                purchases={purchases ?? []}
+                value={view.refundOf}
+                onChoose={(refundOf) => change({ refundOf })}
+              />
+            </Field>
+          )}
           <ul className="-mx-2 min-w-0">
             {entry && (
               <FixedLine label={l("kind")}>
@@ -696,22 +725,10 @@ export function MovementForm({
                 }
               />
             )}
-            {view.refund && (
-              <MenuLine
-                name="refundOf"
-                label={t("refundOf")}
-                error={errorOf("refundOf")}
-                options={
-                  purchases?.length
-                    ? purchases.map((item) => ({
-                        value: item.id,
-                        label: item.label,
-                      }))
-                    : [{ value: "", label: c("noPurchases") }]
-                }
-                value={view.refundOf}
-                onChoose={(refundOf) => change({ refundOf })}
-              />
+            {refundFor && (
+              <FixedLine label={t("refundOf")}>
+                {purchases?.find(({ id }) => id === refundFor.id)?.label}
+              </FixedLine>
             )}
             {!context.fixedPlaceId && (
               <MenuLine

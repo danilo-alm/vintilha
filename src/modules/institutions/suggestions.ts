@@ -68,3 +68,23 @@ export const searchInstitutions = (typed: string): Institution[] =>
       typed,
     ),
   );
+
+const spaced = (text: string) =>
+  ` ${plain(text)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+
+/**
+ * The bank a longer name states, such as a legal name or a connected account: one of its names has
+ * to appear in it as whole words. Nothing is guessed when it states none, or more than one.
+ */
+export function institutionNamed(text: string): Institution | null {
+  const words = spaced(text);
+  const found = institutions.filter(
+    ({ name, shortName, aliases, legalNames }) =>
+      [name, shortName, ...(aliases ?? []), ...(legalNames ?? [])].some(
+        (known) => known && words.includes(spaced(known)),
+      ),
+  );
+  return found.length === 1 ? found[0]! : null;
+}

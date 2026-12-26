@@ -4,14 +4,15 @@ import { useMemo } from "react";
 import type { SyncCollection } from "@/modules/sync/contracts/collections";
 import type { EntityState } from "@/modules/sync/read-models/entity-state";
 import {
+  accountBalancesOf,
+  accountCollections,
   accountDetailOf,
   accountsOf,
   assetDetailOf,
-  balanceCollections,
-  balancesOf,
   cardCollections,
   cardDetailOf,
   cardsCollectionOf,
+  cardsStateOf,
   entryDetailOf,
   importDetailOf,
   importsPageOf,
@@ -44,6 +45,7 @@ import {
   spendingFactsOf,
   type PlanningPage,
 } from "@/modules/sync/read-models/screens";
+import { cardsWithCategory } from "@/modules/cards/read-models/cards";
 import type { AccountView } from "@/modules/transactions/presentation/account-history";
 import { todayInBrazil } from "./brazil-date";
 import { useLoadedState, useSyncedState } from "./synced-state";
@@ -86,8 +88,8 @@ export function useAccounts() {
 }
 
 export function useBalances() {
-  return useSelected(balanceCollections, (state) =>
-    balancesOf(state, todayInBrazil()),
+  return useSelected(accountCollections, (state) =>
+    accountBalancesOf(state, todayInBrazil()),
   );
 }
 
@@ -114,6 +116,16 @@ export function useLedgerResult(query: string) {
     ["accounts.accounts", ...ledgerCollections],
     (state) => ledgerResultOf(state, query),
     query,
+  );
+}
+
+/** Cards with purchases in the category being looked at, from what this tab holds; reads nothing. */
+export function useCardPurchasesIn(categoryId: string | null) {
+  return useLoaded(
+    ["cards.cards", "cards.charges"],
+    (state) =>
+      categoryId ? cardsWithCategory(cardsStateOf(state), categoryId) : [],
+    categoryId ?? "",
   );
 }
 
@@ -192,7 +204,12 @@ export function useImportsPage() {
 
 export function useAccountDetail(id: string, view: AccountView) {
   return useSelected(
-    ["accounts.accounts", "balances.references", ...ledgerCollections],
+    [
+      "accounts.accounts",
+      "balances.references",
+      ...ledgerCollections,
+      ...investmentCollections,
+    ],
     (state) => accountDetailOf(state, id, view, todayInBrazil()),
     `${id}|${view}`,
   );

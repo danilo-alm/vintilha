@@ -71,6 +71,11 @@ export function AccountCard({
             <p className="text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
               <BalanceLine summary={summary} />
             </p>
+            {summary?.positions?.partial && (
+              <p className="mt-0.5 text-xs leading-4 text-warning">
+                {extras("positionsPartial")}
+              </p>
+            )}
             {foreign && summary?.presentation && (
               <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                 {extras("presentationLabel")}:{" "}
@@ -115,7 +120,7 @@ export function AccountCard({
           ) : undefined
         }
         action={
-          !summary?.reference ? (
+          summary?.positions ? undefined : !summary?.reference ? (
             <FormDialog
               title={b("formNew")}
               triggerLabel={b("setReference")}

@@ -280,6 +280,7 @@ describe("what a card refund may point to", () => {
       kind: "purchase",
       amount: "100.00",
       description: "Compra",
+      merchant: "Loja",
       date: "2026-10-01",
       refundOf: null,
       ...extra,
@@ -294,7 +295,15 @@ describe("what a card refund may point to", () => {
         ],
         day,
       ),
-    ).toEqual([{ id: "p1", label: "Compra · 01/10/2026", available: "70.00" }]);
+    ).toEqual([
+      {
+        id: "p1",
+        label: "Compra · 01/10/2026",
+        merchant: "Loja",
+        amount: "100.00",
+        available: "70.00",
+      },
+    ]);
   });
   it("leaves out a purchase already refunded in full", () => {
     expect(
@@ -320,7 +329,13 @@ describe("what a card refund may point to", () => {
       amount: "100.00",
     });
     expect(refundablePurchases([charge({}), refund], day, refund)).toEqual([
-      { id: "p1", label: "Compra · 01/10/2026", available: "100.00" },
+      {
+        id: "p1",
+        label: "Compra · 01/10/2026",
+        merchant: "Loja",
+        amount: "100.00",
+        available: "100.00",
+      },
     ]);
   });
   it("keeps the current choice of an edited refund even with nothing left", () => {

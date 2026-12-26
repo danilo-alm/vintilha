@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { EntryDetailClient } from "@/modules/transactions/components/entry-detail-client";
 import { EntityStore } from "@/lib/entity-store";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { syntheticAccount, syntheticEntries } from "./entities";
 import { renderUi, serveEntities } from "./render";
 
@@ -142,4 +143,42 @@ it("retries transient failures in English and says when a movement is not in the
     ),
   );
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+it("leads from the category and the tags to their other records", async () => {
+  const category = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+  const tag = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0e";
+  const base = collections();
+  const [entry] = base["ledger.entries"];
+  const label = { version: 1, icon: null, parentId: null, archived: false };
+  serveEntities({
+    ...base,
+    "ledger.labels": [
+      { ...label, id: category, name: "Mercado sintético", type: "category" },
+      { ...label, id: tag, name: "Viagem sintética", type: "tag" },
+    ],
+    "ledger.entries": [{ ...entry!, categoryId: category, tagIds: [tag] }],
+  });
+  const view = renderUi(
+    <EntryDetailClient id={entryId} backQuery={backQuery} />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  expect(
+    await screen.findByRole("link", { name: "Mercado sintético" }),
+  ).toHaveAttribute("href", `/app/transactions?categoryId=${category}`);
+  expect(
+    screen.getByRole("link", { name: "Viagem sintética" }),
+  ).toHaveAttribute("href", `/app/transactions?tagId=${tag}`);
+  view.unmount();
+  serveEntities(base);
+  renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  expect(
+    await screen.findByRole("link", { name: "Sem categoria" }),
+  ).toHaveAttribute(
+    "href",
+    `/app/transactions?categoryId=${uncategorizedCategory}`,
+  );
 });

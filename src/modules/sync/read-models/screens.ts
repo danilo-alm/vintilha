@@ -76,6 +76,7 @@ import {
   type InvestmentsState,
 } from "@/modules/investments/domain/state";
 import {
+  accountPositions,
   assetCreditFilters,
   assetDetailPage,
   investmentsHomePage,
@@ -83,6 +84,7 @@ import {
   netWorthDates,
   netWorthScreen,
   netWorthSeriesView,
+  withPositions,
 } from "@/modules/investments/read-models/investments";
 import { overviewQuerySchema } from "@/modules/overview/contracts/validation";
 import {
@@ -516,6 +518,20 @@ export const netWorthCollections = [
 /** A detail screen's answer: the page, or `missing` when the entity is not in the tenant. */
 export type Detail<T> = { missing: true } | { missing: false; page: T };
 
+export const accountCollections = [
+  ...balanceCollections,
+  ...investmentCollections,
+] as const satisfies readonly SyncCollection[];
+
+/** Balances as the accounts screens show them: an investment account is worth what it holds. */
+export function accountBalancesOf(state: EntityState, today: string) {
+  return withPositions(
+    balancesOf(state, today),
+    accountsOf(state),
+    accountPositions(investmentsStateOf(state), today),
+  );
+}
+
 /** The account detail for a history view. */
 export function accountDetailOf(
   state: EntityState,
@@ -525,7 +541,7 @@ export function accountDetailOf(
 ): Detail<ReturnType<typeof accountDetailPage>> {
   const accounts = accountsOf(state);
   const account = accounts.find((item) => item.id === id);
-  const summary = balancesOf(state, today).find(
+  const summary = accountBalancesOf(state, today).find(
     (item) => item.accountId === id,
   );
   if (!account || !summary) return { missing: true };

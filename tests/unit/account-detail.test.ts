@@ -141,6 +141,7 @@ describe("account detail screen", () => {
       movementsBeforeReference: 0,
       currency: "BRL",
       statement: null,
+      positions: null,
     });
     expect(body.summary).not.toHaveProperty("accountId");
     expect(body.summary).not.toHaveProperty("status");

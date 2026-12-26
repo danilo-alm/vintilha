@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AccountDetailClient } from "@/modules/accounts/components/account-detail-client";
 import { EntityStore } from "@/lib/entity-store";
@@ -7,6 +7,7 @@ import pt from "@/messages/pt-BR.json";
 import {
   syntheticAccount,
   syntheticEntries,
+  syntheticPortfolio,
   syntheticReference,
 } from "./entities";
 import { jsonResponse, Providers, renderUi, serveEntities } from "./render";
@@ -299,4 +300,60 @@ it("offers only the restoration while the account is archived", async () => {
     .filter(Boolean);
   expect(actions).toEqual(["Restaurar conta"]);
   expect(screen.queryByRole("link", { name: "Conciliar conta" })).toBeNull();
+});
+
+describe("an investment account", () => {
+  const portfolio = (price = true) => {
+    const { accountId, collections: base } = syntheticPortfolio();
+    return {
+      accountId,
+      data: {
+        ...base,
+        "accounts.accounts": [
+          syntheticAccount(accountId, "Corretora sintética", {
+            type: "investment",
+          }),
+        ],
+        "balances.references": [],
+        // The transfer that paid for the shares must not add to what they are worth.
+        "ledger.entries": syntheticEntries({
+          accountId: "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
+          destinationAccountId: accountId,
+          destinationDate: "2026-11-03",
+          kind: "transfer",
+          amount: "1234.56",
+        }),
+        ...(price ? {} : { "investments.quotes": [] }),
+      },
+    };
+  };
+  it("is worth the positions it holds, without asking for an opening balance", async () => {
+    const { accountId, data } = portfolio();
+    serveEntities(data);
+    renderUi(<AccountDetailClient id={accountId} view="all" />, {
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+    });
+    await screen.findByRole("heading", { name: "Corretora sintética" });
+    expect(document.querySelector("[data-anchor-value]")!.textContent).toMatch(
+      /1\.234,56/u,
+    );
+    expect(
+      screen.getByRole("link", { name: /Investimentos na conta/u }),
+    ).toHaveAttribute("href", "/app/investments");
+    expect(
+      screen.queryByRole("button", { name: /saldo inicial/iu }),
+    ).toBeNull();
+  });
+  it("says when a position has no price instead of counting it as zero", async () => {
+    const { accountId, data } = portfolio(false);
+    serveEntities(data);
+    renderUi(<AccountDetailClient id={accountId} view="all" />, {
+      entityStore: new EntityStore(),
+      locale: "pt-BR",
+    });
+    expect(
+      await screen.findByText(pt.AccountsExtras.positionsPartial),
+    ).toBeVisible();
+  });
 });

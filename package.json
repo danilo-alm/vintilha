@@ -28,6 +28,7 @@
     "typecheck": "next typegen && tsc --noEmit && tsc -p tools/shared-code",
     "tokens": "tsx scripts/build-tokens.mts",
     "capture:landing": "node --import tsx scripts/capture-product.mts",
+    "capture:screens": "node scripts/test-postgres.mjs --suite=screens",
     "check:messages": "node scripts/check-messages.mjs",
     "check:runtime": "node --experimental-strip-types scripts/check-runtime-config.mjs",
     "prod:keys": "node scripts/production.mjs keys",

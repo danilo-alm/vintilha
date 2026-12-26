@@ -13,6 +13,8 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { ChargeForm } from "./charge-form";
 import { useCardDetail } from "@/lib/entity-selectors";
 import { DeleteAction } from "./delete-action";
+import { InstallmentAction } from "./installment-actions";
+import { RefundAction } from "./refund-action";
 import {
   chargeRefunds,
   installmentsLeft,
@@ -20,6 +22,7 @@ import {
 } from "../read-models/cards";
 import { schedule } from "../domain/card";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { cardCategoryHref } from "../presentation/category-href";
 import { payeeHref } from "@/modules/transactions/presentation/payee-href";
 
 const rowLink =
@@ -65,7 +68,14 @@ export function ChargeDetailClient({
     );
   }
   if (!query.data || query.data.missing) return <ChargeDetailSkeleton />;
-  const { card, charges, invoices, today, categories } = query.data.page;
+  const {
+    card,
+    charges,
+    invoices,
+    today,
+    categories,
+    installmentCandidates: candidates,
+  } = query.data.page;
   const charge = charges.find((item) => item.id === chargeId);
   if (!charge)
     return (
@@ -103,6 +113,19 @@ export function ChargeDetailClient({
           item.planGroupId === charge.planGroupId && item.id !== charge.id,
       )
     : [];
+  // After a group is undone, or while it is in doubt, the way to associate is here.
+  const candidate = candidates.find(({ chargeIds }) =>
+    chargeIds.includes(charge.id),
+  );
+  const refundable = card.archived
+    ? undefined
+    : refundablePurchases(charges, day).find(({ id }) => id === charge.id);
+  const formCard = {
+    id: card.id,
+    closingDay: card.closingDay,
+    dueDay: card.dueDay,
+    termsHistory: card.termsHistory,
+  };
   const category = categories.find((item) => item.id === charge.categoryId);
   const items = schedule(charge);
   const status = new Map(invoices.map((item) => [item.cycle, item.status]));
@@ -138,12 +161,29 @@ export function ChargeDetailClient({
               </Badge>
             )}
             {charge.planGroupId && (
-              <Badge tone="neutral">{extras("installmentLinked")}</Badge>
+              <Badge tone="neutral">
+                {extras(
+                  charge.planLink === "inferred"
+                    ? "installmentAutomatic"
+                    : "installmentLinked",
+                )}
+              </Badge>
             )}
           </>
         }
         actions={
           <>
+            {refundable && (
+              <RefundAction
+                purchase={charge}
+                charges={charges}
+                refundable={refundable}
+                day={day}
+                card={formCard}
+                categories={categories}
+                today={today}
+              />
+            )}
             <FormDialog
               title={extras("editCharge")}
               triggerLabel={extras("editCharge")}
@@ -152,12 +192,7 @@ export function ChargeDetailClient({
               triggerVariant="outline"
             >
               <ChargeForm
-                card={{
-                  id: card.id,
-                  closingDay: card.closingDay,
-                  dueDay: card.dueDay,
-                  termsHistory: card.termsHistory,
-                }}
+                card={formCard}
                 categories={categories}
                 purchases={refundablePurchases(charges, day, charge)}
                 today={today}
@@ -200,7 +235,14 @@ export function ChargeDetailClient({
               {day(charge.date)}
             </Stat>
             {category && (
-              <Stat label={extras("categoryLabel")}>{category.name}</Stat>
+              <Stat label={extras("categoryLabel")}>
+                <Link
+                  href={cardCategoryHref(id, category.id)}
+                  className="inline-flex min-h-11 items-center text-primary hover:underline pointer-fine:min-h-0"
+                >
+                  {category.name}
+                </Link>
+              </Stat>
             )}
             {charge.merchant && (
               <Stat label={t("merchant")}>
@@ -300,6 +342,20 @@ export function ChargeDetailClient({
                 {extras("chargeIsolatedNote")}
               </p>
             )}
+            {candidate && (
+              <div className="mt-2 border-t border-divider pt-2">
+                <p className="mb-2 text-xs leading-4 text-muted-foreground">
+                  {extras("installmentKnown", {
+                    list: format.list(candidate.numbers.map(String)),
+                    of: candidate.of,
+                  })}
+                </p>
+                <InstallmentAction
+                  cardId={id}
+                  chargeIds={candidate.chargeIds}
+                />
+              </div>
+            )}
           </Card>
         </section>
         {refunds.length > 0 && (
@@ -361,8 +417,15 @@ export function ChargeDetailClient({
                 ))}
               </ul>
               <p className="mt-1.5 text-xs leading-4 text-muted-foreground">
-                {extras("chargeSiblingsNote")}
+                {extras(
+                  charge.planLink === "inferred"
+                    ? "chargeSiblingsInferred"
+                    : "chargeSiblingsNote",
+                )}
               </p>
+              <div className="mt-2 flex justify-end border-t border-divider pt-2">
+                <InstallmentAction cardId={id} groupId={charge.planGroupId!} />
+              </div>
             </Card>
           </section>
         )}

@@ -181,6 +181,7 @@ export function OverviewPageClient({
       records({ from, to, kind, status: "posted" });
     return {
       month: point.month,
+      href: records({ from, to }),
       income: point.income,
       expense: point.expense,
       incomeHref: point.hasIncome ? href("income") : null,
@@ -295,7 +296,7 @@ export function OverviewPageClient({
       <SegmentedControl
         name="overview-detail"
         aria-label={t("details")}
-        className="mt-3 lg:hidden"
+        className="mt-3 w-full flex-nowrap lg:hidden [&>label]:grow max-sm:[&>label]:px-1"
         value={detail}
         onValueChange={setDetail}
         options={[

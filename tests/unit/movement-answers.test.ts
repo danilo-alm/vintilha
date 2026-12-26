@@ -502,6 +502,18 @@ describe("what is missing", () => {
     const purchases = (available: string) =>
       context({ purchases: [{ id: purchase, available }] });
     expect(movementProblems(refund, purchases("10.00"))).toEqual([]);
+    // Among several, the purchase is a question: a guess could credit the wrong one.
+    expect(
+      movementProblems(
+        refund,
+        context({
+          purchases: [
+            { id: purchase, available: "10.00" },
+            { id: "another", available: "10.00" },
+          ],
+        }),
+      ),
+    ).toEqual(["refundOf"]);
     expect(movementProblems(refund, purchases("9.99"))).toEqual([
       "aboveRefundable",
     ]);

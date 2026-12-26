@@ -133,10 +133,7 @@ describe("organization", () => {
         .getByRole("button", { name: copy.createCategory, exact: true })
         .click();
       await ui(
-        page.getByRole("button", {
-          // The name goes on with the category it belongs to.
-          name: `${copy.editCategory}: ${childName}`,
-        }),
+        page.getByRole("listitem").filter({ hasText: childName }),
       ).toContainText(categoryName);
       await categoryButton.click();
       editor = page.getByRole("dialog", {

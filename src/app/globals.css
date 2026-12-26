@@ -384,6 +384,30 @@ html body[data-scroll-locked] {
   .data-table tbody td {
     padding-inline: 0.5rem;
   }
+  /* On phones two or more actions share the whole line, so no blank is left beside them. One alone
+     keeps its size. Beside a title that grows far more, they keep it too: only a line of their own
+     is filled. The button that opens a dialog comes inside a box, which grows with it. A quiet
+     action, an icon and the dialog itself take no part. */
+  .action-row:has(> :not(dialog) ~ :not(dialog))
+    > :is(
+      [data-slot="button"]:not([data-variant="ghost"], .page-action-compact),
+      :has(
+        > [data-slot="button"]:not([data-variant="ghost"], .page-action-compact)
+      )
+    ) {
+    flex-grow: 1;
+  }
+  .action-row:has(> :not(dialog) ~ :not(dialog))
+    > :not([data-slot="button"], dialog)
+    > [data-slot="button"]:not([data-variant="ghost"], .page-action-compact) {
+    width: 100%;
+  }
+  .page-actions:has(> :nth-child(3))
+    > :has(
+      > [data-slot="button"][data-variant="outline"]:not([data-keep-label]) svg
+    ) {
+    flex-grow: 0;
+  }
   /* Three or more page actions stay on one line: the primary keeps its label and outlined
      secondary actions show only their icon. font-size keeps the text as their accessible name.
      The buttons of a dialog opened from here are not page actions. */
@@ -394,13 +418,14 @@ html body[data-scroll-locked] {
   .page-actions:has(> [data-keep-label]) {
     flex-wrap: wrap;
   }
-  .page-actions:has(> :nth-child(3))
+  .action-row.page-actions:has(> :nth-child(3))
     [data-slot="button"][data-variant="outline"]:has(svg):not(
       [data-keep-label],
       dialog *
     ),
   .page-action-compact {
     width: 2.75rem;
+    flex-grow: 0;
     gap: 0;
     padding-inline: 0;
     font-size: 0;
@@ -428,12 +453,12 @@ html body[data-scroll-locked] {
   .data-table-stack tbody tr:first-child {
     border-top: 0;
   }
-  .data-table-stack tbody th {
+  .data-table.data-table-stack tbody th {
     display: block;
     border: 0;
     padding: 0 0 0.25rem;
   }
-  .data-table-stack tbody td {
+  .data-table.data-table-stack tbody td {
     display: flex;
     align-items: baseline;
     justify-content: space-between;

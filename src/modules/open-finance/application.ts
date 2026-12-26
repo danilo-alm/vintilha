@@ -16,6 +16,8 @@ import {
   suggestCycle,
   type Card,
 } from "@/modules/cards/domain/card";
+import { institutionNamed } from "@/modules/institutions/suggestions";
+import { todayInBrazil } from "@/lib/brazil-date";
 import { day } from "@/modules/transactions/contracts/validation";
 import { Money, type EntryDetails } from "@/modules/transactions/domain/ledger";
 import {
@@ -83,6 +85,38 @@ const emptyResult = (): FinanceResult => ({
 /** Every position of an institution is chosen together and lives in one investment account. */
 const investmentsGroup = "investments";
 const order = { account: 0, card: 1, investment: 2 } as const;
+type NamedResource = Pick<FinanceResource, "kind" | "name">;
+/** What a record created for a resource is called. */
+const recordName = (
+  { institutionName }: Pick<FinanceConnection, "institutionName">,
+  { kind, name }: NamedResource,
+) =>
+  `${institutionName} · ${kind === "investment" ? "Investimentos" : name}`.slice(
+    0,
+    80,
+  );
+/**
+ * The bank of the catalog behind a resource. A position names what was bought, which may be from
+ * another bank, so only the institution itself says where it is held.
+ */
+const catalogInstitution = (
+  { institutionName }: Pick<FinanceConnection, "institutionName">,
+  { kind, name }: NamedResource,
+) =>
+  (
+    institutionNamed(institutionName) ??
+    (kind === "investment" ? null : institutionNamed(name))
+  )?.id ?? null;
+/** The day a position is true: its own, or else the day the provider last updated or read it. */
+function positionDay(
+  { balanceAt, providerUpdatedAt }: FinanceResource,
+  queriedAt: string,
+) {
+  const own = balanceAt?.slice(0, 10);
+  if (day.safeParse(own).success) return own!;
+  const updated = Date.parse(providerUpdatedAt ?? "");
+  return todayInBrazil(new Date(Number.isNaN(updated) ? queriedAt : updated));
+}
 /** The invoice of a charge: the bank's own, or the one its date falls in. */
 const cycleOf = (
   card: Pick<Card, "closingDay" | "dueDay" | "termsHistory">,
@@ -797,12 +831,8 @@ export class OpenFinance {
               await this.services.cards.create(
                 session,
                 {
-                  nickname:
-                    `${connection.institutionName} · ${resource.name}`.slice(
-                      0,
-                      80,
-                    ),
-                  institutionId: null,
+                  nickname: recordName(connection, resource),
+                  institutionId: catalogInstitution(connection, resource),
                   last4: null,
                   product: resource.name,
                   closingDay: selection.closingDay,
@@ -829,12 +859,8 @@ export class OpenFinance {
                 await this.services.accounts.create(
                   session,
                   {
-                    nickname:
-                      `${connection.institutionName} · ${investment ? "Investimentos" : resource.name}`.slice(
-                        0,
-                        80,
-                      ),
-                    institutionId: null,
+                    nickname: recordName(connection, resource),
+                    institutionId: catalogInstitution(connection, resource),
                     type: investment ? "investment" : "checking",
                     currency: "BRL",
                     favorite: false,
@@ -885,6 +911,7 @@ export class OpenFinance {
             localId: invested.localId,
             kind: "investment",
           });
+    await this.recognizeInstitution(session, connection);
     const categories = preview.resources.some((r) =>
       r.transactions.some((t) => t.category),
     )
@@ -905,9 +932,8 @@ export class OpenFinance {
       }
       try {
         if (resource.kind === "investment") {
-          const date = resource.balanceAt?.slice(0, 10);
-          const positionAvailable =
-            resource.quantity !== null && !!date && day.safeParse(date).success;
+          const date = positionDay(resource, preview.queriedAt);
+          const positionAvailable = resource.quantity !== null && !!date;
           const reference = `${connection.id}:${resource.externalId}`;
           const assets = await this.services.investments.assets(session);
           const asset =
@@ -1091,6 +1117,82 @@ export class OpenFinance {
       result: structuredClone(result),
     });
     connection.runs = connection.runs.slice(-100);
+  }
+  /**
+   * Accounts and cards that an earlier import created without a bank get the one their name states.
+   * A record the person already edited keeps what it has, a missing bank included.
+   */
+  private async recognizeInstitution(
+    session: string | undefined,
+    connection: FinanceConnection,
+  ) {
+    const accounts = await this.services.accounts.list(session);
+    const cards = await this.services.cards.list(session);
+    for (const { externalId, localId, kind } of connection.selections) {
+      const resource = connection.preview!.resources.find(
+        (r) => r.externalId === externalId,
+      );
+      const institutionId =
+        resource && catalogInstitution(connection, resource);
+      if (!institutionId) continue;
+      const untouched = (record: {
+        id: string;
+        nickname: string;
+        institutionId: string | null;
+        archived: boolean;
+      }) =>
+        record.id === localId &&
+        !record.archived &&
+        record.institutionId === null &&
+        record.nickname === recordName(connection, resource);
+      try {
+        if (kind === "card") {
+          const card = cards.find(untouched);
+          if (!card || card.version > 1) continue;
+          const { nickname, last4, product, closingDay, dueDay } = card;
+          const { creditLimit, payAccountId, currency } = card;
+          await this.services.cards.update(session, card.id, {
+            action: "edit",
+            version: card.version,
+            details: {
+              nickname,
+              institutionId,
+              last4,
+              product,
+              closingDay,
+              dueDay,
+              creditLimit,
+              payAccountId,
+              currency,
+            },
+          });
+        } else {
+          const index = accounts.findIndex(untouched);
+          const account = accounts[index];
+          if (!account || account.version > 1) continue;
+          const { nickname, type, currency, favorite, maskedIdentifier } =
+            account;
+          // Positions share one account: the next one finds it already named.
+          accounts[index] = await this.services.accounts.update(
+            session,
+            account.id,
+            account.version,
+            {
+              nickname,
+              institutionId,
+              type,
+              currency,
+              favorite,
+              maskedIdentifier,
+            },
+          );
+        }
+      } catch (error) {
+        // Edited meanwhile: the person's version stays.
+        if (!isApplicationFailure(error) || error.code !== "conflict")
+          throw error;
+      }
+    }
   }
   private async applyCard(
     session: string | undefined,

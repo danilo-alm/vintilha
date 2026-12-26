@@ -59,7 +59,7 @@ function PasswordStep({
           {error}
         </Notice>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="action-row flex flex-wrap justify-end gap-2">
         <FormDialogCancel />
         <Button
           type="submit"
@@ -166,7 +166,7 @@ export function EnableTwoFactor() {
             {error}
           </Notice>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="action-row flex flex-wrap justify-end gap-2">
           <FormDialogCancel />
           <Button type="submit" aria-busy={pending} disabled={pending}>
             {t("confirmCode")}

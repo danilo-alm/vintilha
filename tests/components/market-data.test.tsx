@@ -498,6 +498,33 @@ describe("MarketPanel chart periods", () => {
     expect(within(region).queryByRole("radiogroup")).toBeNull();
   });
 
+  it("colors the line by the period on screen: down in the last days, up in three months", async () => {
+    stubFetch(
+      jsonResponse(
+        withHistory([
+          { date: "2026-08-05", close: "20" },
+          { date: "2026-10-08", close: "40" },
+          { date: "2026-11-02", close: "32" },
+          { date: "2026-11-04", close: "30" },
+        ]),
+      ),
+    );
+    const { container } = renderPanel();
+    const region = await panel();
+    await within(region).findByRole("radio", { name: "Últimos 5 dias" });
+    const trend = () =>
+      container
+        .querySelector("[data-chart-graphic]")!
+        .getAttribute("data-trend");
+    expect(trend()).toBe("up");
+    expect(region).toHaveTextContent(/Variação no período:\s*\+50,00%/u);
+    await userEvent.click(
+      within(region).getByRole("radio", { name: "Últimos 5 dias" }),
+    );
+    expect(trend()).toBe("down");
+    expect(region).toHaveTextContent(/Variação no período:\s*[-−]6,25%/u);
+  });
+
   it("keeps the periods but hides the chart and closes in privacy mode", async () => {
     stubFetch(jsonResponse(withHistory(weekdaySeries())));
     const { container } = renderPanel({ hidden: true });

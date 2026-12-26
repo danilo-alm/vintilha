@@ -114,7 +114,7 @@ export function PaymentForm({
             onValueChange={setAmount}
           />
         </Field>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4 @md:col-span-2">
+        <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4 @md:col-span-2">
           {dialog && (
             <Button variant="outline" onClick={dialog.close} disabled={pending}>
               {t("cancel")}

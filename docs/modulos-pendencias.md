@@ -60,7 +60,7 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 - Cobrança suspeita exige valor acima de três vezes a mediana do estabelecimento e ao menos quatro compras anteriores.
 - Sugestão de recorrência exige três lançamentos efetivados, intervalo de 26 a 35 dias e variação de valor de até 10%.
 - Câmbio usa BRL, taxa informada manualmente e a última taxa até a data do movimento; sem taxa, o movimento fica fora dos totais consolidados. Moeda da conta não muda após criação.
-- Crédito de fatura importada vira estorno sem compra associada; os sinais importados são normalizados para a representação do Vintilha.
+- Crédito de fatura importada vira estorno sem compra associada; os sinais importados são normalizados para a representação do Vintilha. **Registrar estorno**, no detalhe da compra, oferece esses créditos para ligar (mesmo cartão, data igual ou posterior e valor dentro do que resta) antes do formulário, que já vem com o valor restante. Partindo do estorno, a compra é buscada por nome, data ou valor; com mais de uma possível, nenhuma vem escolhida.
 - Importação reconhece FITID ou combinação revisável de data, valor, descrição e posição entre iguais. Possíveis duplicados de lançamentos manuais exigem decisão do usuário.
 - Venda usa custo médio; declaração de posição posterior prevalece sobre operações anteriores a ela.
 - Alterar fechamento/vencimento vale da fatura atual em diante, salvo revisão explícita na prévia.

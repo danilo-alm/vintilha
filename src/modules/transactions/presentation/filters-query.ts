@@ -1,4 +1,4 @@
-import type { Filters } from "../contracts/validation";
+import { uncategorizedCategory, type Filters } from "../contracts/validation";
 
 /** Filters as URL parameters. Several accounts become one repeated `accountIds` parameter. */
 export function filtersQuery(filters: Filters | Record<string, unknown>) {
@@ -29,4 +29,14 @@ export function pageQuery(
     for (const item of Array.isArray(value) ? value : value ? [value] : [])
       if (item !== "") query.append(key, item);
   return query;
+}
+
+/** The records of a category or tag; without one, those that still have no category. */
+export function labelHref(label?: { id: string; type: "category" | "tag" }) {
+  const query = filtersQuery(
+    label?.type === "tag"
+      ? { tagId: label.id }
+      : { categoryId: label?.id ?? uncategorizedCategory },
+  );
+  return `/app/transactions?${query}`;
 }

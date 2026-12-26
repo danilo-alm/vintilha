@@ -97,8 +97,7 @@ function SettleFields({
             error={bad ? t("invalidSettlement") : undefined}
             hint={
               <>
-                {t("openLimit")}
-                <MoneyValue value={limit} />
+                {t("openLimit")} <MoneyValue value={limit} />
               </>
             }
           >
@@ -123,7 +122,7 @@ function SettleFields({
             <DateField value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
+        <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
           <FormDialogCancel />
           <Button type="submit" aria-busy={pending}>
             {pending ? t("saving") : t(iPaid ? "settleReceive" : "settlePay")}

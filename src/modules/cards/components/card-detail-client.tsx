@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { Upload } from "lucide-react";
 import { InvoiceIcon } from "@/components/icons";
@@ -18,11 +18,19 @@ import { PageHeader } from "@/components/ui/page-header";
 import { CardDetailSkeleton } from "./card-detail-skeleton";
 import { Section } from "@/components/ui/panel";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { openInvoices, refundablePurchases } from "../read-models/cards";
+import { Select } from "@/components/ui/select";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import {
+  chargesInCategory,
+  openInvoices,
+  refundablePurchases,
+} from "../read-models/cards";
+import { cardCategoryHref } from "../presentation/category-href";
 import { CardArchiveButton } from "./card-archive-button";
 import { CardForm } from "./card-form";
 import { CardIdentity } from "./card-identity";
 import { useCardDetail } from "@/lib/entity-selectors";
+import { CategoryPurchases } from "./category-purchases";
 import { ChargeForm } from "./charge-form";
 import { InstallmentGroups } from "./installment-groups";
 import { InvoiceCard } from "./invoice-card";
@@ -30,7 +38,10 @@ import { ObligationList } from "./obligation-list";
 
 export function CardDetailClient({ id }: { id: string }) {
   const query = useCardDetail(id);
-  const expanded = useSearchParams().get("invoice") ?? undefined;
+  const router = useRouter();
+  const search = useSearchParams();
+  const expanded = search.get("invoice") ?? undefined;
+  const chosen = search.get("category") ?? "";
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
   const ledger = useTranslations("LedgerFlow");
@@ -84,6 +95,16 @@ export function CardDetailClient({ id }: { id: string }) {
   const future = shown
     .filter((invoice) => invoice.status === "future")
     .reverse();
+  // Only the categories this card has something in, and the one that was asked for.
+  const choices = [
+    { id: uncategorizedCategory, name: ledger("uncategorized") },
+    ...categories,
+  ].filter(
+    ({ id: category }) =>
+      category === chosen || chargesInCategory(charges, category).length > 0,
+  );
+  const picked = choices.find(({ id: category }) => category === chosen);
+  const matching = picked && chargesInCategory(charges, picked.id);
   const invoiceCard = (invoice: (typeof shown)[number]) => (
     <InvoiceCard
       cardId={card.id}
@@ -93,7 +114,8 @@ export function CardDetailClient({ id }: { id: string }) {
       accounts={activeAccounts}
       payAccountId={card.payAccountId}
       today={today}
-      expanded={invoice.cycle === expanded}
+      // The page opens on the purchases of the current invoice, unless another one was asked for.
+      expanded={invoice.cycle === (expanded ?? currentCycle)}
       archived={card.archived}
       primary={invoice === toPay[0]}
     />
@@ -206,20 +228,54 @@ export function CardDetailClient({ id }: { id: string }) {
         </Anchor>
       )}
       <Section
-        title={t("invoices")}
-        description={t("invoicesNote")}
+        title={
+          picked && matching
+            ? extras("categoryPurchases", {
+                count: matching.length,
+                name: picked.name,
+              })
+            : t("invoices")
+        }
+        description={picked ? undefined : t("invoicesNote")}
         actions={
-          !card.archived && (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/app/imports/new?target=card&id=${card.id}`}>
-                <Upload aria-hidden="true" />
-                {extras("importInvoice")}
-              </Link>
-            </Button>
-          )
+          <>
+            {choices.length > 0 && (
+              <Select
+                key={picked?.id ?? ""}
+                aria-label={extras("categoryFilter")}
+                className="w-48 max-w-full max-sm:grow"
+                defaultValue={picked?.id ?? ""}
+                onValueChange={(category) =>
+                  router.push(
+                    category
+                      ? cardCategoryHref(card.id, category)
+                      : `/app/cards/${card.id}`,
+                    { scroll: false },
+                  )
+                }
+                options={[
+                  { value: "", label: extras("allCategories") },
+                  ...choices.map(({ id: value, name: label }) => ({
+                    value,
+                    label,
+                  })),
+                ]}
+              />
+            )}
+            {!card.archived && !picked && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/app/imports/new?target=card&id=${card.id}`}>
+                  <Upload aria-hidden="true" />
+                  {extras("importInvoice")}
+                </Link>
+              </Button>
+            )}
+          </>
         }
       >
-        {shown.length === 0 ? (
+        {matching ? (
+          <CategoryPurchases cardId={card.id} charges={matching} />
+        ) : shown.length === 0 ? (
           <EmptyState
             icon={InvoiceIcon}
             heading="p"
@@ -243,17 +299,25 @@ export function CardDetailClient({ id }: { id: string }) {
               </ul>
             )}
             {paid.length > 0 && (
-              <ul
-                aria-label={t("paidInvoices")}
-                className={cn(
-                  "rows rounded-xl border border-outline bg-card",
-                  current.length > 0 && "mt-3",
-                )}
+              <Disclosure
+                variant="card"
+                className={current.length > 0 ? "mt-3" : undefined}
+                // With nothing to pay and nothing open, the history is all there is to see.
+                open={
+                  current.length === 0 ||
+                  paid.some((invoice) => invoice.cycle === expanded)
+                }
+                summary={extras("previousInvoices", { count: paid.length })}
               >
-                {paid.map((invoice) => (
-                  <li key={invoice.cycle}>{invoiceCard(invoice)}</li>
-                ))}
-              </ul>
+                <ul
+                  aria-label={t("paidInvoices")}
+                  className="rows rounded-xl border border-outline bg-card"
+                >
+                  {paid.map((invoice) => (
+                    <li key={invoice.cycle}>{invoiceCard(invoice)}</li>
+                  ))}
+                </ul>
+              </Disclosure>
             )}
             {future.length > 0 && (
               <Disclosure

@@ -92,7 +92,7 @@ export function AccountDetailClient({
   const historyQuery = accountHistoryQuery(id, view);
   const allQuery = new URLSearchParams({ accountId: id, ...filter }).toString();
   const activeAccounts = accounts.filter((item) => !item.archived);
-  const { reference } = summary;
+  const { reference, positions } = summary;
   // Each state of the account has one primary action, in the header, and no action appears twice.
   // Without a balance that is informing it; the first movement is then offered by the empty history.
   const newEntry = (variant?: "soft" | "outline") => (
@@ -177,8 +177,8 @@ export function AccountDetailClient({
             <ArchiveButton account={account} />
           ) : (
             <>
-              {reference ? newEntry() : openingBalance}
-              {!reference && hasMovements && newEntry("outline")}
+              {reference || positions ? newEntry() : openingBalance}
+              {!reference && !positions && hasMovements && newEntry("outline")}
               <FormDialog
                 title={t("edit")}
                 triggerLabel={t("edit")}
@@ -196,7 +196,13 @@ export function AccountDetailClient({
           <Anchor>
             <AnchorFigure
               label={b("title")}
-              help={reference ? undefined : b("unavailableNote")}
+              help={
+                positions
+                  ? extras("positionsNote")
+                  : reference
+                    ? undefined
+                    : b("unavailableNote")
+              }
               value={
                 <MoneyValue
                   value={summary.balance}
@@ -215,7 +221,17 @@ export function AccountDetailClient({
               <Breakdown
                 className="mt-2"
                 items={[
-                  ...(summary.reference
+                  ...(positions
+                    ? [
+                        {
+                          key: "positions",
+                          label: extras("positions"),
+                          value: positions.count,
+                          href: "/app/investments",
+                        },
+                      ]
+                    : []),
+                  ...(summary.reference && !positions
                     ? [
                         {
                           key: "reference",
@@ -255,7 +271,12 @@ export function AccountDetailClient({
                 ]}
               />
             </AnchorFigure>
-            {reference && !account.archived && (
+            {positions?.partial && (
+              <Notice tone="warning" role="note" className="mt-3">
+                {extras("positionsPartial")}
+              </Notice>
+            )}
+            {reference && !positions && !account.archived && (
               <div className="mt-2">{openingBalance}</div>
             )}
             {foreign && summary.balance && !summary.presentation && (
@@ -274,21 +295,29 @@ export function AccountDetailClient({
                 </Link>
               </Notice>
             )}
-            {summary.reference && summary.movementsBeforeReference > 0 && (
-              <Notice tone="warning" title={b("reviewTitle")} className="mt-3">
-                {b("reviewNote", { count: summary.movementsBeforeReference })}{" "}
-                {b("beforeNote")}
-              </Notice>
-            )}
+            {reference &&
+              !positions &&
+              summary.movementsBeforeReference > 0 && (
+                <Notice
+                  tone="warning"
+                  title={b("reviewTitle")}
+                  className="mt-3"
+                >
+                  {b("reviewNote", { count: summary.movementsBeforeReference })}{" "}
+                  {b("beforeNote")}
+                </Notice>
+              )}
           </Anchor>
-          <StatementComparison
-            accountId={id}
-            summary={summary}
-            openReconciliationId={openReconciliationId ?? undefined}
-            canReconcile={
-              (hasMovements || !!openReconciliationId) && !account.archived
-            }
-          />
+          {!positions && (
+            <StatementComparison
+              accountId={id}
+              summary={summary}
+              openReconciliationId={openReconciliationId ?? undefined}
+              canReconcile={
+                (hasMovements || !!openReconciliationId) && !account.archived
+              }
+            />
+          )}
         </div>
         <div className="min-w-0">
           <Section
@@ -349,7 +378,10 @@ export function AccountDetailClient({
                   )}
                   action={
                     view === "all" ? (
-                      !reference && !account.archived && newEntry("soft")
+                      !reference &&
+                      !positions &&
+                      !account.archived &&
+                      newEntry("soft")
                     ) : (
                       <Button asChild variant="soft">
                         <Link

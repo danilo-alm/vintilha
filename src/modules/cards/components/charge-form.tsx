@@ -13,7 +13,7 @@ export function ChargeForm({
   ...props
 }: Pick<
   Parameters<typeof MovementForm>[0],
-  "purchases" | "today" | "charge" | "refunded"
+  "purchases" | "today" | "charge" | "refunded" | "refundFor"
 > & {
   card: Omit<FormCard, "nickname">;
   categories: readonly { id: string; name: string }[];

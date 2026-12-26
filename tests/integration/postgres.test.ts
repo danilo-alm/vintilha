@@ -6824,6 +6824,53 @@ describe("persistent worker, service authorization and protected report files", 
       await worker.stop();
     }
   }, 30000);
+  it("tells that a PDF is ready as soon as it is, not on the next round", async () => {
+    const person = await workerPerson();
+    const { services, cookie } = person;
+    const report = await services.reports.saveVersion(cookie, {
+      type: "summary",
+      from: "2026-10-01",
+      to: "2026-10-31",
+    });
+    const file = await new PostgresReportFiles(person.database).request(
+      await person.access.authorize(cookie, "reports:write"),
+      report.id,
+      "pt-BR",
+    );
+    const storage = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) =>
+        name.startsWith("OBJECT_STORAGE_"),
+      ),
+    );
+    const worker = await startWorker({
+      ...storage,
+      NODE_ENV: "test",
+      VINTILHA_APP_ENABLED: "true",
+      DATABASE_WORKER_URL: workerUrl,
+      ENCRYPTION_KEY_PROVIDER: "local",
+      LOCAL_KEK_PATH: join(directory, "key"),
+      PLAYWRIGHT_CHANNEL:
+        process.env.PLAYWRIGHT_CHANNEL ??
+        (process.platform === "darwin" ? "chrome" : undefined),
+      // The next round is a minute away, longer than this test waits.
+      WORKER_DISPATCH_INTERVAL_MS: "60000",
+    });
+    try {
+      await expect
+        .poll(
+          async () =>
+            (
+              await services.repositories.notifications.read(
+                await person.access.authorize(cookie, "notifications:read"),
+              )
+            ).notifications.map(({ key }) => key),
+          { timeout: 40000, interval: 200 },
+        )
+        .toContain(`report-pdf:${file.id}`);
+    } finally {
+      await worker.stop();
+    }
+  }, 60000);
   it("recomputes alerts only when something changed, with the same alerts as reading every time", async () => {
     const person = await workerPerson();
     const { services, cookie, owner } = person;

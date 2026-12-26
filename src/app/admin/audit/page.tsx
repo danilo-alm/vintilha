@@ -153,7 +153,7 @@ export default async function AdminAudit({
       {(cursor || page.nextCursor) && (
         <nav
           aria-label={t("auditPages")}
-          className="mt-3 flex flex-wrap justify-end gap-2"
+          className="mt-3 action-row flex flex-wrap justify-end gap-2"
         >
           {cursor && (
             <Button asChild variant="ghost">

@@ -12,7 +12,13 @@ import {
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useLedgerResult, useLedgerSupport } from "@/lib/entity-selectors";
+import { cn } from "@/lib/utils";
+import { cardCategoryHref } from "@/modules/cards/presentation/category-href";
+import {
+  useCardPurchasesIn,
+  useLedgerResult,
+  useLedgerSupport,
+} from "@/lib/entity-selectors";
 import { canonicalQuery } from "@/lib/canonical-query";
 import { EntryList } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
@@ -73,6 +79,7 @@ export function TransactionsPageClient() {
   const [charts, setCharts] = useState(false);
   const support = useLedgerSupport();
   const ledger = useLedgerResult(query.toString());
+  const cardPurchases = useCardPurchasesIn(query.get("categoryId"));
   const list = support.data?.accounts;
   const labels = support.data?.labels;
   const views = support.data?.views;
@@ -218,9 +225,6 @@ export function TransactionsPageClient() {
                 key === "kind" || key === "status" ? "all" : "allFeminine",
               ),
             },
-            ...(key === "categoryId"
-              ? [{ value: uncategorizedCategory, label: t("uncategorized") }]
-              : []),
             ...selectOptions(key).map((option) => ({
               value: option.id,
               label: option.name,
@@ -230,8 +234,33 @@ export function TransactionsPageClient() {
       </Field>
     </div>
   );
+  const inView: readonly string[] = ["q", "categoryId", "tagId"];
   const advanced =
-    activeFilters.filter(({ key }) => key !== "q").length + accountIds.length;
+    activeFilters.filter(({ key }) => !inView.includes(key)).length +
+    accountIds.length;
+  // Always in view and applied at once: they are what most often narrows the list.
+  const labelFilter = (key: "categoryId" | "tagId") => (
+    <Select
+      key={`${key}-${value(key)}`}
+      id={`filter-${key}`}
+      name={key}
+      aria-label={t(key)}
+      className="min-w-0 sm:w-56"
+      defaultValue={value(key)}
+      onValueChange={(next) => router.push(quick({ [key]: next || null }))}
+      options={[
+        { value: "", label: x(key === "tagId" ? "allTags" : "allCategories") },
+        ...(key === "categoryId"
+          ? [{ value: uncategorizedCategory, label: t("uncategorized") }]
+          : []),
+        ...selectOptions(key).map(({ id, name }) => ({
+          value: id,
+          label: name,
+        })),
+      ]}
+    />
+  );
+  const hasTags = labels.some((label) => label.type === "tag");
   const chipClass =
     "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-control bg-primary-soft px-2.5 py-1 text-xs text-primary hover:opacity-80 pointer-fine:min-h-6";
   const currentView = result ? canonical(filtersQuery(result.filters)) : "";
@@ -371,6 +400,15 @@ export function TransactionsPageClient() {
               </Button>
             </div>
             <div
+              className={cn(
+                "grid gap-2 px-2.5 pb-2.5 sm:flex",
+                hasTags && "grid-cols-2",
+              )}
+            >
+              {labelFilter("categoryId")}
+              {hasTags && labelFilter("tagId")}
+            </div>
+            <div
               id="ledger-filters"
               hidden={!filtering}
               className="border-t border-divider px-3"
@@ -424,16 +462,8 @@ export function TransactionsPageClient() {
                   <legend className="mb-1 text-xs font-semibold text-muted-foreground">
                     {t("filterGroupClassification")}
                   </legend>
-                  <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                    {(
-                      [
-                        "kind",
-                        "status",
-                        "categoryId",
-                        "tagId",
-                        "origin",
-                      ] as const
-                    ).map(selectField)}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {(["kind", "status", "origin"] as const).map(selectField)}
                   </div>
                 </fieldset>
                 <fieldset className="min-w-0">
@@ -524,6 +554,26 @@ export function TransactionsPageClient() {
               >
                 {t("reset")}
               </Link>
+            </nav>
+          )}
+          {cardPurchases.length > 0 && (
+            <nav
+              aria-label={x("cardPurchases")}
+              className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]"
+            >
+              <span className="text-muted-foreground">
+                {x("cardPurchases")}
+              </span>
+              {cardPurchases.map((card) => (
+                <Link
+                  key={card.id}
+                  href={cardCategoryHref(card.id, value("categoryId"))}
+                  className="inline-flex min-h-11 max-w-full items-center gap-1 font-medium text-primary hover:underline pointer-fine:min-h-6"
+                >
+                  <span className="min-w-0 truncate">{card.nickname}</span>
+                  <span className="shrink-0">({card.count})</span>
+                </Link>
+              ))}
             </nav>
           )}
           {!result ? (

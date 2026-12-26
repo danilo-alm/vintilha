@@ -55,7 +55,7 @@ A pessoa escolhe **Automático**, **Padrão** ou **Maior** no menu “Tema e con
 - O foco passa de 2 para 4px. Componente novo não precisa de código para o Maior se usar os tokens.
 - Com cores forçadas pelo sistema (`forced-colors`), cartões e botões recebem a borda do sistema, o item atual ganha contorno, e as barras e a logo mantêm as próprias cores.
 
-Gráficos usam `chart-income` (azul) e `chart-expense` (terracota), par validado para daltonismo nos dois temas; medidas neutras usam `data`. Cor de gráfico não repete a cor de estado. Mês em eixo usa `chartMonth` (“dez/26”), que o gráfico não quebra em duas linhas, e os eixos vêm de `src/components/ui/chart-axis.ts` (`bandAxis` sob barras, `lineAxis` sob linhas, `valueAxis`, `chartMargin`). `lineAxis` guarda dentro do desenho meio rótulo em cada ponta: o primeiro não encosta no valor do outro eixo e o último aparece inteiro em qualquer largura. Quando não cabem todos, os rótulos pulam sempre o mesmo número de pontos, contando a partir do último. Só as marcas surgem, por opacidade; o eixo está completo desde o primeiro quadro. Gráficos lado a lado usam a mesma altura, com notas abaixo de “Ver valores e registros”.
+Gráficos usam `chart-income` (azul) e `chart-expense` (terracota), par validado para daltonismo nos dois temas; medidas neutras usam `data`. Cor de gráfico não repete a cor de estado. Mês em eixo usa `chartMonth` (“dez/26”), que o gráfico não quebra em duas linhas, e os eixos vêm de `src/components/ui/chart-axis.ts` (`bandAxis` sob barras, `lineAxis` sob linhas, `valueAxis`, `chartMargin`). `lineAxis` guarda dentro do desenho meio rótulo em cada ponta: o primeiro não encosta no valor do outro eixo e o último aparece inteiro em qualquer largura. Quando não cabem todos, os rótulos pulam sempre o mesmo número de pontos, contando a partir do último. Só as marcas surgem, por opacidade; o eixo está completo desde o primeiro quadro. Gráficos lado a lado usam a mesma altura. Os valores exatos ficam numa tabela só para leitor de tela (`chartValues`), sem botão na tela; quem chega a ela pelo teclado a vê. Clicar num mês ou numa categoria do gráfico filtra os registros (`pickedPoint`): a faixa inteira do ponto responde, não só a barra. O gráfico de despesas permite ocultar “Sem categoria”, e a escolha vale até sair da página (provisório).
 
 ## Ícones
 
@@ -75,6 +75,7 @@ Ordem: bloco noite com o patrimônio e o que está livre para gastar, cada um co
 
 - Comparação é seta e valor. Com o mês em andamento a seta não tem cor nem percentual, porque a diferença reflete contas que ainda não venceram; a frase completa fica para leitores de tela.
 - Fatura vencida e “Vence hoje” têm selo; as outras mostram só o vencimento.
+- O detalhe do cartão abre na fatura atual com as compras à vista (D-78). As que pedem pagamento também ficam à vista; as pagas, atrás de “faturas anteriores”, e as futuras, em outra linha. Um link para uma fatura (`?invoice=`) abre a linha onde ela está.
 - Abaixo de `lg`, os quatro detalhes (mês a mês, patrimônio, categorias, lugares) aparecem um por vez.
 - Uma conta vazia mostra o primeiro passo, não uma página de zeros.
 
@@ -223,6 +224,10 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 - O aviso não cobre a coluna de valores nem a barra inferior: abaixo de `lg` fica no início da linha, acima da barra; no desktop, no centro inferior do conteúdo. `notify(mensagem, { label, run })` acrescenta Desfazer, só quando existe um comando que desfaz. Apagar lançamento usa `useEntryRemoval`, que pede ao servidor a [restauração](modulos-persistentes.md#desfazer-a-remoção-de-um-lançamento).
 - Uma ação principal por página, no cabeçalho. No cartão com fatura a pagar, a principal é o pagamento da primeira fatura, e as outras viram secundárias. Na conta sem saldo, é “Informar saldo inicial”; com saldo, “Novo lançamento”; “Conciliar conta” só aparece com lançamentos; na conta arquivada resta “Restaurar conta”. Nenhuma ação aparece duas vezes na página.
 - No celular a ação principal do detalhe tem rótulo curto (`triggerShort` de `FormDialog`), nunca só o ícone. Estado também tem texto: fatura paga mostra “Paga” ao lado do visto. Em painéis, o botão secundário é `soft`; no cabeçalho, `outline`.
+- Abaixo de `sm`, duas ou mais ações em fila dividem a linha toda (D-75): `action-row`, em `globals.css`, já presente em `PageHeader`, `Section`, `Panel` e nos rodapés de formulário. Ao lado de um título que cabe na mesma linha, os botões mantêm o tamanho. Uma ação sozinha também. `npm run capture:screens` lista em `medidas.jsonl` as filas que ainda deixam sobra.
+- Botão principal desativado fica cinza e legível, em vez de violeta apagado. O que está gravando (`aria-busy`) mantém a cor.
+- Tabela com três ou mais colunas vira rótulo e valor no celular (`data-table-stack`, com `data-label` em cada célula): valor cortado num relatório pode ser lido errado.
+- Tela de “não encontrado” traz um botão para onde continuar, além do voltar.
 - Lista longa abre em etapas com `useGradualList`; contagem, totais e seleção usam o resultado inteiro.
 
 ## Carga, diálogos e movimento (D-46)

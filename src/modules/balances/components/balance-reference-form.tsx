@@ -119,7 +119,7 @@ export function BalanceReferenceForm({
             onChange={(event) => setNote(event.target.value)}
           />
         </Field>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
+        <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
           {dialog && (
             <Button variant="outline" onClick={dialog.close} disabled={pending}>
               {accountT("cancel")}

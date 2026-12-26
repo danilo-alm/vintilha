@@ -955,9 +955,20 @@ describe("a whole bank, as it arrives", () => {
     position("EFGH4"),
     position("SOLD3", { closed: true, quantity: "0", balance: "0" }),
   ];
-  async function imported() {
+  async function imported(institutionName = "Banco Sintético") {
     const s = await setup();
     s.setResources(bank());
+    vi.mocked(s.connector.institutions).mockResolvedValue({
+      data: [
+        {
+          id: "synthetic-bank",
+          name: institutionName,
+          type: "personal",
+          products: ["accounts", "cards", "investments"],
+        },
+      ],
+      nextCursor: null,
+    });
     vi.mocked(s.connector.resources).mockImplementation(
       async (_id, product) => ({
         data: bank()
@@ -1009,6 +1020,125 @@ describe("a whole bank, as it arrives", () => {
       s.session,
       expect.objectContaining({ date: "2026-11-06", price: "37.5" }),
     );
+  });
+  it("registers the accounts and cards under the bank its name states", async () => {
+    const s = await imported("Banco Inter S.A. Instituição Sintética");
+    expect(
+      (await s.accounts.list(s.session)).map((a) => a.institutionId),
+    ).toEqual(["inter", "inter"]);
+    expect((await s.cards.list(s.session))[0]!.institutionId).toBe("inter");
+    const unknown = await imported();
+    expect(
+      (await unknown.accounts.list(unknown.session)).map(
+        (a) => a.institutionId,
+      ),
+    ).toEqual([null, null]);
+  });
+  it.each([
+    ["names the bank an earlier import left out", false, "inter"],
+    ["keeps the missing bank of an account the person edited", true, null],
+  ])("%s", async (_name, edited, institutionId) => {
+    const s = await setup();
+    vi.mocked(s.connector.institutions).mockResolvedValue({
+      data: [
+        {
+          id: "synthetic-bank",
+          name: "Banco Inter S.A.",
+          type: "personal",
+          products: ["accounts", "cards"],
+        },
+      ],
+      nextCursor: null,
+    });
+    const terms = { closingDay: 1, dueDay: 8 };
+    s.setResources([
+      resource(),
+      {
+        ...resource(),
+        externalId: "cards:synthetic-card",
+        kind: "card",
+        name: "Cartão",
+        transactions: [],
+        terms,
+      },
+    ]);
+    const details = {
+      nickname: `Banco Inter S.A. · ${resource().name}`,
+      institutionId: null,
+      type: "checking" as const,
+      currency: "BRL" as const,
+      favorite: false,
+    };
+    const account = await s.accounts.create(s.session, details);
+    if (edited)
+      await s.accounts.update(s.session, account.id, account.version, details);
+    const card = await s.cards.create(s.session, {
+      nickname: "Banco Inter S.A. · Cartão",
+      institutionId: null,
+      last4: "1234",
+      product: "Cartão",
+      ...terms,
+      creditLimit: "900.00",
+      payAccountId: null,
+      currency: "BRL",
+    });
+    const { id } = await s.create();
+    const preview = await s.service.preview(s.session, id);
+    await s.service.confirm(s.session, id, {
+      revision: preview.revision,
+      selections: [
+        {
+          externalId: resource().externalId,
+          localId: account.id,
+          create: false,
+        },
+        { externalId: "cards:synthetic-card", localId: card.id, create: false },
+      ],
+    });
+    expect((await s.accounts.get(s.session, account.id)).institutionId).toBe(
+      institutionId,
+    );
+    expect(await s.cards.get(s.session, card.id)).toMatchObject({
+      institutionId: "inter",
+      last4: "1234",
+      creditLimit: "900.00",
+    });
+  });
+  it("dates a position without a day of its own by the provider's update or by the query", async () => {
+    const s = await imported();
+    const undated = (extra: Partial<FinanceResource>) => {
+      const value = [
+        position("ABCD3", { balanceAt: null, ...extra }),
+        ...bank().filter((r) => r.kind !== "investment"),
+      ];
+      s.setResources(value);
+      vi.mocked(s.connector.resources).mockImplementation(
+        async (_id, product) => ({
+          data: value
+            .filter((r) => `${r.kind}s` === product)
+            .map((r) => ({ ...r, transactions: [] })),
+          nextCursor: null,
+        }),
+      );
+    };
+    undated({ providerUpdatedAt: "2026-11-05T01:00:00.000Z" });
+    const result = await s.service.sync(s.session, s.id);
+    // One in the morning in UTC is still the day before in Brazil.
+    expect(s.investments.importConnectedPosition).toHaveBeenLastCalledWith(
+      s.session,
+      expect.objectContaining({ effectiveDate: "2026-11-04", quantity: "8" }),
+      expect.stringContaining(":2026-11-04"),
+    );
+    expect(result.review).toBe(0);
+    undated({ providerUpdatedAt: null });
+    await s.service.sync(s.session, s.id);
+    expect(s.investments.importConnectedPosition).toHaveBeenLastCalledWith(
+      s.session,
+      expect.objectContaining({ effectiveDate: now.slice(0, 10) }),
+      expect.anything(),
+    );
+    undated({ quantity: null });
+    expect((await s.service.sync(s.session, s.id)).review).toBe(1);
   });
   it("owes only the open invoice: paid ones are settled whichever bank paid them", async () => {
     const s = await imported();

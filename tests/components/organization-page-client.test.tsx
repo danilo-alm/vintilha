@@ -51,8 +51,17 @@ it("lists categories from the synced entities with how many records use them", a
     expect(screen.getByText("Mercado sintético")).toBeVisible(),
   );
   expect(document.body.textContent).toMatch(/2 transactions|2 records/u);
+  expect(
+    screen.getByRole("link", { name: "Mercado sintético" }),
+  ).toHaveAttribute("href", `/app/transactions?categoryId=${category}`);
   // Being a main category is the rule, so only a subcategory says what it is.
   expect(screen.queryByText(/Main category/iu)).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Edit category: Mercado sintético" }),
+  );
+  expect(
+    await screen.findByRole("dialog", { name: "Edit category" }),
+  ).toBeVisible();
   expect(
     fetch.mock.calls.every(([input]) =>
       String(input).startsWith("/api/sync/snapshot"),

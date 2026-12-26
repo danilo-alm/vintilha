@@ -522,7 +522,7 @@ function LineEditor({
           </p>
         )}
         {saves ? (
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="action-row flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={onCancel}>
               {t("cancel")}
             </Button>

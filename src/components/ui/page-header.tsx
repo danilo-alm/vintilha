@@ -32,7 +32,7 @@ export function PageHeader({
         </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-[1_1_auto] sm:flex-1 sm:basis-72">
+        <div className="min-w-0 flex-[9999_1_auto] sm:flex-1 sm:basis-72">
           <div className="min-w-0 leading-8">
             {/* Inline, so that the help follows the last word of a title of two lines. The room of
                 the icon belongs to the title: the icon itself adds no width, and never wraps alone. */}
@@ -50,7 +50,7 @@ export function PageHeader({
               // The finger keeps its 44 px, but the blank around the icon takes no room from the title.
               <HelpPopover
                 label={title}
-                className="-my-1.5 -ms-9 -me-2 align-baseline pointer-fine:-my-0 pointer-fine:-ms-6 pointer-fine:me-0"
+                className="-my-1.5 -ms-9 -me-2 align-baseline pointer-fine:my-0 pointer-fine:-ms-6 pointer-fine:me-0"
               >
                 {description}
               </HelpPopover>
@@ -63,7 +63,7 @@ export function PageHeader({
           )}
         </div>
         {actions && (
-          <div className="page-actions flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap">
+          <div className="page-actions action-row flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap max-sm:grow">
             {actions}
           </div>
         )}

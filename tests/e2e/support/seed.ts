@@ -163,7 +163,7 @@ export async function seedFinancialSpace(context: BrowserContext) {
     to: today,
     statementBalance: "4675.00",
   });
-  const batch = await post("/api/imports", {
+  const { batch } = await post("/api/imports", {
     requestId: randomUUID(),
     decisions: [],
     format: "csv",

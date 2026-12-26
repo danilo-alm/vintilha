@@ -7,7 +7,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { EntityStore } from "@/lib/entity-store";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { AccountsPageClient } from "@/modules/accounts/components/accounts-page-client";
 import { TransactionsPageClient } from "@/modules/transactions/components/transactions-page-client";
 import type { AccountView } from "@/modules/accounts/domain/account";
@@ -119,6 +121,14 @@ it("renders account balances from the synced entities, reads them once and updat
         "ledger.entries",
         "ledger.rates",
         "ledger.reconciliations",
+        // An investment account is worth what it holds.
+        "investments.assets",
+        "investments.declarations",
+        "investments.events",
+        "investments.incomes",
+        "investments.netWorthItems",
+        "investments.operations",
+        "investments.quotes",
       ].sort(),
     ),
   );
@@ -388,4 +398,46 @@ it.each([
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("applies the category filter from the list itself, keeping the other filters", async () => {
+  navigation.searchParams = new URLSearchParams("status=posted");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) =>
+      jsonResponse({
+        cursor: 1,
+        collections: Object.fromEntries(
+          new URL(String(input), "http://vintilha.test").searchParams
+            .get("collections")!
+            .split(",")
+            .map((name) => [
+              name,
+              name === "accounts.accounts"
+                ? [accountRecord]
+                : name === "ledger.entries"
+                  ? [record("e1", "Farmácia sintética", "posted")]
+                  : [],
+            ]),
+        ),
+      }),
+    ),
+  );
+  renderUi(<TransactionsPageClient />, {
+    locale: "pt-BR",
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+  });
+  const category = await screen.findByRole("combobox", { name: "Categoria" });
+  expect(category).toBeVisible();
+  expect(category).toHaveTextContent("Categoria");
+  // Without tags there is nothing to choose.
+  expect(screen.queryByRole("combobox", { name: /tag/iu })).toBeNull();
+  await userEvent.click(category);
+  await userEvent.click(
+    await screen.findByRole("option", { name: "Sem categoria" }),
+  );
+  expect(navigation.router.push).toHaveBeenCalledWith(
+    `/app/transactions?status=posted&categoryId=${uncategorizedCategory}`,
+  );
 });

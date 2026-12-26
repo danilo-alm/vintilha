@@ -35,7 +35,7 @@ export function Panel({
     <section aria-labelledby={id} className={cn("min-w-0", className)}>
       <Card className="h-full overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-2">
-          <div className="flex min-w-0 flex-1 basis-auto items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 basis-auto max-sm:grow-[9999] items-center gap-2.5">
             {mark && (
               <mark.icon
                 aria-hidden="true"
@@ -59,7 +59,7 @@ export function Panel({
             </div>
           </div>
           {actions && (
-            <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
+            <div className="action-row flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:grow has-[form]:max-sm:w-full">
               {actions}
             </div>
           )}
@@ -90,7 +90,7 @@ export function Section({
   return (
     <section aria-labelledby={id} className={cn("mt-6 min-w-0", className)}>
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-[1_1_auto] items-center gap-1">
+        <div className="flex min-w-0 flex-[9999_1_auto] items-center gap-1">
           <h2 id={id} className="min-w-0 text-base leading-6 font-semibold">
             {title}
           </h2>
@@ -99,7 +99,7 @@ export function Section({
           )}
         </div>
         {actions && (
-          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 has-[form]:max-sm:w-full">
+          <div className="action-row flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:grow has-[form]:max-sm:w-full">
             {actions}
           </div>
         )}

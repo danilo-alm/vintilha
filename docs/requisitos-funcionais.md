@@ -68,10 +68,10 @@ A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por as
 - Mostrar faturas abertas, fechadas, vencidas, pagas e parcialmente pagas, conforme dados e conciliação disponíveis.
 - Organizar compras, parcelas, tarifas, anuidade, juros, IOF, estornos e pagamentos de cada ciclo.
 - Representar uma compra parcelada como compromisso com valor total, quantidade de parcelas, parcela atual e compromissos restantes.
-- Quando a origem informar apenas parcelas isoladas, permitir associação revisável e indicar o que foi inferido. Não inventar parcelas futuras como confirmadas.
+- Quando a origem informar apenas parcelas isoladas, associar sozinho só as que não deixam dúvida, indicar o que foi inferido e permitir desfazer; o que a pessoa desfez não volta a se associar sozinho (D-79). Não inventar parcelas futuras como confirmadas.
 - Preservar o valor total após distribuir os centavos. Exemplo sintético: R$ 100 em três parcelas deve somar exatamente R$ 100.
 - Distinguir parcelamento de compra, parcelamento de fatura e crédito rotativo. Os dois últimos geram obrigação financeira e possíveis encargos próprios.
-- Relacionar estorno total ou parcial à compra; admitir diferença entre a data da despesa e a do crédito.
+- Relacionar estorno total ou parcial à compra, a partir do detalhe dela ou por busca (D-77); admitir diferença entre a data da despesa e a do crédito.
 - Mudança de fechamento ou vencimento não pode reorganizar faturas históricas confirmadas sem revisão.
 
 ### Política das visões de gastos
@@ -158,7 +158,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial e manter a ausência nos cálculos. Aplicar o zero neutro com o próximo passo aos indicadores de carteira (D-37, [redesign](redesign-interface.md)). Para preço de mercado ausente, mostrar um traço com orientação de preenchimento manual.
 - Registrar operações, proventos e eventos com proveniência; reconciliar histórico com posição inicial, ajustes manuais e registros externos antes de atualizar a carteira.
 - Separar aportes/resgates de valorização e rendimentos; transferência para investimento não é automaticamente despesa de consumo.
-- Mostrar evolução do patrimônio, alocação e obrigações futuras, sem duplicar ativos registrados também em contas. Preservar os dados dos gráficos de Investimentos e sua leitura por tecnologia assistiva, sem a ação “Ver valores e registros”.
+- Mostrar evolução do patrimônio, alocação e obrigações futuras, sem duplicar ativos registrados também em contas. Preservar os dados dos gráficos e sua leitura por tecnologia assistiva, sem a ação “Ver valores e registros”.
 - A dívida de cartão no patrimônio tem uma única regra (`cardDebtAt`), usada no total de hoje e em cada ponto do histórico: faturas cujo ciclo já começou, com as compras e os pagamentos conhecidos até a data.
 - Registrar principal, saldo devedor, parcelas e encargos de dívidas, distinguindo estimativa de valor informado.
 - Dados para declaração fiscal podem ser organizados/exportados, sem prometer apuração tributária completa nesta definição.

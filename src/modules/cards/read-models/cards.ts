@@ -1,6 +1,11 @@
 import { shareOfLargest, sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
-import { Money, type Entry } from "@/modules/transactions/domain/ledger";
+import {
+  Money,
+  normalized,
+  type Entry,
+} from "@/modules/transactions/domain/ledger";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import {
   installmentCandidates,
   invoicesOf,
@@ -388,6 +393,9 @@ export interface RefundablePurchase {
   label: string;
   /** What this refund may still credit to the purchase. */
   available: string;
+  /** Also searched, and not in the label. */
+  merchant?: string;
+  amount?: string;
 }
 /**
  * Purchases a refund can point to. Labels carry the date rather than the amount: select options
@@ -396,7 +404,7 @@ export interface RefundablePurchase {
 export function refundablePurchases(
   charges: readonly Pick<
     Charge,
-    "id" | "kind" | "amount" | "refundOf" | "description" | "date"
+    "id" | "kind" | "amount" | "refundOf" | "description" | "date" | "merchant"
   >[],
   formatDay: (date: string) => string,
   editing?: Pick<Charge, "id" | "refundOf">,
@@ -406,17 +414,81 @@ export function refundablePurchases(
     .map((charge) => ({
       id: charge.id,
       label: `${charge.description} · ${formatDay(charge.date)}`,
+      merchant: charge.merchant,
+      amount: charge.amount,
       remaining: new Money(charge.amount).minus(
         refundedOf(charges, charge.id, editing?.id),
       ),
     }))
     .filter(({ id, remaining }) => remaining.gt(0) || id === editing?.refundOf)
-    .map(({ id, label, remaining }) => ({
-      id,
-      label,
+    .map(({ remaining, ...purchase }) => ({
+      ...purchase,
       available: remaining.toFixed(2),
     }));
 }
+
+/**
+ * Purchases whose name, merchant or day has every word typed, or whose amount starts with the
+ * number typed. A short list: the rest appears by typing more.
+ */
+export function matchingPurchases(
+  purchases: readonly RefundablePurchase[],
+  typed: string,
+  limit = 20,
+) {
+  const words = normalized(typed).split(" ").filter(Boolean);
+  // "1.234,5" and "1,234.5" both mean the start of 1234.50.
+  const number = /^(?:r\$\s*)?(\d[\d.,]*?)(?:[.,](\d{0,2}))?$/iu.exec(
+    typed.trim(),
+  );
+  const start =
+    number &&
+    number[1]!.replace(/\D/g, "") +
+      (number[2] === undefined ? "" : `.${number[2]}`);
+  return purchases
+    .filter(({ label, merchant = "", amount = "" }) => {
+      const text = normalized(`${label} ${merchant}`);
+      return (
+        words.every((word) => text.includes(word)) ||
+        (!!start && amount.startsWith(start))
+      );
+    })
+    .slice(0, limit);
+}
+
+type CreditFields = Omit<Charge, "requestId">;
+/** Credits without a purchase that could be the refund of this one, the newest first. */
+export function linkableCredits(
+  charges: readonly CreditFields[],
+  purchase: Pick<Charge, "id" | "cardId" | "amount" | "date">,
+) {
+  const { remaining } = chargeRefunds(charges, purchase);
+  return charges
+    .filter(
+      (charge) =>
+        charge.kind === "refund" &&
+        !charge.refundOf &&
+        !charge.settlement &&
+        charge.cardId === purchase.cardId &&
+        charge.date >= purchase.date &&
+        new Money(charge.amount).lte(remaining),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** The credit as it is, now tied to its purchase. */
+export const refundLinkDetails = (credit: CreditFields, refundOf: string) => ({
+  kind: "refund" as const,
+  date: credit.date,
+  description: credit.description,
+  merchant: credit.merchant,
+  amount: credit.amount,
+  installments: 1,
+  installmentNumber: null,
+  firstCycle: credit.firstCycle,
+  categoryId: null,
+  refundOf,
+});
 
 /**
  * Preview of an invoice financing or revolving credit as typed: the total to be paid, the charges
@@ -524,4 +596,34 @@ export function openInvoices<
       .sort((a, b) => a.due.localeCompare(b.due)),
     open: asking.filter(({ status }) => status === "open"),
   };
+}
+
+/**
+ * What a card has in a category, the newest first. `uncategorizedCategory` asks for the purchases
+ * still without one: a fee or a refund has none to miss.
+ */
+export function chargesInCategory<
+  T extends Pick<Charge, "categoryId" | "kind" | "date">,
+>(charges: readonly T[], categoryId: string) {
+  return charges
+    .filter((charge) =>
+      categoryId === uncategorizedCategory
+        ? !charge.categoryId && charge.kind === "purchase"
+        : charge.categoryId === categoryId,
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** The cards with purchases in a category, and how many. */
+export function cardsWithCategory(
+  { cards, charges }: Pick<CardsState, "cards" | "charges">,
+  categoryId: string,
+) {
+  return cards.flatMap(({ id, nickname }) => {
+    const count = chargesInCategory(
+      charges.filter((charge) => charge.cardId === id),
+      categoryId,
+    ).length;
+    return count ? [{ id, nickname, count }] : [];
+  });
 }

@@ -31,3 +31,30 @@ export const valueAxis = {
   tickLine: false,
   axisLine: false,
 } as const;
+
+/**
+ * The exact values of a chart, for assistive technology. With a keyboard they appear while one of
+ * their links has the focus, so nobody walks through links that are not on the screen.
+ */
+export const chartValues =
+  "sr-only focus-within:not-sr-only focus-within:mt-2 focus-within:block";
+
+/**
+ * For a chart whose points are clicked. By default the pointer is only read on the next frame, and a
+ * tap, which moves and clicks at once, would arrive without a point.
+ */
+export const clickableChart = {
+  className: "cursor-pointer",
+  throttledEvents: [],
+};
+
+/** The point of the band that was clicked: a short bar, or none, answers like a tall one. */
+export function pickedPoint<T>(
+  points: readonly T[],
+  state: { activeTooltipIndex?: number | string | null },
+): T | undefined {
+  const index = state.activeTooltipIndex;
+  return index === null || index === undefined || index === ""
+    ? undefined
+    : points[Number(index)];
+}

@@ -48,7 +48,7 @@ export function ExportMovements({ filters }: { filters: Filters }) {
           <p className="text-xs leading-4 text-muted-foreground">
             {t("exportNote")}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="action-row flex flex-wrap gap-2">
             <Button asChild size="sm">
               <a href={`/api/ledger/export?${filtersQuery(filters)}`} download>
                 {t("exportConfirm")}

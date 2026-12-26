@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowUpRight, PencilLine, Plus, Search, Wand2 } from "lucide-react";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import type { Label, Rule } from "../domain/ledger";
+import { labelHref } from "../presentation/filters-query";
 import { defaultLabelIcon, type LabelType } from "../domain/label-icon";
 import { LabelIcon } from "./label-icon";
 import { LabelEditor } from "./label-editor";
@@ -256,14 +258,7 @@ export function Organization({
                     const parent = byId.get(label.parentId ?? "");
                     return (
                       <li key={label.id} className="min-w-0">
-                        <button
-                          type="button"
-                          disabled={!ready}
-                          onClick={() => {
-                            setEditor({ type: label.type, label });
-                          }}
-                          className="group flex h-full min-h-20 w-full items-center gap-3 rounded-xl border border-outline bg-card p-3 text-start transition-colors hover:bg-subtle/60 disabled:opacity-60"
-                        >
+                        <div className="group relative flex h-full min-h-20 w-full items-center gap-3 rounded-xl border border-outline bg-card p-3 transition-colors hover:bg-subtle/60 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary">
                           <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-subtle text-foreground">
                             <LabelIcon
                               icon={label.icon ?? defaultLabelIcon(label.type)}
@@ -271,16 +266,13 @@ export function Organization({
                             />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="sr-only">
-                              {t(type === "tag" ? "editTag" : "editCategory")}
-                              :{" "}
-                            </span>
-                            <span
-                              className="block truncate text-sm font-medium transition-colors group-hover:text-primary"
+                            <Link
+                              href={labelHref(label)}
+                              className="block truncate text-sm font-medium transition-colors group-hover:text-primary after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
                               title={label.name}
                             >
                               {label.name}
-                            </span>
+                            </Link>
                             {parent && (
                               <span className="mt-0.5 flex items-start gap-1 text-xs leading-4 text-muted-foreground">
                                 <ArrowUpRight
@@ -298,11 +290,19 @@ export function Organization({
                               </span>
                             )}
                           </span>
-                          <PencilLine
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
-                          />
-                        </button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="relative z-10 shrink-0 text-muted-foreground"
+                            disabled={!ready}
+                            aria-label={`${t(type === "tag" ? "editTag" : "editCategory")}: ${label.name}`}
+                            onClick={() =>
+                              setEditor({ type: label.type, label })
+                            }
+                          >
+                            <PencilLine aria-hidden="true" />
+                          </Button>
+                        </div>
                       </li>
                     );
                   })}

@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { CardDetailClient } from "@/modules/cards/components/card-detail-client";
 import { ChargeDetailClient } from "@/modules/cards/components/charge-detail-client";
 import { EntityStore } from "@/lib/entity-store";
 import en from "@/messages/en.json";
 import { syntheticAccount, syntheticEntries } from "./entities";
-import { Providers, renderUi, serveEntities } from "./render";
+import {
+  jsonResponse,
+  navigation,
+  Providers,
+  renderUi,
+  sentBody,
+  serveEntities,
+  stubFetch,
+} from "./render";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -203,4 +211,193 @@ it("shows the due date of a statement without the year, which broke the line on 
     .map((node) => node.textContent);
   expect(due.length).toBeGreaterThan(1);
   for (const text of due) expect(text).toMatch(/^Vence em \d+ de \p{L}+\.?$/u);
+});
+
+it("lists the purchases of the chosen category in place of the invoices", async () => {
+  const category = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+  const [charge] = collections["cards.charges"];
+  const data = {
+    ...collections,
+    "ledger.labels": [
+      {
+        id: category,
+        version: 1,
+        name: "Mercado sintético",
+        type: "category",
+        icon: "food",
+        parentId: null,
+        archived: false,
+      },
+    ],
+    "cards.charges": [
+      charge!,
+      {
+        ...charge!,
+        id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e",
+        requestId: "synthetic-request-2",
+        description: "Feira sintética",
+        categoryId: category,
+      },
+    ],
+  };
+  navigation.searchParams = new URLSearchParams({ category });
+  serveEntities(data);
+  const view = renderUi(<CardDetailClient id={cardId} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  await screen.findByRole("heading", { name: "1 compra em Mercado sintético" });
+  expect(
+    screen.getByRole("link", { name: /Feira sintética/u }),
+  ).toHaveAttribute(
+    "href",
+    `/app/cards/${cardId}/charges/0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e`,
+  );
+  expect(screen.queryByText("Compra sintética")).toBeNull();
+  expect(
+    screen.getByRole("combobox", { name: "Compras por categoria" }),
+  ).toHaveTextContent("Mercado sintético");
+  view.unmount();
+  navigation.searchParams = new URLSearchParams();
+  serveEntities(data);
+  renderUi(
+    <ChargeDetailClient
+      id={cardId}
+      chargeId="0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e"
+    />,
+    { entityStore: new EntityStore(), locale: "pt-BR" },
+  );
+  expect(
+    await screen.findByRole("link", { name: "Mercado sintético" }),
+  ).toHaveAttribute("href", `/app/cards/${cardId}?category=${category}`);
+});
+
+const purchase = collections["cards.charges"][0]!;
+const withCharges = (...charges: object[]) => ({
+  ...collections,
+  "cards.charges": charges,
+});
+const show = async (view: React.ReactElement, data: object, hidden = false) => {
+  const fetch = serveEntities(data as typeof collections);
+  renderUi(view, { entityStore: new EntityStore(), locale: "pt-BR", hidden });
+  await screen.findByRole("heading", { level: 1 });
+  return fetch;
+};
+
+it("opens on the purchases of the current invoice, with the paid ones behind a line", async () => {
+  await show(
+    <CardDetailClient id={cardId} />,
+    withCharges(purchase, {
+      ...purchase,
+      id: "old",
+      description: "Compra antiga",
+    }),
+  );
+  expect(
+    screen.getByText("Compra sintética").closest("details"),
+  ).toHaveAttribute("open");
+  expect(screen.queryByText(/faturas? anterior/u)).toBeNull();
+});
+
+it("keeps earlier invoices closed until asked", async () => {
+  const settled = {
+    ...collections,
+    "cards.cards": [
+      { ...collections["cards.cards"][0]!, settledUntil: "2026-10" },
+    ],
+    "cards.charges": [
+      purchase,
+      {
+        ...purchase,
+        id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e",
+        date: "2026-10-02",
+        firstCycle: "2026-10",
+        description: "Compra paga",
+      },
+    ],
+  };
+  await show(<CardDetailClient id={cardId} />, settled);
+  const line = screen.getByText("1 fatura anterior").closest("details")!;
+  expect(line).not.toHaveAttribute("open");
+  expect(line).toContainElement(screen.getByText("Compra paga"));
+});
+
+it("records the refund of the purchase on the screen", async () => {
+  await show(
+    <ChargeDetailClient id={cardId} chargeId={chargeId} />,
+    withCharges(purchase),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Registrar estorno" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Registrar estorno",
+  });
+  expect(within(dialog).queryByRole("radio")).toBeNull();
+  expect(within(dialog).queryByText("O estorno já está na fatura?")).toBeNull();
+  const spy = stubFetch(jsonResponse({ charge: { id: "r" } }, 201));
+  fireEvent.click(within(dialog).getByRole("button", { name: /Salvar/u }));
+  await waitFor(() => expect(spy).toHaveBeenCalled());
+  expect(sentBody(spy).details).toMatchObject({
+    kind: "refund",
+    amount: "42.50",
+    description: "Estorno de Compra sintética",
+    refundOf: chargeId,
+  });
+});
+
+it("links the credit the bank already sent instead of recording it twice", async () => {
+  const credit = {
+    ...purchase,
+    id: "0e0e0e0e-0e0e-4e0e-8e0e-0e0e0e0e0e0e",
+    kind: "refund",
+    date: "2026-11-05",
+    description: "Crédito sintético",
+    version: 3,
+  };
+  await show(
+    <ChargeDetailClient id={cardId} chargeId={chargeId} />,
+    withCharges(purchase, credit),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Registrar estorno" }));
+  const spy = stubFetch(jsonResponse({ charge: { id: credit.id } }));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Ligar o crédito Crédito sintético/u,
+    }),
+  );
+  await waitFor(() => expect(spy).toHaveBeenCalled());
+  expect(spy.mock.calls[0]![0]).toBe(
+    `/api/cards/${cardId}/charges/${credit.id}`,
+  );
+  expect(sentBody(spy)).toMatchObject({
+    version: 3,
+    details: { refundOf: chargeId, amount: "42.50" },
+  });
+});
+
+it("says a group was automatic and undoes it from the purchase", async () => {
+  const groupId = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
+  const part = (id: string, number: number, cycle: string) => ({
+    ...purchase,
+    id,
+    installments: 3,
+    installmentNumber: number,
+    firstCycle: cycle,
+    planGroupId: groupId,
+    planLink: "inferred",
+  });
+  await show(
+    <ChargeDetailClient id={cardId} chargeId={chargeId} />,
+    withCharges(
+      part(chargeId, 1, "2026-11"),
+      part("0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e", 2, "2026-12"),
+    ),
+  );
+  expect(screen.getByText("Agrupadas automaticamente")).toBeVisible();
+  const spy = stubFetch(jsonResponse({ groupId }));
+  fireEvent.click(screen.getByRole("button", { name: "Desfazer associação" }));
+  await waitFor(() => expect(spy).toHaveBeenCalled());
+  expect(spy.mock.calls[0]).toMatchObject([
+    `/api/cards/${cardId}/installments/${groupId}`,
+    { method: "DELETE" },
+  ]);
 });

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   HousingIcon,
   GroceriesIcon,
@@ -25,6 +27,7 @@ import {
 import { catalogIcons } from "@/components/icons/catalog";
 import { cn } from "@/lib/utils";
 import type { Label } from "../domain/ledger";
+import { labelHref } from "../presentation/filters-query";
 import { defaultLabelIcon, type LabelIconKey } from "../domain/label-icon";
 
 /** "uncategorized" is only a state: it is not a choice in the icon picker. */
@@ -78,5 +81,28 @@ export function LabelDisplay({
       <LabelIcon icon={label.icon ?? defaultLabelIcon(label.type)} />
       <span className="break-words">{label.name}</span>
     </span>
+  );
+}
+
+/** A category or tag that leads to its records; without one, to those that still need a category. */
+export function LabelLink({
+  label,
+  className,
+}: {
+  label?: Pick<Label, "id" | "name" | "type"> & Partial<Pick<Label, "icon">>;
+  className?: string;
+}) {
+  const t = useTranslations("LedgerFlow");
+  return (
+    <Link
+      href={labelHref(label)}
+      className={cn(
+        "inline-flex min-h-11 max-w-full min-w-0 items-center hover:underline pointer-fine:min-h-0",
+        label ? "text-primary" : "text-warning",
+        className,
+      )}
+    >
+      {label ? <LabelDisplay label={label} /> : t("uncategorized")}
+    </Link>
   );
 }

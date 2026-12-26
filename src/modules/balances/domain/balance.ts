@@ -59,12 +59,22 @@ export interface BalanceSummary {
   presentation: string | null;
   /** Latest statement balance the user informed, compared with the calculated one (RF-01/04). */
   statement?: StatementComparison | null;
+  /** Investments held in the account: when they have a value, it is the balance. */
+  positions?: AccountPositions;
   movementsCounted: number;
   /** Posted movements before the reference date: not counted, they require review (D-28). */
   movementsBeforeReference: number;
   pendingCount: number;
   pendingAmount: string;
   latestMovement: string | null;
+}
+/** What an account holds in investments, as the portfolio values it. */
+export interface AccountPositions {
+  count: number;
+  /** Sum of the positions with a known price; null when none has one. */
+  value: string | null;
+  /** A position without a price stays out of the value. */
+  partial: boolean;
 }
 /** The bank's figure next to the calculated one; neither replaces the other. */
 export interface StatementComparison {

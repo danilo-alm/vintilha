@@ -7,6 +7,7 @@ import { S3Client, CreateBucketCommand } from "@aws-sdk/client-s3";
 const suites = {
   integration: "vitest.integration.config.mts",
   e2e: "vitest.e2e.config.mts",
+  screens: "vitest.screens.config.mts",
 };
 const suiteArgument = process.argv.find((arg) => arg.startsWith("--suite="));
 const suiteConfig =
@@ -179,6 +180,7 @@ try {
       "VINTILHA_E2E_PRODUCTION",
       "VINTILHA_E2E_WORKERS",
       "VINTILHA_E2E_DEV",
+      "VINTILHA_SCREENS_DIR",
     ]
       .filter((name) => process.env[name])
       .map((name) => [name, process.env[name]]),

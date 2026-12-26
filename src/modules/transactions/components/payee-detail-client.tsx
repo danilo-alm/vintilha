@@ -60,6 +60,9 @@ export function PayeeDetailClient() {
       <>
         <PageHeader back={back} title={t("notFoundTitle")} />
         <Notice tone="warning">{t("notFound")}</Notice>
+        <Button asChild className="mt-3">
+          <Link href="/app/transactions/payees">{t("seePayees")}</Link>
+        </Button>
       </>
     );
   const { pending, isolated, unconverted } = payee.left;

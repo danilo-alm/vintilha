@@ -944,7 +944,12 @@ describe("card corrections and terms", () => {
       }) as Charge;
     expect(
       installmentCandidates([part("1", 1), part("2", 2)])[0],
-    ).toMatchObject({ chargeIds: ["1", "2"], of: 3, numbers: [1, 2] });
+    ).toMatchObject({
+      chargeIds: ["1", "2"],
+      of: 3,
+      numbers: [1, 2],
+      refused: false,
+    });
     expect(installmentCandidates([part("1", 1), part("2", 1)])).toEqual([]);
     expect(
       installmentCandidates([part("1", 1), part("2", 2, "LOJA", "50.00")]),

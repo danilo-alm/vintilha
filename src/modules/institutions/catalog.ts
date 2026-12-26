@@ -30,10 +30,16 @@ export const institutions = [
   {
     id: "btg",
     name: "BTG Pactual",
+    legalNames: ["BTG"],
     accent: "#10408D",
     logo: "/institutions/btg.svg",
   },
-  { id: "c6", name: "C6 Bank", logo: "/institutions/c6.svg" },
+  {
+    id: "c6",
+    name: "C6 Bank",
+    legalNames: ["C6"],
+    logo: "/institutions/c6.svg",
+  },
   {
     id: "caixa",
     name: "Caixa Econômica Federal",
@@ -56,6 +62,7 @@ export const institutions = [
   {
     id: "mercado-pago",
     name: "Mercado Pago",
+    legalNames: ["MercadoPago"],
     logo: "/institutions/mercado-pago.svg",
   },
   {
@@ -68,6 +75,7 @@ export const institutions = [
   {
     id: "nubank",
     name: "Nubank",
+    legalNames: ["Nu Pagamentos", "Nu Financeira", "Nu Invest", "NuInvest"],
     accent: "#5D0599",
     secondaryAccent: "#CBA5FD",
     logo: "/institutions/nubank.svg",
@@ -115,6 +123,8 @@ export const institutions = [
   shortName?: string;
   /** Other names it is searched by; never shown. */
   aliases?: readonly string[];
+  /** What else a connected institution writes for it; only `institutionNamed` reads it. */
+  legalNames?: readonly string[];
   accent?: string;
   secondaryAccent?: string;
   logo?: string;

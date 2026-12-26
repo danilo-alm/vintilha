@@ -5,6 +5,7 @@ import { SearchX } from "lucide-react";
 import { privatePage } from "@/entrypoints/application";
 import { MetricCard } from "@/components/financial/metric-card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -37,8 +38,11 @@ export default async function EvidencePage({
         title={t("evidenceBadge")}
       />
       <Notice tone="danger" role="alert">
-        {t("invalidFilters")}
+        {t("evidenceMissing")}
       </Notice>
+      <Button asChild className="mt-3">
+        <Link href="/app/transactions">{t("seeEntries")}</Link>
+      </Button>
     </>
   );
   if (!metricKeys.includes(metric as Metric)) return invalid;
