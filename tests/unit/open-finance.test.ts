@@ -767,6 +767,26 @@ describe("consent, preview and application import", () => {
     ).rejects.toEqual(failure("conflict"));
     expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
   });
+  it("names what failed to come in, and forgets it once it does", async () => {
+    const s = await setup();
+    const spy = vi
+      .spyOn(s.ledger, "importConnected")
+      .mockRejectedValueOnce(new Error("synthetic"));
+    const { id, result } = await s.confirm();
+    const [account] = await s.accounts.list(s.session);
+    expect(result).toMatchObject({
+      failed: 1,
+      partial: true,
+      failedNames: [account!.nickname],
+    });
+    expect(
+      (await s.service.overview(s.session)).connections[0]!.lastResult,
+    ).toEqual(result);
+    spy.mockRestore();
+    const synced = await s.service.sync(s.session, id);
+    expect(synced).toMatchObject({ created: 1, failed: 0 });
+    expect(synced.failedNames).toBeUndefined();
+  });
   it("records sync failure and backs off without losing the latest ledger or preview", async () => {
     const s = await setup(),
       { id } = await s.confirm();

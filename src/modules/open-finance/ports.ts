@@ -147,6 +147,8 @@ export interface FinanceResult {
   duplicates: number;
   review: number;
   failed: number;
+  /** What the failed resources are called; absent when nothing failed or the bank did not answer. */
+  failedNames?: string[];
   partial: boolean;
 }
 export interface FinanceConnection extends FinanceConsent {

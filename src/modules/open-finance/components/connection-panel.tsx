@@ -34,6 +34,7 @@ export interface ImportResult {
   duplicates: number;
   review: number;
   failed: number;
+  failedNames?: string[];
   partial: boolean;
 }
 interface Connection {
@@ -336,7 +337,8 @@ export function ConnectionPanel({
     setResult(imported);
     setPreview(null);
     await reload();
-    setMessage(t("imported"));
+    // A failure is told by the summary, by name.
+    setMessage(imported.failed ? "" : t("imported"));
   }
   /** Brings everything the bank has; stops only for what nobody else can answer. */
   async function bring(id: string) {
@@ -936,6 +938,7 @@ export function ConnectionPanel({
 
 export function ImportSummary({ result }: { result: ImportResult }) {
   const t = useTranslations("OpenFinance");
+  const locale = useLocale();
   const fields = [
     "created",
     "associated",
@@ -947,7 +950,18 @@ export function ImportSummary({ result }: { result: ImportResult }) {
   return (
     <Panel title={t("resultTitle")}>
       <div className="space-y-3">
-        {result.partial && <Notice tone="warning">{t("partialNotice")}</Notice>}
+        {result.failed > 0 && (
+          <Notice tone="danger" role="alert">
+            {result.failedNames?.length
+              ? t("failedNotice", {
+                  names: new Intl.ListFormat(locale).format(result.failedNames),
+                })
+              : t("failedNoticeUnnamed")}
+          </Notice>
+        )}
+        {result.partial && (!result.failed || result.review > 0) && (
+          <Notice tone="warning">{t("partialNotice")}</Notice>
+        )}
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {fields.map((field) => (
             <div key={field}>

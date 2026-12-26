@@ -3942,6 +3942,8 @@
     "revokedMessage": "Revocation confirmed by the provider. Your history has been preserved.",
     "previewTitle": "Just confirm this",
     "partialNotice": "Coverage is partial or some items need review. Missing data will not be treated as zero or erase your history.",
+    "failedNotice": "Not everything could be imported from: {names}. The data may be incomplete. Vintilha will try again on the next sync.",
+    "failedNoticeUnnamed": "Not everything could be imported. The data may be incomplete. Vintilha will try again on the next sync.",
     "awaitingResources": "The bank has not sent the data yet. Try importing again later.",
     "account": "Account",
     "card": "Card",

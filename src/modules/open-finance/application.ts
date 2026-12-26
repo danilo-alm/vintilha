@@ -1103,6 +1103,13 @@ export class OpenFinance {
         )
           throw error;
         result.failed += 1;
+        // Positions share one account, so its name appears once.
+        result.failedNames = [
+          ...new Set([
+            ...(result.failedNames ?? []),
+            recordName(connection, resource),
+          ]),
+        ];
         result.partial = true;
       }
     }

@@ -552,6 +552,47 @@ describe("Open Finance consent and initial preview", () => {
       spy.mock.calls.some(([url]) => String(url).endsWith("/confirm")),
     ).toBe(false);
   });
+  it("says which account failed instead of announcing success", async () => {
+    await importAll(
+      preview,
+      jsonResponse({
+        ...result,
+        review: 0,
+        failed: 2,
+        failedNames: ["Banco sintético · Conta", "Banco sintético · Cartão"],
+      }),
+      jsonResponse(view),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível importar tudo de: Banco sintético · Conta e Banco sintético · Cartão.",
+    );
+    expect(screen.queryByText(/^Pronto\./u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A cobertura está parcial/u)).toBeNull();
+  });
+  it("announces success when nothing failed", async () => {
+    await importAll();
+    expect(await screen.findByText(/^Pronto\./u)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("shows a stored failure that has no names", async () => {
+    stubFetch(
+      jsonResponse({
+        ...view,
+        connections: [
+          {
+            ...connection,
+            confirmedAt: "2026-11-07T10:00:00Z",
+            lastResult: { ...result, failed: 1 },
+          },
+        ],
+      }),
+    );
+    renderUi(<ConnectionPanel selectedId={connection.id} />, { locale: "en" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Not everything could be imported.",
+    );
+    expect(screen.getByText(/Coverage is partial/u)).toBeVisible();
+  });
   it("synchronizes a confirmed consent without another initial preview", async () => {
     const confirmed = {
       ...view,

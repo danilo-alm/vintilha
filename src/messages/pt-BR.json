@@ -3942,6 +3942,8 @@
     "revokedMessage": "Revogação confirmada pelo provedor. Seu histórico foi preservado.",
     "previewTitle": "Falta só confirmar isto",
     "partialNotice": "A cobertura está parcial ou há itens que precisam de revisão. Dados ausentes não serão tratados como zero nem apagarão seu histórico.",
+    "failedNotice": "Não foi possível importar tudo de: {names}. Os dados podem estar incompletos. O Vintilha tentará de novo na próxima sincronização.",
+    "failedNoticeUnnamed": "Não foi possível importar tudo. Os dados podem estar incompletos. O Vintilha tentará de novo na próxima sincronização.",
     "awaitingResources": "O banco ainda não enviou os dados. Tente importar de novo mais tarde.",
     "account": "Conta",
     "card": "Cartão",
