@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { PersistentWorkspaceShell } from "@/components/layout/persistent-workspace-shell";
 import {
   ServiceAvailabilityProvider,
@@ -45,9 +45,12 @@ describe("optional services", () => {
       serveEntities({});
       show(status(on), <AccountsPageClient />);
       await screen.findByText("Cadastre sua primeira conta");
+      fireEvent.click(
+        screen.getByRole("button", { name: "Mais opções de contas" }),
+      );
       expect(
-        screen.queryAllByRole("link", { name: "Conectar banco", hidden: true })
-          .length > 0,
+        screen.queryAllByRole("menuitem", { name: "Conectar banco" }).length >
+          0,
       ).toBe(on);
     },
   );

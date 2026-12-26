@@ -70,12 +70,16 @@ export function Fact({
           </span>
         )}
       </dd>
-      {aside && <dd className="shrink-0 text-end">{aside}</dd>}
-      {href && (
-        <ChevronRight
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground"
-        />
+      {(aside || href) && (
+        <dd className="flex shrink-0 items-center gap-3 text-end">
+          {aside && <span>{aside}</span>}
+          {href && (
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+          )}
+        </dd>
       )}
     </div>
   );

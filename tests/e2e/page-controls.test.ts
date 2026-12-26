@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   applyDisplay,
+  changeOpening,
   e2e,
   expectNoOverflow,
   setupBrowser,
@@ -180,14 +181,20 @@ const strip = (page: Page) =>
       widths: new Set(
         items.map((item) => Math.round(item.getBoundingClientRect().width)),
       ).size,
+      // From the first to the last, with the room between them.
       filled: Math.round(
-        items.reduce(
-          (sum, item) => sum + item.getBoundingClientRect().width,
-          0,
-        ),
+        items.at(-1)!.getBoundingClientRect().right -
+          items[0]!.getBoundingClientRect().left,
       ),
-      // The body, because the test browser takes room for the scrollbar.
-      screen: document.body.clientWidth,
+      screen: scroller.clientWidth,
+      current: items
+        .filter((item) =>
+          item.matches("[aria-current=page], [aria-selected=true]"),
+        )
+        .every((item) => {
+          const box = item.getBoundingClientRect();
+          return box.left >= 0 && box.right <= document.body.clientWidth;
+        }),
       scrolls: scroller.scrollWidth > scroller.clientWidth,
       cut: items.some((item) => item.scrollWidth > item.clientWidth),
     };
@@ -203,12 +210,15 @@ it.each([
   ["/app/reports", 390, "pt-BR"],
   ["/app/organization", 390, "pt-BR"],
 ] as const)(
-  "divides the whole width equally among the pages of the area: %s at %i, in %s",
+  "keeps each page of the area as wide as its name, and the current one in sight: %s at %i, in %s",
   async (path, width, locale) => {
     const page = await visit(path, width, locale);
     const measured = await strip(page);
-    expect(measured).toMatchObject({ widths: 1, scrolls: false, cut: false });
-    expect(measured.filled).toBe(measured.screen);
+    expect(measured.cut).toBe(false);
+    expect(measured.current).toBe(true);
+    // What does not fit is reached by sliding the strip, never the page.
+    expect(measured.scrolls).toBe(measured.filled > measured.screen);
+    await expectNoOverflow(page);
   },
 );
 
@@ -249,9 +259,11 @@ it("keeps the accounts of the overview when the month changes, without an apply 
 
 it("confirms without moving the page", async () => {
   const page = await visit(`/app/accounts/${space.account.id}`, 390);
-  const history = page.locator("[data-control=view]");
+  const history = page.getByRole("button", {
+    name: "Filtrar lançamentos da conta",
+  });
   const before = (await history.boundingBox())!.y;
-  await page.getByRole("button", { name: "Mudar saldo inicial" }).click();
+  await changeOpening(page);
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Salvar/u })
@@ -264,7 +276,7 @@ it("confirms without moving the page", async () => {
 it("keeps the confirmation off the values, the bottom bar and the row actions", async () => {
   for (const width of [320, 390, 820, 1440]) {
     const page = await visit(`/app/accounts/${space.account.id}`, width);
-    await page.getByRole("button", { name: "Mudar saldo inicial" }).click();
+    await changeOpening(page);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: /^Salvar/u })

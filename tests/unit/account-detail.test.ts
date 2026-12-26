@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { accountDetailPage } from "@/modules/accounts/read-models/account-detail";
 
 describe("account detail screen", () => {
-  it("keeps the account filter and projects only the visible history", () => {
-    const entries = Array.from({ length: 21 }, (_, index) => ({
+  it("keeps the account filter and projects only the open months", () => {
+    // 21 in November and the oldest one in October.
+    const entries = Array.from({ length: 22 }, (_, index) => ({
       id: `synthetic-entry-${index}`,
       kind: "expense",
       amount: "12.50",
       currency: "BRL",
       accountId: "synthetic-account",
       destinationAccountId: null,
-      date: "2026-11-10",
+      date: index < 21 ? "2026-11-10" : "2026-10-10",
       destinationDate: null,
       destinationAmount: null,
       destinationCurrency: null,
@@ -102,28 +103,31 @@ describe("account detail screen", () => {
         version: 7,
       },
     ];
-    const body = JSON.parse(
-      JSON.stringify(
-        accountDetailPage(
-          {
-            account: accounts[0]!,
-            summary,
-            result,
-            allAccounts: accounts,
-            labels,
-            reconciliations: [
-              { id: "synthetic-reconciliation", status: "open" },
-            ],
-          } as never,
-          {
-            id: "synthetic-account",
-            today: "2026-11-11",
-            view: "pending",
-            filter: { status: "pending" },
-          },
+    const page = (months?: number) =>
+      JSON.parse(
+        JSON.stringify(
+          accountDetailPage(
+            {
+              account: accounts[0]!,
+              summary,
+              result,
+              allAccounts: accounts,
+              labels,
+              reconciliations: [
+                { id: "synthetic-reconciliation", status: "open" },
+              ],
+            } as never,
+            {
+              id: "synthetic-account",
+              today: "2026-11-11",
+              view: "pending",
+              filter: { status: "pending" },
+              months,
+            },
+          ),
         ),
-      ),
-    );
+      );
+    const body = page();
     expect(body.view).toBe("pending");
     expect(body.summary).toEqual({
       balance: "87.50",
@@ -145,8 +149,17 @@ describe("account detail screen", () => {
     });
     expect(body.summary).not.toHaveProperty("accountId");
     expect(body.summary).not.toHaveProperty("status");
-    expect(body.entryCount).toBe(21);
-    expect(body.result.entries).toHaveLength(20);
+    expect(body.entryCount).toBe(22);
+    expect(body.result.entries).toHaveLength(21);
+    expect(body.months).toMatchObject([{ month: "2026-11" }]);
+    expect(body.nextMonth).toBe("2026-10");
+    const whole = page(2);
+    expect(whole.result.entries).toHaveLength(22);
+    expect(whole.months[1]).toEqual({
+      month: "2026-10",
+      entryIds: ["synthetic-entry-21"],
+    });
+    expect(whole.nextMonth).toBeNull();
     expect(body.result.entries[0]).toEqual({
       id: "synthetic-entry-0",
       kind: "expense",

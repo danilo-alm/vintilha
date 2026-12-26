@@ -2,11 +2,15 @@ import { contractProblems } from "@/modules/flows/contracts/problems";
 import type { Step } from "@/modules/flows/domain/step-flow";
 import { presentationCurrency } from "@/modules/currencies/domain/fx";
 import { accountDetailsSchema } from "../contracts/validation";
-import type { AccountDetails } from "../domain/account";
+import {
+  accountTypes,
+  type AccountDetails,
+  type AccountType,
+} from "../domain/account";
 
 /** What the person answers about an account; "" is what was left out. */
 export type AccountAnswers = {
-  /** An institution, `cashPlace` or `otherPlace`; "" before the first answer. */
+  /** An institution or `otherPlace`; "" before the first answer. */
   place: string;
   /** Empty while the suggested name stands. */
   nickname: string;
@@ -16,12 +20,16 @@ export type AccountAnswers = {
   favorite: boolean;
   /** Only on creation: the balance today, recorded as the opening balance (D-28). */
   openingBalance: string;
+  /** The day whose start that balance refers to; "" is today. */
+  balanceDate: string;
 };
-/** Money in hand: an account of its own, without a bank. */
-export const cashPlace = "cash";
+/** Money in hand, or a bank that is not in the catalog. */
 export const otherPlace = "other";
 
-export const accountSteps: readonly Step<AccountAnswers>[] = [{ id: "place" }];
+export const accountSteps: readonly Step<AccountAnswers>[] = [
+  { id: "place" },
+  { id: "type" },
+];
 
 export const newAccountAnswers: AccountAnswers = {
   place: "",
@@ -31,19 +39,26 @@ export const newAccountAnswers: AccountAnswers = {
   maskedIdentifier: "",
   favorite: false,
   openingBalance: "",
+  balanceDate: "",
 };
 
 const institutionOf = (place: string) =>
-  [cashPlace, otherPlace, ""].includes(place) ? null : place;
+  [otherPlace, ""].includes(place) ? null : place;
 
-/** Where the money is decides the type only when it is cash; a type chosen before stays. */
-export function choosePlace(
+/** A bank does not keep money in hand; any other type chosen before stays. */
+export const choosePlace = (
   answers: AccountAnswers,
   place: string,
-): Partial<AccountAnswers> {
-  if (place === cashPlace) return { place, type: "cash" };
-  return { place, ...(answers.type === "cash" && { type: "checking" }) };
-}
+): Partial<AccountAnswers> => ({
+  place,
+  ...(institutionOf(place) && answers.type === "cash" && { type: "checking" }),
+});
+
+/** Money in hand is one of the types of what has no bank, and the likely one. */
+export const typesFor = (place: string): readonly AccountType[] =>
+  institutionOf(place)
+    ? accountTypes.filter((type) => type !== "cash")
+    : ["cash", ...accountTypes.filter((type) => type !== "cash")];
 
 /** What the server receives. `suggestedName` stands while the person did not write another one. */
 export function accountDetailsOf(
@@ -69,6 +84,7 @@ export function answersOfAccount(account: AccountDetails): AccountAnswers {
     maskedIdentifier: account.maskedIdentifier ?? "",
     favorite: account.favorite,
     openingBalance: "",
+    balanceDate: "",
   };
 }
 

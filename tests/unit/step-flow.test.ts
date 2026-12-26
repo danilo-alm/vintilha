@@ -15,6 +15,8 @@ import {
   answersOfAccount,
   choosePlace,
   newAccountAnswers,
+  otherPlace,
+  typesFor,
 } from "@/modules/accounts/read-models/account-answers";
 import {
   answersOfCard,
@@ -89,11 +91,14 @@ describe("drafts of a flow", () => {
 
 describe("answers become what the contract accepts", () => {
   it("account: the suggested name stands, cash has its own type", () => {
+    // Money in hand is a type of what has no bank, and only of that.
+    expect(typesFor(otherPlace)[0]).toBe("cash");
+    expect(typesFor("nubank")).not.toContain("cash");
     const cash = {
       ...newAccountAnswers,
-      ...choosePlace(newAccountAnswers, "cash"),
+      ...choosePlace(newAccountAnswers, otherPlace),
+      type: "cash",
     };
-    expect(cash.type).toBe("cash");
     const bank = { ...cash, ...choosePlace(cash, "nubank") };
     expect(bank.type).toBe("checking");
     const savings = { ...bank, type: "savings" };

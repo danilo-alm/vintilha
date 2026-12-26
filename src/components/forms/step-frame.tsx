@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { play, switchKeyframes } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 /**
  * The step on the screen: one question and its answer. When the step changes, its content comes in
@@ -23,6 +24,8 @@ export function StepFrame({
   flow,
   title,
   help,
+  mark,
+  note,
   lead,
   growing = false,
   children,
@@ -32,11 +35,15 @@ export function StepFrame({
     direction: number;
     depth: number;
     resumed: boolean;
+    backInFooter?: boolean;
     back: () => void;
     restart: () => void;
   };
   title: string;
   help?: string;
+  /** What the answers made so far, before the title: a logo and a short line under it. */
+  mark?: ReactNode;
+  note?: string;
   /** Stays in place above the question, such as the figure being built. */
   lead?: ReactNode;
   /** `lead` grows with each answer: a question it pushed out of sight is scrolled to. */
@@ -76,7 +83,7 @@ export function StepFrame({
   }, [step, direction, dialog, growing]);
   return (
     <div className="@container">
-      {!dialog && flow.depth > 0 && (
+      {!dialog && flow.depth > 0 && !flow.backInFooter && (
         <Button
           variant="ghost"
           size="sm"
@@ -100,15 +107,30 @@ export function StepFrame({
       )}
       {lead}
       <div ref={content} role="group" aria-labelledby={id}>
-        <div className="mb-4 flex items-center gap-1.5">
-          <h3
-            id={id}
-            tabIndex={-1}
-            data-dialog-initial-focus=""
-            className="text-xl leading-7 font-semibold tracking-[-0.01em] text-balance outline-none"
-          >
-            {title}
-          </h3>
+        <div
+          className={cn("mb-4 flex items-center", mark ? "gap-3" : "gap-1.5")}
+        >
+          {mark}
+          <div className="min-w-0">
+            <h3
+              id={id}
+              tabIndex={-1}
+              data-dialog-initial-focus=""
+              className={cn(
+                "font-semibold text-balance outline-none",
+                mark
+                  ? "text-base leading-5"
+                  : "text-xl leading-7 tracking-[-0.01em]",
+              )}
+            >
+              {title}
+            </h3>
+            {note && (
+              <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+                {note}
+              </p>
+            )}
+          </div>
           {help && <HelpPopover label={title}>{help}</HelpPopover>}
         </div>
         {children}

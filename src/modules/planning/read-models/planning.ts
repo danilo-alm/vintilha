@@ -1,7 +1,10 @@
 import type { z } from "zod";
 import { cascade, sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
-import type { AccountType } from "@/modules/accounts/domain/account";
+import {
+  dailyAccounts,
+  type AccountType,
+} from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import {
   addMonths,
@@ -437,12 +440,6 @@ const reservationsOf = (state: PlanningState) =>
     amount: reserved(g).toFixed(2),
   }));
 
-/** Accounts people pay daily expenses from; savings and investments are not free to spend. */
-export const dailyAccounts: ReadonlySet<AccountType> = new Set([
-  "checking",
-  "payment",
-  "cash",
-]);
 /** An income further than this is no reference for the days ahead. */
 const incomeHorizon = 45;
 

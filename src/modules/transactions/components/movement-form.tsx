@@ -79,7 +79,12 @@ import {
 } from "../read-models/movement-answers";
 import { LabelIcon } from "./label-icon";
 import { MoneyValue } from "./money-value";
-import { answerLines, FixedLine, MenuLine, PillLine } from "./movement-lines";
+import {
+  answerLines,
+  FixedLine,
+  MenuLine,
+  PillLine,
+} from "@/components/forms/answer-lines";
 import { MutationError, useMutation } from "./mutation";
 import { PurchaseFlow } from "./purchase-flow";
 import { KnownNameInput, PayeeInput } from "./payee-input";

@@ -9,6 +9,8 @@ export type DialogFlow = {
   /** Shown in the header when the number of steps is known. */
   position?: number;
   total?: number;
+  /** The step has its own way back at the foot, beside its action. */
+  backInFooter?: boolean;
   back: (steps: number) => void;
 };
 

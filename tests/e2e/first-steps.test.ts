@@ -67,17 +67,15 @@ describe("first steps", () => {
     // Opened from the empty state, whose text is centered; the dialog's is not.
     await ui(page.getByRole("dialog")).toHaveCSS("text-align", "start");
     await page
-      .getByRole("button", { name: "Outro banco", exact: true })
+      .getByRole("button", { name: "Dinheiro na mão ou outra", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Não está na lista", exact: true })
+      .getByRole("button", { name: "Conta corrente", exact: true })
       .click();
+    await page.getByLabel("Nome", { exact: true }).fill("Conta sintética");
+    await page.getByLabel(/^Quanto há nela hoje/u).pressSequentially("150000");
     await page
-      .getByLabel("Nome da conta", { exact: true })
-      .fill("Conta sintética");
-    await page.getByLabel(/^Saldo de hoje/u).pressSequentially("150000");
-    await page
-      .getByRole("button", { name: "Salvar conta", exact: true })
+      .getByRole("button", { name: "Criar conta", exact: true })
       .click();
     await ui(page.getByRole("dialog")).toHaveCount(0);
     await ui(page.getByText(/R\$\s*1\.500,00/u).first()).toBeVisible();

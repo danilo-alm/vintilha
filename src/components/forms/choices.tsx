@@ -102,6 +102,69 @@ export function ChoiceGrid({
   );
 }
 
+/** Names one under the other, two a row where there is room; `fixed` stays in sight at the foot. */
+export function ChoiceRows({
+  label,
+  choices,
+  value,
+  fixed,
+  onChoose,
+}: {
+  label: string;
+  choices: readonly Choice[];
+  value?: string;
+  /** The way out of the list, always in view while the rest scrolls. */
+  fixed?: Choice;
+  onChoose: (value: string) => void;
+}) {
+  const all = fixed ? [...choices, fixed] : choices;
+  const chosen = all.findIndex((choice) => choice.value === value);
+  const row = (choice: Choice, index: number) => (
+    <button
+      key={choice.value}
+      type="button"
+      aria-pressed={index === chosen}
+      tabIndex={index === Math.max(chosen, 0) ? 0 : -1}
+      onClick={() => onChoose(choice.value)}
+      className={cn(
+        "flex min-h-13.5 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-start text-[15px] leading-5 font-medium transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary-soft aria-pressed:text-primary disabled:cursor-not-allowed",
+        choice !== fixed &&
+          "relative after:absolute after:inset-x-2 after:bottom-0 after:border-b after:border-divider",
+      )}
+    >
+      {choice.mark}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {choice.label}
+        {choice.note && (
+          <span className="block text-[13px] leading-[1.125rem] font-normal text-muted-foreground">
+            {choice.note}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+  return (
+    <div role="group" aria-label={label} onKeyDown={moveAmongButtons}>
+      {choices.length > 0 && (
+        <div
+          className={cn(
+            "-mx-2 grid grid-cols-1 content-start gap-x-6 @md:grid-cols-2",
+            choices.length > manyChoices &&
+              "max-h-[min(20rem,44dvh)] scroll-pb-10 overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-2.5rem),transparent)] pb-8",
+          )}
+        >
+          {choices.map(row)}
+        </div>
+      )}
+      {fixed && (
+        <div className="-mx-4 -mb-2 border-t border-divider px-2 pt-2 sm:-mx-7 sm:px-5">
+          {row(fixed, all.length - 1)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A name to type over the options it leaves; Enter takes the only one left. */
 export function ChoiceSearch({
   label,

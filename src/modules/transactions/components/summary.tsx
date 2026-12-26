@@ -64,11 +64,13 @@ function Row({
           {label}
         </Link>
       </dt>
-      <dd className="shrink-0 text-end">{children}</dd>
-      <ChevronRight
-        aria-hidden="true"
-        className="size-3.5 shrink-0 text-muted-foreground"
-      />
+      <dd className="flex shrink-0 items-center gap-2.5 text-end">
+        {children}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+      </dd>
     </div>
   );
 }

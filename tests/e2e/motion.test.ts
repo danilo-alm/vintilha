@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   applyDisplay,
+  changeOpening,
   e2e,
   setupBrowser,
   signedInContext,
@@ -87,12 +88,13 @@ describe("the selection slides", () => {
     await ui(page.locator("main h1")).toHaveText(/Metas/u);
     await ui(strip.locator("[aria-current=page]")).toHaveText("Metas");
     await ui(strip).toHaveAttribute("data-same", "");
-    const target = (await strip
-      .getByRole("link", { name: "Metas" })
-      .boundingBox())!;
+    // The strip may still be sliding to bring the open page into view: both are read together.
+    const target = strip.getByRole("link", { name: "Metas" });
     await ui
-      .poll(async () => (await seen()).at(-1)!.x)
-      .toBe(Math.round(target.x));
+      .poll(async () =>
+        Math.abs((await seen()).at(-1)!.x - (await target.boundingBox())!.x),
+      )
+      .toBeLessThanOrEqual(1);
     expect(new Set((await seen()).map(({ x }) => x)).size).toBeGreaterThan(4);
   });
 
@@ -147,7 +149,7 @@ it("draws the stroke of the eye, while the values are hidden from the first fram
 
 it("takes the confirmation away by the way it came, without moving the page", async () => {
   await open(`/app/accounts/${account.id}`, 390);
-  await page.getByRole("button", { name: "Mudar saldo inicial" }).click();
+  await changeOpening(page);
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Salvar/u })

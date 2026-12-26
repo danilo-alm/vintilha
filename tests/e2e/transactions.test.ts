@@ -351,7 +351,7 @@ describe("account history", () => {
     await ui(movement).toBeVisible();
     await ui(
       page.locator(
-        `a[href="/app/transactions?accountId=${accountId}&kind=expense"]`,
+        `a[href="/app/transactions?accountId=${accountId}&kind=expense&period=all"]`,
       ),
     ).toBeVisible();
   });

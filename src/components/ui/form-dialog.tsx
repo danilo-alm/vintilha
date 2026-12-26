@@ -321,7 +321,7 @@ export function DialogSurface({
       >
         <header className="flex shrink-0 items-center justify-between gap-3 pt-2.5 pe-1.5 pb-1 ps-4 sm:pt-4 sm:pe-3.5 sm:ps-7">
           <div className="flex min-w-0 flex-1 items-center gap-1">
-            {flow && flow.depth > 0 && (
+            {flow && flow.depth > 0 && !flow.backInFooter && (
               <Button
                 size="icon"
                 variant="ghost"

@@ -45,7 +45,6 @@ it("creates a card step by step, with the back of the browser undoing one at a t
     .click();
   await heading(page, "De que banco é o cartão?");
   await expectAccessible(page, "card, bank");
-  await tap(page, "Outro banco");
   await tap(page, "Caixa");
   await tap(page, "Dia 5");
   await heading(page, "E que dia ela fecha?");
@@ -184,28 +183,27 @@ it("keeps the last step of an account compact on a computer", async () => {
   await heading(page, "Onde fica este dinheiro?");
   const before = (await dialog.boundingBox())!;
   await tap(page, "Caixa");
-  await heading(page, "Confira e salve");
+  await heading(page, "Que tipo de conta é?");
+  await tap(page, "Poupança");
+  await heading(page, "Caixa, poupança");
   const box = async (name: string) =>
     (await page.getByRole("button", { name, exact: true }).boundingBox())!;
-  const [card, save, favorite] = [
+  const [card, save, back] = [
     (await dialog.boundingBox())!,
-    await box("Salvar conta"),
-    await box("Favorita"),
+    await box("Criar conta"),
+    await box("Voltar"),
   ];
   // The header stays where it was, and the card ends with its content.
   expect(card.y).toBeCloseTo(before.y, 0);
   expect(card.y + card.height - (save.y + save.height)).toBeLessThan(40);
-  // Saving sits beside the other buttons, not on a line of its own.
-  expect(save.y + save.height / 2).toBeCloseTo(
-    favorite.y + favorite.height / 2,
-    0,
-  );
+  // Saving sits beside going back, not on a line of its own.
+  expect(save.y + save.height / 2).toBeCloseTo(back.y + back.height / 2, 0);
   // The explanation waits behind the help button.
   const help = page.getByText(
-    "O valor que o aplicativo do banco mostra agora.",
+    /^Opcional. O valor que o aplicativo do banco mostra/u,
   );
   await ui(help).toBeHidden();
-  await page.getByRole("button", { name: /Saldo de hoje/u }).click();
+  await page.getByRole("button", { name: /Quanto há nela hoje/u }).click();
   await ui(help).toBeVisible();
 });
 
@@ -219,17 +217,22 @@ it("creates an account on the narrowest phone, with nothing past the edge", asyn
     .click();
   await fits(page);
   await tap(page, "Caixa");
-  await heading(page, "Confira e salve");
+  await heading(page, "Que tipo de conta é?");
+  await fits(page);
+  await tap(page, "Conta corrente");
+  await heading(page, "Caixa, conta corrente");
   await fits(page);
   // A button inside the dialog keeps its words, whatever the page does to its own actions.
   await ui(
-    page.getByRole("button", { name: "Favorita", exact: true }),
+    page.getByRole("button", { name: "Voltar", exact: true }),
   ).not.toHaveCSS("font-size", "0px");
-  await page.getByLabel(/^Saldo de hoje/u).pressSequentially("99999999999999");
+  await page
+    .getByLabel(/^Quanto há nela hoje/u)
+    .pressSequentially("99999999999999");
   await page.getByLabel("Está no negativo", { exact: true }).check();
   await fits(page);
   await expectAccessible(page, "account, review");
-  await tap(page, "Salvar conta");
+  await tap(page, "Criar conta");
   await ui(page.getByRole("dialog")).toHaveCount(0);
   await ui(page.getByRole("link", { name: "Conta Caixa" })).toBeVisible();
 
@@ -239,10 +242,6 @@ it("creates an account on the narrowest phone, with nothing past the edge", asyn
   await ui(page.getByLabel("Buscar banco pelo nome")).not.toBeFocused();
   await fits(page);
   await expectAccessible(page, "card, own banks");
-  await ui(
-    page.getByRole("button", { name: "Nubank", exact: true }),
-  ).toHaveCount(0);
-  await tap(page, "Outro banco");
   await ui(
     page.getByRole("button", { name: "Nubank", exact: true }),
   ).toBeVisible();

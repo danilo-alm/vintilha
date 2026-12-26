@@ -1,58 +1,63 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
-import { Star } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  answerLines,
+  DayLine,
+  InputLine,
+  MenuLine,
+} from "@/components/forms/answer-lines";
 import { BigMoney } from "@/components/forms/big-money";
-import { DataLines, type SettleLines } from "@/components/forms/data-lines";
-import { LabelIn } from "@/components/forms/field-control";
+import { ChoiceRows } from "@/components/forms/choices";
 import { StepFrame } from "@/components/forms/step-frame";
 import { useStepFlow } from "@/components/forms/use-step-flow";
 import {
   everydayName,
   placeChoice,
 } from "@/components/financial/institution-choices";
-import {
-  InstitutionIdentity,
-  institutionStyle,
-} from "@/components/financial/institution-identity";
+import { InstitutionMark } from "@/components/financial/institution-identity";
 import { InstitutionQuestion } from "@/components/financial/institution-question";
 import { CashIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
-import { useFormDialog } from "@/components/ui/form-dialog";
+import { useFormDialog } from "@/components/ui/form-dialog-context";
+import { FormFooter } from "@/components/ui/form-footer";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { confirmWrite } from "@/lib/confirmed-write";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { useHydrated } from "@/lib/use-hydrated";
+import {
+  currencyLabel,
+  currencyName,
+} from "@/modules/currencies/components/format";
+import { currencies } from "@/modules/currencies/domain/fx";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { mostUsedInstitutions } from "@/modules/institutions/suggestions";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
-import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
 import type { AccountType, AccountView } from "../domain/account";
 import {
   accountDetailsOf,
   accountProblems,
   accountSteps,
-  cashPlace,
   choosePlace,
   newAccountAnswers,
   otherPlace,
-  type AccountAnswers,
+  typesFor,
 } from "../read-models/account-answers";
 import { accountTypeIcon } from "./account-type-icon";
-import { useAccountLines } from "./account-lines";
 
-/** Where the money is, and the account appears ready: only the balance is left to type. */
+/** Where the money is, what kind of account it is, and then only the balance is left to type. */
 export function AccountCreate({
   basePath,
   apiPath,
@@ -61,30 +66,33 @@ export function AccountCreate({
   apiPath: string;
 }) {
   const t = useTranslations("PersistentAccounts");
+  const extras = useTranslations("AccountsExtras");
   const steps = useTranslations("Steps");
+  const locale = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
   const dialog = useFormDialog();
   const ready = useHydrated();
-  const formId = useId();
+  const today = todayInBrazil();
   const { pending, error, send } = useMutation();
-  const lines = useRef<SettleLines>(null);
-  const [unnamed, setUnnamed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const flow = useStepFlow({
     name: "account",
     steps: accountSteps,
     initial: newAccountAnswers,
+    counted: true,
+    footer: true,
   });
   const answers = flow.values;
   const institution = findInstitution(answers.place);
-  const suggestedName =
-    answers.place === cashPlace
-      ? t("cashPlace")
-      : institution
-        ? t("suggestedName", { bank: everydayName(institution) })
+  const suggestedFor = (place: string, type: string) => {
+    const bank = findInstitution(place);
+    return bank
+      ? t("suggestedName", { bank: everydayName(bank) })
+      : type === "cash"
+        ? t("cashPlace")
         : "";
-  const details = accountDetailsOf(answers, suggestedName);
-  const { line, message } = useAccountLines(answers, details.nickname);
+  };
 
   if (flow.step === "place")
     return (
@@ -94,28 +102,54 @@ export function AccountCreate({
             label={t("placeQuestion")}
             value={answers.place}
             suggested={mostUsedInstitutions}
-            places={[placeChoice(cashPlace, t("cashPlace"), CashIcon)]}
-            other={otherPlace}
-            onChoose={(place) => flow.answer(choosePlace(answers, place))}
+            other={placeChoice(otherPlace, t("cashOrOther"), CashIcon)}
+            onChoose={(place) =>
+              flow.answer({
+                ...choosePlace(answers, place),
+                // The name suggested for another bank goes with it.
+                ...(answers.nickname ===
+                  suggestedFor(answers.place, answers.type) && {
+                  nickname: "",
+                }),
+              })
+            }
           />
         </fieldset>
       </StepFrame>
     );
+  if (flow.step === "type")
+    return (
+      <StepFrame flow={flow} title={t("typeQuestion")}>
+        <ChoiceRows
+          label={t("typeQuestion")}
+          value={flow.done.includes("type") ? answers.type : undefined}
+          choices={typesFor(answers.place).map((type) =>
+            placeChoice(type, t(type), accountTypeIcon[type]),
+          )}
+          onChoose={(type) =>
+            flow.answer({
+              type,
+              // The suggestion is only a start: a name already written stays.
+              nickname:
+                answers.nickname &&
+                answers.nickname !== suggestedFor(answers.place, answers.type)
+                  ? answers.nickname
+                  : suggestedFor(answers.place, type),
+            })
+          }
+        />
+      </StepFrame>
+    );
 
-  const cash = answers.place === cashPlace;
-  const nameless = answers.place === otherPlace;
+  const cash = answers.type === "cash";
+  const details = accountDetailsOf(answers, "");
+  const problems = refused ? accountProblems(details) : [];
   const typed = normalizeAmount(answers.openingBalance);
   const balance = /\d/u.test(typed) ? typed : null;
+  const date = answers.balanceDate || today;
   const save = async (form: HTMLFormElement) => {
-    // A line still open is part of what is being saved.
-    const settled = lines.current?.settle();
-    if (settled === null) return;
-    const details = accountDetailsOf(
-      (settled as AccountAnswers | undefined) ?? answers,
-      suggestedName,
-    );
     if (accountProblems(details).length) {
-      setUnnamed(true);
+      setRefused(true);
       focusFirstInvalid(form);
       return;
     }
@@ -136,7 +170,7 @@ export function AccountCreate({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             version: null,
-            date: todayInBrazil(),
+            date,
             amount: balance,
             note: "",
           }),
@@ -158,87 +192,49 @@ export function AccountCreate({
     router.refresh();
   };
 
+  const type = t(answers.type as AccountType);
   return (
     <StepFrame
       flow={flow}
-      title={steps("review")}
-      lead={
-        <section
-          aria-label={t("preview")}
-          className="relative mb-5 overflow-hidden rounded-xl bg-background p-4"
-        >
-          {institution?.accent && (
-            <span
-              aria-hidden="true"
-              className="institution-stripe absolute inset-x-0 top-0 h-[3px]"
-              style={institutionStyle(
-                institution.accent,
-                institution.secondaryAccent,
-              )}
-            />
-          )}
-          <InstitutionIdentity
-            compact
-            name={details.nickname || t("nickname")}
-            detail={[institution && everydayName(institution), t(details.type)]
-              .filter(Boolean)
-              .join(" · ")}
-            accent={institution?.accent}
-            secondaryAccent={institution?.secondaryAccent}
-            logo={institution?.logo}
-            icon={accountTypeIcon[details.type as AccountType]}
-          />
-          <p className="mt-2 text-xl leading-7 font-semibold tabular-nums">
-            <MoneyValue
-              value={balance}
-              currency={details.currency}
-              tone="auto"
-            />
-          </p>
-        </section>
+      title={
+        institution
+          ? `${everydayName(institution)}, ${type.toLocaleLowerCase(locale)}`
+          : type
+      }
+      note={t("inCurrency", {
+        code: answers.currency,
+        currency: currencyName(answers.currency, locale).toLocaleLowerCase(
+          locale,
+        ),
+      })}
+      mark={
+        <InstitutionMark
+          accent={institution?.accent}
+          secondaryAccent={institution?.secondaryAccent}
+          logo={institution?.logo}
+          icon={accountTypeIcon[answers.type as AccountType]}
+        />
       }
     >
-      <div className="grid grid-cols-1 gap-x-8 gap-y-3 @lg:grid-cols-2">
-        <form
-          id={formId}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(event.currentTarget);
-          }}
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(event.currentTarget);
+        }}
+      >
+        <fieldset
+          disabled={!ready || pending}
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
         >
-          <fieldset disabled={!ready || pending} className="min-w-0 space-y-4">
-            <legend className="sr-only">{t("new")}</legend>
-            {nameless && (
+          <legend className="sr-only">{t("new")}</legend>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 @min-[34rem]:grid-cols-2">
+            <div className="min-w-0">
               <Field
-                label={t("nickname")}
-                error={
-                  unnamed &&
-                  accountProblems(details).includes("nickname") &&
-                  t("nicknameError")
-                }
-              >
-                <Input
-                  autoComplete="off"
-                  maxLength={80}
-                  data-step-focus=""
-                  value={answers.nickname}
-                  onChange={(event) =>
-                    flow.change({ nickname: event.target.value })
-                  }
-                />
-              </Field>
-            )}
-            <div>
-              <Field
-                label={
-                  <LabelIn currency={details.currency}>
-                    {t("openingBalance")}
-                  </LabelIn>
-                }
+                label={t(date === today ? "howMuch" : "howMuchOn")}
                 help={
-                  <HelpPopover label={t("openingBalance")}>
-                    {t(cash ? "cashBalanceHint" : "openingBalanceHint")}
+                  <HelpPopover label={t("howMuch")}>
+                    {t("openingBalanceHint")}
                   </HelpPopover>
                 }
               >
@@ -268,54 +264,80 @@ export function AccountCreate({
                 />
               )}
             </div>
-          </fieldset>
-        </form>
-        <DataLines
-          ref={lines}
-          className="contents"
-          id="account"
-          lines={[
-            ...(nameless ? [] : [line.nickname]),
-            ...(cash ? [] : [line.type]),
-            line.currency,
-            line.maskedIdentifier,
-          ]}
-          toggles={[
-            {
-              id: "favorite",
-              label: t("favorite"),
-              icon: <Star aria-hidden="true" />,
-              pressed: answers.favorite,
-              onToggle: () => flow.change({ favorite: !answers.favorite }),
-            },
-          ]}
-          values={answers}
-          problems={(candidate) =>
-            accountProblems(
-              accountDetailsOf(candidate as AccountAnswers, suggestedName),
-            )
-          }
-          message={message}
-          pending={pending}
-          onSave={(candidate) => {
-            flow.change(candidate as AccountAnswers);
-            return true;
-          }}
-          end={
-            <Button
-              type="submit"
-              form={formId}
-              disabled={!ready || pending}
-              aria-busy={pending}
+            <Field
+              label={t("nameLine")}
+              error={problems.includes("nickname") && t("nicknameError")}
             >
-              {t(pending ? "saving" : "save")}
-            </Button>
-          }
-        />
-      </div>
-      <div className="mt-3 empty:hidden">
-        <MutationError error={error} reviewHref={`${basePath}/accounts`} />
-      </div>
+              <Input
+                autoComplete="off"
+                maxLength={80}
+                value={answers.nickname}
+                onChange={(event) =>
+                  flow.change({ nickname: event.target.value })
+                }
+              />
+            </Field>
+          </div>
+          <ul className={answerLines}>
+            <DayLine
+              name="balanceDate"
+              label={t("balanceOf")}
+              today={today}
+              value={date}
+              onChange={(balanceDate) => flow.change({ balanceDate })}
+            />
+            <InputLine
+              label={t("endingLine")}
+              help={extras("identifierHint")}
+              placeholder={t("noEnding")}
+              maxLength={8}
+              value={answers.maskedIdentifier}
+              error={
+                problems.includes("maskedIdentifier") &&
+                extras("identifierError")
+              }
+              onChange={(event) =>
+                flow.change({ maskedIdentifier: event.target.value })
+              }
+            />
+            <MenuLine
+              name="currency"
+              label={extras("currency")}
+              help={extras("currencyForeignHint")}
+              options={currencies.map((code) => ({
+                value: code,
+                label: currencyLabel(code, locale),
+              }))}
+              value={answers.currency}
+              onChoose={(currency) => flow.change({ currency })}
+            >
+              {currencyName(answers.currency, locale)}
+            </MenuLine>
+          </ul>
+          <Switch
+            label={t("favorite")}
+            note={t("favoriteNote")}
+            checked={answers.favorite}
+            onChange={(favorite) => flow.change({ favorite })}
+          />
+        </fieldset>
+        <div className="mt-3 empty:hidden">
+          <MutationError error={error} reviewHref={`${basePath}/accounts`} />
+        </div>
+        <FormFooter>
+          <Button variant="soft" disabled={pending} onClick={() => flow.back()}>
+            {steps("backShort")}
+          </Button>
+          <Button
+            type="submit"
+            className="max-sm:grow"
+            disabled={!ready || pending}
+            aria-busy={pending}
+          >
+            {t(pending ? "saving" : "create")}
+          </Button>
+        </FormFooter>
+      </form>
     </StepFrame>
   );
 }

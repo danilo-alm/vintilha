@@ -43,13 +43,14 @@ export function ArchiveButton({ account }: { account: AccountView }) {
   return (
     <div>
       <Button
-        variant={account.archived ? "default" : "ghost"}
+        variant={account.archived ? "default" : "text"}
         size={account.archived ? "default" : "sm"}
         disabled={!ready || pending}
         aria-busy={pending}
+        aria-label={pending || account.archived ? undefined : t("archive")}
         onClick={toggle}
       >
-        {t(pending ? "saving" : account.archived ? "restore" : "archive")}
+        {t(pending ? "saving" : account.archived ? "restore" : "archiveShort")}
       </Button>
       {failed && (
         <p

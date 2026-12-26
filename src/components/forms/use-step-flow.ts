@@ -11,6 +11,7 @@ import {
   goBack,
   hasAnswers,
   openStep,
+  reviewStep,
   startFlow,
   stepPosition,
   type FlowState,
@@ -31,6 +32,7 @@ export function useStepFlow<V>({
   initial,
   counted = false,
   answered = false,
+  footer = false,
 }: {
   /** Which draft this is. */
   name: string;
@@ -40,6 +42,8 @@ export function useStepFlow<V>({
   counted?: boolean;
   /** Every question already has an answer, from a suggestion or a record: starts at the review. */
   answered?: boolean;
+  /** The last step ends in a `FormFooter` with the way back in it. */
+  footer?: boolean;
 }) {
   const store = useEntityStore();
   const dialog = useFormDialog();
@@ -71,18 +75,22 @@ export function useStepFlow<V>({
   useLayoutEffect(() => {
     latestBack.current = back;
   });
+  const step = currentStep(state);
+  const backInFooter = footer && step === reviewStep;
   const setFlow = dialog?.setFlow;
   useLayoutEffect(() => {
     setFlow?.({
       depth,
       ...(counted && { position, total }),
+      backInFooter,
       back: (count) => latestBack.current(count),
     });
-  }, [setFlow, depth, counted, position, total]);
+  }, [setFlow, depth, counted, position, total, backInFooter]);
   useLayoutEffect(() => () => setFlow?.(null), [setFlow]);
 
   return {
-    step: currentStep(state),
+    step,
+    backInFooter,
     values: state.values,
     done: state.done,
     requestId: state.requestId,

@@ -6,6 +6,7 @@ import {
   FormDialogContext,
   type DialogFlow,
 } from "@/components/ui/form-dialog-context";
+import { notify } from "@/lib/notify";
 import type { BackSteps } from "@/lib/back-steps";
 
 /** A dialog opened by the screen's own state, for flows that have no single trigger button. */
@@ -62,7 +63,10 @@ export function Modal({
             preserveRoute: true,
             close,
             setPending: setBusy,
-            complete: () => setClosing(true),
+            complete: (message?: string) => {
+              setClosing(true);
+              if (message) notify(message);
+            },
             setFlow,
           }}
         >

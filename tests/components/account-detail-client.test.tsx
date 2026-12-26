@@ -132,7 +132,7 @@ it("retries a transient failure in English", async () => {
   });
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      en.PersistentAccounts.retryNote,
+      en.PersistentAccounts.detailError,
     ),
   );
   fail = false;
@@ -298,7 +298,8 @@ it("offers only the restoration while the account is archived", async () => {
     .getAllByRole("button")
     .map((button) => button.textContent)
     .filter(Boolean);
-  expect(actions).toEqual(["Restaurar conta"]);
+  // Besides it, only the filter of the history.
+  expect(actions).toEqual(["Restaurar conta", "Todas"]);
   expect(screen.queryByRole("link", { name: "Conciliar conta" })).toBeNull();
 });
 
