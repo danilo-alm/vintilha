@@ -1,4 +1,4 @@
-import type { Charge } from "@/modules/cards/domain/card";
+import { addMonths, type Charge } from "@/modules/cards/domain/card";
 import { chargeRefunds } from "@/modules/cards/read-models/cards";
 import {
   toPresentation,
@@ -263,6 +263,7 @@ export function payeesPage(sources: PayeeSources) {
       name: displayName(records),
       count: records.length,
       last: records[0]!.date,
+      first: records.at(-1)!.date,
       ...payeeTotals(records),
     }))
     .sort(
@@ -273,41 +274,92 @@ export function payeesPage(sources: PayeeSources) {
     );
 }
 
-const shownMonths = 12;
+type PayeeSummary = ReturnType<typeof payeesPage>[number];
 
 /**
- * One payee: totals, its latest months with a value and every record. Null when no record names it.
+ * Whom the money went to and whom it came from, each with its own scale. Whoever has nothing in
+ * either total, such as a pending record alone, stays with the first group.
  */
+export function payeeRanking(payees: readonly PayeeSummary[]) {
+  const side = (key: "spent" | "received", items: readonly PayeeSummary[]) => {
+    const list = items
+      .map((payee) => ({ ...payee, amount: payee[key] }))
+      .sort((a, b) => new Money(b.amount).comparedTo(a.amount));
+    const share = shareOfLargest(list);
+    return {
+      since: list.map(({ first }) => first).sort()[0] ?? null,
+      items: list.map((payee) => ({ ...payee, share: share(payee.amount) })),
+    };
+  };
+  const has = (value: string) => !new Money(value).isZero();
+  return {
+    out: side(
+      "spent",
+      payees.filter(({ spent, received }) => has(spent) || !has(received)),
+    ),
+    in: side(
+      "received",
+      payees.filter(({ received }) => has(received)),
+    ),
+  };
+}
+
+const shownMonths = 12;
+
+/** The last months up to the latest one with a value; a month without any is zero, not missing. */
+function payeeColumns(byMonth: ReadonlyMap<string, readonly PayeeRecord[]>) {
+  const months = [...byMonth.keys()].sort();
+  const last = months.at(-1);
+  if (!last) return [];
+  const start = addMonths(last, 1 - shownMonths);
+  const first = months.find((month) => month >= start)!;
+  const columns: { month: string; spent: string; received: string }[] = [];
+  for (let month = first; month <= last; month = addMonths(month, 1)) {
+    const { spent, received } = payeeTotals(byMonth.get(month) ?? []);
+    columns.push({ month, spent, received });
+  }
+  return columns;
+}
+
+/** One payee: totals, its latest months and every record by month. Null when no record names it. */
 export function payeeDetailPage(sources: PayeeSources, name: string) {
   const records = payeeGroups(sources).get(normalized(name));
   if (!records) return null;
+  const added = counted(records);
   const byMonth = new Map<string, PayeeRecord[]>();
-  for (const record of counted(records)) {
+  for (const record of added) {
     const month = record.date.slice(0, 7);
     byMonth.set(month, [...(byMonth.get(month) ?? []), record]);
   }
-  const months = [...byMonth]
-    .map(([month, items]) => ({ month, ...payeeTotals(items) }))
-    .filter(
-      ({ spent, received }) =>
-        !new Money(spent).isZero() || !new Money(received).isZero(),
-    )
-    .sort((a, b) => b.month.localeCompare(a.month))
-    .slice(0, shownMonths);
-  const share = shareOfLargest(
-    months.flatMap(({ spent, received }) => [
-      { amount: spent },
-      { amount: received },
-    ]),
-  );
+  const every = new Map<string, PayeeRecord[]>();
+  for (const record of records) {
+    const month = record.date.slice(0, 7);
+    every.set(month, [...(every.get(month) ?? []), record]);
+  }
+  const totals = payeeTotals(records);
+  const main = totals.figures[0]!;
+  const kind = { spent: "expense", received: "income", reimbursed: null }[main];
+  const times = added.filter((record) => record.kind === kind).length;
+  const places = new Set(records.map(({ placeId }) => placeId));
+  const categories = new Set(records.map(({ categoryId }) => categoryId));
   return {
     name: displayName(records),
-    ...payeeTotals(records),
-    months: months.map((month) => ({
-      ...month,
-      spentShare: share(month.spent),
-      receivedShare: share(month.received),
+    ...totals,
+    main,
+    /** First day with a record. */
+    since: records.at(-1)!.date,
+    times,
+    average: times > 1 ? new Money(totals[main]).div(times).toFixed(2) : null,
+    columns: payeeColumns(byMonth),
+    /** Every record by month, the newest first, with what the month adds up to, signed. */
+    months: [...every].map(([month, items]) => ({
+      month,
+      net: sum(counted(items).map((record) => record.value)),
+      records: items,
     })),
+    /** The same on every record: said once, over the list. */
+    placeId: places.size === 1 ? records[0]!.placeId : null,
+    categoryId: categories.size === 1 ? records[0]!.categoryId : null,
     /** What the totals leave out, so the screen can say it. */
     left: {
       pending: records.filter((record) => record.pending).length,

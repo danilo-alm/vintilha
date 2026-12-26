@@ -19,6 +19,8 @@ export function FileInput({
   onFile,
   onRemove,
   hint,
+  roomy = false,
+  shortLabel,
   busy,
   busyLabel,
   disabled,
@@ -36,6 +38,10 @@ export function FileInput({
   onRemove?: () => void;
   /** Accepted formats and limits. */
   hint?: ReactNode;
+  /** A tall drop area where there is a pointer to drop with; a phone keeps the compact row. */
+  roomy?: boolean;
+  /** Replaces the call to action on a phone, where nothing is dropped. */
+  shortLabel?: string;
   busy?: boolean;
   /** Replaces the call to action while `busy`. */
   busyLabel?: string;
@@ -141,37 +147,48 @@ export function FileInput({
         "flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-dashed border-input bg-card px-3 py-2.5 text-start transition-colors hover:border-primary hover:bg-subtle/40 has-disabled:cursor-not-allowed has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-disabled:hover:border-input has-disabled:hover:bg-card",
         over && "border-primary bg-primary-soft",
         invalid && "border-danger",
+        roomy && "p-3.5 sm:flex-col sm:gap-3.5 sm:py-5.5 sm:text-center",
         className,
       )}
     >
       {native}
       <span
         aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-subtle text-muted-foreground"
+        className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"
       >
         {busy ? (
           <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
         ) : (
-          <Upload className="size-4" />
+          <Upload className="size-4.5" />
         )}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] leading-5">
+      <span className={cn("min-w-0", roomy ? "max-sm:flex-1" : "flex-1")}>
+        <span className="block text-[15px] leading-5">
           {busy ? (
             (busyLabel ?? t("fileWorking"))
           ) : (
             <>
-              <span className="font-medium text-primary">
+              {shortLabel && (
+                <span className="font-semibold text-primary sm:hidden">
+                  {shortLabel}
+                </span>
+              )}
+              <span
+                className={cn(
+                  "font-semibold text-primary",
+                  shortLabel && "max-sm:hidden",
+                )}
+              >
                 {t("fileChoose")}
               </span>{" "}
-              <span className="text-muted-foreground max-sm:hidden pointer-coarse:hidden">
+              <span className="max-sm:hidden pointer-coarse:hidden">
                 {t("fileDrop")}
               </span>
             </>
           )}
         </span>
         {hint && (
-          <span className="block text-xs leading-4 text-muted-foreground">
+          <span className="mt-0.5 block text-[13px] leading-[1.125rem] text-muted-foreground">
             {hint}
           </span>
         )}

@@ -13,7 +13,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, CheckSquare, ListChecks, Undo2, X } from "lucide-react";
+import { ArrowRight, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
@@ -53,15 +53,19 @@ const SelectionContext = createContext<{
 export function BatchSelection({
   entries,
   labels,
+  selecting,
+  onSelecting: setSelecting,
   children,
 }: {
   entries: { id: string; currency: string }[];
   labels: Label[];
+  /** Held by the page, whose own menu also starts it. */
+  selecting: boolean;
+  onSelecting: (selecting: boolean) => void;
   children: ReactNode;
 }) {
   const x = useTranslations("LedgerExtras");
   const ids = useMemo(() => entries.map((entry) => entry.id), [entries]);
-  const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState(false);
   const [applied, setApplied] = useState<{
@@ -105,30 +109,31 @@ export function BatchSelection({
         dismissApplied: () => setApplied(null),
       }}
     >
-      {children}
+      <div
+        data-selecting={selecting || undefined}
+        className="group/batch contents"
+      >
+        {children}
+      </div>
       {selecting && chosen.size > 0 && (
         <div
           role="toolbar"
           aria-label={x("batchToolbar")}
-          className="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-divider bg-card p-2 ps-3.5"
+          className="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-xl border border-divider bg-card px-4 py-3 shadow-lg shadow-black/10"
         >
-          <p
-            aria-live="polite"
-            className="text-[13px] leading-5 font-medium tabular-nums"
-          >
-            {x("batchSelected", { count: chosen.size })}
+          <p className="min-w-0 flex-1 basis-60 text-sm leading-5 text-muted-foreground">
+            {x("batchFormNote")}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-2 max-sm:w-full">
             <Button
-              variant="ghost"
-              size="sm"
+              variant="text"
+              className="px-2"
               onClick={() => setPicked(new Set())}
             >
               {x("batchClear")}
             </Button>
-            <Button size="sm" onClick={() => setEditing(true)}>
-              <ListChecks aria-hidden="true" />
-              {x("batchEdit")}
+            <Button className="max-sm:flex-1" onClick={() => setEditing(true)}>
+              {x("batchTitle", { count: chosen.size })}
             </Button>
           </div>
         </div>
@@ -155,56 +160,89 @@ export function BatchSelection({
   );
 }
 
-function useSelection() {
+export function useSelection() {
   return useContext(SelectionContext);
 }
 
-/** Enters or leaves selection mode; next to the list's other tools. */
-export function BatchToggle() {
+/** Enters or leaves selection mode, on the line of the count. */
+export function BatchToggle({ className }: { className?: string }) {
   const x = useTranslations("LedgerExtras");
   const selection = useSelection();
   if (!selection || selection.total === 0) return null;
   if (!selection.selecting)
     return (
-      <Button variant="ghost" size="sm" onClick={selection.start}>
-        <CheckSquare aria-hidden="true" />
+      <Button
+        variant="text"
+        size="sm"
+        className={className}
+        onClick={selection.start}
+      >
         {x("batchStart")}
       </Button>
     );
   return (
-    <>
-      <Button variant="ghost" size="sm" onClick={selection.selectAll}>
-        {x(
-          selection.chosen.size >= Math.min(selection.total, batchLimit)
-            ? "batchNone"
-            : "batchAll",
-          { count: Math.min(selection.total, batchLimit) },
-        )}
-      </Button>
-      <Button variant="soft" size="sm" onClick={selection.stop}>
-        <X aria-hidden="true" />
+    <div className={cn("flex items-center gap-4", className)}>
+      <BatchAll />
+      <Button variant="text" size="sm" onClick={selection.stop}>
         {x("batchStop")}
       </Button>
-    </>
+    </div>
   );
 }
 
-/** The row's icon, replaced by a checkbox in selection mode so the layout does not jump. */
+function BatchAll() {
+  const x = useTranslations("LedgerExtras");
+  const selection = useSelection()!;
+  const count = Math.min(selection.total, batchLimit);
+  return (
+    <Button variant="text" size="sm" onClick={selection.selectAll}>
+      {x(selection.chosen.size >= count ? "batchNone" : "batchAll", { count })}
+    </Button>
+  );
+}
+
+/** On a phone the selection takes the top of the page: how many, and the way out. */
+export function BatchHead() {
+  const x = useTranslations("LedgerExtras");
+  const selection = useSelection();
+  if (!selection?.selecting) return null;
+  return (
+    <div className="mb-3 sm:hidden">
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <p aria-live="polite" className="text-2xl leading-8 font-semibold">
+          {x("batchSelected", { count: selection.chosen.size })}
+        </p>
+        <Button variant="text" onClick={selection.stop}>
+          {x("batchStop")}
+        </Button>
+      </div>
+      <BatchAll />
+    </div>
+  );
+}
+
+/** The row's icon, replaced by a checkbox in selection mode, which shows it at every width. */
 export function SelectableLeading({
+  enabled,
   id,
   label,
+  className,
   children,
 }: {
+  enabled: boolean;
   id: string;
   label: string;
+  /** Of the icon alone: where it is not needed, it takes no room. */
+  className?: string;
   children: ReactNode;
 }) {
   const x = useTranslations("LedgerExtras");
   const selection = useSelection();
-  if (!selection?.selecting) return children;
+  if (!enabled || !selection?.selecting)
+    return <div className={cn("shrink-0", className)}>{children}</div>;
   const checked = selection.chosen.has(id);
   return (
-    <label className="relative z-10 -m-1.5 flex size-11 cursor-pointer items-center justify-center rounded-control hover:bg-subtle">
+    <label className="relative z-10 -my-3 -ms-3 -me-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-subtle">
       <span className="sr-only">{x("batchSelectRow", { name: label })}</span>
       <Checkbox
         checked={checked}

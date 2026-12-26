@@ -105,7 +105,7 @@ describe("creating from a filtered list", () => {
       .fill("Movimento modal sintético");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Save transaction", exact: true })
+      .getByRole("button", { name: /^Save (expense|purchase|transaction)$/u })
       .click();
     await ui(page.getByRole("dialog")).toHaveCount(0);
     await ui(page).toHaveURL(filtered);
@@ -200,8 +200,8 @@ it("reads entities once, never a projection route, and shows a saved movement an
   expect(reads).toEqual({ projection: 0, snapshots: loaded });
 
   const documentNavigationsBeforeSearch = documentNavigations;
-  await page.getByPlaceholder("Search transactions").fill("cache");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("searchbox").fill("cache");
+  await page.keyboard.press("Enter");
   await ui(page).toHaveURL(new RegExp(`/app/transactions\\?.*q=cache`, "u"));
   expect(documentNavigations).toBe(documentNavigationsBeforeSearch);
   const appliedFilters = new URL(page.url()).searchParams;
@@ -242,7 +242,7 @@ it("reads entities once, never a projection route, and shows a saved movement an
   );
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Save transaction", exact: true })
+    .getByRole("button", { name: /^Save (expense|purchase|transaction)$/u })
     .click();
   expect((await saved).status()).toBe(201);
   await ui(
@@ -366,7 +366,7 @@ describe("account history", () => {
     await movement.click();
     await navigation;
     await ui(
-      page.getByRole("button", { name: "Edit transaction", exact: true }),
+      page.getByRole("button", { name: "Edit", exact: true }),
     ).toBeVisible();
     await ui(page.getByText("Revision history")).toHaveCount(0);
     await page
@@ -519,7 +519,7 @@ describe("cached movement lists after organization writes", () => {
     await page.locator('nav a[href="/app/accounts"]').first().click();
     await page.waitForURL("**/app/accounts");
     await page.goBack();
-    await ui(page.getByText("No receipts attached.")).toBeVisible();
+    await ui(page.getByRole("heading", { name: "Receipts" })).toBeVisible();
     await ui(
       page.getByRole("button", { name: `Delete ${fileName}` }),
     ).toHaveCount(0);
@@ -546,7 +546,7 @@ it("narrows the records from the charts: a month, then a category", async () => 
   await add("Compra de setembro", "2026-09-10", { categoryId: label.id });
   await add("Compra de outubro", "2026-10-10", { categoryId: label.id });
   await add("Outra de outubro", "2026-10-11", { amount: "900.00" });
-  await page.goto(`${e2e().origin}/app/transactions`);
+  await page.goto(`${e2e().origin}/app/transactions?period=all`);
   await page.getByRole("button", { name: "Charts", exact: true }).click();
   const monthly = page.locator('[data-chart-graphic="monthly"]');
   await ui(monthly.locator("svg").first()).toBeVisible();

@@ -1,13 +1,17 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
-import { BalanceIcon } from "@/components/icons";
 import { type EntryView } from "@/modules/transactions/domain/ledger";
 import type { CurrencyCode } from "@/modules/currencies/domain/fx";
 import { InstitutionMark } from "@/components/financial/institution-identity";
+import { StateDot } from "@/components/financial/state-dot";
+import { Fact, Facts } from "@/components/ui/facts";
+import { LoadFailure } from "@/components/ui/load-failure";
+import { useOpeningDates } from "@/lib/entity-selectors";
+import { labelHref } from "../presentation/filters-query";
+import { PayeeCard } from "./payee-card";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import {
@@ -16,7 +20,10 @@ import {
 } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { EntryDelete } from "@/modules/transactions/components/entry-delete";
-import { LabelLink } from "@/modules/transactions/components/label-icon";
+import {
+  LabelDisplay,
+  LabelLink,
+} from "@/modules/transactions/components/label-icon";
 import { AttachmentsPanel } from "@/modules/transactions/components/attachments-panel";
 import { RateForm } from "@/modules/transactions/components/rate-form";
 import {
@@ -24,27 +31,17 @@ import {
   TransferUnlinkAction,
 } from "@/modules/transactions/components/transfer-link";
 import { daysInMonth } from "@/lib/calendar-date";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, inset } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, Section } from "@/components/ui/panel";
-import { Stat, StatGrid } from "@/components/ui/stat";
+import { Panel } from "@/components/ui/panel";
 import { payeeHref } from "../presentation/payee-href";
 import { hasPayee } from "../read-models/payees";
 import { EntryDetailSkeleton } from "./entry-detail-skeleton";
 import { useEntryDetail } from "./entry-detail-query";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
-
-const tone = {
-  income: "success",
-  expense: "neutral",
-  transfer: "neutral",
-  adjustment: "warning",
-  reimbursement: "neutral",
-} as const;
 
 export function EntryDetailClient({
   id,
@@ -56,33 +53,27 @@ export function EntryDetailClient({
   const query = useEntryDetail(id, backQuery);
   const t = useTranslations("LedgerFlow");
   const x = useTranslations("LedgerExtras");
+  const l = useTranslations("Ledger");
   const accountT = useTranslations("AccountFlow");
+  const openings = useOpeningDates();
   const locale = useLocale();
   const format = useFormatter();
   const missing = query.data?.missing === true;
   if (query.error || missing) {
     return (
-      <div className="space-y-3">
+      <>
         <PageHeader
-          back={{ href: "/app/transactions", label: t("back") }}
+          back={{ href: "/app/transactions", label: t("title") }}
           title={t(missing ? "entryNotFound" : "title")}
         />
-        <Notice tone={missing ? "warning" : "danger"} role="alert">
-          {missing ? t("notFound") : t("loadError")}
-          {!missing && (
-            <>
-              <br />
-              <button
-                type="button"
-                className="font-medium underline underline-offset-2"
-                onClick={query.retry}
-              >
-                {t("retry")}
-              </button>
-            </>
-          )}
-        </Notice>
-      </div>
+        {missing ? (
+          <Notice tone="warning" role="alert">
+            {t("notFound")}
+          </Notice>
+        ) : (
+          <LoadFailure title={l("entryLoadFailed")} onRetry={query.retry} />
+        )}
+      </>
     );
   }
   if (!query.data || query.data.missing) return <EntryDetailSkeleton />;
@@ -129,25 +120,25 @@ export function EntryDetailClient({
     caption: string,
     href?: string,
   ) => (
-    <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 px-3 py-2">
+    <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 py-2.5">
       <span className="min-w-0 flex-1 basis-40">
         <span className="block text-xs leading-4 text-muted-foreground">
-          {caption} · {accountName(end.accountId)}
+          {caption}, {accountName(end.accountId)}
         </span>
         {href ? (
           <Link
             href={href}
-            className="inline-flex min-h-11 items-center text-[13px] leading-5 font-medium [overflow-wrap:anywhere] hover:text-primary pointer-fine:min-h-0"
+            className="inline-flex min-h-11 items-center text-[15px] leading-5 font-medium [overflow-wrap:anywhere] hover:text-primary pointer-fine:min-h-0"
           >
             {end.description}
           </Link>
         ) : (
-          <span className="block text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
+          <span className="block text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
             {end.description}
           </span>
         )}
       </span>
-      <span className="text-end text-[13px]">
+      <span className="text-end text-[15px]">
         <span className="block font-semibold">
           <MoneyValue value={end.amount} currency={end.currency} />
         </span>
@@ -175,31 +166,100 @@ export function EntryDetailClient({
     relatedQuery.set("to", `${related.month}-${daysInMonth(year!, month!)}`);
   }
 
+  const transfer = entry.kind === "transfer" && !entry.cardPayment;
+  const outward =
+    entry.kind === "expense" ||
+    !!entry.cardPayment ||
+    entry.direction === "out";
+  const opening = openings.get(entry.accountId);
+  const state =
+    entry.status === "pending"
+      ? "statePending"
+      : opening && entry.date < opening
+        ? "stateBefore"
+        : "stateDone";
+  const editForm = (
+    <EntryForm
+      entry={entry}
+      accounts={list}
+      labels={labels}
+      returnQuery={back}
+    />
+  );
+  const legFact = (leg: (typeof entryLegs)[number], label: string) => {
+    const account = list.find((a) => a.id === leg.accountId);
+    const institution = findInstitution(account?.institutionId ?? null);
+    const foreign = leg.currency !== "BRL";
+    return (
+      <Fact
+        key={leg.accountId}
+        label={label}
+        href={account && `/app/accounts/${account.id}`}
+        hint={
+          <>
+            {entryLegs.length > 1 && formatDay(leg.date, locale)}
+            {foreign && leg.converted.value !== null && (
+              <span className="block">
+                {x("rateApplied", {
+                  rate: rateText(leg.converted.rate ?? ""),
+                  date: formatDay(leg.converted.rateDate ?? "", locale),
+                })}
+                {leg.converted.source ? `, ${leg.converted.source}` : ""}
+              </span>
+            )}
+          </>
+        }
+        aside={
+          (entryLegs.length > 1 || foreign) && (
+            <span className="block text-[15px] leading-5 font-medium">
+              <MoneyValue value={leg.amount} currency={leg.currency} signed />
+              {foreign && leg.converted.value !== null && (
+                <span className="block text-[13px] leading-[1.125rem] font-normal text-muted-foreground">
+                  <MoneyValue value={leg.converted.value} />
+                </span>
+              )}
+            </span>
+          )
+        }
+      >
+        {account && (
+          <InstitutionMark
+            size="xs"
+            accent={institution?.accent}
+            secondaryAccent={institution?.secondaryAccent}
+            logo={institution?.logo}
+            icon={accountIcon(account)}
+          />
+        )}
+        <span className="min-w-0">
+          {account?.nickname ?? accountT("noInstitution")}
+        </span>
+      </Fact>
+    );
+  };
+
   return (
     <>
       <PageHeader
         back={{
           href: backHref,
           label: t(
-            backHref.startsWith("/app/accounts/") ? "backToAccount" : "back",
+            backHref.startsWith("/app/accounts/") ? "backToAccount" : "title",
           ),
         }}
         title={entry.description}
         actions={
           <>
-            <FormDialog
-              title={t("edit")}
-              triggerLabel={t("edit")}
-              triggerIcon="pencil"
-              triggerVariant="outline"
-            >
-              <EntryForm
-                entry={entry}
-                accounts={list}
-                labels={labels}
-                returnQuery={back}
-              />
-            </FormDialog>
+            <div className="max-sm:hidden">
+              <FormDialog
+                title={t("edit")}
+                triggerLabel={l("edit")}
+                triggerIcon="pencil"
+                triggerVariant="soft"
+              >
+                {editForm}
+              </FormDialog>
+            </div>
             <EntryDelete
               id={entry.id}
               version={entry.version}
@@ -242,203 +302,167 @@ export function EntryDetailClient({
           </FormDialog>
         </Notice>
       )}
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
-        <Card className="min-w-0 p-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={tone[entry.kind]}>{t(`kindOne_${entry.kind}`)}</Badge>
-            {moved && (
-              <Badge>
-                {x(entry.direction === "out" ? "directionOut" : "directionIn")}
-              </Badge>
-            )}
-            <Badge tone={entry.status === "pending" ? "warning" : "neutral"}>
-              {t(entry.status)}
-            </Badge>
-            {reconciled && (
-              <Badge tone="success">
-                <ShieldCheck aria-hidden="true" />
-                {x("reconciled")}
-              </Badge>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {entry.currency}
-            </span>
-          </div>
-          <p className="mt-2 text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:grid-rows-[auto_1fr]">
+        <Card className="min-w-0 px-4 py-4.5 sm:px-6 sm:pt-5.5 sm:pb-3.5">
+          <p className="text-[15px] leading-6 text-muted-foreground">
+            {l(transfer ? "movedOn" : outward ? "leftOn" : "enteredOn", {
+              weekend: String(
+                [0, 6].includes(
+                  new Date(`${entry.date}T12:00:00Z`).getUTCDay(),
+                ),
+              ),
+              date: format
+                .dateTime(new Date(`${entry.date}T12:00:00Z`), {
+                  dateStyle: "full",
+                  timeZone: "UTC",
+                })
+                .replace("-feira", ""),
+            })}
+          </p>
+          <p className="mt-0.5 text-[2.125rem] leading-10 font-bold tracking-tight sm:text-[2.75rem] sm:leading-12.5">
             <MoneyValue
-              value={entry.amount}
+              value={
+                outward && !transfer && !entry.amount.startsWith("-")
+                  ? `-${entry.amount}`
+                  : entry.amount
+              }
               currency={entry.currency}
               className="whitespace-normal!"
             />
           </p>
-          {moved && (
-            <p className="mt-1 flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-              <BalanceIcon
-                aria-hidden="true"
-                className="mt-px size-3.5 shrink-0"
-              />
-              {x("kindNote")}
+          <p className="mt-1.5 flex items-center gap-2 text-[15px] leading-5 text-muted-foreground">
+            <StateDot state={entry.status === "pending" ? "plan" : "done"} />
+            {l(state)}
+          </p>
+          {reconciled && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm leading-5 text-success">
+              <ShieldCheck aria-hidden="true" className="size-4" />
+              {x("reconciled")}
             </p>
           )}
-          <ul className={cn(inset, "rows mt-3 [--row-inset:0.75rem]")}>
-            {entryLegs.map((leg) => {
-              const account = list.find((a) => a.id === leg.accountId);
-              const institution = account
-                ? findInstitution(account.institutionId)
-                : undefined;
-              return (
-                <li
-                  key={leg.accountId}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2"
-                >
-                  {account && (
-                    <span className="flex min-w-0 items-center gap-2">
-                      <InstitutionMark
-                        size="sm"
-                        accent={institution?.accent}
-                        secondaryAccent={institution?.secondaryAccent}
-                        logo={institution?.logo}
-                        icon={accountIcon(account)}
-                      />
-                      <span className="min-w-0">
-                        <Link
-                          href={`/app/accounts/${account.id}`}
-                          className="inline-flex min-h-11 items-center break-words text-[13px] font-medium hover:text-primary pointer-fine:min-h-0"
-                        >
-                          {account.nickname}
-                        </Link>
-                        <span className="block text-xs leading-4 text-muted-foreground">
-                          {institution?.name ?? accountT("noInstitution")}
-                        </span>
-                      </span>
-                    </span>
-                  )}
-                  <span className="min-w-0 text-end text-[13px]">
-                    <span className="block font-semibold">
-                      <MoneyValue value={leg.amount} currency={leg.currency} />
-                    </span>
-                    {leg.currency !== "BRL" && leg.converted.value !== null && (
-                      <span className="block text-xs leading-4 text-muted-foreground">
-                        ≈ <MoneyValue value={leg.converted.value} /> ·{" "}
-                        {x("rateApplied", {
-                          rate: rateText(leg.converted.rate ?? ""),
-                          date: formatDay(leg.converted.rateDate ?? "", locale),
-                        })}
-                        {leg.converted.source
-                          ? ` · ${leg.converted.source}`
-                          : ""}
-                      </span>
-                    )}
-                    <span className="block text-xs leading-4 text-muted-foreground">
-                      {formatDay(leg.date, locale)}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <StatGrid className="mt-3 sm:grid-cols-2">
-            {classifiable && !divided && (
-              <Stat label={t("categoryId")}>
-                <LabelLink label={category} />
-              </Stat>
+          <Facts className="mt-3.5">
+            {entryLegs.map((leg, index) =>
+              legFact(
+                leg,
+                entryLegs.length > 1 ? l(index ? "to" : "from") : l("account"),
+              ),
             )}
-            {tags.length > 0 && (
-              <Stat label={t("tags")}>
-                <span className="flex flex-wrap gap-x-3 gap-y-1">
-                  {tags.map((tag) => (
-                    <LabelLink key={tag.id} label={tag} />
-                  ))}
-                </span>
-              </Stat>
+            {classifiable && !divided && (
+              <Fact label={t("categoryId")} href={labelHref(category)}>
+                {category ? (
+                  <LabelDisplay label={category} />
+                ) : (
+                  <span className="text-warning">{t("uncategorized")}</span>
+                )}
+              </Fact>
             )}
             {entry.payee && (
-              <Stat
+              <Fact
                 label={t("payee")}
-                className="break-words"
-                hint={
-                  renamedFrom
-                    ? x("originalName", { name: renamedFrom })
-                    : undefined
-                }
+                href={hasPayee(entry) ? payeeHref(entry.payee) : undefined}
+                hint={renamedFrom && x("originalName", { name: renamedFrom })}
               >
-                {hasPayee(entry) ? (
-                  <Link
-                    href={payeeHref(entry.payee)}
-                    className="inline-flex min-h-11 items-center text-primary hover:underline pointer-fine:min-h-0"
-                  >
-                    {entry.payee}
-                  </Link>
-                ) : (
-                  entry.payee
-                )}
-              </Stat>
+                {entry.payee}
+              </Fact>
             )}
+            <Fact
+              label={t("kind")}
+              hint={
+                moved && (
+                  <>
+                    {x(
+                      entry.direction === "out"
+                        ? "directionOut"
+                        : "directionIn",
+                    )}
+                    . {x("kindNote")}
+                  </>
+                )
+              }
+            >
+              {l("kindIn", {
+                kind: t(`kindOne_${entry.kind}`),
+                currency: entry.currency,
+                name:
+                  new Intl.DisplayNames(locale, { type: "currency" })
+                    .of(entry.currency)
+                    ?.toLocaleLowerCase(locale) ?? entry.currency,
+              })}
+            </Fact>
             {entry.origin.method && (
-              <Stat
+              <Fact
                 label={x("method")}
-                className="break-words"
                 hint={
-                  original.description !== entry.description
-                    ? x("statementText", { text: original.description })
-                    : undefined
+                  original.description !== entry.description &&
+                  x("statementText", { text: original.description })
                 }
               >
                 {x(`method_${entry.origin.method}`)}
-              </Stat>
+              </Fact>
             )}
-            {entry.notes && (
-              <Stat label={t("notes")} className="break-words">
-                {entry.notes}
-              </Stat>
+            {tags.length > 0 && (
+              <Fact label={t("tags")}>
+                {tags.map((tag) => (
+                  <LabelLink key={tag.id} label={tag} />
+                ))}
+              </Fact>
             )}
-          </StatGrid>
+            {entry.notes && <Fact label={t("notes")}>{entry.notes}</Fact>}
+          </Facts>
           {divided && (
             <section aria-labelledby="entry-splits" className="mt-3">
               <h2
                 id="entry-splits"
-                className="text-xs leading-4 text-muted-foreground"
+                className="text-sm leading-5 text-muted-foreground"
               >
                 {x("splitInto", { count: entry.splits!.length })}
               </h2>
-              <ul className={cn(inset, "rows mt-1 [--row-inset:0.75rem]")}>
-                {entry.splits!.map((part) => {
-                  const label = labels.find(
-                    (item) => item.id === part.categoryId,
-                  );
-                  return (
-                    <li
-                      key={part.id}
-                      className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-[13px] leading-5"
-                    >
-                      <span className="min-w-0 flex-1 basis-40">
-                        <LabelLink label={label} className="font-medium" />
-                        {part.note && (
-                          <span className="block text-xs leading-4 break-words text-muted-foreground">
-                            {part.note}
-                          </span>
-                        )}
-                      </span>
-                      <span className="font-semibold">
-                        <MoneyValue
-                          value={part.amount}
-                          currency={entry.currency}
-                        />
-                      </span>
-                    </li>
-                  );
-                })}
+              <ul>
+                {entry.splits!.map((part) => (
+                  <li
+                    key={part.id}
+                    className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 border-b border-divider py-2 text-[15px] leading-5 last:border-b-0"
+                  >
+                    <span className="min-w-0 flex-1 basis-40">
+                      <LabelLink
+                        label={labels.find(({ id }) => id === part.categoryId)}
+                        className="font-medium"
+                      />
+                      {part.note && (
+                        <span className="block text-[13px] leading-[1.125rem] text-muted-foreground [overflow-wrap:anywhere]">
+                          {part.note}
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-semibold">
+                      <MoneyValue
+                        value={part.amount}
+                        currency={entry.currency}
+                      />
+                    </span>
+                  </li>
+                ))}
               </ul>
             </section>
           )}
+          <div className="mt-2.5 grid sm:hidden [&>div>button]:w-full [&>div]:flex">
+            <FormDialog
+              title={t("edit")}
+              triggerLabel={t("edit")}
+              triggerIcon="pencil"
+              triggerVariant="soft"
+            >
+              {editForm}
+            </FormDialog>
+          </div>
         </Card>
-        <div className="min-w-0 space-y-3 lg:row-span-2">
+        <div className="min-w-0 space-y-3 max-lg:order-last sm:space-y-4 lg:row-span-2">
           {outflow && inflow && match && (
             <Panel
               title={x("transferHypothesis")}
               description={x("transferHypothesisNote")}
             >
-              <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
+              <ul className="divide-y divide-divider">
                 {endRow(
                   outflow,
                   x("transferOutEnd"),
@@ -474,7 +498,7 @@ export function EntryDetailClient({
               description={x("transferMergedNote")}
               actions={<TransferUnlinkAction id={entry.id} />}
             >
-              <ul className={cn(inset, "rows [--row-inset:0.75rem]")}>
+              <ul className="divide-y divide-divider">
                 {endRow(
                   {
                     id: entry.id,
@@ -500,43 +524,49 @@ export function EntryDetailClient({
             }))}
           />
         </div>
-        {related && relatedQuery && (
-          <Section
-            className="min-w-0 max-lg:mt-2 lg:mt-1"
-            title={
-              related.by === "payee"
-                ? x("relatedPayee", { name: related.name })
-                : related.by === "account"
-                  ? x("relatedAccount", { name: related.name })
-                  : x("relatedCategory", {
-                      name: related.name,
-                      month: format.dateTime(
-                        new Date(`${related.month}-15T12:00:00Z`),
-                        { month: "long", timeZone: "UTC" },
-                      ),
-                    })
-            }
-            actions={
-              <Button asChild variant="ghost" size="sm">
-                <Link
-                  href={
-                    related.by === "payee" && entry.payee && hasPayee(entry)
-                      ? payeeHref(entry.payee)
-                      : `/app/transactions?${relatedQuery}`
-                  }
-                >
-                  {x("relatedAll")}
-                </Link>
-              </Button>
-            }
-          >
-            <EntryList
-              result={related.result}
-              accounts={list}
-              labels={labels}
-              returnQuery=""
-            />
-          </Section>
+        {related?.by === "payee" && hasPayee(entry) ? (
+          <PayeeCard name={related.name} except={entry.id} />
+        ) : (
+          related &&
+          relatedQuery && (
+            <Panel
+              className="min-w-0"
+              title={
+                related.by === "payee"
+                  ? x("relatedPayee", { name: related.name })
+                  : related.by === "account"
+                    ? x("relatedAccount", { name: related.name })
+                    : x("relatedCategory", {
+                        name: related.name,
+                        month: format.dateTime(
+                          new Date(`${related.month}-15T12:00:00Z`),
+                          { month: "long", timeZone: "UTC" },
+                        ),
+                      })
+              }
+              actions={
+                <Button asChild variant="text" size="sm">
+                  <Link
+                    href={
+                      related.by === "payee" && entry.payee && hasPayee(entry)
+                        ? payeeHref(entry.payee)
+                        : `/app/transactions?${relatedQuery}`
+                    }
+                  >
+                    {x("relatedAll")}
+                  </Link>
+                </Button>
+              }
+            >
+              <EntryList
+                bare
+                result={related.result}
+                accounts={list}
+                labels={labels}
+                returnQuery=""
+              />
+            </Panel>
+          )
         )}
       </div>
     </>

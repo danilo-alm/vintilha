@@ -67,7 +67,19 @@ async function storeOf(entities: Entities) {
   return store;
 }
 const line = (name: string) => screen.getByRole("combobox", { name });
+/** The likely answers of a question, at one tap; the menu with all of them is among them. */
+const pills = (name: string) => screen.queryByRole("group", { name });
+/** What a question has as its answer, on a pill or on the line of its menu. */
+const answer = (name: string) => {
+  const group = pills(name);
+  return group
+    ? within(group).getByRole("button", { pressed: true })
+    : line(name);
+};
 async function choose(user: User, name: string, option: string | RegExp) {
+  const group = pills(name);
+  const pill = group && within(group).queryByRole("button", { name: option });
+  if (pill) return user.click(pill);
   await user.click(line(name));
   await user.click(await screen.findByRole("option", { name: option }));
 }
@@ -75,7 +87,7 @@ const amount = () =>
   screen.getByRole("textbox", { name: /^valor( da parcela)?\s*(\(USD\))?$/iu });
 const description = () => screen.getByLabelText("Descrição");
 const submit = (user: User) =>
-  user.click(screen.getByRole("button", { name: "Salvar lançamento" }));
+  user.click(screen.getByRole("button", { name: /^Salvar/u }));
 const setup = (props: Partial<ComponentProps<typeof EntryForm>> = {}) => {
   renderUi(<EntryForm accounts={[brl, usd]} labels={[]} {...props} />);
   return userEvent.setup({ delay: null });
@@ -90,8 +102,8 @@ describe("EntryForm", () => {
     setup();
     expect(screen.getByRole("radio", { name: "Gastei" })).toBeChecked();
     expect(screen.getAllByRole("textbox")).toEqual([amount()]);
-    expect(line("De onde saiu")).toHaveTextContent("Conta Real");
-    expect(line("Data")).toHaveTextContent("Hoje");
+    expect(answer("Saiu de")).toHaveTextContent("Conta Real");
+    expect(answer("Quando")).toHaveTextContent("Hoje");
     for (const name of ["Notas", "Favorecido", "Status"])
       expect(screen.queryByLabelText(name)).toBeNull();
   });
@@ -100,8 +112,8 @@ describe("EntryForm", () => {
     const user = setup({ accounts: [brl, { ...usd, currency: "BRL" }] });
     await user.click(screen.getByRole("radio", { name: "Transferi" }));
     expect(amount()).toHaveFocus();
-    expect(line("De")).toHaveTextContent("Conta Real");
-    expect(line("Para")).toHaveTextContent("Conta Dólar");
+    expect(answer("De")).toHaveTextContent("Conta Real");
+    expect(answer("Para")).toHaveTextContent("Conta Dólar");
     expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
     await user.keyboard("5000");
     await submit(user);
@@ -119,7 +131,7 @@ describe("EntryForm", () => {
     const user = setup();
     await user.click(screen.getByRole("radio", { name: "Transferi" }));
     await choose(user, "De", "Conta Dólar");
-    expect(line("Para")).toHaveTextContent("Conta Real");
+    expect(answer("Para")).toHaveTextContent("Conta Real");
   });
   it("asks for what arrived in another currency and on another day", async () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
@@ -195,12 +207,12 @@ describe("EntryForm", () => {
       const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
       const user = setup();
       await fill(user);
-      await choose(user, "Data", "Ontem");
-      expect(line("Data")).toHaveTextContent("Ontem");
+      await choose(user, "Quando", "Ontem");
+      expect(answer("Quando")).toHaveTextContent("Ontem");
       await submit(user);
       await waitFor(() => expect(spy).toHaveBeenCalled());
       expect(sentBody(spy).details.date).toBe("2026-11-09");
-      await choose(user, "Data", "Outra data");
+      await choose(user, "Quando", "Outra data");
       const typed = screen.getByRole("textbox", { name: "Data" });
       await waitFor(() => expect(typed).toHaveFocus());
       expect(typed).toHaveValue("09/11/2026");
@@ -225,7 +237,7 @@ describe("EntryForm", () => {
     renderUi(<EntryForm accounts={[brl]} labels={[]} />, { entityStore });
     const user = userEvent.setup({ delay: null });
     const warning = /não muda o saldo/u;
-    await choose(user, "Data", "Outra data");
+    await choose(user, "Quando", "Outra data");
     const date = screen.getByRole("textbox", { name: "Data" });
     fireEvent.change(date, { target: { value: "15/10/2026" } });
     expect(screen.queryByText(warning)).toBeNull();
@@ -237,7 +249,7 @@ describe("EntryForm", () => {
   it("sends an exact amount, taking the currency from the account", async () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
     const user = setup({ fixedAccountId: usd.id });
-    expect(screen.queryByRole("combobox", { name: "De onde saiu" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Saiu de" })).toBeNull();
     await fill(user);
     await submit(user);
     await waitFor(() => expect(spy).toHaveBeenCalled());
@@ -256,35 +268,35 @@ describe("EntryForm", () => {
   });
   it("keeps the focus in the opened field when the menu gives it back after typing started", async () => {
     const user = setup();
-    await choose(user, "Mais", "Notas");
-    const notes = screen.getByLabelText("Notas");
-    await waitFor(() => expect(notes).toHaveFocus());
-    await user.keyboard("Com");
+    await user.click(screen.getByRole("radio", { name: "Transferi" }));
+    await choose(user, "Mais", "Chegou em outro dia");
+    const arrival = screen.getByRole("textbox", { name: "Chegou em" });
+    await waitFor(() => expect(arrival).toHaveFocus());
+    await user.clear(arrival);
+    await user.keyboard("31");
     act(() => screen.getByRole("combobox", { name: "Mais" }).focus());
-    expect(notes).toHaveFocus();
-    await user.keyboard(" recibo");
-    expect(notes).toHaveValue("Com recibo");
+    expect(arrival).toHaveFocus();
+    await user.keyboard("122099");
+    expect(arrival).toHaveValue("31/12/2099");
     // Leaving on purpose still works.
     await user.tab();
-    expect(notes).not.toHaveFocus();
+    expect(arrival).not.toHaveFocus();
   });
 
-  // One test of six menus: each opens over the whole form.
   it("keeps every detail within reach", async () => {
     const spy = stubFetch(jsonResponse({ entry: { id: "e1" } }, 201));
     const user = setup({ labels });
     await fill(user);
-    await choose(user, "Mais", "Notas");
-    const notes = screen.getByLabelText("Notas");
-    await waitFor(() => expect(notes).toHaveFocus());
-    await user.type(notes, "Com recibo");
-    await choose(user, "Mais", "Tags");
+    await user.click(
+      screen.getByRole("button", { name: "Favorecido, tags e nota" }),
+    );
+    await waitFor(() => expect(line("Favorecido")).toHaveFocus());
+    await user.type(screen.getByLabelText("Notas"), "Com recibo");
     await user.click(screen.getByRole("checkbox", { name: "Viagem" }));
     await choose(user, "Mais", "Pendente");
     expect(line("Status")).toHaveTextContent("Pendente");
-    await choose(user, "Mais", "Favorecido");
     await user.type(line("Favorecido"), "Ana");
-    await choose(user, "Mais", "Dividir");
+    await user.click(screen.getByRole("button", { name: "Dividir" }));
     const parts = screen.getByRole("group", {
       name: "Divisão entre categorias",
     });
@@ -384,11 +396,11 @@ describe("EntryForm", () => {
         { entityStore },
       );
       const user = userEvent.setup({ delay: null });
-      expect(screen.queryByRole("combobox", { name: "Parcelar" })).toBeNull();
+      expect(screen.queryByRole("combobox", { name: "Parcelas" })).toBeNull();
       await user.type(amount(), "10000");
       await user.type(description(), "Tênis");
-      await choose(user, "De onde saiu", /Cartão Azul/u);
-      await choose(user, "Parcelar", "3x");
+      await choose(user, "Saiu de", /Cartão Azul/u);
+      await choose(user, "Parcelas", "3x");
       await waitFor(() => expect(line("Parcelas")).toHaveFocus());
       expect(line("Parcelas")).toHaveTextContent(
         /1x R\$\s33,34\+ 2x R\$\s33,33/u,
@@ -415,9 +427,11 @@ describe("EntryForm", () => {
       renderUi(<EntryForm accounts={[brl]} labels={[]} />, { entityStore });
       const user = userEvent.setup({ delay: null });
       await user.click(screen.getByRole("radio", { name: "Recebi" }));
-      await user.click(line("Onde entrou"));
+      // The pills have them all, so there is no menu of others.
       expect(
-        (await screen.findAllByRole("option")).map((item) => item.textContent),
+        within(pills("Entrou em")!)
+          .getAllByRole("button")
+          .map((item) => item.textContent),
       ).toEqual(["Conta Real"]);
     });
     it("starts on the place used most of late", async () => {
@@ -431,7 +445,7 @@ describe("EntryForm", () => {
       renderUi(<EntryForm accounts={[brl, usd]} labels={[]} />, {
         entityStore,
       });
-      expect(line("De onde saiu")).toHaveTextContent("Conta Dólar");
+      expect(answer("Saiu de")).toHaveTextContent("Conta Dólar");
     });
   });
 
@@ -521,7 +535,7 @@ describe("ChargeForm", () => {
   };
   it("starts over after recording outside a dialog", async () => {
     const { spy, user } = open();
-    expect(line("Fatura")).toHaveTextContent("dezembro de 2026");
+    expect(line("Fatura")).toHaveTextContent("dez., vence 17 de dez.");
     await user.type(amount(), "1000");
     await user.type(description(), "Pão");
     await submit(user);
@@ -534,7 +548,7 @@ describe("ChargeForm", () => {
     const { spy, user } = open();
     await user.type(amount(), "1000");
     await user.type(description(), "Geladeira");
-    await choose(user, "Parcelar", "10x");
+    await choose(user, "Parcelas", "10x");
     await choose(user, "Mais", "Só uma parcela");
     await choose(user, "Registrar", "Só a 4ª parcela");
     expect(
@@ -603,7 +617,7 @@ describe("ChargeForm", () => {
     const { spy, user } = open();
     await user.click(screen.getByRole("radio", { name: "Outro" }));
     await choose(user, "Tipo", "Juros");
-    expect(screen.queryByRole("combobox", { name: "Parcelar" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Parcelas" })).toBeNull();
     await user.type(amount(), "100");
     await user.type(description(), "Juros do mês");
     await submit(user);

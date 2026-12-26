@@ -1,7 +1,13 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { areaList, areaScroller, areaStrip } from "./area-strip";
+import {
+  areaList,
+  areaRow,
+  areaScroller,
+  areaStrip,
+  areaTop,
+} from "./area-strip";
 import { Card } from "./card";
 import { PeriodBar } from "./period-bar";
 import { Skeleton } from "./skeleton";
@@ -215,20 +221,46 @@ export function SkeletonFilters({
 }
 
 /** Same frame as `AreaNav`, at the top of the page. */
-export function SkeletonAreaNav({ widths }: { widths: string[] }) {
+export function SkeletonAreaNav({
+  widths,
+  className = areaTop,
+}: {
+  widths: string[];
+  className?: string;
+}) {
   return (
-    <div data-skeleton-area="" className={areaStrip}>
+    <div data-skeleton-area="" className={cn(areaStrip, className)}>
       <div className={areaScroller}>
         <div className={areaList}>
           {widths.map((width, index) => (
-            <div
-              key={index}
-              className="flex min-h-11 min-w-0 items-center justify-center px-1 lg:shrink-0 lg:px-3 pointer-fine:lg:min-h-9"
-            >
-              <Skeleton className={cn("h-3 max-w-full", width)} />
+            <div key={index} className="flex min-h-11 shrink-0 items-center">
+              <Skeleton className={cn("h-3.5", width)} />
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Same frame as `AreaHead`; it is not repeated in the page that comes in with the finger. */
+export function SkeletonAreaHead({
+  title,
+  widths,
+  actions,
+  period,
+}: {
+  title: string;
+  widths: string[];
+  actions?: ReactNode;
+  period?: ReactNode;
+}) {
+  return (
+    <div data-skeleton-area="" className="mb-3 sm:mb-4">
+      <SkeletonHeader title={title} actions={actions} />
+      <div className={areaRow}>
+        <SkeletonAreaNav widths={widths} className="flex-1" />
+        {period && <div className="shrink-0 max-sm:hidden">{period}</div>}
       </div>
     </div>
   );
@@ -548,32 +580,34 @@ export function SkeletonRows({
 }
 
 /** Same frame and grid as `EntryList`, including where the amount sits on narrow screens. */
-export function SkeletonEntryList({ count = 8 }: { count?: number }) {
-  return (
-    <Card className="rows overflow-hidden sm:[--row-inset:1rem]">
-      {times(count).map((item) => (
-        <div
-          key={item}
-          className="flex min-w-0 items-start gap-x-2 px-3 py-2.5 sm:gap-x-3 sm:px-4"
-        >
-          <SkeletonTile />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-x-3">
-              <div className="min-w-0 flex-1">
-                <SkeletonLine className={pick(titleWidths, item)} />
-              </div>
-              <SkeletonLine className="w-20 shrink-0" />
-            </div>
-            <div className="flex items-center justify-between gap-x-3">
-              <div className="min-w-0 flex-1">
-                <SkeletonLine className={pick(metaWidths, item)} />
-              </div>
-              <SkeletonLine className="w-12 shrink-0" />
-            </div>
-          </div>
-        </div>
-      ))}
-    </Card>
+export function SkeletonEntryList({
+  count = 8,
+  bare = false,
+}: {
+  count?: number;
+  /** Without its own card, inside another one. */
+  bare?: boolean;
+}) {
+  const rows = times(count).map((item) => (
+    <div
+      key={item}
+      className="flex min-w-0 items-center gap-x-3 border-b border-divider py-2.5 last:border-b-0"
+    >
+      <div className="w-9 shrink-0 sm:w-24">
+        <SkeletonLine size="base" className="w-6" />
+        <SkeletonLine size="xs" className="w-8 sm:w-14" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <SkeletonLine className={pick(titleWidths, item)} />
+        <SkeletonLine className={pick(metaWidths, item)} />
+      </div>
+      <SkeletonLine className="w-20 shrink-0" />
+    </div>
+  ));
+  return bare ? (
+    <div>{rows}</div>
+  ) : (
+    <Card className="px-4 py-1 sm:px-6">{rows}</Card>
   );
 }
 

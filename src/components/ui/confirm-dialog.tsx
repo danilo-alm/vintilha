@@ -47,6 +47,7 @@ export function ConfirmDialog<Result = void>({
   triggerIcon,
   triggerSize,
   triggerDisabled = false,
+  triggerCompact = false,
   focusDialogOnPointer = false,
 }: {
   title: string;
@@ -75,11 +76,20 @@ export function ConfirmDialog<Result = void>({
   onOpenChange?: (open: boolean) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
   triggerLabel?: string;
-  triggerVariant?: "default" | "outline" | "ghost" | "soft" | "danger";
+  triggerVariant?:
+    | "default"
+    | "outline"
+    | "ghost"
+    | "soft"
+    | "text"
+    | "danger"
+    | "danger-soft";
   /** Decorative: pass the element with `aria-hidden="true"`. */
   triggerIcon?: ReactNode;
   triggerSize?: "sm" | "default";
   triggerDisabled?: boolean;
+  /** Only its icon on a phone, where the page has another main action. */
+  triggerCompact?: boolean;
   /** Avoid a focus ring that can read as selection when a pointer opens this dialog. */
   focusDialogOnPointer?: boolean;
 }) {
@@ -142,7 +152,10 @@ export function ConfirmDialog<Result = void>({
           ref={trigger}
           variant={triggerVariant}
           size={triggerSize ?? "default"}
-          className="max-w-full text-start whitespace-normal"
+          className={cn(
+            "max-w-full text-start whitespace-normal",
+            triggerCompact && "page-action-compact",
+          )}
           disabled={!ready || triggerDisabled}
           aria-haspopup="dialog"
           aria-expanded={open}

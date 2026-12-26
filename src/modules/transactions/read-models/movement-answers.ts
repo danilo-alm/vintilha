@@ -1,6 +1,8 @@
 import {
   addMonths,
   chargeAmountProblem,
+  closingDate,
+  dueDate,
   splitInstallments,
   suggestCycle,
   type Card,
@@ -530,6 +532,73 @@ export function installmentGroups(amount: string, count: number) {
   }
   return groups;
 }
+
+/** Accounts and cards at one tap: the usual one, then the others in their own order. */
+export function quickPlaces(
+  context: Pick<MovementContext, "accounts" | "cards" | "usual">,
+  kind: MovementAnswers["kind"],
+  limit = 3,
+) {
+  const usual =
+    kind === "expense" || kind === "income"
+      ? context.usual?.[kind]
+      : context.usual?.transfer?.from;
+  const accounts = context.accounts.filter(({ archived }) => !archived);
+  const cards = kind === "expense" ? context.cards : [];
+  // A card has its place among the few even when there are many accounts.
+  const mixed = [
+    ...accounts.slice(0, cards.length ? limit - 1 : limit),
+    ...cards,
+    ...accounts.slice(limit - 1),
+  ].map(({ id }) => id);
+  return [
+    ...new Set([...(usual && mixed.includes(usual) ? [usual] : []), ...mixed]),
+  ].slice(0, limit);
+}
+
+/** Categories at one tap: those of the names used the most, then the first ones registered. */
+export function quickCategories(
+  context: Pick<MovementContext, "suggestions" | "categoryIds">,
+  side: "income" | "expense",
+  limit = 3,
+) {
+  const used = (context.suggestions ?? []).flatMap(
+    ({ categories }) => categories[side] ?? [],
+  );
+  return [...new Set([...used, ...context.categoryIds])]
+    .filter((id) => context.categoryIds.includes(id))
+    .slice(0, limit);
+}
+
+/** When a purchase leaves the account: the statement that takes it, and every installment after. */
+export function purchaseSteps(
+  answers: MovementAnswers,
+  context: MovementContext,
+) {
+  const { card, planned, installments, installmentNumber, cycle } =
+    movementView(answers, context);
+  const groups = installmentGroups(answers.amount, installments);
+  if (
+    !card?.dueDay ||
+    !planned ||
+    installmentNumber !== null ||
+    !cycle ||
+    !answers.date ||
+    !groups.length
+  )
+    return null;
+  const terms = { ...card, dueDay: card.dueDay };
+  return {
+    date: answers.date,
+    amount: normalizeAmount(answers.amount),
+    closing: closingDate(terms, cycle),
+    due: dueDate(terms, cycle),
+    lastDue: dueDate(terms, addMonths(cycle, installments - 1)),
+    first: groups[0]!.amount,
+    groups,
+  };
+}
+export type PurchaseSteps = NonNullable<ReturnType<typeof purchaseSteps>>;
 
 export const maxInstallments = 48;
 

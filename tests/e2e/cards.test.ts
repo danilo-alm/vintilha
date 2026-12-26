@@ -66,7 +66,7 @@ it("creates a card and splits a purchase into exact installments", async () => {
     .click();
   await page.getByRole("option", { name: "3x", exact: true }).click();
   await page
-    .getByRole("button", { name: "Save transaction", exact: true })
+    .getByRole("button", { name: /^Save (expense|purchase|transaction)$/u })
     .click();
   await ui(
     page.getByText("Recorded. Statements were recalculated."),

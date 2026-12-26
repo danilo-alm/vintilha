@@ -89,13 +89,14 @@ it("keeps an invoice payment apart from expenses and transfers", async () => {
   );
   await applyDisplay(context, page, english);
   await page.goto(`${origin}/app/transactions`);
-  const summary = page.getByRole("region", { name: "Transactions summary" });
+  // What only passed through the accounts is told apart from the result.
+  const summary = page.getByRole("region", { name: "Not in the result" });
   const paid = summary
     .locator("dl > div")
-    .filter({ hasText: "Card bill payments" });
+    .filter({ hasText: "Statements paid" });
   await ui(paid).toContainText("100.00");
   // Paying the card is no transfer, and what did not happen takes no line.
-  await ui(summary.getByText("Transfers sent")).toHaveCount(0);
+  await ui(summary.getByText(/Between your accounts/u)).toHaveCount(0);
   await ui(page.getByText("Statement", { exact: true })).toBeVisible();
   await paid.getByRole("link").click();
   await ui(page).toHaveURL(/metric=cardPayment/u);
@@ -127,10 +128,10 @@ it("records today's movement by default and lets a complete date be typed over",
     .getByRole("button", { name: "New transaction", exact: true })
     .click();
   const [year, month, day] = todayInBrazil().split("-");
-  const line = page.getByRole("combobox", { name: "Date", exact: true });
-  await ui(line).toHaveText(/Today$/u);
-  await line.click();
-  await page.getByRole("option", { name: "Another date", exact: true }).click();
+  await ui(
+    page.getByRole("button", { name: "Today", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Another date", exact: true }).click();
   const date = page.getByRole("textbox", { name: "Date", exact: true });
   // Home and End do not move the caret in a text field on every system.
   const caretAt = (position: number) =>
@@ -148,7 +149,7 @@ it("records today's movement by default and lets a complete date be typed over",
   await ui(date).toHaveValue("07/15/2020");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Save transaction", exact: true })
+    .getByRole("button", { name: /^Save (expense|purchase|transaction)$/u })
     .click();
   await ui(page.getByText("Enter an amount greater than zero.")).toBeVisible();
   await ui(page.getByText("Write a description.")).toBeVisible();

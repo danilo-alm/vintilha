@@ -45,7 +45,10 @@ import {
   spendingFactsOf,
   type PlanningPage,
 } from "@/modules/sync/read-models/screens";
-import { cardsWithCategory } from "@/modules/cards/read-models/cards";
+import {
+  cardsWithCategory,
+  purchasesBetween,
+} from "@/modules/cards/read-models/cards";
 import type { AccountView } from "@/modules/transactions/presentation/account-history";
 import { todayInBrazil } from "./brazil-date";
 import { useLoadedState, useSyncedState } from "./synced-state";
@@ -126,6 +129,22 @@ export function useCardPurchasesIn(categoryId: string | null) {
     (state) =>
       categoryId ? cardsWithCategory(cardsStateOf(state), categoryId) : [],
     categoryId ?? "",
+  );
+}
+
+/** What went on the cards in a month, beside what left the accounts; reads nothing. */
+export function useCardPurchasesOf(month: string | null) {
+  return useLoaded(
+    ["cards.cards", "cards.charges"],
+    (state) =>
+      month
+        ? purchasesBetween(
+            cardsStateOf(state).charges,
+            `${month}-01`,
+            `${month}-31`,
+          ).total
+        : null,
+    month ?? "",
   );
 }
 

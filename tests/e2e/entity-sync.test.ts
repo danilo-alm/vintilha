@@ -48,7 +48,7 @@ describe("entity sync in the browser", () => {
       .fill("Compra de sincronização");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Save transaction", exact: true })
+      .getByRole("button", { name: /^Save (expense|purchase|transaction)$/u })
       .click();
     await ui(page.getByRole("dialog")).toHaveCount(0);
     await ui(

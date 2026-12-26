@@ -30,6 +30,8 @@ export function EntryDelete({
       confirmLabel={x(reconciled ? "deleteReconciledConfirm" : "deleteConfirm")}
       variant="danger"
       triggerLabel={x("delete")}
+      triggerVariant="danger-soft"
+      triggerCompact
       triggerIcon={<Trash2 aria-hidden="true" />}
       error={<MutationError error={error} reviewHref={backHref} />}
       onConfirm={() => remove({ id, version }, reconciled)}

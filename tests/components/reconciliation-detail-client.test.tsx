@@ -136,9 +136,8 @@ it("keeps available categories in the reconciliation movement form", async () =>
   fireEvent.click(
     await screen.findByRole("button", { name: "Adicionar lançamento" }),
   );
-  fireEvent.click(await screen.findByRole("combobox", { name: "Categoria" }));
   expect(
-    await screen.findByRole("option", {
+    await screen.findByRole("button", {
       name: "Categoria disponível sintética",
     }),
   ).toBeVisible();

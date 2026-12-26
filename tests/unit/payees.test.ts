@@ -5,6 +5,7 @@ import {
   descriptionSuggestions,
   matchingPayees,
   payeeDetailPage,
+  payeeRanking,
   payeesPage,
   payeeSuggestions,
 } from "@/modules/transactions/read-models/payees";
@@ -198,7 +199,7 @@ describe("payee view", () => {
       reimbursed: "-20.00",
     });
   });
-  it("groups by month, newest first, against the largest one", () => {
+  it("groups by month, newest first, and fills the months between in the chart", () => {
     const page = payeeDetailPage(
       sources([
         entry({ payee: "Ana", amount: "25.00", date: "2026-09-10" }),
@@ -212,10 +213,21 @@ describe("payee view", () => {
       ]),
       "ana",
     )!;
-    expect(page.months).toMatchObject([
-      { month: "2026-11", spentShare: 100, receivedShare: 50 },
-      { month: "2026-09", spentShare: 25, receivedShare: 0 },
+    expect(page.months.map(({ month, net }) => [month, net])).toEqual([
+      ["2026-11", "-50.00"],
+      ["2026-09", "-25.00"],
     ]);
+    expect(page.columns).toEqual([
+      { month: "2026-09", spent: "25.00", received: "0.00" },
+      { month: "2026-10", spent: "0.00", received: "0.00" },
+      { month: "2026-11", spent: "100.00", received: "50.00" },
+    ]);
+    expect(page).toMatchObject({
+      main: "spent",
+      since: "2026-09-10",
+      times: 2,
+      average: "62.50",
+    });
   });
   it("joins a record whose description names the payee, as the movement detail does", () => {
     const state = sources([
@@ -229,15 +241,27 @@ describe("payee view", () => {
     expect(payeeDetailPage(state, "")).toBeNull();
   });
 });
-it("keeps a size for a month that is tiny beside the largest one", () => {
-  const page = payeeDetailPage(
-    sources([
-      entry({ payee: "Ana", amount: "987654321.09", date: "2026-11-01" }),
-      entry({ payee: "Ana", amount: "100.00", date: "2026-10-01" }),
-    ]),
-    "ana",
-  )!;
-  expect(page.months[1]!.spentShare).toBeGreaterThan(0);
+it("ranks who was paid and who paid on separate scales, and keeps a pending one in sight", () => {
+  const ranking = payeeRanking(
+    payeesPage(
+      sources([
+        entry({ payee: "Ana", amount: "987654321.09", date: "2026-11-01" }),
+        entry({ payee: "Bia", amount: "100.00", date: "2026-10-01" }),
+        entry({ payee: "Bia", amount: "7.00", kind: "income" }),
+        entry({ payee: "Cida", amount: "9.00", status: "pending" }),
+      ]),
+    ),
+  );
+  expect(ranking.out.items.map(({ name, amount }) => [name, amount])).toEqual([
+    ["Ana", "987654321.09"],
+    ["Bia", "100.00"],
+    ["Cida", "0.00"],
+  ]);
+  expect(ranking.out.since).toBe("2026-10-01");
+  expect(ranking.out.items[1]!.share).toBeGreaterThan(0);
+  expect(ranking.in.items).toMatchObject([
+    { name: "Bia", amount: "7.00", share: 100 },
+  ]);
 });
 
 describe("description suggestions", () => {

@@ -148,7 +148,7 @@ describe.each(widths)("at %i px", (width) => {
 });
 
 it.each([
-  "/app",
+  // The overview has only the round button over the bottom bar.
   "/app/transactions",
   "/app/accounts",
   "/app/cards",

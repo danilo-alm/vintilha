@@ -132,7 +132,7 @@ it("retries transient failures in English and says when a movement is not in the
   );
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Transactions could not be loaded",
+      "The transaction did not load",
     ),
   );
   fail = false;

@@ -16,9 +16,12 @@ export function MoneyValue({
   value,
   tone,
   currency = "BRL",
+  signed = false,
   className,
 }: {
   value: string | null;
+  /** What comes in is written with a plus. */
+  signed?: boolean;
   /** Foreign amounts show their own currency; totals arrive already converted to BRL. */
   currency?: string;
   /** "auto": negative reads as danger and exactly zero as neutral. "danger": bad without a sign. */
@@ -42,7 +45,7 @@ export function MoneyValue({
   const zero = /^-?0+(\.0+)?$/.test(value);
   return (
     <Amount
-      value={formatMoney(value, locale, currency)}
+      value={`${signed && !zero && !value.startsWith("-") ? "+" : ""}${formatMoney(value, locale, currency)}`}
       hidden={hidden}
       hiddenLabel={t("hiddenValue")}
       className={cn(

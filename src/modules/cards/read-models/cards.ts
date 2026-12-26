@@ -627,3 +627,25 @@ export function cardsWithCategory(
     return count ? [{ id, nickname, count }] : [];
   });
 }
+
+/**
+ * What was bought on the cards between two days, by the day of the purchase, whichever invoice pays
+ * for it. A single installment typed by hand is not a purchase of that day.
+ */
+export function purchasesBetween<
+  T extends Pick<Charge, "kind" | "date" | "amount" | "installmentNumber">,
+>(charges: readonly T[], from: string, to: string) {
+  const items = charges.filter(
+    (charge) =>
+      charge.kind === "purchase" &&
+      charge.installmentNumber === null &&
+      charge.date >= from &&
+      charge.date <= to,
+  );
+  return {
+    items,
+    total: items
+      .reduce((sum, charge) => sum.plus(charge.amount), new Money(0))
+      .toFixed(2),
+  };
+}

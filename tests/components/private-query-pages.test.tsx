@@ -250,7 +250,8 @@ it("filters the synced movements on the client and reads nothing again on rerend
   expect(fetchMock.mock.calls.length).toBe(reads);
 });
 
-it("shortens the main action on a phone and keeps its full name, with the search sent by the keyboard", async () => {
+const searchHint = "Description, payee or note";
+it("keeps the main action named on a phone, with the search sent by the keyboard", async () => {
   navigation.searchParams = new URLSearchParams();
   ledgerFetch();
   renderUi(<TransactionsPageClient />, {
@@ -258,11 +259,10 @@ it("shortens the main action on a phone and keeps its full name, with the search
     queryClient: makeClient(),
     entityStore: new EntityStore(),
   });
-  const action = await screen.findByRole("button", { name: "New transaction" });
   expect(
-    action.querySelector("[aria-hidden=true].sm\\:hidden"),
-  ).toHaveTextContent(/^New$/u);
-  expect(screen.getByPlaceholderText("Search transactions")).toHaveAttribute(
+    await screen.findByRole("button", { name: "New transaction" }),
+  ).toBeVisible();
+  expect(screen.getByPlaceholderText(searchHint)).toHaveAttribute(
     "enterkeyhint",
     "search",
   );
@@ -273,7 +273,7 @@ it("shortens the main action on a phone and keeps its full name, with the search
 });
 
 it("submits filters through client navigation and answers them without new reads", async () => {
-  navigation.searchParams = new URLSearchParams();
+  navigation.searchParams = new URLSearchParams("period=all");
   const { fetchMock } = ledgerFetch();
   const queryClient = makeClient();
   const entityStore = new EntityStore();
@@ -287,14 +287,12 @@ it("submits filters through client navigation and answers them without new reads
   );
   const reads = fetchMock.mock.calls.length;
 
-  fireEvent.change(screen.getByPlaceholderText("Search transactions"), {
+  fireEvent.change(screen.getByPlaceholderText(searchHint), {
     target: { value: "mercado" },
   });
-  fireEvent.submit(
-    screen.getByPlaceholderText("Search transactions").closest("form")!,
-  );
+  fireEvent.submit(screen.getByPlaceholderText(searchHint).closest("form")!);
   expect(navigation.router.push).toHaveBeenCalledWith(
-    "/app/transactions?q=mercado",
+    expect.stringMatching(/^\/app\/transactions\?.*q=mercado/u),
   );
 
   navigation.searchParams = new URLSearchParams("q=mercado");
@@ -306,13 +304,13 @@ it("submits filters through client navigation and answers them without new reads
   expect(screen.getByText("Mercado sintético")).toBeInTheDocument();
   expect(screen.queryByText("Farmácia sintética")).not.toBeInTheDocument();
 
-  navigation.searchParams = new URLSearchParams();
+  navigation.searchParams = new URLSearchParams("period=all");
   view.rerender(
     <Providers locale="en" queryClient={queryClient} entityStore={entityStore}>
       <TransactionsPageClient />
     </Providers>,
   );
-  expect(screen.getByPlaceholderText("Search transactions")).toHaveValue("");
+  expect(screen.getByPlaceholderText(searchHint)).toHaveValue("");
   expect(fetchMock.mock.calls.length).toBe(reads);
 });
 
@@ -365,17 +363,18 @@ describe("before the first transaction", () => {
       entityStore: new EntityStore(),
     });
     expect(
-      await screen.findByText("Nenhum lançamento com estes filtros"),
+      await screen.findByText("Nada com “nada” em todo o período"),
     ).toBeVisible();
-    expect(screen.getByPlaceholderText("Buscar lançamentos")).toBeVisible();
+    expect(screen.getByRole("searchbox")).toBeVisible();
   });
 });
 
 it.each([
-  ["", "Resultado · todo o período"],
-  ["from=2026-10-01&to=2026-10-31", /^Resultado · 1\s?–\s?31 de out\.$/u],
-  ["from=2025-10-01", "Resultado · desde 01/10/2025"],
-  ["to=2026-10-31", "Resultado · até 31 de out."],
+  ["period=all", /lançamentos? em todo o período$/u],
+  ["", /lançamentos? em novembro$/u],
+  ["from=2026-10-01&to=2026-10-31", /lançamentos? em outubro$/u],
+  ["from=2025-10-01", /lançamentos? desde 01\/10\/2025$/u],
+  ["to=2026-10-31", /lançamentos? até 31 de out\.$/u],
 ])("says which period the result covers with %s", async (query, name) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-11T15:00:00Z"));
@@ -389,10 +388,7 @@ it.each([
     });
     expect(
       await screen.findByRole("heading", {
-        name:
-          typeof name === "string"
-            ? (text) => text.replace(/\s/gu, " ") === name
-            : name,
+        name,
       }),
     ).toBeInTheDocument();
   } finally {
