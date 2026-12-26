@@ -102,6 +102,9 @@ describe("first steps", () => {
       page.getByRole("button", { name: "Usar categorias prontas" }),
     ).toHaveCount(0);
     await ui(description).toHaveValue("Compra sintética");
+    await ui(
+      page.getByRole("button", { name: "Mercado", exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("combobox", { name: "Categoria", exact: true })
       .click();
