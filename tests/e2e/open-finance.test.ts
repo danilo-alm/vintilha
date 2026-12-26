@@ -224,7 +224,8 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await ui(
       page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
-    await openModule(page, "/app/transactions");
+    // The page opens on the current month; the purchase may be older.
+    await page.goto(`${e2e().origin}/app/transactions?period=all`);
     await ui(
       page.getByRole("link", {
         name: "Compra sintética Open Finance",
@@ -252,7 +253,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await ui(
       page.getByRole("link", { name: account.nickname, exact: true }),
     ).toBeVisible();
-    await openModule(page, "/app/transactions");
+    await page.goto(`${e2e().origin}/app/transactions?period=all`);
     await ui(
       page.getByRole("link", {
         name: "Compra sintética Open Finance",

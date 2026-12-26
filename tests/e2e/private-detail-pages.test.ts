@@ -172,9 +172,8 @@ it("keeps the opening balance date and categories available on an empty reconcil
     await page
       .getByRole("button", { name: "Adicionar lançamento", exact: true })
       .click();
-    await page.getByLabel("Categoria", { exact: true }).click();
     await ui(
-      page.getByRole("option", {
+      page.getByRole("dialog").getByRole("button", {
         name: "Categoria da conciliação sintética",
         exact: true,
       }),

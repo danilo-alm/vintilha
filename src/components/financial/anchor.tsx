@@ -96,7 +96,7 @@ export function AnchorFigure({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <p
           data-anchor-value=""
-          className="text-[clamp(1.5rem,10.4cqi,2.125rem)] leading-[1.2] sm:text-[clamp(1.75rem,13.4cqi,2.5rem)] font-semibold tracking-[-0.02em]"
+          className="text-[clamp(1.5rem,10.4cqi,2.125rem)] leading-[1.2] sm:text-[clamp(1.75rem,13.4cqi,2.5rem)] has-data-long:text-[clamp(1rem,8.6cqi,2.125rem)] has-data-long:sm:text-[clamp(1rem,8.6cqi,2.5rem)] font-semibold tracking-[-0.02em]"
         >
           {value}
         </p>
