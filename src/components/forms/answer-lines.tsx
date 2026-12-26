@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
-import { FieldError } from "@/components/ui/field";
+import { DateField } from "@/components/ui/date-field";
+import { Field, FieldError } from "@/components/ui/field";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -202,5 +204,115 @@ export function PillLine({
       </div>
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </div>
+  );
+}
+
+/** A short text answered in its own row, without opening anything. */
+export function InputLine({
+  label,
+  help,
+  error,
+  ...props
+}: {
+  label: string;
+  help?: string;
+  error?: string | false;
+} & Omit<ComponentProps<"input">, "className" | "id">) {
+  const id = useId();
+  return (
+    <li className={line}>
+      <div className="flex items-center">
+        <label
+          className={cn(
+            row,
+            "min-w-0 flex-1 cursor-text hover:bg-subtle has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
+          )}
+        >
+          <span className="grid min-w-0 flex-1 grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 @min-[34rem]:grid-cols-[auto_minmax(0,1fr)]">
+            <span className="text-sm leading-5 text-muted-foreground">
+              {label}
+            </span>
+            <input
+              type="text"
+              autoComplete="off"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? id : undefined}
+              {...props}
+              className="w-full min-w-0 bg-transparent text-base leading-6 font-medium outline-none placeholder:text-muted-foreground @min-[34rem]:text-end sm:text-[15px]"
+            />
+          </span>
+        </label>
+        {help && <HelpPopover label={label}>{help}</HelpPopover>}
+      </div>
+      {error && (
+        <FieldError id={id} className="mt-0 px-2 pb-2">
+          {error}
+        </FieldError>
+      )}
+    </li>
+  );
+}
+
+/** A day that is almost always today; another one is typed in the field that takes its place. */
+export function DayLine({
+  name,
+  label,
+  help,
+  today,
+  value,
+  onChange,
+  error,
+}: {
+  name: string;
+  label: string;
+  help?: string;
+  today: string;
+  value: string;
+  onChange: (date: string) => void;
+  error?: string | false;
+}) {
+  const t = useTranslations("Steps");
+  const format = useFormatter();
+  const [typing, setTyping] = useState(false);
+  /** An emptied field stays empty, even when no date means today to the form. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const long = (date: string) =>
+    format.dateTime(new Date(`${date}T12:00:00Z`), {
+      day: "numeric",
+      month: "long",
+      ...(date.startsWith(today.slice(0, 4)) ? {} : { year: "numeric" }),
+      timeZone: "UTC",
+    });
+  if (typing || !value)
+    return (
+      <li className="min-w-0 px-2 py-1.5">
+        <Field label={label} error={error}>
+          <DateField
+            autoFocus={typing}
+            value={typed ?? value}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              onChange(event.target.value);
+            }}
+          />
+        </Field>
+      </li>
+    );
+  return (
+    <MenuLine
+      name={name}
+      label={label}
+      help={help}
+      error={error}
+      options={[
+        { value: today, label: t("todayIs", { date: long(today) }) },
+        ...(value === today ? [] : [{ value, label: long(value) }]),
+        { value: "other", label: t("otherDay") },
+      ]}
+      value={value}
+      onChoose={(chosen) =>
+        chosen === "other" ? setTyping(true) : onChange(chosen)
+      }
+    />
   );
 }

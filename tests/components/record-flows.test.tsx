@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { EntityStore } from "@/lib/entity-store";
 import { ObligationForm } from "@/modules/cards/components/obligation-form";
+import { AccountForm } from "@/modules/accounts/components/account-form";
 import { RateForm } from "@/modules/currencies/components/rate-form";
 import { BudgetEditor } from "@/modules/planning/components/budget-editor";
 import { GoalEditor } from "@/modules/planning/components/goal-editor";
@@ -545,10 +546,9 @@ describe("the other records, question by question", () => {
     const user = start();
     renderUi(<RateForm today={now} initialCurrency="USD" />);
     await user.type(
-      screen.getByRole("textbox", { name: /1 USD|USD/u }),
-      "5,4321{Enter}",
+      screen.getByRole("textbox", { name: /^Quanto vale 1 dólar/u }),
+      "5,4321",
     );
-    await review();
     await user.click(button("Salvar taxa"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toMatchObject({
@@ -597,14 +597,14 @@ describe("a flow in a dialog the screen opens by itself", () => {
       (window.history.state as { flowStep?: { step: number } } | null)?.flowStep
         ?.step ?? 0;
     renderUi(
-      <Modal title="Câmbio" onClose={closed}>
-        <RateForm today={now} offered={["USD", "EUR"]} />
+      <Modal title="Nova conta" onClose={closed}>
+        <AccountForm basePath="/app" apiPath="/api" />
       </Modal>,
     );
-    await user.click(button(/USD|Dólar/u));
+    await user.click(button("Nubank"));
     await waitFor(() => expect(depth()).toBe(2));
     window.history.back();
-    await heading("De qual moeda?");
+    await heading("Onde fica este dinheiro?");
     await user.click(button("Fechar"));
     await waitFor(() => expect(closed).toHaveBeenCalled());
     await waitFor(() => expect(depth()).toBe(0));

@@ -9,6 +9,12 @@ export const accountTypes = [
   "liability",
 ] as const;
 export type AccountType = (typeof accountTypes)[number];
+/** Accounts people pay daily expenses from; savings and investments are not free to spend. */
+export const dailyAccounts: ReadonlySet<AccountType> = new Set([
+  "checking",
+  "payment",
+  "cash",
+]);
 
 export interface AccountDetails {
   nickname: string;

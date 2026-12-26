@@ -340,21 +340,79 @@ describe("accounts collection read model", () => {
     expect(page.hasConverted).toBe(false);
   });
 
-  it("splits the total by kind of account, and only when there is more than cash", () => {
-    const parts = (type: AccountType, amount: string) =>
-      accountsPage(
-        [account(a, {}), account(b, { type })],
-        [balance(a, "100.10", "100.10"), balance(b, amount, amount)],
-        { archived: false },
-      ).parts;
-    expect(parts("savings", "20.20")).toEqual([]);
-    expect(parts("investment", "20.20")).toMatchObject([
-      { key: "cash", amount: "100.10" },
-      { key: "investment", amount: "20.20" },
+  it("groups the accounts by what they are for, each with its exact total", () => {
+    const { groups } = accountsPage(
+      [
+        account(a, {}),
+        account(b, { type: "savings" }),
+        account(c, { type: "cash" }),
+      ],
+      [
+        balance(a, "100.10", "100.10"),
+        balance(b, "20.20", "20.20"),
+        balance(c, "0.20", "0.20"),
+      ],
+      { archived: false, kept: [{ accountId: b, reserved: "15.05" }] },
+    );
+    expect(
+      groups.map(({ key, accounts, amount, kept }) => ({
+        key,
+        ids: accounts.map(({ id }) => id),
+        amount,
+        kept,
+      })),
+    ).toEqual([
+      { key: "daily", ids: [a, c], amount: "100.30", kept: null },
+      { key: "saved", ids: [b], amount: "20.20", kept: "15.05" },
     ]);
-    expect(parts("liability", "-20.20")).toMatchObject([
-      { key: "cash", amount: "100.10" },
-      { key: "liability", amount: "-20.20" },
+  });
+
+  it("has no total for a group whose balances are not known, never zero", () => {
+    const { groups } = accountsPage(
+      [account(a, {}), account(b, { type: "investment" })],
+      [balance(a, "10.00", "10.00"), balance(b, null, null)],
+      { archived: false },
+    );
+    expect(groups.map(({ key, amount }) => [key, amount])).toEqual([
+      ["daily", "10.00"],
+      ["broker", null],
+    ]);
+  });
+
+  it("tells which accounts do not match their last statement, and by how much", () => {
+    const statement = (
+      result: "above" | "below" | "matches",
+      difference: string,
+    ) =>
+      ({
+        date: "2026-11-09",
+        amount: "90.00",
+        calculated: "100.00",
+        difference,
+        result,
+      }) as never;
+    const { unmatched } = accountsPage(
+      [account(a, {}), account(b, {}), account(c, {})],
+      [
+        {
+          ...balance(a, "100.00", "100.00"),
+          statement: statement("below", "-10.00"),
+        },
+        {
+          ...balance(b, "90.00", "90.00"),
+          statement: statement("matches", "0.00"),
+        },
+        balance(c, "5.00", "5.00"),
+      ],
+      { archived: false },
+    );
+    expect(unmatched).toMatchObject([
+      {
+        account: { id: a },
+        bank: "90.00",
+        difference: "10.00",
+        result: "below",
+      },
     ]);
   });
 
@@ -396,23 +454,6 @@ describe("accounts collection read model", () => {
     expect(page.list.map((item) => item.id)).toEqual([b, c, a]);
   });
 
-  it("gives each account its share of the positive balances, largest first", () => {
-    const page = accountsPage(
-      [account(a, {}), account(b, {}), account(c, {})],
-      [
-        balance(a, "25.00", "25.00"),
-        balance(b, "75.00", "75.00"),
-        // A negative balance is no part of a whole; its value stays written on the card.
-        balance(c, "-40.00", "-40.00"),
-      ],
-      { archived: false },
-    );
-    expect(page.composition).toEqual([
-      { id: b, share: 75 },
-      { id: a, share: 25 },
-    ]);
-  });
-
   it("sizes the parts of the total, and gives a debt its value but no share", () => {
     const page = accountsPage(
       [
@@ -427,10 +468,10 @@ describe("accounts collection read model", () => {
       ],
       { archived: false },
     );
-    expect(page.parts).toEqual([
-      { key: "cash", amount: "75.00", share: 75 },
-      { key: "investment", amount: "25.00", share: 25 },
-      { key: "liability", amount: "-40.00", share: 0 },
+    expect(page.groups).toMatchObject([
+      { key: "daily", amount: "75.00", share: 75 },
+      { key: "broker", amount: "25.00", share: 25 },
+      { key: "debt", amount: "-40.00", share: 0 },
     ]);
   });
 });

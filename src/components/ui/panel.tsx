@@ -16,6 +16,7 @@ export function Panel({
   description,
   note,
   mark,
+  value,
   actions,
   flush = false,
   heading: Heading = "h2",
@@ -27,6 +28,8 @@ export function Panel({
   /** One short visible line under the title, such as what the card counts. */
   note?: ReactNode;
   mark?: { icon: IconComponent; tone: keyof typeof markTones };
+  /** What the card adds up to, at the end of the title line. */
+  value?: ReactNode;
   actions?: ReactNode;
   flush?: boolean;
   heading?: "h2" | "h3";
@@ -43,7 +46,12 @@ export function Panel({
             !flush && "sm:px-6 sm:pt-5",
           )}
         >
-          <div className="flex min-w-0 flex-1 basis-auto max-sm:grow-[9999] items-center gap-2.5">
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 max-sm:grow-[9999] items-center gap-2.5",
+              value ? "basis-0" : "basis-auto",
+            )}
+          >
             {mark && (
               <mark.icon
                 aria-hidden="true"
@@ -73,6 +81,11 @@ export function Panel({
               )}
             </div>
           </div>
+          {value && (
+            <p className="shrink-0 self-start text-lg leading-7 font-semibold">
+              {value}
+            </p>
+          )}
           {actions && (
             <div className="action-row flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:grow has-[form]:max-sm:w-full">
               {actions}

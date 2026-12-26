@@ -268,12 +268,14 @@ describe("going back and closing", () => {
     const user = userEvent.setup({ delay: null });
     await user.click(button("Abrir"));
     await user.click(button("Nubank"));
-    await user.click(button("Salvar conta"));
+    expect(screen.getByText("Passo 2 de 3")).toBeVisible();
+    await user.click(button("Conta corrente"));
+    await user.click(button("Criar conta"));
     await screen.findByRole("alert");
     await user.click(button("Fechar"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(button("Abrir"));
-    await user.click(button("Salvar conta"));
+    await user.click(button("Criar conta"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     const key = (call: number) =>
       (spy.mock.calls[call]![1]!.headers as Record<string, string>)[
@@ -452,43 +454,6 @@ describe("an asset or debt, question by question", () => {
 });
 
 describe("a line left open", () => {
-  const account = {
-    id: "acc-1",
-    version: 3,
-    archived: false,
-    nickname: "Conta sintética",
-    institutionId: null,
-    maskedIdentifier: null,
-    type: "checking" as const,
-    currency: "BRL" as const,
-    favorite: false,
-    sortOrder: 0,
-  };
-  const editing = (store = new EntityStore()) => {
-    renderUi(
-      inDialog(
-        <AccountForm basePath="/app" apiPath="/api" account={account} />,
-      ),
-      { entityStore: store },
-    );
-    return userEvent.setup({ delay: null });
-  };
-  it("goes along when the whole is saved, and is refused with it", async () => {
-    const spy = stubFetch(jsonResponse({ account: { id: "a" } }, 201));
-    renderUi(<AccountForm basePath="/app" apiPath="/api" />);
-    const user = userEvent.setup({ delay: null });
-    await user.click(button("Nubank"));
-    await user.click(button(/^Final da conta/u));
-    const ending = screen.getByLabelText("Finais da conta (opcional)");
-    await user.type(ending, "1");
-    await user.click(button("Salvar conta"));
-    expect(spy).not.toHaveBeenCalled();
-    expect(ending).toBeInvalid();
-    await user.type(ending, "234");
-    await user.click(button("Salvar conta"));
-    await waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(sentBody(spy)).toMatchObject({ maskedIdentifier: "1234" });
-  });
   it("is confirmed by opening the next one while creating", async () => {
     renderUi(<CardForm accounts={[]} today={today} />);
     const user = userEvent.setup({ delay: null });
@@ -502,83 +467,48 @@ describe("a line left open", () => {
     expect(button(/^Final do cartão/u)).toHaveTextContent("1234");
     expect(screen.getByLabelText(/^Produto/u)).toHaveFocus();
   });
-  it("waits for a decision when each line is saved alone, and saves nothing by itself", async () => {
-    const spy = stubFetch(jsonResponse({}));
-    const user = editing();
-    await user.click(button("Abrir"));
-    await user.click(button(/^Nome/u));
-    await user.type(screen.getByLabelText("Nome da conta"), " nova");
-    await user.click(button("Final da conta"));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Salve ou cancele esta alteração antes de abrir outra.",
+});
+
+describe("a form of one screen", () => {
+  const account = {
+    id: "acc-1",
+    version: 3,
+    archived: false,
+    nickname: "Conta sintética",
+    institutionId: null,
+    maskedIdentifier: null,
+    type: "checking" as const,
+    currency: "BRL" as const,
+    favorite: false,
+    sortOrder: 0,
+  };
+  const editing = (store = new EntityStore(), current = account) => {
+    renderUi(
+      inDialog(
+        <AccountForm basePath="/app" apiPath="/api" account={current} />,
+      ),
+      { entityStore: store },
     );
-    expect(screen.getByLabelText("Nome da conta")).toHaveFocus();
-    expect(spy).not.toHaveBeenCalled();
-    await user.click(button("Cancelar"));
-    await user.click(button("Final da conta"));
-    expect(screen.getByLabelText("Finais da conta (opcional)")).toHaveFocus();
-  });
-  it("opens the menu of a choice at once, and what is picked already counts", async () => {
-    const spy = stubFetch(jsonResponse({ account: { id: "a" } }, 201));
-    renderUi(<AccountForm basePath="/app" apiPath="/api" />);
-    const user = userEvent.setup({ delay: null });
-    await user.click(button("Nubank"));
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Poupança" }));
-    expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveTextContent(
-      "Poupança",
-    );
-    // A name counts as soon as its field is left, without a button of its own.
-    await user.click(button(/^Nome/u));
-    const name = screen.getByLabelText("Nome da conta");
-    await user.clear(name);
-    await user.type(name, "Reserva sintética");
-    await user.tab();
-    expect(
-      screen.getByRole("region", { name: "Como a conta vai aparecer" }),
-    ).toHaveTextContent("Reserva sintética");
-    expect(spy).not.toHaveBeenCalled();
-    await user.click(button("Salvar conta"));
-    await waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(sentBody(spy)).toMatchObject({
-      nickname: "Reserva sintética",
-      type: "savings",
-    });
-  });
-  it("saves a choice of an account that exists when it is picked", async () => {
-    const spy = stubFetch(
-      jsonResponse({ account: { ...account, version: 4, type: "savings" } }),
-    );
-    const user = editing();
-    await user.click(button("Abrir"));
-    await user.click(screen.getByRole("combobox", { name: "Tipo" }));
-    await user.click(await screen.findByRole("option", { name: "Poupança" }));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    expect(sentBody(spy)).toMatchObject({
-      version: 3,
-      details: { type: "savings" },
-    });
-  });
+    return userEvent.setup({ delay: null });
+  };
   it("survives closing the dialog, and saving it undoes nothing done meanwhile", async () => {
     const spy = stubFetch(
-      jsonResponse({ account: { ...account, version: 4, favorite: true } }),
+      jsonResponse({ account: { ...account, version: 5 } }),
     );
-    const user = editing();
+    const store = new EntityStore();
+    const user = editing(store);
     await user.click(button("Abrir"));
-    await user.click(button(/^Nome/u));
-    await user.type(screen.getByLabelText("Nome da conta"), " nova");
+    await user.type(screen.getByLabelText("Nome"), " nova");
     await user.click(button("Fechar"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    cleanup();
+    // Another tab marked it as favorite.
+    editing(store, { ...account, version: 4, favorite: true });
     await user.click(button("Abrir"));
-    expect(screen.getByLabelText("Nome da conta")).toHaveValue(
-      "Conta sintética nova",
-    );
-    await user.click(button("Favorita"));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Conta sintética nova");
+    await user.click(button("Salvar conta"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(button("Salvar")).toBeEnabled());
-    await user.click(button("Salvar"));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(sentBody(spy, 1)).toMatchObject({
+    expect(sentBody(spy)).toMatchObject({
       version: 4,
       details: { nickname: "Conta sintética nova", favorite: true },
     });
@@ -612,34 +542,39 @@ describe("which bank", () => {
         ]}
       />,
     );
-    expect(names(cardGroup)).toEqual(["Caixa", "Nubank", "Outro banco"]);
+    // Then all the others, and the way out always at the foot.
+    expect(names(cardGroup).slice(0, 3)).toEqual([
+      "Caixa",
+      "Nubank",
+      "Banco do Brasil",
+    ]);
+    expect(new Set(names(cardGroup)).size).toBe(names(cardGroup).length);
+    expect(names(cardGroup).at(-1)).toBe("Não está na lista");
     await userEvent.setup().click(button("Caixa"));
     await heading("Que dia a fatura vence?");
   });
   it("suggests the most used for a card when no account has a bank", () => {
     renderUi(<CardForm today={today} accounts={[account("Carteira", null)]} />);
-    expect(names(cardGroup)).toEqual([
+    expect(names(cardGroup).slice(0, 6)).toEqual([
       "Caixa",
       "Nubank",
       "Bradesco",
       "Itaú",
       "Banco do Brasil",
       "Mercado Pago",
-      "Outro banco",
     ]);
   });
   it("suggests the most used and cash for an account, without taking the focus", () => {
     renderUi(<AccountForm basePath="/app" apiPath="/api" />);
-    expect(names(placeGroup)).toEqual([
+    expect(names(placeGroup).slice(0, 6)).toEqual([
       "Caixa",
       "Nubank",
       "Bradesco",
       "Itaú",
       "Banco do Brasil",
       "Mercado Pago",
-      "Dinheiro vivo",
-      "Outro banco",
     ]);
+    expect(names(placeGroup).at(-1)).toBe("Dinheiro na mão ou outra");
     expect(search()).toBeVisible();
     expect(search()).not.toHaveFocus();
   });
@@ -648,13 +583,11 @@ describe("which bank", () => {
     renderUi(<AccountForm basePath="/app" apiPath="/api" />);
     const user = userEvent.setup({ delay: null });
     await user.type(search(), "ita");
-    expect(names(placeGroup)).toEqual(["Itaú", "Não está na lista"]);
-    await user.clear(search());
-    await user.type(search(), "dinheiro");
-    expect(names(placeGroup)).toEqual(["Dinheiro vivo", "Não está na lista"]);
+    expect(names(placeGroup)).toEqual(["Itaú", "Dinheiro na mão ou outra"]);
     await user.clear(search());
     await user.type(search(), "BNB{Enter}");
-    await user.click(button("Salvar conta"));
+    await user.click(button("Conta corrente"));
+    await user.click(button("Criar conta"));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(sentBody(spy)).toMatchObject({
       institutionId: "bnb",
@@ -666,18 +599,11 @@ describe("which bank", () => {
     const user = userEvent.setup({ delay: null });
     await user.type(search(), "Banco Sintético{Enter}");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Nenhum banco com esse nome na lista.",
+      "Nenhum banco com esse nome. Siga com a última opção.",
     );
-    expect(names(placeGroup)).toEqual(["Seguir com outro banco"]);
-    await user.click(button("Seguir com outro banco"));
-    expect(await screen.findByLabelText("Nome da conta")).toBeVisible();
-  });
-  it("opens the whole list and leads the keyboard to it", async () => {
-    renderUi(<CardForm today={today} accounts={[account("A", "caixa")]} />);
-    const user = userEvent.setup({ delay: null });
-    await user.click(button("Outro banco"));
-    expect(names(cardGroup)).toHaveLength(19);
-    expect(names(cardGroup).at(-1)).toBe("Não está na lista");
-    expect(button("Banco do Brasil")).toHaveFocus();
+    expect(names(placeGroup)).toEqual(["Dinheiro na mão ou outra"]);
+    await user.click(button("Dinheiro na mão ou outra"));
+    await user.click(button("Conta corrente"));
+    expect(await screen.findByLabelText("Nome")).toHaveValue("");
   });
 });

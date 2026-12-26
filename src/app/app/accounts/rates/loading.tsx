@@ -1,8 +1,9 @@
+import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
-  SkeletonLine,
   SkeletonButton,
   SkeletonHeader,
+  SkeletonLine,
   SkeletonPanel,
   SkeletonRows,
 } from "@/components/ui/page-skeleton";
@@ -12,24 +13,20 @@ export default function Loading() {
   return (
     <PageSkeleton>
       <SkeletonHeader back actions={<SkeletonButton className="w-32" />} />
-      <div className="grid items-start gap-3 md:grid-cols-2">
-        {[0].map((item) => (
-          <SkeletonPanel
-            key={item}
-            flush
-            title="w-40"
-            actions={<SkeletonButton size="sm" className="w-20" />}
-          >
-            <div className="px-4 pb-1.5">
-              <SkeletonLine size="xs" className="w-1/3" />
-            </div>
-            <SkeletonRows
-              dense
-              count={6}
-              value={<Skeleton className="size-8 shrink-0 rounded-lg" />}
-            />
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
+        <div className="grid min-w-0 gap-3 sm:gap-4">
+          <Card className="px-4 py-4.5 sm:px-6 sm:py-5.5">
+            <SkeletonLine className="w-20" />
+            <Skeleton className="mt-2 h-10 w-36" />
+            <Skeleton className="mt-6 h-48 w-full" />
+          </Card>
+          <SkeletonPanel>
+            <SkeletonRows count={1} />
           </SkeletonPanel>
-        ))}
+        </div>
+        <SkeletonPanel>
+          <SkeletonRows dense count={6} />
+        </SkeletonPanel>
       </div>
     </PageSkeleton>
   );

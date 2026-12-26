@@ -8,7 +8,11 @@ import { DayGrid } from "@/components/forms/choices";
 import { DataLines, type SettleLines } from "@/components/forms/data-lines";
 import { StepForm, StepFrame } from "@/components/forms/step-frame";
 import { useStepFlow } from "@/components/forms/use-step-flow";
-import { everydayName } from "@/components/financial/institution-choices";
+import {
+  everydayName,
+  placeChoice,
+} from "@/components/financial/institution-choices";
+import { BankIcon } from "@/components/icons";
 import { InstitutionQuestion } from "@/components/financial/institution-question";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -52,6 +56,7 @@ export function CardCreate({
 }) {
   const t = useTranslations("Cards");
   const steps = useTranslations("Steps");
+  const bankT = useTranslations("BankChoice");
   const router = useRouter();
   const dialog = useFormDialog();
   const ready = useHydrated();
@@ -109,7 +114,7 @@ export function CardCreate({
           label={t("bankQuestion")}
           value={answers.bank}
           suggested={institutionsForCard(accounts)}
-          other={otherBank}
+          other={placeChoice(otherBank, bankT("notListed"), BankIcon)}
           onChoose={(bank) => answer({ bank })}
         />
       ),

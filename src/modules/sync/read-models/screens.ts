@@ -37,7 +37,11 @@ import type {
 import { filtersFromQuery } from "@/modules/transactions/presentation/filters-query";
 import { usualPlaces } from "@/modules/transactions/read-models/movement-answers";
 import { ledgerQuery } from "@/modules/transactions/read-models/query";
-import { ratesInOrder } from "@/modules/currencies/read-models/rates";
+import type { FxRate } from "@/modules/currencies/domain/fx";
+import {
+  rateEffect,
+  ratesPage,
+} from "@/modules/currencies/read-models/rates-page";
 import { preferencesOf } from "@/modules/notifications/commands/notifications";
 import type { NotificationsState } from "@/modules/notifications/domain/notifications";
 import { notificationCenter } from "@/modules/notifications/read-models/notifications";
@@ -61,6 +65,7 @@ import {
   cardsCollection,
 } from "@/modules/cards/read-models/cards";
 import { balancesOn } from "@/modules/balances/read-models/balances";
+import { balanceTrail } from "@/modules/balances/read-models/trail";
 import {
   allCardInvoices,
   cardOverview,
@@ -96,6 +101,7 @@ import {
   overviewSummaries,
   overviewSupport,
 } from "@/modules/overview/read-models/overview";
+import { allocations, type Goal } from "@/modules/planning/domain/goal";
 import type { PlanningState } from "@/modules/planning/domain/state";
 import {
   agendaView,
@@ -235,10 +241,11 @@ export function cardsCollectionOf(
     ),
     accounts: accountsOf(state)
       .filter((account) => !account.archived)
-      .map(({ id, nickname, institutionId }) => ({
+      .map(({ id, nickname, institutionId, type }) => ({
         id,
         nickname,
         institutionId,
+        type,
       })),
   };
 }
@@ -582,6 +589,7 @@ export function accountDetailOf(
   id: string,
   view: HistoryView,
   today: string,
+  months = 1,
 ): Detail<ReturnType<typeof accountDetailPage>> {
   const accounts = accountsOf(state);
   const account = accounts.find((item) => item.id === id);
@@ -610,8 +618,25 @@ export function accountDetailOf(
         hasMovements: ledger.entries.some(
           (item) => item.accountId === id || item.destinationAccountId === id,
         ),
+        // Investments give the balance of their account by their price, not by its movements.
+        trail: summary.positions
+          ? []
+          : balanceTrail(
+              {
+                // Declared in reais so that nothing is converted: the trail is in its own currency.
+                accounts: [{ id, currency: "BRL" }],
+                references: list<StoredBalanceReference>(
+                  state,
+                  "balances.references",
+                ).map(toBalanceReference),
+                entries: ledger.entries,
+                rates: [],
+              },
+              [id],
+              { from: `${today.slice(0, 7)}-01`, to: today, today },
+            ),
       },
-      { id, today, view, filter },
+      { id, today, view, filter, months },
     ),
   };
 }
@@ -850,6 +875,15 @@ export function notificationCenterOf(state: EntityState, now: string) {
 }
 
 /** Day of each account's opening balance. */
+export function goalAllocationsOf(state: EntityState) {
+  return allocations(
+    list<Goal>(state, "planning.goals").filter(
+      ({ status }) => status === "active",
+    ),
+    new Map(),
+  );
+}
+
 export function openingDatesOf(state: EntityState) {
   return new Map(
     list<StoredBalanceReference>(state, "balances.references").map(
@@ -965,9 +999,26 @@ export function movementSupportOf(state: EntityState) {
 }
 
 /** Exchange rates newest first and the accounts the rates screen relates them to. */
-export function ratesOf(state: EntityState) {
-  return {
-    rates: ratesInOrder(list(state, "ledger.rates")),
-    accounts: accountsOf(state),
-  };
+export function ratesOf(state: EntityState, today: string) {
+  return ratesPage(
+    accountsOf(state),
+    accountBalancesOf(state, today),
+    list<FxRate>(state, "ledger.rates"),
+    today,
+  );
+}
+
+/** What a rate being typed does to the accounts this tab already holds. */
+export function rateEffectOf(
+  state: EntityState,
+  typed: Parameters<typeof rateEffect>[3],
+  today: string,
+) {
+  return rateEffect(
+    accountsOf(state),
+    accountBalancesOf(state, today),
+    list<FxRate>(state, "ledger.rates"),
+    typed,
+    today,
+  );
 }

@@ -76,7 +76,7 @@ it("retries a failed read in English", async () => {
     expect(screen.getByRole("alert")).toHaveTextContent(en.Exchange.loadError),
   );
   fail = false;
-  fireEvent.click(screen.getByRole("button", { name: en.Exchange.retry }));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() =>
     expect(
       screen.getByRole("heading", { name: en.Exchange.title, level: 1 }),

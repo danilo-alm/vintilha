@@ -3,12 +3,15 @@ import {
   type BalanceSources,
 } from "@/modules/balances/read-models/balances";
 import { balanceTrail, freeTrail } from "@/modules/balances/read-models/trail";
-import type { AccountType } from "@/modules/accounts/domain/account";
+import {
+  dailyAccounts,
+  type AccountType,
+} from "@/modules/accounts/domain/account";
 import { type Charge } from "@/modules/cards/domain/card";
+import { purchasesBetween } from "@/modules/cards/read-models/cards";
 import {
   budgetShares,
   byAttention,
-  dailyAccounts,
   freeLines,
   type AgendaItem,
   type budgetsView,
@@ -161,17 +164,11 @@ export function homeView(sources: {
     })
     .sort((a, b) => new Money(b.value).comparedTo(a.value))[0];
 
-  const cardPart = filtered
-    ? []
-    : charges.filter(
-        (charge) =>
-          charge.kind === "purchase" &&
-          charge.installmentNumber === null &&
-          charge.date.startsWith(month),
-      );
-  const onCards = cardPart
-    .reduce((sum, charge) => sum.plus(charge.amount), new Money(0))
-    .toFixed(2);
+  const { items: cardPart, total: onCards } = purchasesBetween(
+    filtered ? [] : charges,
+    `${month}-01`,
+    `${month}-31`,
+  );
   const chosen = new Set(sources.accountIds);
   const accountPart = entries.flatMap((entry) => {
     if (

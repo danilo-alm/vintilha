@@ -218,6 +218,18 @@ export async function applyDisplay(
   await page.setViewportSize({ width, height });
 }
 
+/** The opening balance of an account: a menu item on a phone, a button on a computer. */
+export async function changeOpening(page: Page) {
+  const menu = page.getByRole("button", { name: "Mais opções da conta" });
+  const button = page.getByRole("button", { name: "Mudar saldo inicial" });
+  await browserExpect(
+    menu.or(button).filter({ visible: true }).first(),
+  ).toBeVisible();
+  if (await button.isVisible()) return button.click();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Mudar saldo inicial" }).click();
+}
+
 export const expectNoOverflow = async (page: Page, label = page.url()) =>
   expect(
     await page.evaluate(

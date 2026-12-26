@@ -25,6 +25,7 @@ import {
   netWorthCollections,
   netWorthOf,
   notificationCenterOf,
+  goalAllocationsOf,
   openingDatesOf,
   organizationOf,
   overviewCollections,
@@ -36,6 +37,7 @@ import {
   planningCollections,
   planningPageOf,
   planningSummaryOf,
+  rateEffectOf,
   ratesOf,
   reconciliationDetailOf,
   reconciliationsOf,
@@ -99,6 +101,11 @@ export function useBalances() {
 /** Day of each account's opening balance, for the accounts already in this tab; reads nothing. */
 export function useOpeningDates() {
   return openingDatesOf(useLoadedState());
+}
+
+/** What goals keep in each account, from what this tab holds; reads nothing. */
+export function useGoalAllocations() {
+  return goalAllocationsOf(useLoadedState());
 }
 
 export function useLedgerSupport() {
@@ -221,7 +228,8 @@ export function useImportsPage() {
   );
 }
 
-export function useAccountDetail(id: string, view: AccountView) {
+/** `months` is how many months of its history are open. */
+export function useAccountDetail(id: string, view: AccountView, months = 1) {
   return useSelected(
     [
       "accounts.accounts",
@@ -229,8 +237,8 @@ export function useAccountDetail(id: string, view: AccountView) {
       ...ledgerCollections,
       ...investmentCollections,
     ],
-    (state) => accountDetailOf(state, id, view, todayInBrazil()),
-    `${id}|${view}`,
+    (state) => accountDetailOf(state, id, view, todayInBrazil(), months),
+    `${id}|${view}|${months}`,
   );
 }
 
@@ -344,7 +352,17 @@ export function useOrganization() {
 }
 
 export function useRates() {
-  return useSelected(["accounts.accounts", "ledger.rates"], ratesOf);
+  return useSelected(accountCollections, (state) =>
+    ratesOf(state, todayInBrazil()),
+  );
+}
+
+/** Reads nothing: it answers from the balances the tab holds, or not at all. */
+export function useRateEffect(
+  typed: Parameters<typeof rateEffectOf>[1] | null,
+) {
+  const state = useLoadedState();
+  return typed ? rateEffectOf(state, typed, todayInBrazil()) : [];
 }
 
 export function useNotificationCenter() {

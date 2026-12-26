@@ -166,7 +166,7 @@ it("shows an error instead of values when the synced entities cannot be read", a
     entityStore: new EntityStore(),
   });
   await waitFor(() =>
-    expect(screen.getByText(/Try again or sign in/)).toBeInTheDocument(),
+    expect(screen.getByText(/The accounts did not load/)).toBeInTheDocument(),
   );
   expect(screen.queryByText(/100\.00/)).not.toBeInTheDocument();
 });
