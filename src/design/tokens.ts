@@ -44,6 +44,10 @@ const light = {
   band: "#16264a",
   /** The empty part of a bar. */
   track: "#e2eaf5",
+  /** The line of a balance over time: solid where it happened, dotted where it is expected. */
+  trail: "#1d3f7d",
+  /** Where one is on that line: today, or the point to reach. */
+  today: "#8f52d6",
   /** Adjacent pairs validated for color blindness; a blue and a terracotta, not green and red. */
   "chart-income": "#2f64ae",
   "chart-expense": "#cf5a43",
@@ -91,6 +95,8 @@ const dark: Record<ColorToken, string> = {
   "data-soft": "#1a2947",
   band: "#060a12",
   track: "#1f293b",
+  trail: "#83abea",
+  today: "#c8a8f0",
   "chart-income": "#5f8fdb",
   "chart-expense": "#dd6d55",
   "chart-category": "#83abea",
@@ -128,8 +134,6 @@ export const night: Themes<Overrides> = {
     skeleton: "#1d2a47",
     "skeleton-highlight": "#293a5e",
   },
-  // On a dark page the block is almost black, the same as the navigation: it stands out by being
-  // darker than the page. A lit blue there looks washed out next to the other cards (D-61).
   dark: {
     background: "#060a12",
     card: "#060a12",
@@ -140,6 +144,23 @@ export const night: Themes<Overrides> = {
     skeleton: "#182031",
     "skeleton-highlight": "#222c3f",
   },
+};
+
+/**
+ * The main block on a dark page: a night blue lighter than the cards around it. The navigation, which
+ * is also night, stays almost black.
+ */
+export const mainOnDark: Overrides = {
+  background: "#1a2947",
+  card: "#1a2947",
+  subtle: "#2a3c61",
+  divider: "#33466c",
+  input: "#92a0b8",
+  "primary-soft": "#3b3a72",
+  "data-soft": "#22345a",
+  track: "#2a3c61",
+  skeleton: "#2a3c61",
+  "skeleton-highlight": "#33466c",
 };
 
 /** What is the same with more contrast on every dark surface. */
@@ -155,6 +176,8 @@ const darkMore: Overrides = {
   danger: "#ffbdb8",
   info: "#b5d8f3",
   data: "#98b5e1",
+  trail: "#a9c6f5",
+  today: "#ddc6f8",
   "chart-income": "#83abea",
   "chart-expense": "#f08a74",
   "chart-category": "#98b5e1",
@@ -189,6 +212,8 @@ export const moreContrast: {
       "data-3": "#386cbe",
       "data-4": "#6791d3",
       track: "#ffffff",
+      trail: "#162c4d",
+      today: "#6a2fb0",
       "chart-income": "#1f4e91",
       "chart-expense": "#a83a24",
       "chart-category": "#284d88",
@@ -255,6 +280,14 @@ export const nightColors = (
   ...dark,
   ...night[theme],
   ...(contrast === "more" && moreContrast.night[theme]),
+});
+
+/** Every color of the main block (`data-anchor`) on a dark page. On a light one it is the night. */
+export const mainOnDarkColors = (
+  contrast: Contrast = "standard",
+): Record<ColorToken, string> => ({
+  ...nightColors("dark", contrast),
+  ...(contrast === "standard" && mainOnDark),
 });
 
 /**

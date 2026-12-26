@@ -14,6 +14,7 @@ const markTones = {
 export function Panel({
   title,
   description,
+  note,
   mark,
   actions,
   flush = false,
@@ -23,6 +24,8 @@ export function Panel({
 }: {
   title: ReactNode;
   description?: ReactNode;
+  /** One short visible line under the title, such as what the card counts. */
+  note?: ReactNode;
   mark?: { icon: IconComponent; tone: keyof typeof markTones };
   actions?: ReactNode;
   flush?: boolean;
@@ -34,7 +37,12 @@ export function Panel({
   return (
     <section aria-labelledby={id} className={cn("min-w-0", className)}>
       <Card className="h-full overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3.5 pb-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-4 pb-2",
+            !flush && "sm:px-6 sm:pt-5",
+          )}
+        >
           <div className="flex min-w-0 flex-1 basis-auto max-sm:grow-[9999] items-center gap-2.5">
             {mark && (
               <mark.icon
@@ -42,19 +50,26 @@ export function Panel({
                 className={cn("size-[18px] shrink-0", markTones[mark.tone])}
               />
             )}
-            <div className="flex min-h-6 min-w-0 items-center gap-1">
-              <Heading
-                id={id}
-                className="min-w-0 text-base leading-6 font-semibold"
-              >
-                {title}
-              </Heading>
-              {description && (
-                <HelpPopover
-                  label={typeof title === "string" ? title : undefined}
+            <div className="min-w-0">
+              <div className="flex min-h-7 min-w-0 items-center gap-1">
+                <Heading
+                  id={id}
+                  className="min-w-0 text-[17px] leading-[1.35rem] font-semibold"
                 >
-                  {description}
-                </HelpPopover>
+                  {title}
+                </Heading>
+                {description && (
+                  <HelpPopover
+                    label={typeof title === "string" ? title : undefined}
+                  >
+                    {description}
+                  </HelpPopover>
+                )}
+              </div>
+              {note && (
+                <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+                  {note}
+                </p>
               )}
             </div>
           </div>
@@ -65,7 +80,9 @@ export function Panel({
           )}
         </div>
         {children !== undefined && (
-          <div className={flush ? undefined : "px-4 pb-4"}>{children}</div>
+          <div className={flush ? undefined : "px-4 pb-4.5 sm:px-6 sm:pb-5.5"}>
+            {children}
+          </div>
         )}
       </Card>
     </section>
@@ -91,7 +108,7 @@ export function Section({
     <section aria-labelledby={id} className={cn("mt-6 min-w-0", className)}>
       <div className="mb-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[9999_1_auto] items-center gap-1">
-          <h2 id={id} className="min-w-0 text-base leading-6 font-semibold">
+          <h2 id={id} className="min-w-0 text-[17px] leading-6 font-semibold">
             {title}
           </h2>
           {description && (

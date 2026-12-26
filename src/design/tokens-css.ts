@@ -1,5 +1,6 @@
 import {
   colors,
+  mainOnDarkColors,
   motion,
   nightColors,
   pageColors,
@@ -30,6 +31,7 @@ export function tokensCss() {
       scheme(rule(`:root${more}`, pageColors("light", contrast)), "light"),
       scheme(rule(`.dark${more}`, pageColors("dark", contrast)), "dark"),
       ...nights(".night"),
+      rule(`.dark${more} .night[data-anchor]`, mainOnDarkColors(contrast)),
     ].join("\n\n")}
 
 /* Night only where the bottom navigation exists (below lg). */

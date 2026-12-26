@@ -39,7 +39,8 @@ export function FormDialog({
   triggerVariant = "default",
   triggerIcon = "plus",
   triggerSize,
-  size = "md",
+  floating = false,
+  size = "lg",
   defaultOpen = false,
   closeHref,
 }: {
@@ -52,6 +53,8 @@ export function FormDialog({
   triggerVariant?: "default" | "outline" | "ghost" | "soft";
   triggerIcon?: "plus" | "pencil" | "none";
   triggerSize?: "sm" | "default";
+  /** The one action of a daily page: on a phone, a round button over the bottom bar. */
+  floating?: boolean;
   size?: "md" | "lg";
   defaultOpen?: boolean;
   closeHref?: string;
@@ -105,7 +108,10 @@ export function FormDialog({
         data-keep-label={triggerShort ? "" : undefined}
         variant={triggerVariant}
         size={triggerSize ?? (triggerVariant === "ghost" ? "sm" : "default")}
-        className="max-w-full text-start whitespace-normal"
+        className={cn(
+          "max-w-full text-start whitespace-normal",
+          floating && "floating-action",
+        )}
         disabled={!ready}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -277,7 +283,7 @@ export function DialogSurface({
       }
       className={cn(
         "modal-backdrop motion-sheet fixed inset-x-0 top-auto bottom-0 m-0 max-h-[calc(100dvh_-_1rem)] w-full max-w-none overflow-hidden rounded-t-2xl border border-divider bg-card p-0 text-start text-foreground shadow-xl sm:inset-0 sm:m-auto sm:max-h-[calc(100dvh_-_3rem)] sm:rounded-2xl",
-        size === "lg" || flow ? "sm:max-w-2xl" : "sm:max-w-lg",
+        size === "lg" || flow ? "sm:max-w-[41.5rem]" : "sm:max-w-lg",
         // The height is always the content's. Where the dialog floats, its top stays put, so the way
         // back and the search do not move from one step to the next.
         flow &&
@@ -313,12 +319,7 @@ export function DialogSurface({
           flow && "sm:max-h-[calc(min(41rem,100dvh_-_3rem)_-_2px)]",
         )}
       >
-        <header
-          className={cn(
-            "flex shrink-0 items-center justify-between gap-3 px-5 py-4",
-            !flow?.total && "border-b border-divider",
-          )}
-        >
+        <header className="flex shrink-0 items-center justify-between gap-3 pt-2.5 pe-1.5 pb-1 ps-4 sm:pt-4 sm:pe-3.5 sm:ps-7">
           <div className="flex min-w-0 flex-1 items-center gap-1">
             {flow && flow.depth > 0 && (
               <Button
@@ -334,7 +335,7 @@ export function DialogSurface({
             )}
             <h2
               id={`${id}-title`}
-              className="min-w-0 text-base font-semibold break-words"
+              className="min-w-0 text-[19px] leading-6 font-semibold break-words sm:text-xl"
             >
               {title}
             </h2>
@@ -342,14 +343,6 @@ export function DialogSurface({
               <HelpPopover label={title}>{description}</HelpPopover>
             )}
           </div>
-          {flow?.position && flow.total && (
-            <span className="shrink-0 text-xs leading-4 text-muted-foreground tabular-nums">
-              {stepsT("position", {
-                position: flow.position,
-                total: flow.total,
-              })}
-            </span>
-          )}
           <Button
             size="icon"
             variant="ghost"
@@ -361,12 +354,17 @@ export function DialogSurface({
           </Button>
         </header>
         {flow?.position && flow.total && (
-          <StepProgress position={flow.position} total={flow.total} />
+          <p className="shrink-0 px-4 text-sm leading-5 text-muted-foreground tabular-nums sm:px-7">
+            {stepsT("position", {
+              position: flow.position,
+              total: flow.total,
+            })}
+          </p>
         )}
         {/* `relative` keeps absolutely positioned content (sr-only) inside this scroll area; otherwise it extends the dialog's own overflow and can scroll the header away. */}
         <div
           data-dialog-body
-          className="relative min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+          className="relative min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7 sm:pb-6.5"
         >
           {description && !descriptionAsHelp && (
             <p
@@ -380,30 +378,6 @@ export function DialogSurface({
         </div>
       </div>
     </dialog>
-  );
-}
-
-/** How far the flow is. The header says the same in words. */
-function StepProgress({
-  position,
-  total,
-}: {
-  position: number;
-  total: number;
-}) {
-  return (
-    <div aria-hidden="true" className="flex shrink-0 gap-1 px-5">
-      {Array.from({ length: total }, (_, index) => (
-        <span key={index} className="h-1 flex-1 rounded-sm bg-track">
-          <span
-            className={cn(
-              "block h-full origin-left rounded-sm bg-primary transition-transform duration-(--motion-move) forced-colors:bg-[Highlight]",
-              index >= position && "scale-x-0",
-            )}
-          />
-        </span>
-      ))}
-    </div>
   );
 }
 

@@ -45,7 +45,11 @@ export function Anchor({
       )}
       {children && (
         <div
-          className={cn("p-4 sm:p-5", period && "pt-3 sm:pt-4", bodyClassName)}
+          className={cn(
+            "px-4 py-4.5 sm:px-6 sm:py-5.5",
+            period && "pt-3 sm:pt-4",
+            bodyClassName,
+          )}
         >
           {children}
           {moment && <SwitchMotion value={moment} />}
@@ -83,7 +87,7 @@ export function AnchorFigure({
       <div className="flex min-h-6 items-center gap-1">
         <Heading
           id={id}
-          className="text-[13px] leading-5 font-medium text-muted-foreground"
+          className="text-[15px] leading-5 text-muted-foreground"
         >
           {label}
         </Heading>
@@ -92,13 +96,11 @@ export function AnchorFigure({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <p
           data-anchor-value=""
-          className="text-[clamp(1.5rem,9.5cqi,2.25rem)] leading-tight font-semibold tracking-[-0.02em]"
+          className="text-[clamp(1.5rem,10.4cqi,2.125rem)] leading-[1.2] sm:text-[clamp(1.75rem,13.4cqi,2.5rem)] font-semibold tracking-[-0.02em]"
         >
           {value}
         </p>
-        {aside && (
-          <p className="text-[13px] leading-5 text-muted-foreground">{aside}</p>
-        )}
+        {aside && <p className="text-[15px] leading-6">{aside}</p>}
       </div>
       {children}
     </section>
