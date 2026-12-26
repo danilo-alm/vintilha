@@ -1543,7 +1543,7 @@
     "notificationsUnread": "{count, plural, =0 {Notifications, none unread} one {Notifications, # unread} other {Notifications, # unread}}"
   },
   "Landing": {
-    "metaTitle": "Vintilha: all your money on one screen",
+    "metaTitle": "Vintilha: how much you can spend before your next paycheck",
     "navigation": "Presentation navigation",
     "links": {
       "screens": "App screens",
@@ -1553,47 +1553,48 @@
     "createAccount": "Create account",
     "openWorkspace": "Open my workspace",
     "haveAccount": "I already have an account",
-    "heroTitle": "All your money on one screen.",
-    "heroDescription": "Accounts, cards, investments and goals together. See what you have, what is due soon and how much you can still spend.",
-    "seeScreens": "See more screens",
-    "phoneScreens": "Vintilha screens on a phone",
-    "screens": {
-      "overview": "The Vintilha overview in December 2026: net worth of R$103,499.31, R$12,918.04 free to spend, the month's result, card bills, the next 14 days, budget, goals, and charts of income, expenses and net worth.",
-      "home": "The overview on a phone: net worth of R$103,499.31 and R$12,918.04 free to spend.",
-      "charts": "Budget, goals and the chart of income and expenses by month, on a phone.",
-      "transactions": "The list of transactions on a phone, with R$64,489.90 of income and R$28,453.00 spent from accounts.",
-      "savings": "Goals on a phone: R$13,200.40 set aside in total, and the six-month emergency fund.",
-      "inbox": "The review screen on a phone, with a possible duplicate transaction and a possible transfer.",
-      "projection": "Projection until January 4: from a balance of R$60,109.54, adding the salary and taking out expenses, card bills and money set aside, R$52,558.04 is left.",
-      "cards": "Due on cards: R$1,526.20 from December 28, and R$4,758.83 on open statements, with the limit left on each card.",
-      "budgets": "Budgets for the month: Subscriptions is R$18.65 over the limit, and Groceries still has R$35.98.",
-      "goals": "Goals: for the family trip, set aside R$1,912.45 a month until August 2027.",
-      "portfolio": "Investment portfolio over time: from about R$5 thousand in June to about R$14 thousand in December.",
-      "review": "A bakery transaction entered twice and a transfer of R$1,500.00 between two accounts of the same person, each with the buttons to settle it.",
-      "calendar": "Calendar of December 2026 with rent, a course, the gym, internet, electricity and the card bills on their days.",
-      "month": "Calendar of December 2026, with an icon on the days that have a bill or a card statement.",
-      "days": "Next 14 days: building fees of R$684.90 on December 28, salary of R$7,860.00 on January 4 and rent of R$2,650.00 on January 5.",
-      "invoices": "Card bills: R$1,526.20 on December 28, R$3,476.83 on January 8 and R$1,282.00 on January 28."
+    "heroTitle": "How much can you spend before your next paycheck?",
+    "heroDescription": "Vintilha takes out what is still due and shows what is left to spend. Accounts, cards, investments and goals in one place.",
+    "seeScreens": "See the screens",
+    "events": {
+      "groceries": "Groceries",
+      "salary": "Salary",
+      "invoice": "Card paid",
+      "rent": "Rent"
     },
-    "questionsTitle": "Answers without opening the spreadsheet.",
+    "screens": {
+      "overview": "The Vintilha home page on a computer, in December 2026: R$12,918.04 free to spend until January 3, the balance line for the month, what is due in the next days, and what came in and went out.",
+      "home": "The home page on a phone: R$12,918.04 free to spend until January 3. The balance line rises with the salary, reaches R$16,029.14 today and goes on dotted with the card statement and the building fees.",
+      "next": "Coming up, on a phone: a card statement of R$1,526.20 and building fees of R$684.90 on December 28, a salary of R$7,860.00 on January 4 and rent of R$2,650.00 on the 5th.",
+      "review": "A bakery transaction of R$32.80 entered twice and a transfer of R$1,500.00 between two accounts of the same person, each with the buttons to settle it.",
+      "budgets": "Limits for November by category: Subscriptions is R$18.65 over the limit, and Groceries still has R$35.98.",
+      "portfolio": "Investment portfolio over time: from about R$5 thousand in June to about R$14 thousand in December.",
+      "calendar": "Calendar from December 20 to January 23 with card statements, building fees, salary, rent, a course, the gym, internet and electricity on their days.",
+      "cards": "Next statement, in 2 days: R$1,526.20, and another R$4,935.18 on open statements, each on the date it is due.",
+      "goals": "Goal for the family trip: R$2,700.40 saved of R$18,000.00, with R$1,912.45 a month until August 2027.",
+      "projection": "Projection until January 4: from today's R$60,109.54, adding the salary and taking out building fees, the card statement and what is set aside for goals, R$52,558.04 is left."
+    },
+    "past": {
+      "title": "What already happened"
+    },
+    "today": {
+      "title": "Today, all on one screen",
+      "body": "Opens in the browser on your phone, tablet and computer. Nothing to install."
+    },
+    "ahead": {
+      "title": "What comes next"
+    },
     "questions": {
-      "left": "How much will be left after I pay everything?",
-      "owed": "How much do I already owe on my cards?",
       "over": "Where did I spend more than I should?",
+      "growing": "Are my investments growing?",
+      "due": "What is due, and on which day?",
+      "owed": "How much do I already owe on my cards?",
       "trip": "How much should I save a month for the trip?",
-      "growing": "Are my investments growing?"
+      "left": "How much will be left after I pay everything?"
     },
     "review": {
-      "title": "Entered it twice?\nIt notices.",
-      "body": "Vintilha sets apart what looks like a duplicate, transfers between your own accounts and anything left without a category. You check and decide."
-    },
-    "due": {
-      "title": "What's due, on the day it's due.",
-      "body": "Rent, gym, internet and card bills on the same calendar."
-    },
-    "phone": {
-      "title": "It all fits on your phone.",
-      "body": "Opens in the browser on your phone, tablet and computer. Nothing to install."
+      "title": "Entered it twice? It notices.",
+      "body": "Vintilha sets apart what looks like a duplicate and transfers between your own accounts. You check and decide."
     },
     "doubtsTitle": "Questions",
     "safety": "Two-step verification and encrypted amounts.",

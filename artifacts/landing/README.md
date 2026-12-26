@@ -4,7 +4,7 @@ Telas e recortes reais do aplicativo para a página pública (D-68).
 
 ## Dataset
 
-`synthetic-data.json` contém apenas dados inventados para a autoria das imagens públicas e declara isso em `classification`. Cobre cerca de seis meses até a data de referência, para que visão geral, faturas, orçamentos, agenda, metas, investimentos e fila de revisão apareçam preenchidos.
+`synthetic-data.json` contém apenas dados inventados para a autoria das imagens públicas e declara isso em `classification`. Cobre cerca de seis meses até a data de referência, para que visão geral, faturas, limites, agenda, metas, investimentos e fila de revisão apareçam preenchidos.
 
 - **Identificação:** dois tenants, um por idioma, com e-mails `@synthetic.invalid` e nomes exibidos "Exemplo sintético" e "Synthetic example". Notas e fontes de cotação levam a marca sintética. Os nomes visíveis são plausíveis, sem sufixo, e a landing não diz que os dados são de exemplo.
 - **Idiomas:** textos digitados têm versões pt-BR e inglês, e cada idioma é capturado no próprio tenant. Nomes próprios inventados, como "Mercado Alvorada", são iguais nos dois. Valores e moeda da conta também: trocar o idioma não transforma uma conta brasileira em estrangeira.
@@ -34,22 +34,22 @@ Para iterar sem tocar em `public/product`, defina `CAPTURE_OUTPUT=<diretório>` 
 
 [captures.json](captures.json) registra cada arquivo com tela, idioma, tema, viewport, densidade, pixels, bytes e SHA-256. `public/product/` contém exatamente esses arquivos, e `src/components/landing/captures.json` guarda as medidas que a página reserva. `tests/unit/product-captures.test.ts` confere as três coisas.
 
-O nome é `{tela}-{idioma}-{tema}-{wide|phone}.webp`: `wide` tem a disposição do computador ou do tablet, `phone` a do celular. Cada tela é capturada perto da largura em que a página a mostra, com densidade 2 ou 3 (`viewports`, no utilitário).
+O nome é `{tela}-{idioma}-{tema}-{wide|phone}.webp`: `wide` tem a disposição do computador ou do tablet, `phone` a do celular. Cada tela é capturada perto da largura em que a página a mostra, com densidade de 2 a 3 (`viewports`, no utilitário).
 
 | Tela | `wide` | `phone` |
 | --- | --- | --- |
-| `overview` | Início inteiro, em 1440 px | |
-| `home`, `charts` | | Início no topo e a partir do orçamento, como cabe em um celular |
-| `transactions`, `savings`, `inbox` | | Lançamentos, Metas e Revisão, como cabem em um celular |
+| `home` | | Início no topo, como cabe em um celular. Também mede onde a linha do saldo começa e termina (`trail`) |
+| `overview` | Início, como cabe em um computador | |
+| `next` | | Início a partir de “O que vem agora” |
+| `budgets` | “Por categoria”, do mês anterior: é o que já aconteceu, e no começo do mês os limites ficam quase vazios | O mesmo |
+| `portfolio` | “Evolução da carteira” | O mesmo |
+| `review` | | Possíveis duplicados e possíveis transferências |
+| `calendar` | As cinco semanas da agenda, sem a nota | O mesmo |
+| `cards` | Bloco principal, com as faturas por data | O mesmo |
+| `goals` | | Só a meta da viagem |
 | `projection` | Bloco principal da Projeção | O mesmo |
-| `cards` | Bloco principal e os dois cartões | O mesmo |
-| `budgets` | Mês anterior, porque no começo do mês os orçamentos ficam quase vazios: o que passou do limite e os primeiros dentro dele | O mesmo, com dois cartões |
-| `goals` | As quatro primeiras metas | Só a da viagem |
-| `portfolio` | “Evolução da carteira” | O bloco principal e a evolução |
-| `review` | Possíveis duplicados e possíveis transferências | |
-| `calendar`, `month` | Calendário da agenda, sem a legenda e a nota | O mesmo, no celular |
-| `days` | “Próximos 14 dias”, do Início | O mesmo |
-| `invoices` | “Faturas”, do Início | |
+
+Os dois idiomas são capturados ao mesmo tempo, cada um no próprio tenant.
 
 As imagens usam WebP sem perdas: em interface de alta densidade ele fica menor que a qualidade 90 e preserva todo o texto.
 
@@ -60,5 +60,5 @@ Antes de cada imagem, o utilitário espera o título, a remoção de `[data-page
 ## Limitações
 
 - As datas seguem o calendário do dia da captura. Refazer as imagens muda valores e meses. O utilitário termina com erro e a lista dos valores de `Landing.screens` que não estão mais na tela; as imagens já foram salvas, falta atualizar os textos alternativos. Os meses citados precisam de conferência manual.
-- O segundo cartão vence no dia 28 para que quase sempre haja fatura a pagar. Capturada depois do dia 28, a tela perde a linha “Faturas a pagar”, e as frases de `cards`, `days` e `invoices` precisam mudar. Pelo mesmo motivo, a altura de `days` e de `invoices` depende de quantos itens há, e as duas colunas de “O que vence” podem deixar de terminar juntas.
+- O segundo cartão vence no dia 28 para que quase sempre haja fatura a pagar. Capturada depois do dia 28, as frases de `cards`, `home`, `next` e `calendar` precisam mudar.
 - Sem instituições, os componentes mostram o ícone neutro em vez da identidade do banco.

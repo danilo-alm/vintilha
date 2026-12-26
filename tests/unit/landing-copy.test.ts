@@ -38,9 +38,9 @@ describe.each([
 
   it("describes every screen, without calling it an example", () => {
     const descriptions = strings(landing.screens);
-    expect(descriptions).toHaveLength(16);
-    // Two show the month's chart or its days, which print no total to repeat.
-    const withoutFigure = ["charts", "inbox", "calendar", "month"];
+    expect(descriptions).toHaveLength(10);
+    // Its days have too many amounts to repeat them all.
+    const withoutFigure = ["calendar"];
     for (const [path, text] of descriptions) {
       expect(text, path).not.toMatch(/inventad|fictíci|made-up|fictional/iu);
       // Someone who cannot see the screen gets its figures too. The chart prints
@@ -67,8 +67,7 @@ describe.each([
     for (const text of [
       landing.heroDescription,
       landing.review.body,
-      landing.due.body,
-      landing.phone.body,
+      landing.today.body,
       landing.safety,
     ]) {
       expect(text.match(/[.!?](?:\s|$)/gu)!.length, text).toBeLessThanOrEqual(

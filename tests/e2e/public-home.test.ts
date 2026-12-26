@@ -104,11 +104,12 @@ afterAll(async () => {
 
 const questions = {
   "pt-BR": [
-    "Quanto vai sobrar depois de pagar tudo?",
-    "Quanto já devo nos cartões?",
     "Em que gastei mais do que devia?",
-    "Quanto guardar por mês para a viagem?",
     "Meus investimentos estão crescendo?",
+    "O que vence, e em que dia?",
+    "Quanto já devo nos cartões?",
+    "Quanto guardar por mês para a viagem?",
+    "Quanto vai sobrar depois de pagar tudo?",
   ],
 };
 
@@ -200,7 +201,7 @@ describe("the public landing", () => {
       ).toBeInViewport();
       // Every capture is loaded, in the page's language and theme, and described.
       const images = await loadEveryImage(page);
-      expect(images).toHaveLength(width >= 1024 ? 9 : 7);
+      expect(images).toHaveLength(9);
       for (const image of images) {
         expect(
           await image.evaluate(
@@ -254,8 +255,7 @@ describe("the public landing", () => {
       const band = theme === "light" ? "rgb(22, 38, 74)" : night;
       for (const [part, color] of [
         [page.getByRole("banner"), band],
-        [page.getByRole("region", { name: /uma tela só/u }), band],
-        [page.getByRole("region", { name: /Cabe inteiro no celular/u }), band],
+        [page.getByRole("region", { name: /próximo salário/u }), band],
         [page.getByRole("region", { name: /Comece com uma conta/u }), night],
         [page.getByRole("contentinfo"), night],
       ] as const)
@@ -361,7 +361,7 @@ describe("the public landing", () => {
     60000,
   );
 
-  it("raises the opening once, and stands still when motion is unwanted", async () => {
+  it("draws the line once, and shows it whole when motion is unwanted", async () => {
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
@@ -370,26 +370,55 @@ describe("the public landing", () => {
       await prepare(context, "pt-BR", "light");
       const page = await context.newPage();
       await page.goto(origin);
-      const app = page
-        .locator("#main img[src*='overview']:visible")
-        .locator("..");
-      const [name, count] = await app.evaluate((element) => [
-        getComputedStyle(element).animationName,
-        getComputedStyle(element).animationIterationCount,
-      ]);
-      expect(count).toBe("1");
-      if (reducedMotion === "reduce") expect(name).toBe("none");
-      else expect(name).not.toBe("none");
-      await browserExpect(app).toHaveCSS("opacity", "1");
-      await browserExpect(app).toHaveCSS("transform", "none");
+      const lines = page.locator("[data-hero-trail=light] > svg");
+      await browserExpect(lines).toHaveCount(2);
+      for (const line of await lines.all()) {
+        await browserExpect(line).toHaveCSS("animation-iteration-count", "1");
+        await browserExpect(line).toHaveCSS(
+          "animation-name",
+          reducedMotion === "reduce" ? "none" : /draw/u,
+        );
+      }
+      // The screen itself never moves.
+      await browserExpect(
+        page.locator("#main img[src*='home']:visible").locator(".."),
+      ).toHaveCSS("animation-name", "none");
+      await context.close();
+    }
+  }, 60000);
+
+  it("carries the balance line from the screen to both edges of the window", async () => {
+    for (const width of [320, 390, 1024, 1440, 1920]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await prepare(context, "en", "dark");
+      const page = await context.newPage();
+      await page.goto(origin);
+      const [past, ahead] = await page
+        .locator("[data-hero-trail=dark] > svg")
+        .evaluateAll((lines) =>
+          lines.map((line) => {
+            const { left, right } = line.getBoundingClientRect();
+            return { left, right };
+          }),
+        );
+      const phone = (await page
+        .locator("#main img[src*='home']:visible")
+        .boundingBox())!;
+      expect(past!.left, `${width}`).toBeLessThanOrEqual(0);
+      expect(past!.right).toBeCloseTo(phone.x, 0);
+      expect(ahead!.left).toBeCloseTo(phone.x + phone.width, 0);
+      expect(ahead!.right, `${width}`).toBeGreaterThanOrEqual(width);
       await context.close();
     }
   }, 60000);
 
   it("downloads only the images of the visitor's theme and layout", async () => {
     for (const [width, first, last] of [
-      [1440, "overview-pt-BR-dark-wide", "savings-pt-BR-dark-phone"],
-      [390, "home-pt-BR-dark-phone", "days-pt-BR-dark-phone"],
+      [1440, "home-pt-BR-dark-phone", "projection-pt-BR-dark-wide"],
+      [390, "home-pt-BR-dark-phone", "projection-pt-BR-dark-phone"],
     ] as const) {
       const context = await browser.newContext({
         viewport: { width, height: 900 },
@@ -407,12 +436,12 @@ describe("the public landing", () => {
       expect(files[0]).toContain(first);
       expect(files.join()).toContain(last);
       expect(files.filter((file) => file.includes("light"))).toEqual([]);
-      expect(files).toHaveLength(width >= 1024 ? 9 : 7);
+      expect(files).toHaveLength(9);
       await context.close();
     }
   }, 60000);
 
-  it("answers each question with its screen, by mouse and keyboard, in both layouts", async () => {
+  it("shows next to each question the screen that answers it, in both layouts", async () => {
     for (const width of [1440, 390]) {
       const context = await browser.newContext({
         viewport: { width, height: 900 },
@@ -421,48 +450,26 @@ describe("the public landing", () => {
       await prepare(context, "pt-BR", "light");
       const page = await context.newPage();
       await page.goto(origin);
-      const section = page.locator("#telas");
-      const image = section.locator("img:visible");
       const seen = new Set<string | null>();
-      for (const [index, name] of questions["pt-BR"].entries()) {
-        const button = section.getByRole("button", { name });
-        if (index % 2) await button.click();
-        else {
-          await button.focus();
-          await page.keyboard.press("Enter");
-        }
-        await browserExpect(button).toHaveAttribute("aria-expanded", "true");
+      for (const name of questions["pt-BR"]) {
+        const article = page.getByRole("article").filter({
+          has: page.getByRole("heading", { name }),
+        });
+        const image = article.locator("img:visible");
         await browserExpect(image).toHaveCount(1);
+        const asked = (await article.getByRole("heading").boundingBox())!;
         const answer = (await image.boundingBox())!;
-        const asked = (await button.boundingBox())!;
-        // Beside the list where there is room, and right below its question on a phone.
-        if (width >= 1024)
-          expect(answer.x).toBeGreaterThan(asked.x + asked.width);
-        else expect(answer.y).toBeGreaterThan(asked.y + asked.height);
+        // Right below its question or, on a computer, at its right.
+        expect(
+          answer.y >= asked.y + asked.height ||
+            (width >= 1024 && answer.x >= asked.x + asked.width),
+          name,
+        ).toBe(true);
         seen.add(await image.getAttribute("src"));
       }
-      expect(seen.size).toBe(5);
+      expect(seen.size).toBe(6);
       await context.close();
     }
-  }, 60000);
-
-  it("slides the phones of the opening sideways, by keyboard too", async () => {
-    const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      reducedMotion: "reduce",
-    });
-    await prepare(context, "pt-BR", "light");
-    const page = await context.newPage();
-    await page.goto(origin);
-    const row = page.getByRole("group", {
-      name: "Telas do Vintilha no celular",
-    });
-    await row.focus();
-    await page.keyboard.press("ArrowRight");
-    await browserExpect
-      .poll(() => row.evaluate((element) => element.scrollLeft))
-      .toBeGreaterThan(0);
-    await context.close();
   }, 60000);
 
   it("fits text at twice the size without scrolling sideways", async () => {
@@ -496,8 +503,7 @@ describe("the public landing", () => {
     await browserExpect(page.locator("h1")).toBeVisible();
     for (const name of questions["pt-BR"])
       await browserExpect(page.getByRole("heading", { name })).toBeVisible();
-    // Every answer follows its question, since nothing can open the others.
-    await browserExpect(page.locator("#telas img:visible")).toHaveCount(5);
+    await browserExpect(page.locator("main img:visible")).toHaveCount(9);
     await page.locator("details summary").first().click();
     await browserExpect(page.locator("details").first()).toHaveAttribute(
       "open",
@@ -520,7 +526,7 @@ describe("the public landing", () => {
     for (const [name, id] of [
       ["Telas do app", "telas"],
       ["Dúvidas", "duvidas"],
-      ["Ver mais telas", "telas"],
+      ["Ver as telas", "telas"],
     ] as const) {
       await page.getByRole("link", { name, exact: true }).click();
       await browserExpect(page).toHaveURL(new RegExp(`#${id}$`));
@@ -548,7 +554,7 @@ describe("the public landing", () => {
       .click();
     await browserExpect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
     await browserExpect(page.locator("#hero-title")).toContainText(
-      "em uma tela só",
+      "próximo salário",
     );
     await page.setViewportSize({ width: 390, height: 844 });
     // Loaded on the phone, not resized: the crops keep their space from the start.

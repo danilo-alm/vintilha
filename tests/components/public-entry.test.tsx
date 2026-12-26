@@ -1,13 +1,12 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { createTranslator } from "next-intl";
 import Home from "@/app/page";
 import LoginPage from "@/app/login/page";
 import RegisterPage from "@/app/register/page";
 import { ProductImage } from "@/components/landing/product-image";
-import { QuestionList } from "@/components/landing/question-list";
+import spaces from "@/components/landing/captures.json";
 import pt from "@/messages/pt-BR.json";
 import { renderUi } from "./render";
 
@@ -70,14 +69,12 @@ describe("the landing", () => {
         expect(container.querySelector(href)).not.toBeNull();
     }
   });
-  it("asks for haste only for the opening's screens", async () => {
+  it("asks for haste only for the opening's screen", async () => {
     const { container } = await show(Home());
     const urgent = [
       ...container.querySelectorAll('img[fetchpriority="high"]'),
     ].map((image) => image.getAttribute("src"));
     expect(urgent).toEqual([
-      "/product/overview-pt-BR-light-wide.webp",
-      "/product/overview-pt-BR-dark-wide.webp",
       "/product/home-pt-BR-light-phone.webp",
       "/product/home-pt-BR-dark-phone.webp",
     ]);
@@ -135,37 +132,35 @@ describe("signing in and signing up", () => {
   });
 });
 
-describe("QuestionList", () => {
-  it("opens one answer at a time and keeps the others on the page", async () => {
-    renderUi(
-      <QuestionList
-        questions={["a", "b"].map((key) => ({
-          key,
-          question: `Pergunta ${key}`,
-          wide: <p>Tela larga {key}</p>,
-          phone: <p>Tela de celular {key}</p>,
-        }))}
-      />,
-    );
-    const [first, second] = screen.getAllByRole("button");
-    const open = (key: string) =>
-      [`Tela larga ${key}`, `Tela de celular ${key}`].map(
-        (text) => !screen.getByText(text).closest(".hidden:not(.lg\\:flex)"),
-      );
-    expect(first).toHaveAttribute("aria-expanded", "true");
-    expect(open("a")).toEqual([true, true]);
-    expect(open("b")).toEqual([false, false]);
-    second!.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(first).toHaveAttribute("aria-expanded", "false");
-    expect(second).toHaveAttribute("aria-expanded", "true");
-    expect(open("a")).toEqual([false, false]);
-    expect(open("b")).toEqual([true, true]);
-    // Pressing the open one leaves its answer in place: there is always one to look at.
-    await userEvent.click(second!);
-    expect(second).toHaveAttribute("aria-expanded", "true");
-    for (const id of second!.getAttribute("aria-controls")!.split(" "))
-      expect(document.getElementById(id)).toHaveTextContent(/ b$/u);
+describe("the line down the landing", () => {
+  it("is solid for what happened, dotted from today on, and ends at the way in", async () => {
+    const { container } = await show(Home());
+    const marks = [...container.querySelectorAll("[data-mark]")].map((mark) => [
+      mark.getAttribute("data-mark"),
+      mark.closest("section")!.querySelector("h2")!.textContent,
+    ]);
+    expect(marks).toEqual([
+      ["done", pt.Landing.past.title],
+      ["today", pt.Landing.today.title],
+      ["plan", pt.Landing.ahead.title],
+      ["goal", pt.Landing.closingTitle],
+    ]);
+  });
+  it("meets the balance line of the captured screen, in each theme", async () => {
+    const { container } = await show(Home());
+    for (const theme of ["light", "dark"] as const) {
+      const [, , start, end] = spaces[`home-pt-BR-${theme}-phone`];
+      const sides = [
+        ...container.querySelectorAll<SVGElement>(
+          `[data-hero-trail=${theme}] > svg`,
+        ),
+      ].map((side) => parseFloat(side.style.top.replace("calc(", "")));
+      expect(sides[0]).toBeCloseTo(start! * 100, 2);
+      expect(sides[1]).toBeCloseTo(end! * 100, 2);
+    }
+    // It repeats nothing to a screen reader: the screen's description tells the month.
+    for (const trail of container.querySelectorAll("[data-hero-trail]"))
+      expect(trail).toHaveAttribute("aria-hidden", "true");
   });
 });
 
@@ -173,18 +168,18 @@ describe("ProductImage", () => {
   const show = (locale: string, priority?: boolean) => [
     ...renderUi(
       <ProductImage
-        screen="days"
+        screen="next"
         size="phone"
         locale={locale}
-        alt="Próximos 14 dias"
+        alt="O que vem agora"
         priority={priority}
       />,
     ).container.querySelectorAll("img"),
   ];
   it("serves one image for each theme, untouched, with its space reserved", () => {
     const [light, dark] = show("en");
-    expect(light).toHaveAttribute("src", "/product/days-en-light-phone.webp");
-    expect(dark).toHaveAttribute("src", "/product/days-en-dark-phone.webp");
+    expect(light).toHaveAttribute("src", "/product/next-en-light-phone.webp");
+    expect(dark).toHaveAttribute("src", "/product/next-en-dark-phone.webp");
     for (const image of [light!, dark!]) {
       expect(Number(image.getAttribute("width"))).toBeGreaterThan(300);
       expect(Number(image.getAttribute("height"))).toBeGreaterThan(100);

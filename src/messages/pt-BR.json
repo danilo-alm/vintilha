@@ -1543,7 +1543,7 @@
     "notificationsUnread": "{count, plural, =0 {Notificações, nenhuma não lida} one {Notificações, # não lida} other {Notificações, # não lidas}}"
   },
   "Landing": {
-    "metaTitle": "Vintilha: todo o seu dinheiro em uma tela só",
+    "metaTitle": "Vintilha: quanto dá para gastar até o próximo salário",
     "navigation": "Navegação da apresentação",
     "links": {
       "screens": "Telas do app",
@@ -1553,47 +1553,48 @@
     "createAccount": "Criar conta",
     "openWorkspace": "Abrir meu espaço",
     "haveAccount": "Já tenho conta",
-    "heroTitle": "Todo o seu dinheiro em uma tela só.",
-    "heroDescription": "Contas, cartões, investimentos e metas juntos. Você vê quanto tem, o que está para vencer e quanto ainda dá para gastar.",
-    "seeScreens": "Ver mais telas",
-    "phoneScreens": "Telas do Vintilha no celular",
-    "screens": {
-      "overview": "Início do Vintilha em dezembro de 2026: patrimônio de R$ 103.499,31, R$ 12.918,04 livres para gastar, resultado do mês, faturas, próximos 14 dias, orçamento, metas e gráficos de receitas, despesas e patrimônio.",
-      "home": "Início no celular: patrimônio de R$ 103.499,31 e R$ 12.918,04 livres para gastar.",
-      "charts": "Orçamento, metas e o gráfico de receitas e despesas por mês, no celular.",
-      "transactions": "Lista de lançamentos no celular, com receitas de R$ 64.489,90 e despesas em conta de R$ 28.453,00.",
-      "savings": "Metas no celular: total reservado de R$ 13.200,40 e a reserva para seis meses.",
-      "inbox": "Tela Para revisar no celular, com um possível lançamento duplicado e uma possível transferência.",
-      "projection": "Projeção até 4 de janeiro: do saldo de R$ 60.109,54, somando o salário e tirando despesas, faturas e reservas, ficam R$ 52.558,04.",
-      "cards": "A pagar nos cartões: R$ 1.526,20 a partir de 28 de dezembro, e R$ 4.758,83 em faturas abertas, com o limite que resta em cada cartão.",
-      "budgets": "Orçamentos do mês: Assinaturas passou R$ 18,65 do limite, e Mercado ainda tem R$ 35,98.",
-      "goals": "Metas: para a viagem em família, guardar R$ 1.912,45 por mês até agosto de 2027.",
-      "portfolio": "Evolução da carteira de investimentos: de cerca de R$ 5 mil em junho para cerca de R$ 14 mil em dezembro.",
-      "review": "Um lançamento da padaria registrado duas vezes e uma transferência de R$ 1.500,00 entre duas contas da mesma pessoa, cada um com os botões para resolver.",
-      "calendar": "Calendário de dezembro de 2026 com aluguel, curso, academia, internet, energia e as faturas dos cartões em seus dias.",
-      "month": "Calendário de dezembro de 2026, com um ícone nos dias que têm conta ou fatura.",
-      "days": "Próximos 14 dias: condomínio de R$ 684,90 em 28 de dezembro, salário de R$ 7.860,00 em 4 de janeiro e aluguel de R$ 2.650,00 em 5 de janeiro.",
-      "invoices": "Faturas: R$ 1.526,20 em 28 de dezembro, R$ 3.476,83 em 8 de janeiro e R$ 1.282,00 em 28 de janeiro."
+    "heroTitle": "Quanto dá para gastar até o próximo salário?",
+    "heroDescription": "O Vintilha desconta o que ainda vai vencer e mostra o que está livre. Contas, cartões, investimentos e metas no mesmo lugar.",
+    "seeScreens": "Ver as telas",
+    "events": {
+      "groceries": "Mercado",
+      "salary": "Salário",
+      "invoice": "Fatura paga",
+      "rent": "Aluguel"
     },
-    "questionsTitle": "Respostas sem abrir a planilha.",
+    "screens": {
+      "overview": "Início do Vintilha no computador, em dezembro de 2026: R$ 12.918,04 livres para gastar até 3 de janeiro, a linha do saldo no mês, o que vence nos próximos dias e quanto entrou e saiu.",
+      "home": "Início no celular: R$ 12.918,04 livres para gastar até 3 de janeiro. A linha do saldo sobe com o salário, chega a R$ 16.029,14 hoje e segue pontilhada com a fatura e o condomínio.",
+      "next": "O que vem agora, no celular: fatura de R$ 1.526,20 e condomínio de R$ 684,90 em 28 de dezembro, salário de R$ 7.860,00 em 4 de janeiro e aluguel de R$ 2.650,00 no dia 5.",
+      "review": "Um lançamento da padaria de R$ 32,80 registrado duas vezes e uma transferência de R$ 1.500,00 entre duas contas da mesma pessoa, cada um com os botões para resolver.",
+      "budgets": "Limites de novembro por categoria: Assinaturas passou R$ 18,65 do limite, e Mercado ainda tem R$ 35,98.",
+      "portfolio": "Evolução da carteira de investimentos: de cerca de R$ 5 mil em junho para cerca de R$ 14 mil em dezembro.",
+      "calendar": "Calendário de 20 de dezembro a 23 de janeiro com faturas, condomínio, salário, aluguel, curso, academia, internet e energia em seus dias.",
+      "cards": "Próxima fatura, em 2 dias: R$ 1.526,20, e mais R$ 4.935,18 em faturas abertas, cada uma na data em que vence.",
+      "goals": "Meta da viagem em família: R$ 2.700,40 guardados de R$ 18.000,00, com R$ 1.912,45 por mês até agosto de 2027.",
+      "projection": "Projeção até 4 de janeiro: dos R$ 60.109,54 de hoje, somando o salário e tirando condomínio, fatura e o que está guardado para metas, ficam R$ 52.558,04."
+    },
+    "past": {
+      "title": "O que já aconteceu"
+    },
+    "today": {
+      "title": "Hoje, tudo em uma tela só",
+      "body": "Abre no navegador do celular, do tablet e do computador. Não precisa instalar nada."
+    },
+    "ahead": {
+      "title": "O que vem"
+    },
     "questions": {
-      "left": "Quanto vai sobrar depois de pagar tudo?",
-      "owed": "Quanto já devo nos cartões?",
       "over": "Em que gastei mais do que devia?",
+      "growing": "Meus investimentos estão crescendo?",
+      "due": "O que vence, e em que dia?",
+      "owed": "Quanto já devo nos cartões?",
       "trip": "Quanto guardar por mês para a viagem?",
-      "growing": "Meus investimentos estão crescendo?"
+      "left": "Quanto vai sobrar depois de pagar tudo?"
     },
     "review": {
-      "title": "Lançou duas vezes?\nEle percebe.",
-      "body": "O Vintilha separa o que parece repetido, a transferência entre as suas contas e o que ficou sem categoria. Você confere e decide."
-    },
-    "due": {
-      "title": "O que vence, no dia em que vence.",
-      "body": "Aluguel, academia, internet e fatura no mesmo calendário."
-    },
-    "phone": {
-      "title": "Cabe inteiro no celular.",
-      "body": "Abre no navegador do celular, do tablet e do computador. Não precisa instalar nada."
+      "title": "Lançou duas vezes? Ele percebe.",
+      "body": "O Vintilha separa o que parece repetido e a transferência entre as suas contas. Você confere e decide."
     },
     "doubtsTitle": "Dúvidas",
     "safety": "Valores guardados com criptografia e verificação em duas etapas.",
