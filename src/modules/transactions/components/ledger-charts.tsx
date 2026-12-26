@@ -1,6 +1,8 @@
 "use client";
 import { filtersQuery } from "@/modules/transactions/presentation/filters-query";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { withMinusSign } from "@/lib/format-money";
 import { EyeOff } from "lucide-react";
@@ -19,9 +21,12 @@ import {
   bandAxis,
   chartMargin,
   chartTick,
+  chartValues,
+  clickableChart,
+  pickedPoint,
   valueAxis,
 } from "@/components/ui/chart-axis";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Button } from "@/components/ui/button";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -97,13 +102,17 @@ export function LedgerCharts({
   const locale = useLocale();
   const { hidden } = useFinancialPrivacy();
   const ready = useHydrated();
+  const router = useRouter();
+  const [showUncategorized, setShowUncategorized] = useState(true);
+  // The records are in the list below: the page stays where it is.
+  const open = (href: string) => router.push(href, { scroll: false });
   const monthName = (month: string) =>
     new Intl.DateTimeFormat(locale, {
       month: "short",
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${month}-01T00:00:00Z`));
-  function monthHref(month: string, kind: "income" | "expense") {
+  function monthHref(month: string, kind?: "income" | "expense") {
     const first = `${month}-01`;
     const date = new Date(`${month}-01T00:00:00Z`);
     date.setUTCMonth(date.getUTCMonth() + 1);
@@ -115,8 +124,10 @@ export function LedgerCharts({
       filters.from && filters.from > first ? filters.from : first,
     );
     query.set("to", filters.to && filters.to < last ? filters.to : last);
-    query.set("kind", kind);
-    query.set("status", "posted");
+    if (kind) {
+      query.set("kind", kind);
+      query.set("status", "posted");
+    }
     return `/app/transactions?${query}`;
   }
   function categoryHref(categoryId: string | null) {
@@ -126,6 +137,12 @@ export function LedgerCharts({
     query.set("categoryId", categoryId ?? uncategorizedCategory);
     return `/app/transactions?${query}`;
   }
+  const uncategorized = data.categories.some(
+    (point) => point.categoryId === null,
+  );
+  const listed = showUncategorized
+    ? data.categories
+    : data.categories.filter((point) => point.categoryId !== null);
   // Numbers are SVG coordinates only. Exact amounts and evidence come from the server.
   const monthly = hidden
     ? []
@@ -137,7 +154,7 @@ export function LedgerCharts({
       }));
   const categories = hidden
     ? []
-    : data.categories.slice(0, 8).map((point) => ({
+    : listed.slice(0, 8).map((point) => ({
         ...point,
         label: point.name ?? flow("uncategorized"),
         plot: Number(point.amount),
@@ -222,6 +239,11 @@ export function LedgerCharts({
                     barCategoryGap="28%"
                     barGap={2}
                     margin={chartMargin}
+                    {...clickableChart}
+                    onClick={(state) => {
+                      const point = pickedPoint(data.monthly, state);
+                      if (point) open(monthHref(point.month));
+                    }}
                   >
                     <CartesianGrid stroke="var(--divider)" vertical={false} />
                     <XAxis dataKey="label" {...bandAxis} />
@@ -259,7 +281,7 @@ export function LedgerCharts({
                 </ResponsiveContainer>
               )}
             </div>
-            <Disclosure summary={t("chartValues")} className="mt-2">
+            <div className={chartValues}>
               <p className="mb-2 text-xs leading-4 text-muted-foreground">
                 {t("chartScope")} {t("chartExactNote")}
               </p>
@@ -306,18 +328,34 @@ export function LedgerCharts({
                   </tbody>
                 </table>
               </TableFrame>
-            </Disclosure>
+            </div>
           </>
         )}
       </Panel>
-      <Panel title={t("categoryTitle")}>
+      <Panel
+        title={t("categoryTitle")}
+        actions={
+          !hidden &&
+          uncategorized && (
+            <Button
+              variant={showUncategorized ? "ghost" : "soft"}
+              size="sm"
+              aria-pressed={!showUncategorized}
+              onClick={() => setShowUncategorized(!showUncategorized)}
+            >
+              <EyeOff aria-hidden="true" />
+              {t("hideUncategorized")}
+            </Button>
+          )
+        }
+      >
         {hidden ? (
           hiddenView
-        ) : !data.categories.length ? (
+        ) : !listed.length ? (
           <ChartFrame
             icon={ResultIcon}
-            title={t("noExpenseTitle")}
-            note={t("noExpenseData")}
+            title={t(uncategorized ? "onlyUncategorized" : "noExpenseTitle")}
+            note={uncategorized ? undefined : t("noExpenseData")}
             height="h-56"
           />
         ) : (
@@ -342,6 +380,11 @@ export function LedgerCharts({
                     accessibilityLayer={false}
                     barCategoryGap="24%"
                     margin={{ top: 0, right: 24, left: 0, bottom: 0 }}
+                    {...clickableChart}
+                    onClick={(state) => {
+                      const point = pickedPoint(categories, state);
+                      if (point) open(categoryHref(point.categoryId));
+                    }}
                   >
                     <CartesianGrid stroke="var(--divider)" horizontal={false} />
                     <XAxis
@@ -383,7 +426,7 @@ export function LedgerCharts({
                 </ResponsiveContainer>
               )}
             </div>
-            <Disclosure summary={t("chartValues")} className="mt-2">
+            <div className={chartValues}>
               <p className="mb-2 text-xs leading-4 text-muted-foreground">
                 {t("categoryScope")} {t("chartExactNote")}
               </p>
@@ -399,7 +442,7 @@ export function LedgerCharts({
                     </tr>
                   </thead>
                   <tbody>
-                    {data.categories.map((point) => (
+                    {listed.map((point) => (
                       <tr key={point.categoryId ?? "none"}>
                         <th scope="row" className="break-words">
                           {point.name ?? flow("uncategorized")}
@@ -420,7 +463,7 @@ export function LedgerCharts({
                   </tbody>
                 </table>
               </TableFrame>
-            </Disclosure>
+            </div>
           </>
         )}
       </Panel>

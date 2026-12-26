@@ -261,6 +261,7 @@
     "leftPending": "{count, plural, one {# pending} other {# pending}}",
     "leftIsolated": "{count, plural, one {# single installment} other {# single installments}}",
     "leftUnconverted": "{count, plural, one {# without an exchange rate} other {# without an exchange rate}}",
+    "seePayees": "See payees",
     "notFoundTitle": "Payee not found",
     "notFound": "No record has this name. It may have been changed or deleted.",
     "suggestions": "Payees already used",
@@ -355,6 +356,8 @@
     "all": "All",
     "apply": "Apply filters",
     "reset": "Clear filters",
+    "seeEntries": "See transactions",
+    "evidenceMissing": "This address does not point to any value. Open the transactions and choose again.",
     "invalidFilters": "Some filters are not valid. Check them or clear the filters.",
     "loadError": "Transactions could not be loaded. Try again.",
     "retry": "Try again",
@@ -841,11 +844,10 @@
     "monthlyTitle": "Monthly income and expenses",
     "categoryTitle": "Expenses by category",
     "chartScope": "Posted transactions only. Transfers stay out.",
-    "categoryScope": "The eight largest categories. The table has all of them.",
+    "categoryScope": "The chart shows the eight largest categories; all of them are here.",
     "noMonthlyData": "Record posted income or expenses to compare months.",
     "noExpenseData": "Record posted expenses to see the split by category.",
     "chartsHidden": "Charts hidden by privacy mode",
-    "chartValues": "View amounts and records",
     "chartExactNote": "Exact amounts, without chart rounding. Each one opens what's in it.",
     "month": "Month",
     "openMonth": "View {kind} for {month}",
@@ -853,7 +855,9 @@
     "organizeShort": "Organize",
     "portfolioShort": "Portfolio",
     "noMonthlyTitle": "Your monthly flow appears here",
-    "noExpenseTitle": "Your largest expenses appear here"
+    "noExpenseTitle": "Your largest expenses appear here",
+    "hideUncategorized": "Hide uncategorized",
+    "onlyUncategorized": "Only uncategorized expenses here"
   },
   "Balances": {
     "title": "Account balance",
@@ -2470,12 +2474,12 @@
     "chargeNotFoundTitle": "Purchase not found",
     "chargeNotFound": "This purchase may have been removed. Return to the card to see its current statements.",
     "chargeSiblings": "Linked installments",
-    "chargeSiblingsNote": "Linked because they look like one purchase. You can undo it on the card page.",
-    "linkedTag": "linked as one purchase",
-    "installmentsTitle": "Loose installments",
-    "installmentsNote": "Installments recorded one by one that look like the same purchase, judging by merchant, amount and number. Check before linking them. You can undo it later.",
+    "chargeSiblingsNote": "You grouped these installments as one purchase.",
+    "linkedTag": "grouped",
+    "installmentsTitle": "Purchases in installments",
+    "installmentsNote": "Installments that arrive one by one are grouped on their own when merchant, amount, number and purchase month leave no doubt. The doubtful ones wait for your answer. You can undo it: what you undo is not grouped on its own again.",
     "installmentInferred": "A guess, to check",
-    "installmentLinked": "Linked as one purchase",
+    "installmentLinked": "Grouped by you",
     "installmentKnown": "Recorded: installments {list} of {of}",
     "installmentInvoice": "{month} statement",
     "installmentMissing": "{count, plural, one {The other installment is not confirmed and only counts once it appears on a statement.} other {The other # installments are not confirmed and only count once they appear on a statement.}}",
@@ -2549,7 +2553,28 @@
     "countQuestion": "In how many installments?",
     "installmentQuestion": "How much is each installment?",
     "revolvingTotalQuestion": "How much will the next statement charge?",
-    "obligationNoteLine": "Note"
+    "obligationNoteLine": "Note",
+    "categoryFilter": "Purchases by category",
+    "allCategories": "Category",
+    "categoryPurchases": "{count, plural, one {# purchase} other {# purchases}} in {name}",
+    "noCategoryPurchases": "No purchases in this category",
+    "previousInvoices": "{count, plural, one {# earlier statement} other {# earlier statements}}",
+    "refundAction": "Record refund",
+    "refundShort": "Refund",
+    "refundTitle": "Record refund",
+    "refundNote": "The refund enters the chosen statement as a credit and stays tied to this purchase. The amount starts with what is left of it: lower it if the refund was partial.",
+    "refundOfName": "Refund of {name}",
+    "refundSearch": "Search by name, date or amount",
+    "refundSearchEmpty": "No purchase found.",
+    "refundCredits": "Is the refund already on the statement?",
+    "refundCreditsNote": "Link the credit the bank sent instead of recording another one.",
+    "refundLink": "Link",
+    "refundLinkNamed": "Link the credit {name}, from {date}",
+    "refundLinked": "Refund linked to the purchase.",
+    "refundNew": "Or record a new one",
+    "installmentAutomatic": "Grouped automatically",
+    "installmentGroups": "{count, plural, one {# purchase with grouped installments} other {# purchases with grouped installments}}",
+    "chargeSiblingsInferred": "Grouped automatically by merchant, amount and number. If they are not the same purchase, unlink them: they will not be grouped on their own again."
   },
   "PlanningExtras": {
     "loadError": "Planning data could not be loaded. Try again or sign in if your session expired.",
@@ -2766,7 +2791,10 @@
     "shareOfTotal": "{share} of the total",
     "statementShort": "Statement",
     "archivedTitle": "Archived accounts",
-    "moreActions": "More account options"
+    "moreActions": "More account options",
+    "positions": "Investments in the account",
+    "positionsNote": "This account's balance is the value of the investments in it. The transfers that paid for them don't add up again.",
+    "positionsPartial": "An investment without a price is left out of this amount."
   },
   "Exchange": {
     "title": "Exchange rates",
@@ -2993,6 +3021,7 @@
   "Imports": {
     "loadError": "This import batch could not be loaded. Try again or sign in if your session expired.",
     "retry": "Try again",
+    "seeImports": "See imports",
     "batchNotFoundTitle": "Import batch not found",
     "batchNotFoundNote": "This batch may have been removed. Return to imports to see the current list.",
     "pageTitle": "Import and export",
@@ -3498,7 +3527,10 @@
     "method_boleto": "Boleto",
     "method_transfer": "Bank transfer",
     "method_debit": "Debit card",
-    "statementText": "On the statement: {text}"
+    "statementText": "On the statement: {text}",
+    "allCategories": "Category",
+    "allTags": "Tag",
+    "cardPurchases": "On the card:"
   },
   "Settings": {
     "title": "Settings",
@@ -3865,7 +3897,8 @@
     "summary_recorded": "{count} recorded",
     "summary_kept": "{count} kept",
     "summary_notFound": "{count} not found at the source",
-    "summary_unavailable": "{count} failed"
+    "summary_unavailable": "{count} failed",
+    "windowChangeLabel": "Change over the period:"
   },
   "OpenFinance": {
     "cpfReal": "Account holder's CPF",

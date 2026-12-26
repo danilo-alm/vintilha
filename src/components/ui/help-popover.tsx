@@ -91,7 +91,9 @@ export function HelpPopover({
         aria-controls={id}
         popoverTarget={id}
         className={cn(
-          "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-current opacity-75 transition-colors hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current pointer-fine:size-6",
+          // The finger keeps its 44 px; the blank around the icon neither pushes it away from its
+          // label nor makes the line of that label taller than the one beside it.
+          "-my-2.5 -ms-2.5 -me-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-current opacity-75 transition-colors hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current pointer-fine:m-0 pointer-fine:size-6",
           className,
         )}
       >

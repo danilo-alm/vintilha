@@ -1,6 +1,6 @@
 # Teste de usabilidade com personas
 
-Prompt para uma sessão nova do Claude Code, aberta na raiz deste repositório: agentes sem contexto do produto usam o site como pessoas leigas, o orquestrador consolida e corrige, e um designer profissional avalia o resultado até a interface atingir a barra. Só dados sintéticos.
+Prompt para uma sessão nova do Claude Code, aberta na raiz deste repositório: agentes sem contexto do produto usam o site como pessoas leigas, o orquestrador consolida e corrige, e um designer profissional avalia o resultado até a interface atingir a barra. Só dados sintéticos. Para só avaliar o acabamento, sem personas, use [revisão de interface](revisao-de-interface.md).
 
 ## Como disparar
 
@@ -10,7 +10,7 @@ Antes, uma vez: `claude auth login --claudeai` no terminal (os testadores rodam 
 
 ## Prompt do orquestrador
 
-Você conduz o experimento e implementa as melhorias. Você conhece o produto; os testadores não podem conhecer. Leia `AGENTS.md`, `agent.md`, `docs/redesign-interface.md` e `docs/decisoes-e-fontes.md` antes da fase 4. Em nenhum momento passe a um testador algo que você aprendeu ali: nem no prompt, nem ao responder dúvida.
+Você conduz o experimento e implementa as melhorias. Você conhece o produto; os testadores não podem conhecer. Leia `AGENTS.md`, `docs/redesign-interface.md` e `docs/decisoes-e-fontes.md` antes da fase 4. Em nenhum momento passe a um testador algo que você aprendeu ali: nem no prompt, nem ao responder dúvida.
 
 Siga as fases na ordem. Mantenha em `$BASE/andamento.md` a fase atual, os achados e as decisões, para retomar se o contexto for compactado.
 

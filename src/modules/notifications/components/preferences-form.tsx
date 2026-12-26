@@ -130,7 +130,7 @@ export function PreferencesForm({
                     aria-label={t("frequencyOf", {
                       name: t(`type_${type}`),
                     })}
-                    className="mt-0 w-36 shrink-0"
+                    className="mt-0 w-36 shrink-0 max-[22.4rem]:w-[7.75rem]"
                     disabled={!types[type].enabled}
                     value={types[type].frequency}
                     onValueChange={(value) =>

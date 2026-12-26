@@ -46,6 +46,7 @@ export function accountDetailPage(
     movementsBeforeReference: summary.movementsBeforeReference,
     currency: summary.currency,
     statement: summary.statement ?? null,
+    positions: summary.positions ?? null,
   };
   const recent = result.entries.slice(0, 20);
   const entryIds = new Set(recent.map((entry) => entry.id));

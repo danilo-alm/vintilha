@@ -126,7 +126,7 @@ export function ResourceForm({
           })}
           {shownPreview && <div className="@md:col-span-2">{shownPreview}</div>}
           <div
-            className={`flex flex-wrap items-center gap-2 @md:col-span-2 ${dialog ? "justify-end border-t border-divider pt-4" : ""}`}
+            className={`action-row flex flex-wrap items-center gap-2 @md:col-span-2 ${dialog ? "justify-end border-t border-divider pt-4" : ""}`}
           >
             <FormDialogCancel />
             <Button type="submit" aria-busy={pending}>

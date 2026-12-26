@@ -69,7 +69,7 @@ function SaveViewForm({ filters }: { filters: Filters }) {
       ) : (
         <MutationError error={error} />
       )}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
+      <div className="action-row flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
         <Button variant="outline" disabled={pending} onClick={dialog?.close}>
           {x("cancel")}
         </Button>

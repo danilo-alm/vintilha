@@ -340,7 +340,7 @@ export function ScenarioBuilder({
             );
           })}
         </ul>
-        <div className="mt-3.5 flex flex-wrap gap-2">
+        <div className="action-row mt-3.5 flex flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"

@@ -12,6 +12,7 @@ import type {
 import {
   chargeAmountProblem,
   currentCycle,
+  inferInstallmentGroups,
   refundedOf,
   withNewTerms,
   type Card,
@@ -219,7 +220,7 @@ export function removeObligation(
   return { id };
 }
 
-/** Links are inferred and identified as such; undoing one restores isolated records. */
+/** The person says these are one purchase: a decision, unlike the groups that are inferred. */
 export function linkInstallments(
   state: CardsState,
   input: { cardId: string; chargeIds: readonly string[] },
@@ -241,10 +242,14 @@ export function linkInstallments(
   )
     throw new ApplicationFailure("invalid");
   const groupId = context.newId();
-  for (const item of charges) item.planGroupId = groupId;
+  for (const item of charges) {
+    item.planGroupId = groupId;
+    delete item.planLink;
+  }
   return { groupId, chargeIds: charges.map((item) => item.id) };
 }
 
+/** Restores isolated records and remembers it, so no later import associates them again. */
 export function unlinkInstallments(
   state: CardsState,
   input: { cardId: string; groupId: string },
@@ -254,7 +259,10 @@ export function unlinkInstallments(
       item.planGroupId === input.groupId && item.cardId === input.cardId,
   );
   if (!members.length) throw new ApplicationFailure("notFound");
-  for (const item of members) item.planGroupId = null;
+  for (const item of members) {
+    item.planGroupId = null;
+    item.planLink = "refused";
+  }
   return { groupId: input.groupId };
 }
 
@@ -386,10 +394,12 @@ export function importConnectedStatement(
       return (
         !!charge &&
         charge.categoryId === (mark.categoryId ?? null) &&
-        !charge.planGroupId &&
+        // An inferred group is not the person's work.
+        (!charge.planGroupId || charge.planLink === "inferred") &&
         !state.charges.some((c) => c.refundOf === charge.id)
       );
     });
+  inferInstallmentGroups(state.charges, cardId, context.newId);
   return out;
 }
 
@@ -450,5 +460,6 @@ export function importCharges(
     state.charges.push(charge);
     created.set(line.externalId, charge.id);
   }
+  inferInstallmentGroups(state.charges, cardId, context.newId);
   return created;
 }

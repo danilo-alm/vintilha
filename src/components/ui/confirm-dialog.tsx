@@ -190,7 +190,7 @@ export function ConfirmDialog<Result = void>({
                 <p role="status" className="sr-only">
                   {pending ? t("confirmWorking") : ""}
                 </p>
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="action-row flex flex-wrap justify-end gap-2">
                   <Button
                     variant="outline"
                     data-dialog-initial-focus={

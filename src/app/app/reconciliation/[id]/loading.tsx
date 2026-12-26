@@ -48,7 +48,7 @@ export default function Loading() {
                 </div>
               ))}
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-3">
+            <div className="mt-4 action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-3">
               <SkeletonButton className="w-28" />
             </div>
           </Card>

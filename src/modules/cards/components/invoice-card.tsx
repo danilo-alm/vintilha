@@ -257,7 +257,7 @@ export function InvoiceCard({
           </span>
         </p>
         {(canPay || canFinance) && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="action-row flex flex-wrap items-center gap-2 max-sm:grow">
             {canPay && (
               <FormDialog
                 title={t("payTitle", { cycle: month })}

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext } from "@playwright/test";
 import {
+  api,
   applyDisplay,
   e2e,
   expectAccessible,
@@ -524,4 +525,51 @@ describe("cached movement lists after organization writes", () => {
     ).toHaveCount(0);
     await context.close();
   });
+});
+
+it("narrows the records from the charts: a month, then a category", async () => {
+  const { context, page } = await signedIn();
+  const account = await seedAccount(context);
+  await applyDisplay(context, page, english);
+  const { label } = await api(context).post(
+    "/api/ledger/labels",
+    {
+      type: "category",
+      name: "Mercado sintético",
+      icon: "food",
+      parentId: null,
+    },
+    201,
+  );
+  const add = (description: string, date: string, extra: object = {}) =>
+    seedEntry(context, account.id, { description, date, ...extra });
+  await add("Compra de setembro", "2026-09-10", { categoryId: label.id });
+  await add("Compra de outubro", "2026-10-10", { categoryId: label.id });
+  await add("Outra de outubro", "2026-10-11", { amount: "900.00" });
+  await page.goto(`${e2e().origin}/app/transactions`);
+  await page.getByRole("button", { name: "Charts", exact: true }).click();
+  const monthly = page.locator('[data-chart-graphic="monthly"]');
+  await ui(monthly.locator("svg").first()).toBeVisible();
+  const area = (await monthly.boundingBox())!;
+  // The band of the second of two months, above its bars: the whole band answers.
+  await monthly.click({ position: { x: area.width * 0.8, y: 20 } });
+  await ui(page).toHaveURL(/from=2026-10-01&to=2026-10-31/u);
+  await ui(page.getByText("Compra de outubro")).toBeVisible();
+  await ui(page.getByText("Compra de setembro")).toHaveCount(0);
+
+  await page
+    .getByRole("button", { name: "Hide uncategorized", exact: true })
+    .click();
+  const categories = page.locator('[data-chart-graphic="categories"]');
+  await ui(categories.getByText(/^Mercado/u)).toBeVisible();
+  const box = (await categories.boundingBox())!;
+  await categories.click({
+    position: { x: box.width / 2, y: box.height / 2 - 16 },
+  });
+  await ui(page).toHaveURL(new RegExp(`categoryId=${label.id}`, "u"));
+  await ui(page.getByText("Compra de outubro")).toBeVisible();
+  await ui(page.getByText("Outra de outubro")).toHaveCount(0);
+  await ui(page.getByRole("combobox", { name: "Category" })).toHaveText(
+    /Mercado sintético/u,
+  );
 });

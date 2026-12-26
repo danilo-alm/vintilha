@@ -11,6 +11,7 @@ import {
   removeOperation,
 } from "@/modules/investments/commands/investments";
 import type { InvestmentsState } from "@/modules/investments/domain/state";
+import { windowChange } from "@/modules/investments/domain/market";
 import {
   assetDetailPage,
   installmentsSum,
@@ -21,6 +22,7 @@ import {
   netWorthScreen,
   portfolioView,
   positionShares,
+  withPositions,
 } from "@/modules/investments/read-models/investments";
 import {
   invoicesOf,
@@ -471,5 +473,77 @@ describe("net worth shares", () => {
         liabilities: "25.00",
       }),
     ).toEqual({ cash: 50, investments: 30, goods: 20, debts: 25 });
+  });
+});
+
+describe("what an account holds", () => {
+  const summary = (accountId: string, over = {}) => ({
+    accountId,
+    status: "calculated" as const,
+    reference: null,
+    balance: "10.00",
+    presentation: "10.00",
+    currency: "BRL" as const,
+    movementsCounted: 1,
+    movementsBeforeReference: 2,
+    pendingCount: 0,
+    pendingAmount: "0.00",
+    latestMovement: null,
+    ...over,
+  });
+  const accounts = [
+    { id: "broker", type: "investment" as const },
+    { id: "bank", type: "checking" as const },
+  ];
+  const held = new Map([
+    ["broker", { count: 2, value: "300.00", partial: true }],
+    ["bank", { count: 1, value: "50.00", partial: false }],
+  ]);
+  it("is the balance of an investment account, and of no other", () => {
+    expect(
+      withPositions([summary("broker"), summary("bank")], accounts, held),
+    ).toEqual([
+      summary("broker", {
+        balance: "300.00",
+        presentation: "300.00",
+        positions: held.get("broker"),
+        movementsCounted: 3,
+        movementsBeforeReference: 0,
+      }),
+      summary("bank"),
+    ]);
+  });
+  it("replaces nothing without a price or in another currency", () => {
+    const unpriced = { count: 1, value: null, partial: true };
+    expect(
+      withPositions(
+        [summary("broker")],
+        accounts,
+        new Map([["broker", unpriced]]),
+      )[0],
+    ).toMatchObject({ balance: "10.00", positions: unpriced });
+    const foreign = summary("broker", { currency: "USD" });
+    expect(withPositions([foreign], accounts, held)[0]).toEqual(foreign);
+  });
+});
+
+describe("change of a window of closes", () => {
+  const closes = (...values: string[]) => values.map((close) => ({ close }));
+  it.each([
+    [["10", "8", "11"], "up", "10.00"],
+    [["10", "14", "9.5"], "down", "-5.00"],
+    [["10", "12", "10.00"], "flat", "0.00"],
+    // Too small for two places, but not still.
+    [["100", "100.0001"], "up", "0.00"],
+  ])("%j is %s", (values, trend, percent) => {
+    expect(windowChange(closes(...values))).toEqual({ trend, percent });
+  });
+  it("has nothing to compare below two closes, nor a percentage of zero", () => {
+    expect(windowChange([])).toBeNull();
+    expect(windowChange(closes("10"))).toBeNull();
+    expect(windowChange(closes("0", "1"))).toEqual({
+      trend: "up",
+      percent: null,
+    });
   });
 });

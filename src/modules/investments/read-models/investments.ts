@@ -1,6 +1,11 @@
 import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import type { AccountType } from "@/modules/accounts/domain/account";
+import type {
+  AccountPositions,
+  BalanceSummary,
+} from "@/modules/balances/domain/balance";
+import { presentationCurrency } from "@/modules/currencies/domain/fx";
 import type { Invoice } from "@/modules/cards/domain/card";
 import { cardDebtAt } from "@/modules/cards/read-models/cards";
 import { Money } from "@/modules/transactions/domain/ledger";
@@ -265,6 +270,69 @@ export function portfolioView(state: InvestmentsState, date: string) {
     },
     allocation: allocation(active, known),
   };
+}
+
+/** What each account holds in investments on a date; a position without a price is never zero. */
+export function accountPositions(state: InvestmentsState, date: string) {
+  const result = new Map<string, AccountPositions>();
+  const list = holdings(
+    state.assets.filter((a) => !a.archived),
+    positionsAt(state.declarations, state.operations, state.events, date)
+      .declarations,
+    state.quotes,
+    date,
+  );
+  for (const { accounts, price } of list)
+    for (const { accountId, quantity } of accounts) {
+      const { count, value, partial } = result.get(accountId) ?? {
+        count: 0,
+        value: null,
+        partial: false,
+      };
+      result.set(accountId, {
+        count: count + 1,
+        value: price
+          ? new Money(new Money(quantity).times(price.value).toFixed(2))
+              .plus(value ?? 0)
+              .toFixed(2)
+          : value,
+        partial: partial || !price,
+      });
+    }
+  return result;
+}
+
+/**
+ * Balances with the investment accounts worth what they hold, as in the net worth: the positions
+ * are the value, and the transfers that paid for them would count it twice.
+ */
+export function withPositions(
+  summaries: readonly BalanceSummary[],
+  accounts: readonly { id: string; type: AccountType }[],
+  positions: ReadonlyMap<string, AccountPositions>,
+): BalanceSummary[] {
+  const investment = new Set(
+    accounts.filter(({ type }) => type === "investment").map(({ id }) => id),
+  );
+  return summaries.map((summary) => {
+    const held = investment.has(summary.accountId)
+      ? positions.get(summary.accountId)
+      : undefined;
+    // Positions are in reais, so they are no balance of an account in another currency.
+    if (!held || summary.currency !== presentationCurrency) return summary;
+    if (held.value === null) return { ...summary, positions: held };
+    return {
+      ...summary,
+      positions: held,
+      status: "calculated",
+      balance: held.value,
+      presentation: held.value,
+      // No opening balance takes part, so no movement is before it.
+      movementsCounted:
+        summary.movementsCounted + summary.movementsBeforeReference,
+      movementsBeforeReference: 0,
+    };
+  });
 }
 
 /** Share of what has a known value; assets without a price stay out and are reported apart. */

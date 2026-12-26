@@ -20,7 +20,12 @@ export function Stat({
     <div className={cn("min-w-0", className)}>
       <dt className="flex items-center gap-1 text-xs leading-4 text-muted-foreground">
         <span>{label}</span>
-        {hint && <HelpPopover label={label}>{hint}</HelpPopover>}
+        {/* As tall as the label, so the value lines up with that of a neighbour without a hint. */}
+        {hint && (
+          <HelpPopover label={label} className="-my-3.5 pointer-fine:-my-1">
+            {hint}
+          </HelpPopover>
+        )}
       </dt>
       <dd
         className={cn(

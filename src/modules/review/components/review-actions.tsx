@@ -70,7 +70,7 @@ export function DuplicateActions({
   const router = useRouter();
   const { pending, error, remove } = useEntryRemoval();
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="action-row flex flex-wrap items-center justify-end gap-2">
       <DismissButton
         itemKey={itemKey}
         signature={signature}
@@ -114,7 +114,7 @@ export function TransferActions({
   const router = useRouter();
   const { pending, error, send } = useMutation();
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="action-row flex flex-wrap items-center justify-end gap-2">
       <DismissButton
         itemKey={itemKey}
         signature={signature}

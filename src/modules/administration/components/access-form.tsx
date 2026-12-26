@@ -139,7 +139,7 @@ export function AccessForm({ userId }: { userId?: string }) {
       {failure && (
         <FormFailure failure={failure} invalid={t("invalid")} target={alert} />
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="action-row flex flex-wrap justify-end gap-2">
         <FormDialogCancel />
         <Button type="submit" disabled={!ready || pending} aria-busy={pending}>
           {pending ? t("pending") : title}
@@ -215,7 +215,7 @@ export function EditAccountForm({
           target={alert}
         />
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="action-row flex flex-wrap justify-end gap-2">
         <FormDialogCancel />
         <Button type="submit" disabled={!ready || pending} aria-busy={pending}>
           {pending ? t("pending") : t("saveChanges")}

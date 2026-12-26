@@ -79,8 +79,7 @@ it("creates a card and splits a purchase into exact installments", async () => {
     page.getByRole("button", { name: "New transaction", exact: true }),
   ).toBeVisible();
   // Each invoice holds one installment; later ones stay in the collapsed
-  // future invoices, so the visible current invoice lists a single item.
-  await page.getByText("1 item", { exact: true }).first().click();
+  // future invoices. The current one shows its purchases without a click (D-78).
   await page
     .getByRole("link", { name: /Compra sintética/u })
     .first()

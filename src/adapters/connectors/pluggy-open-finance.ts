@@ -619,7 +619,8 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
                   ? "treasury"
                   : "fixed-income",
           transactions: [],
-          partial: !v.currencyCode || v.quantity == null || !v.date,
+          // Without its own date the position is dated by the last update or by the query.
+          partial: !v.currencyCode || v.quantity == null,
           closed:
             v.status === "TOTAL_WITHDRAWAL" ||
             (v.quantity != null && new Money(v.quantity).isZero()),

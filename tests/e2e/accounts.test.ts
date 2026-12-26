@@ -66,6 +66,37 @@ describe("account lifecycle", () => {
     ).toBeVisible();
     await ui(page.getByText("Indisponível")).toHaveCount(0);
   });
+  it("fills the line with the page actions on a phone (D-75)", async () => {
+    const { context, page } = await signedIn({
+      hasTouch: true,
+      isMobile: true,
+    });
+    const account = await seedAccount(context);
+    for (const width of [390, 320]) {
+      await applyDisplay(context, page, { ...portuguese, width });
+      await page.goto(`${e2e().origin}/app/accounts/${account.id}`);
+      const row = page.locator(".page-actions");
+      await ui(
+        row.getByRole("button", { name: "Editar conta", exact: true }),
+      ).toBeEnabled();
+      // The blank at the right of the last button of each line, in pixels.
+      const blanks = await row.evaluate((element) => {
+        const end = element.getBoundingClientRect().right;
+        const lines = new Map<number, number>();
+        for (const button of element.querySelectorAll(
+          ':scope > button, :scope > a, :scope > :not(dialog) > [data-slot="button"]',
+        )) {
+          const box = button.getBoundingClientRect();
+          const line = Math.round(box.top);
+          lines.set(line, Math.max(lines.get(line) ?? 0, box.right));
+        }
+        return [...lines.values()].map((right) => Math.round(end - right));
+      });
+      expect(blanks.length, `${width}`).toBeGreaterThan(0);
+      for (const blank of blanks)
+        expect(blank, `${width}`).toBeLessThanOrEqual(1);
+    }
+  });
   it("edits on the detail page, and the new name survives a reload", async () => {
     const { context, page } = await signedIn();
     const account = await seedAccount(context);

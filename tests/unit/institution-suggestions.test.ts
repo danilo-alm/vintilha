@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { institutions } from "@/modules/institutions/catalog";
 import {
+  institutionNamed,
   institutionsForCard,
   institutionsInUse,
   mostUsedInstitutions,
@@ -62,4 +64,29 @@ describe("searching a bank", () => {
   ])("%s", (typed, expected) => {
     expect(ids(searchInstitutions(typed))).toEqual(expected);
   });
+});
+
+describe("bank stated by a longer name", () => {
+  it.each([
+    ["Banco Inter S.A.", "inter"],
+    ["NU PAGAMENTOS S.A. - INSTITUIÇÃO DE PAGAMENTO", "nubank"],
+    ["Conta Nubank · Nu Pagamentos S.A.", "nubank"],
+    ["ITAU UNIBANCO S.A.", "itau"],
+    ["Banco C6 S.A.", "c6"],
+    ["Caixa Econômica Federal", "caixa"],
+    ["XP Investimentos CCTVM S.A.", "xp"],
+    ["PagSeguro Internet Instituição de Pagamento", "pagbank"],
+  ])("recognizes %s", (text, id) => {
+    expect(institutionNamed(text)?.id).toBe(id);
+  });
+  it("recognizes every bank of the catalog by its own name", () => {
+    for (const { id, name } of institutions)
+      expect(institutionNamed(`${name} S.A.`)?.id).toBe(id);
+  });
+  it.each(["", "Banco Sintético", "Internacional", "Conta Inter e Neon"])(
+    "guesses nothing from %j",
+    (text) => {
+      expect(institutionNamed(text)).toBeNull();
+    },
+  );
 });

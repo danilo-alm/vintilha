@@ -325,7 +325,6 @@ export class Cards {
   }
 
   // ---- isolated installments ----
-  /** Links are inferred and identified as such; undoing one restores isolated records. */
   async linkInstallments(
     session: string | undefined,
     cardId: string,

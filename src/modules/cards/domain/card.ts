@@ -83,10 +83,12 @@ export interface ChargeDetails {
   /** Fingerprint of the statement line that created this charge. */
   externalId?: string | null;
   /**
-   * Isolated installments associated as one purchase. The link is inferred and revisable; future
+   * Isolated installments associated as one purchase. The link is revisable, and future
    * installments stay unconfirmed until they appear.
    */
   planGroupId?: string | null;
+  /** `inferred`: nobody confirmed the group. `refused`: the person undid it, so it never returns. */
+  planLink?: "inferred" | "refused";
   /**
    * The bank registered this credit as the payment of the invoice, and no account here holds the
    * outflow. It settles the invoice: it is neither a refund nor a negative purchase.
@@ -621,6 +623,8 @@ export interface InstallmentGroupCandidate {
   merchant: string;
   of: number;
   numbers: number[];
+  /** The person undid this group: it is no longer offered, only allowed. */
+  refused: boolean;
 }
 const merchantKey = (charge: Charge) =>
   (charge.merchant || charge.description)
@@ -630,6 +634,18 @@ const merchantKey = (charge: Charge) =>
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+/** Same establishment and plan size on the same card. */
+const planKey = (charge: Charge) =>
+  `${charge.cardId}|${merchantKey(charge)}|${charge.installments}`;
+/** Distinct numbers and values within one centavo. */
+function onePlan(group: readonly Charge[]) {
+  const base = new Money(group[0]!.amount);
+  return (
+    new Set(group.map((charge) => charge.installmentNumber)).size ===
+      group.length &&
+    group.every((charge) => base.minus(charge.amount).abs().lte("0.01"))
+  );
+}
 /**
  * Isolated installments that look like one purchase: same establishment and plan size, distinct
  * numbers, values within one centavo. A suggestion; the user confirms the association.
@@ -640,24 +656,90 @@ export function installmentCandidates(
   const groups = new Map<string, Charge[]>();
   for (const charge of charges) {
     if (charge.installmentNumber === null || charge.planGroupId) continue;
-    const key = `${charge.cardId}|${merchantKey(charge)}|${charge.installments}`;
+    const key = planKey(charge);
     groups.set(key, [...(groups.get(key) ?? []), charge]);
   }
   const out: InstallmentGroupCandidate[] = [];
   for (const group of groups.values()) {
+    if (group.length < 2 || !onePlan(group)) continue;
     const numbers = group.map((charge) => charge.installmentNumber!);
-    if (group.length < 2 || new Set(numbers).size !== numbers.length) continue;
-    const base = new Money(group[0]!.amount);
-    if (group.some((charge) => base.minus(charge.amount).abs().gt("0.01")))
-      continue;
     out.push({
       chargeIds: group.map((charge) => charge.id),
       merchant: group[0]!.merchant || group[0]!.description,
       of: group[0]!.installments,
       numbers: [...numbers].sort((a, b) => a - b),
+      refused: group.some((charge) => charge.planLink === "refused"),
     });
   }
   return out;
+}
+/** The invoice where installment 1 would be: the same for every installment of one purchase. */
+const planStart = (charge: Charge) =>
+  addMonths(charge.firstCycle, 1 - charge.installmentNumber!);
+/**
+ * Associates the isolated purchases that leave no doubt: the evidence of `installmentCandidates`
+ * plus invoices that lead back to the same first month, so two equal purchases of different months
+ * stay apart. A new installment joins the group its siblings have. Where the person undid a group
+ * nothing is associated again, and what the person associated is never undone here.
+ */
+export function inferInstallmentGroups(
+  charges: readonly Charge[],
+  cardId: string,
+  newId: () => string,
+) {
+  const parts = charges.filter(
+    (charge) =>
+      charge.cardId === cardId &&
+      charge.kind === "purchase" &&
+      charge.installmentNumber !== null &&
+      charge.installments > 1,
+  );
+  // The bank may withdraw an installment or move it to another invoice: such a group is no longer one.
+  const inferred = new Map<string, Charge[]>();
+  for (const charge of parts)
+    if (charge.planGroupId && charge.planLink === "inferred")
+      inferred.set(charge.planGroupId, [
+        ...(inferred.get(charge.planGroupId) ?? []),
+        charge,
+      ]);
+  for (const [groupId, group] of inferred) {
+    const whole = parts.filter((charge) => charge.planGroupId === groupId);
+    if (
+      whole.length > 1 &&
+      new Set(whole.map(planStart)).size === 1 &&
+      new Set(whole.map((charge) => charge.installmentNumber)).size ===
+        whole.length
+    )
+      continue;
+    for (const charge of group) {
+      charge.planGroupId = null;
+      delete charge.planLink;
+    }
+  }
+  const plans = new Map<string, Charge[]>();
+  for (const charge of parts) {
+    const key = `${planKey(charge)}|${planStart(charge)}`;
+    plans.set(key, [...(plans.get(key) ?? []), charge]);
+  }
+  for (const plan of plans.values()) {
+    const loose = plan.filter((charge) => !charge.planGroupId);
+    const known = new Set(
+      plan.flatMap(({ planGroupId }) => (planGroupId ? [planGroupId] : [])),
+    );
+    if (
+      !loose.length ||
+      plan.length < 2 ||
+      known.size > 1 ||
+      plan.some((charge) => charge.planLink === "refused") ||
+      !onePlan(plan)
+    )
+      continue;
+    const groupId = [...known][0] ?? newId();
+    for (const charge of loose) {
+      charge.planGroupId = groupId;
+      charge.planLink = "inferred";
+    }
+  }
 }
 
 /** The three collections of the cards module, as stored and synced. */

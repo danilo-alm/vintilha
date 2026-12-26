@@ -40,6 +40,7 @@ import type {
   MarketIneligibility,
   QuoteRecordItem,
 } from "../application/market";
+import { windowChange } from "../domain/market";
 import type { MarketHistoryView } from "@/modules/market-data/application/market-data";
 import {
   marketWindows,
@@ -322,7 +323,13 @@ function MarketDetails({
   );
 }
 
-function Change({ points }: { points: string }) {
+function Change({
+  points,
+  label = "changeLabel",
+}: {
+  points: string;
+  label?: "changeLabel" | "windowChangeLabel";
+}) {
   const t = useTranslations("InvestmentsMarket");
   const common = useTranslations("Common");
   const { hidden } = useFinancialPrivacy();
@@ -338,7 +345,7 @@ function Change({ points }: { points: string }) {
         : "neutral";
   return (
     <Badge tone={tone} className="text-xs">
-      <span className="sr-only">{t("changeLabel")} </span>
+      <span className="sr-only">{t(label)} </span>
       <Amount
         value={percent(points)}
         hidden={hidden}
@@ -348,7 +355,11 @@ function Change({ points }: { points: string }) {
   );
 }
 
-const seriesColor = "var(--chart-category)";
+const trendColor = {
+  up: "var(--success)",
+  down: "var(--danger)",
+  flat: "var(--chart-category)",
+} as const;
 const chartHeight = "h-44 @2xl:h-56";
 
 function DailyCloses({
@@ -393,6 +404,8 @@ function DailyCloses({
   const prices = selected.points;
   const first = prices[0]!;
   const last = prices.at(-1)!;
+  const moved = windowChange(prices);
+  const seriesColor = trendColor[moved?.trend ?? "flat"];
   let min = first;
   let max = first;
   for (const price of prices) {
@@ -421,6 +434,9 @@ function DailyCloses({
           <span id={captionId} className="font-medium">
             {t("dailyCloses", { from: day(first.date), to: day(last.date) })}
           </span>
+          {moved?.percent && (
+            <Change points={moved.percent} label="windowChangeLabel" />
+          )}
           <HelpPopover label={t("dailyClosesLabel")}>
             {t("adjustedNote")}
           </HelpPopover>
@@ -455,6 +471,7 @@ function DailyCloses({
           className={cn(chartHeight, "min-w-0")}
           aria-hidden="true"
           data-chart-graphic="market"
+          data-trend={moved?.trend}
         >
           {!ready ? (
             <Skeleton className="size-full" />

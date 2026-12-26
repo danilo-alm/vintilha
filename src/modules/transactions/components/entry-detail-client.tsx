@@ -16,7 +16,7 @@ import {
 } from "@/modules/transactions/components/entry-list";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { EntryDelete } from "@/modules/transactions/components/entry-delete";
-import { LabelDisplay } from "@/modules/transactions/components/label-icon";
+import { LabelLink } from "@/modules/transactions/components/label-icon";
 import { AttachmentsPanel } from "@/modules/transactions/components/attachments-panel";
 import { RateForm } from "@/modules/transactions/components/rate-form";
 import {
@@ -340,18 +340,14 @@ export function EntryDetailClient({
           <StatGrid className="mt-3 sm:grid-cols-2">
             {classifiable && !divided && (
               <Stat label={t("categoryId")}>
-                {category ? (
-                  <LabelDisplay label={category} />
-                ) : (
-                  <span className="text-warning">{t("uncategorized")}</span>
-                )}
+                <LabelLink label={category} />
               </Stat>
             )}
             {tags.length > 0 && (
               <Stat label={t("tags")}>
                 <span className="flex flex-wrap gap-x-3 gap-y-1">
                   {tags.map((tag) => (
-                    <LabelDisplay key={tag.id} label={tag} />
+                    <LabelLink key={tag.id} label={tag} />
                   ))}
                 </span>
               </Stat>
@@ -416,13 +412,7 @@ export function EntryDetailClient({
                       className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-[13px] leading-5"
                     >
                       <span className="min-w-0 flex-1 basis-40">
-                        {label ? (
-                          <LabelDisplay label={label} className="font-medium" />
-                        ) : (
-                          <span className="font-medium text-warning">
-                            {t("uncategorized")}
-                          </span>
-                        )}
+                        <LabelLink label={label} className="font-medium" />
                         {part.note && (
                           <span className="block text-xs leading-4 break-words text-muted-foreground">
                             {part.note}

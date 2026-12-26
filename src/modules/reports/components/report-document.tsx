@@ -74,6 +74,14 @@ function SectionTable({
     section.columns[index] === "expense" ? "expense" : "2";
   // Beside each category, as in the overview, and not as one more column.
   const onCards = section.columns.indexOf("onCards");
+  // Three columns of money do not fit a phone: there each row reads as label and value.
+  const stacked = section.columns.length - (onCards < 0 ? 0 : 1) > 2;
+  const heading = (index: number) => {
+    const column = section.columns[index]!;
+    return column === "previousAmount"
+      ? range(previous.from, previous.to)
+      : t(`column_${column}` as Key);
+  };
   const numeric = (index: number) =>
     section.rows[0]?.[index]?.kind === "money" ||
     section.rows[0]?.[index]?.kind === "number";
@@ -85,7 +93,7 @@ function SectionTable({
         </p>
       ) : (
         <TableFrame label={title}>
-          <table className="data-table">
+          <table className={cn("data-table", stacked && "data-table-stack")}>
             <caption className="sr-only">{title}</caption>
             <thead>
               <tr>
@@ -98,16 +106,13 @@ function SectionTable({
                     >
                       {column === "previousAmount" ? (
                         <>
-                          {/* A phone has room for the dates, which say it all. */}
-                          <span className="max-sm:sr-only">
-                            {t("column_previousAmount")}
-                          </span>
+                          <span>{t("column_previousAmount")}</span>
                           <span className="block font-normal">
-                            {range(previous.from, previous.to)}
+                            {heading(index)}
                           </span>
                         </>
                       ) : (
-                        t(`column_${column}` as Key)
+                        heading(index)
                       )}
                     </th>
                   ),
@@ -184,7 +189,10 @@ function SectionTable({
                             : undefined
                         }
                         className={cn(
-                          money ? "num" : "max-w-40 truncate sm:max-w-none",
+                          money
+                            ? "num"
+                            : !stacked &&
+                                "max-w-28 truncate min-[24rem]:max-w-40 sm:max-w-none",
                         )}
                       >
                         {content}
@@ -195,8 +203,9 @@ function SectionTable({
                         className={cn(
                           money ? "num whitespace-nowrap" : "min-w-36",
                         )}
+                        data-label={heading(index)}
                       >
-                        {content}
+                        <div className="min-w-0">{content}</div>
                       </td>
                     );
                   })}

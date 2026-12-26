@@ -84,7 +84,7 @@ export function ClosingForm({
         <Textarea name="note" maxLength={500} rows={3} />
       </Field>
       <MutationError error={error} reviewHref="/app/reports?tab=closing" />
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="action-row flex flex-wrap justify-end gap-2">
         <FormDialogCancel />
         <Button type="submit" aria-busy={pending} disabled={pending || done}>
           {t("closeMonth")}
@@ -177,7 +177,7 @@ export function ScheduleForm({
         </Field>
       </div>
       <MutationError error={error} reviewHref="/app/reports?tab=schedules" />
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="action-row flex flex-wrap justify-end gap-2">
         <FormDialogCancel />
         <Button type="submit" aria-busy={pending} disabled={pending}>
           {t("schedule")}

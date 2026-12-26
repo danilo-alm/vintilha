@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { withMinusSign } from "@/lib/format-money";
@@ -21,10 +22,12 @@ import { Badge } from "@/components/ui/badge";
 import {
   bandAxis,
   chartMargin,
+  chartValues,
+  clickableChart,
   lineAxis,
+  pickedPoint,
   valueAxis,
 } from "@/components/ui/chart-axis";
-import { Disclosure } from "@/components/ui/disclosure";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table-frame";
@@ -108,6 +111,8 @@ function ChartBox({
 
 export interface MonthPoint {
   month: string;
+  /** Every record of the month. */
+  href: string;
   income: string;
   expense: string;
   incomeHref: string | null;
@@ -121,6 +126,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
   const flow = useTranslations("LedgerFlow");
   const locale = useLocale();
   const { hidden } = useFinancialPrivacy();
+  const router = useRouter();
   const tick = useCompact();
   const monthName = (month: string) => chartMonth(locale, month);
   if (hidden)
@@ -157,6 +163,11 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
             barCategoryGap="28%"
             barGap={2}
             margin={chartMargin}
+            {...clickableChart}
+            onClick={(state) => {
+              const point = pickedPoint(points, state);
+              if (point) router.push(point.href);
+            }}
           >
             <CartesianGrid stroke="var(--divider)" vertical={false} />
             <XAxis dataKey="label" {...bandAxis} />
@@ -190,7 +201,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
           </BarChart>
         </ResponsiveContainer>
       </ChartBox>
-      <Disclosure summary={charts("chartValues")} className="mt-2">
+      <div className={chartValues}>
         <TableFrame label={t("monthlyTitle")}>
           <table className="data-table">
             <caption className="sr-only">{t("monthlyTitle")}</caption>
@@ -238,7 +249,7 @@ export function MonthlyChart({ points }: { points: MonthPoint[] }) {
             </tbody>
           </table>
         </TableFrame>
-      </Disclosure>
+      </div>
     </>
   );
 }
@@ -330,38 +341,36 @@ export function NetWorthChart({ points }: { points: NetWorthPoint[] }) {
           </ResponsiveContainer>
         </ChartBox>
       )}
-      <Disclosure summary={charts("chartValues")} className="mt-2">
-        <TableFrame label={t("netWorthTitle")}>
-          <table className="data-table">
-            <caption className="sr-only">{t("netWorthTitle")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{charts("month")}</th>
-                <th scope="col" className="num">
-                  {t("netWorth")}
+      <div className="sr-only">
+        <table className="data-table">
+          <caption className="sr-only">{t("netWorthTitle")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{charts("month")}</th>
+              <th scope="col" className="num">
+                {t("netWorth")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.date}>
+                <th scope="row">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {longMonth(point.date)}
+                    {point.limited && (
+                      <Badge tone="warning">{t("limitedBadge")}</Badge>
+                    )}
+                  </span>
                 </th>
+                <td className="num whitespace-nowrap">
+                  <MoneyValue value={point.total} tone="auto" />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {points.map((point) => (
-                <tr key={point.date}>
-                  <th scope="row">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      {longMonth(point.date)}
-                      {point.limited && (
-                        <Badge tone="warning">{t("limitedBadge")}</Badge>
-                      )}
-                    </span>
-                  </th>
-                  <td className="num whitespace-nowrap">
-                    <MoneyValue value={point.total} tone="auto" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableFrame>
-      </Disclosure>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {anyLimited && (
         <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
           <span

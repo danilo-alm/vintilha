@@ -265,7 +265,7 @@ export function LabelEditor({
             reviewHref="/app/organization"
           />
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider bg-background px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider bg-background px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {label && onRemoved && (
             <div className="me-auto">
               <ConfirmDialog<{ affected: number }>

@@ -349,7 +349,9 @@ export function movementView(
       answers.cycle ||
       (card && answers.date ? suggestCycle(card, answers.date) : ""),
     refundOf: refund
-      ? answers.refundOf || (context.purchases?.[0]?.id ?? "")
+      ? // The only one is the answer; among several, a guess could credit the wrong purchase.
+        answers.refundOf ||
+        (context.purchases?.length === 1 ? context.purchases[0]!.id : "")
       : "",
   };
 }

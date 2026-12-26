@@ -26,7 +26,16 @@ export function PeriodBar({
       )}
     >
       <div className="flex items-center justify-between gap-1 py-1">
-        <div className="min-w-0 shrink-0">{period}</div>
+        {/* Alone on a phone, the month sits between its arrows, one at each end. */}
+        <div
+          className={cn(
+            "min-w-0 shrink-0",
+            !children &&
+              "max-sm:w-full max-sm:[&>nav]:flex max-sm:[&>nav]:justify-between",
+          )}
+        >
+          {period}
+        </div>
         {children && <div className="min-w-0">{children}</div>}
       </div>
     </div>

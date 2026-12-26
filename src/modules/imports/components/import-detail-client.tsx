@@ -64,6 +64,9 @@ export function ImportDetailClient({
         <Notice tone="warning" role="status">
           {t("batchNotFoundNote")}
         </Notice>
+        <Button asChild className="mt-3">
+          <Link href="/app/imports">{t("seeImports")}</Link>
+        </Button>
       </>
     );
   if (query.error)

@@ -6,8 +6,8 @@ O que está implementado nos módulos centrais, o mapa do que é cifrado e as es
 
 | Área | Rotas | Comportamento persistido |
 | --- | --- | --- |
-| Saldos | `/app/accounts`, `/app/accounts/[id]` | Saldo inicial por data, revisões, saldo calculado e tratamento neutro de ausência (D-28/D-37) |
-| Lançamentos e organização | `/app/transactions`, `/app/organization` | Receitas, despesas, transferências, categorias/tags, filtros, histórico e exportação CSV |
+| Saldos | `/app/accounts`, `/app/accounts/[id]` | Saldo inicial por data, revisões, saldo calculado e tratamento neutro de ausência (D-28/D-37); conta de investimento em reais vale as posições que guarda (`withPositions`), e o que está sem cotação é avisado, não somado como zero |
+| Lançamentos e organização | `/app/transactions`, `/app/organization` | Receitas, despesas, transferências, categorias/tags, filtros, histórico e exportação CSV; categoria e tag levam aos seus registros em qualquer tela, e as compras de cartão da categoria ficam em `/app/cards/[id]?category=` |
 | Cartões | `/app/cards` | Cartões múltiplos, ciclos explícitos, faturas, parcelas, tarifas, estornos e pagamentos |
 | Visão geral | `/app` | Saldos, receitas/despesas/resultado, gráficos, evidências e filtros |
 | Orçamentos | `/app/planning/budgets` | Limites, subcategorias, realizado/comprometido/disponível/projetado e carrego |
@@ -74,6 +74,7 @@ As marcadas com (D-35) foram confirmadas pelo dono. As demais são **provisória
 - (D-35) **Centavo residual das parcelas:** fica nas primeiras parcelas, um centavo cada (R$ 100,00 em três: 33,34 + 33,33 + 33,33). Função `splitInstallments` em `modules/cards/domain/card.ts`.
 - (D-35) **Dia de fechamento:** compra até o dia de fechamento, inclusive, é sugerida para a fatura daquele mês; depois, para a seguinte. É apenas sugestão: o ciclo é escolhido e guardado explicitamente em cada lançamento. Meses curtos usam o último dia. O vencimento cai no mês do ciclo se o dia de vencimento for posterior ao de fechamento; caso contrário, no mês seguinte.
 - (D-35) **Estornos:** reduzem a fatura do ciclo em que o crédito é lançado, ficam ligados à compra (limite: o total ainda não estornado) e não alteram retroativamente o consumo da data original. Em orçamentos, herdam a categoria da compra.
+- (D-79) **Parcelas avulsas:** `inferInstallmentGroups` roda ao fim de cada importação de cartão (arquivo ou Open Finance). Junta compras do mesmo cartão com o mesmo estabelecimento e total de parcelas, números distintos, valores a até um centavo e faturas que levam ao mesmo mês da parcela 1; parcela nova entra no grupo das irmãs. O que não fecha nisso continua como sugestão. `planLink` guarda `inferred` (automático) ou `refused` (a pessoa desfez: nem as próximas parcelas se juntam sozinhas); sem ele, foi a pessoa que agrupou. Grupo automático não conta como trabalho da pessoa: compra em aberto cancelada pelo banco sai do mesmo jeito, e o grupo se desfaz se deixar de fechar.
 - **Pagamento de fatura:** é um lançamento de despesa marcado `cardPayment`; entra no saldo da conta e nos totais como saída de caixa classificada com as transferências, nunca como despesa de consumo. Pagamentos não podem exceder o total da fatura do ciclo.
 - **Pagar ocorrência prevista:** cria o lançamento e o vínculo juntos. Repetir a mesma requisição devolve o mesmo lançamento; outra requisição para a mesma data é conflito, até o lançamento ser removido.
 - **Limite do cartão:** exibido como estimativa local (faturas não pagas + parcelas futuras conhecidas), identificada e separada do limite informado pelo emissor.

@@ -134,7 +134,8 @@ A tabela operacional de revogação guarda somente `id`, `external_id`, `mode`, 
 
 Escolhas provisórias, feitas depois da primeira importação real, em 24/12/2026:
 
-- **Investimentos:** as posições abertas entram em uma conta só, "`<instituição>` · Investimentos". Posição nova entra sozinha nessa conta; posição zerada não é importada.
+- **Investimentos:** as posições abertas entram em uma conta só, "`<instituição>` · Investimentos". Posição nova entra sozinha nessa conta; posição zerada não é importada. Sem data informada pelo banco, a posição vale para o dia da última atualização do produto ou, na falta dela, o da consulta; só a falta de quantidade manda para revisão.
+- **Banco:** contas e cartões criados pela importação recebem a instituição do catálogo reconhecida no nome que o banco envia (`institutionNamed`), inclusive a razão social. Nome que não identifica uma só instituição fica sem banco. A sincronização seguinte preenche o banco do que foi importado sem ele, desde que a pessoa nunca o tenha editado.
 - **Aplicação e resgate** viram transferência entre a conta do banco e a de investimentos. Transferência própria sem par vira ajuste, que não conta como gasto nem receita; quando a outra ponta aparece em outro banco conectado, as duas viram uma transferência.
 - **Pagamento de fatura:** a saída da conta quita a fatura, inclusive quando é um Pix feito de outro banco conectado, com mesmo valor e data e um único candidato. Se o pagamento só aparece no extrato do cartão, ele quita a fatura sem criar lançamento.
 - **Fatura paga:** vale o total oficial do banco. Uma fatura coberta pelos pagamentos não deve nada, mesmo que a soma das compras listadas difira.

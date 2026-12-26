@@ -177,7 +177,7 @@ function AdjustForm({
             error={error}
             reviewHref={`/app/reconciliation/${id}`}
           />
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
+          <div className="action-row flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-4">
             <FormDialogCancel />
             <Button type="submit" aria-busy={pending}>
               {t(pending ? "adjustSaving" : "adjustConfirm")}

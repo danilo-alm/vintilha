@@ -134,6 +134,10 @@ export async function startWorker(
       eligibility,
       tenantKeys,
     );
+  const refreshNotifications = async (owner: AccessContext) => {
+    const task = notificationTask(owner);
+    await notificationMarks.run(owner.tenantId, task.position, task.refresh);
+  };
   const emailConnector = connectorForEmail(env);
   const email = emailDispatch(env, emailConnector, operationalPool, (message) =>
     queue.sendEmail(
@@ -258,12 +262,12 @@ export async function startWorker(
     await queue.consume("reports.refresh", async (owner) => {
       await scoped(owner, "reports.refresh").reports.runDue(undefined);
     });
-    await queue.consume("notifications.refresh", async (owner) => {
-      const task = notificationTask(owner);
-      await notificationMarks.run(owner.tenantId, task.position, task.refresh);
-    });
+    await queue.consume("notifications.refresh", refreshNotifications);
     await queue.consume("reports.pdf", async (owner) => {
       await scoped(owner, "reports.pdf").files.generate(owner.fileId!);
+      // The notice of a ready file does not wait for the next round. If it fails, that round makes
+      // it: the file is already published and must not be generated again.
+      await refreshNotifications(owner).catch(() => {});
     });
     await queue.consume("email.send", async (owner) => {
       const access = new WorkerAccess(

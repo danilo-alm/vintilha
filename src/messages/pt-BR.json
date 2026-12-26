@@ -261,6 +261,7 @@
     "leftPending": "{count, plural, one {# pendente} other {# pendentes}}",
     "leftIsolated": "{count, plural, one {# parcela avulsa} other {# parcelas avulsas}}",
     "leftUnconverted": "{count, plural, one {# sem cotação} other {# sem cotação}}",
+    "seePayees": "Ver favorecidos",
     "notFoundTitle": "Favorecido não encontrado",
     "notFound": "Nenhum registro tem este nome. Ele pode ter sido alterado ou apagado.",
     "suggestions": "Favorecidos já usados",
@@ -355,6 +356,8 @@
     "all": "Todos",
     "apply": "Aplicar filtros",
     "reset": "Limpar filtros",
+    "seeEntries": "Ver lançamentos",
+    "evidenceMissing": "Este endereço não aponta para nenhum valor. Abra os lançamentos e escolha de novo.",
     "invalidFilters": "Filtros inválidos ou recurso indisponível neste espaço. Revise os campos ou limpe os filtros.",
     "loadError": "Não foi possível carregar os lançamentos. Tente novamente.",
     "retry": "Tentar novamente",
@@ -841,11 +844,10 @@
     "monthlyTitle": "Receitas e despesas por mês",
     "categoryTitle": "Despesas por categoria",
     "chartScope": "Só o que já foi efetivado. Transferências ficam fora.",
-    "categoryScope": "As oito maiores categorias. A tabela traz todas.",
+    "categoryScope": "O gráfico mostra as oito maiores categorias; aqui estão todas.",
     "noMonthlyData": "Registre receitas ou despesas efetivadas para comparar os meses.",
     "noExpenseData": "Registre despesas efetivadas para ver a distribuição por categoria.",
     "chartsHidden": "Gráficos ocultos pelo modo de privacidade",
-    "chartValues": "Ver valores e registros",
     "chartExactNote": "Valores exatos, sem arredondamento do gráfico. Cada valor abre o que entrou nele.",
     "month": "Mês",
     "openMonth": "Consultar {kind} de {month}",
@@ -853,7 +855,9 @@
     "organizeShort": "Organizar",
     "portfolioShort": "Carteira",
     "noMonthlyTitle": "Seu fluxo mensal aparece aqui",
-    "noExpenseTitle": "Suas maiores despesas aparecem aqui"
+    "noExpenseTitle": "Suas maiores despesas aparecem aqui",
+    "hideUncategorized": "Ocultar sem categoria",
+    "onlyUncategorized": "Só há despesas sem categoria"
   },
   "Balances": {
     "title": "Saldo da conta",
@@ -2470,12 +2474,12 @@
     "chargeNotFoundTitle": "Compra não encontrada",
     "chargeNotFound": "Esta compra pode ter sido removida. Volte ao cartão para ver as faturas atuais.",
     "chargeSiblings": "Parcelas associadas",
-    "chargeSiblingsNote": "Associação inferida. Você pode desfazê-la na página do cartão.",
-    "linkedTag": "associada por inferência",
-    "installmentsTitle": "Parcelas soltas",
-    "installmentsNote": "Parcelas registradas uma a uma que parecem vir da mesma compra. É uma inferência pelo estabelecimento, pelo valor e pela numeração: revise antes de associar. Você pode desfazer depois.",
+    "chargeSiblingsNote": "Você agrupou estas parcelas como uma compra.",
+    "linkedTag": "agrupada",
+    "installmentsTitle": "Compras parceladas",
+    "installmentsNote": "Parcelas que chegam uma a uma se juntam sozinhas quando loja, valor, numeração e mês da compra não deixam dúvida. As duvidosas esperam sua resposta. Você pode desfazer: o que foi desfeito não volta a se juntar sozinho.",
     "installmentInferred": "Inferência, a revisar",
-    "installmentLinked": "Associadas por inferência",
+    "installmentLinked": "Agrupadas por você",
     "installmentKnown": "Registradas: parcelas {list} de {of}",
     "installmentInvoice": "fatura de {month}",
     "installmentMissing": "{count, plural, one {A outra parcela não está confirmada e só entra quando aparecer em uma fatura.} other {As outras # parcelas não estão confirmadas e só entram quando aparecerem em uma fatura.}}",
@@ -2549,7 +2553,28 @@
     "countQuestion": "Em quantas parcelas?",
     "installmentQuestion": "Qual é o valor de cada parcela?",
     "revolvingTotalQuestion": "Quanto será cobrado na fatura seguinte?",
-    "obligationNoteLine": "Observação"
+    "obligationNoteLine": "Observação",
+    "categoryFilter": "Compras por categoria",
+    "allCategories": "Categoria",
+    "categoryPurchases": "{count, plural, one {# compra} other {# compras}} em {name}",
+    "noCategoryPurchases": "Nenhuma compra nesta categoria",
+    "previousInvoices": "{count, plural, one {# fatura anterior} other {# faturas anteriores}}",
+    "refundAction": "Registrar estorno",
+    "refundShort": "Estornar",
+    "refundTitle": "Registrar estorno",
+    "refundNote": "O estorno entra como crédito na fatura escolhida e fica ligado a esta compra. O valor já vem com o que ainda resta dela: reduza se foi parcial.",
+    "refundOfName": "Estorno de {name}",
+    "refundSearch": "Busque por nome, data ou valor",
+    "refundSearchEmpty": "Nenhuma compra encontrada.",
+    "refundCredits": "O estorno já está na fatura?",
+    "refundCreditsNote": "Ligue o crédito que o banco enviou, em vez de registrar outro.",
+    "refundLink": "Ligar",
+    "refundLinkNamed": "Ligar o crédito {name}, de {date}",
+    "refundLinked": "Estorno ligado à compra.",
+    "refundNew": "Ou registre um novo",
+    "installmentAutomatic": "Agrupadas automaticamente",
+    "installmentGroups": "{count, plural, one {# compra com parcelas agrupadas} other {# compras com parcelas agrupadas}}",
+    "chargeSiblingsInferred": "Agrupadas automaticamente por loja, valor e numeração. Se não forem a mesma compra, desfaça: elas não voltam a se juntar sozinhas."
   },
   "PlanningExtras": {
     "loadError": "Não foi possível carregar o planejamento. Tente novamente ou entre se sua sessão expirou.",
@@ -2766,7 +2791,10 @@
     "shareOfTotal": "{share} do total",
     "statementShort": "Extrato",
     "archivedTitle": "Contas arquivadas",
-    "moreActions": "Mais opções de contas"
+    "moreActions": "Mais opções de contas",
+    "positions": "Investimentos na conta",
+    "positionsNote": "O saldo desta conta é o valor dos investimentos que estão nela. As transferências que pagaram por eles não somam de novo.",
+    "positionsPartial": "Há investimento sem preço, fora deste valor."
   },
   "Exchange": {
     "title": "Câmbio",
@@ -2993,6 +3021,7 @@
   "Imports": {
     "loadError": "Não foi possível carregar este lote de importação. Tente novamente ou entre novamente se a sessão expirou.",
     "retry": "Tentar novamente",
+    "seeImports": "Ver importações",
     "batchNotFoundTitle": "Lote de importação não encontrado",
     "batchNotFoundNote": "Este lote pode ter sido removido. Volte às importações para ver a lista atual.",
     "pageTitle": "Importar e exportar",
@@ -3498,7 +3527,10 @@
     "method_boleto": "Boleto",
     "method_transfer": "Transferência bancária",
     "method_debit": "Cartão de débito",
-    "statementText": "No extrato: {text}"
+    "statementText": "No extrato: {text}",
+    "allCategories": "Categoria",
+    "allTags": "Tag",
+    "cardPurchases": "No cartão:"
   },
   "Settings": {
     "title": "Configurações",
@@ -3865,7 +3897,8 @@
     "summary_recorded": "{count, plural, one {# registrada} other {# registradas}}",
     "summary_kept": "{count, plural, one {# mantida} other {# mantidas}}",
     "summary_notFound": "{count} sem preço na fonte",
-    "summary_unavailable": "{count, plural, one {# falhou} other {# falharam}}"
+    "summary_unavailable": "{count, plural, one {# falhou} other {# falharam}}",
+    "windowChangeLabel": "Variação no período:"
   },
   "OpenFinance": {
     "cpfReal": "CPF do titular da conta",

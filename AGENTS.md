@@ -18,6 +18,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 | Cifra, chave, KMS | [criptografia e chaves](docs/criptografia-e-chaves.md) |
 | Tela, componente, cor, ícone, vazio, movimento | [design da interface](docs/redesign-interface.md) |
 | Texto, idioma, data, dinheiro em campo, `Select` | [interface e I18n](docs/interface-i18n.md) |
+| Avaliar a interface: designer sênior sem contexto do produto, personas, capturas de todas as telas | [revisão de interface](docs/revisao-de-interface.md) |
 | Landing, cadastro, login | [landing, cadastro e login](docs/landing-publica.md); capturas em [artifacts/landing](artifacts/landing/README.md) |
 | Marca, voz, post, vídeo | repositório irmão `../vintilha-social`, a partir do `CLAUDE.md` dele |
 | Logo ou cor de banco | [identidade das instituições](docs/identidade-instituicoes.md) |
@@ -89,6 +90,8 @@ Direção (D-60): ver em vez de ler. Os detalhes de componentes e tokens estão 
 - Tudo funciona em celular, tablet e desktop, com teclado, toque e leitor de tela, nos temas claro e escuro. O modo privado oculta valores também em gráficos e textos acessíveis.
 - Logo de banco fica inalterado, com o nome visível, e a cor é só acento (D-38). Nenhuma instituição é prioritária, exceto nas sugestões de banco do cadastro (D-67).
 - Componente novo: delegue desenho e implementação a um subagente capaz, orientado a pensar como designer de UI/UX sênior, e revise o resultado integrado. Se você já é esse subagente, faça o trabalho.
+- Quando o Danilo pedir "o designer" ou "as personas", siga [revisão de interface](docs/revisao-de-interface.md): quem avalia roda isolado, sem este arquivo nem as decisões, e quem conhece o produto tria e corrige.
+- No celular, duas ou mais ações em fila preenchem a linha: use `action-row` (`PageHeader`, `Section` e `Panel` já usam).
 - Antes de concluir, olhe capturas em celular, tablet e desktop com nomes longos, valores extremos e campos vazios. Lint e teste não veem espaço mal distribuído.
 
 ## Trabalho no checkout

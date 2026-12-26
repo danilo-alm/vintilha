@@ -573,6 +573,32 @@ describe("ChargeForm", () => {
       categoryId: null,
     });
   });
+  it("finds the refunded purchase by typing, and never guesses among several", async () => {
+    const other = "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0f";
+    const { spy, user } = open({
+      purchases: [
+        { id: purchaseId, label: "Sofá · 1 de nov.", available: "10.00" },
+        { id: other, label: "Mesa · 2 de nov.", available: "20.00" },
+      ],
+    });
+    await user.click(screen.getByRole("radio", { name: "Estorno" }));
+    await user.type(amount(), "1000");
+    await user.type(description(), "Devolução");
+    await submit(user);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Escolha a compra estornada.",
+    );
+    const search = screen.getByRole("combobox", { name: "Compra estornada" });
+    await user.type(search, "nada");
+    expect(screen.getByText("Nenhuma compra encontrada.")).toBeVisible();
+    await user.clear(search);
+    await user.type(search, "mesa");
+    await user.click(screen.getByRole("option", { name: /Mesa/u }));
+    expect(search).toHaveValue("Mesa · 2 de nov.");
+    await submit(user);
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(sentBody(spy).details).toMatchObject({ refundOf: other });
+  });
   it("records what the issuer charges", async () => {
     const { spy, user } = open();
     await user.click(screen.getByRole("radio", { name: "Outro" }));

@@ -490,7 +490,7 @@ function BatchForm({
         ) : (
           <MutationError error={mutation.error} />
         )}
-        <div className="flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
+        <div className="action-row flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
           <Button
             variant="outline"
             disabled={mutation.pending}
@@ -644,7 +644,7 @@ function BatchForm({
         </p>
       )}
       <MutationError error={mutation.error} />
-      <div className="flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
+      <div className="action-row flex flex-wrap justify-end gap-2 border-t border-divider pt-3.5">
         <Button
           variant="outline"
           disabled={mutation.pending}
