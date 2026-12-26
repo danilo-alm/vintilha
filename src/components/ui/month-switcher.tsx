@@ -59,6 +59,7 @@ export function MonthSwitcher({
   min,
   max,
   heading = false,
+  quiet = false,
   className,
 }: {
   month: string;
@@ -70,6 +71,8 @@ export function MonthSwitcher({
   max?: string;
   /** Beside the title of a page (`after` of `PageHeader`): larger, whole from `sm` on. */
   heading?: boolean;
+  /** Where the title already names the month: only the arrows and the way to the year. */
+  quiet?: boolean;
   className?: string;
 }) {
   const t = useTranslations("Shared");
@@ -151,7 +154,10 @@ export function MonthSwitcher({
           ref={label}
           dateTime={month}
           aria-current="date"
-          className="block truncate first-letter:uppercase"
+          className={cn(
+            "block truncate first-letter:uppercase",
+            quiet && "sr-only",
+          )}
         >
           <span
             className={cn(

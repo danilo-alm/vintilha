@@ -102,7 +102,7 @@ it("shows the collection, keeps the month on the way to the archived ones, and s
   });
   await waitFor(() =>
     expect(
-      screen.getByRole("link", { name: /Cartão sintético/ }),
+      screen.getByRole("link", { name: "Cartão sintético" }),
     ).toBeInTheDocument(),
   );
   expect(screen.getAllByText(/125,50/).length).toBeGreaterThan(0);
@@ -147,7 +147,7 @@ it("shows no financial values when the cards cannot be read, and retries in Engl
   });
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Cards could not be loaded",
+      "The cards could not be loaded",
     ),
   );
   expect(screen.queryByText(/125\.50/)).not.toBeInTheDocument();
@@ -166,13 +166,13 @@ it("starts with the first card alone, with no month of zeros", async () => {
     entityStore: new EntityStore(),
   });
   expect(await screen.findByText("Cadastre seu primeiro cartão")).toBeVisible();
-  expect(screen.queryByText("O mês nos cartões")).toBeNull();
+  expect(screen.queryByText("Novembro nos cartões")).toBeNull();
   expect(screen.queryByText(/R\$/u)).toBeNull();
 });
 
 it.each([
-  ["2026-11-20", "Vencida desde 17 de nov."],
-  ["2026-11-12", "a partir de 17 de nov."],
+  ["2026-11-20", "Fatura vencida há 3 dias"],
+  ["2026-11-12", "Próxima fatura, em 5 dias"],
 ])("says on %s whether the amount to pay is past due", async (today, text) => {
   vi.setSystemTime(new Date(`${today}T15:00:00Z`));
   serveEntities({

@@ -2,140 +2,335 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
-import { Upload } from "lucide-react";
-import { InvoiceIcon } from "@/components/icons";
+import { useId, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { ChevronDown, Ellipsis, PencilLine, Upload } from "lucide-react";
+import { InstitutionMark } from "@/components/financial/institution-identity";
+import { CardsIcon, CategoriesIcon, InvoiceIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Anchor, AnchorFigure } from "@/components/financial/anchor";
-import { cn } from "@/lib/utils";
-import { LimitBar } from "./limit-bar";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Card } from "@/components/ui/card";
+import { Dropdown, MenuItem, MenuLink } from "@/components/ui/dropdown";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { LoadFailure } from "@/components/ui/load-failure";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { CardDetailSkeleton } from "./card-detail-skeleton";
-import { Section } from "@/components/ui/panel";
-import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { Panel } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
-import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
-import {
-  chargesInCategory,
-  openInvoices,
-  refundablePurchases,
-} from "../read-models/cards";
-import { cardCategoryHref } from "../presentation/category-href";
-import { CardArchiveButton } from "./card-archive-button";
-import { CardForm } from "./card-form";
-import { CardIdentity } from "./card-identity";
 import { useCardDetail } from "@/lib/entity-selectors";
-import { CategoryPurchases } from "./category-purchases";
+import { useDayMonth, useRecordDay } from "@/lib/use-day-month";
+import { cn } from "@/lib/utils";
+import { Modal } from "@/modules/transactions/components/modal";
+import { MoneyValue } from "@/modules/transactions/components/money-value";
+import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import { cardCategoryHref } from "../presentation/category-href";
+import { chargesInCategory, refundablePurchases } from "../read-models/cards";
+import { categoryLines, invoicePage } from "../read-models/invoice-page";
+import { CardArchiveButton } from "./card-archive-button";
+import { CardDetailSkeleton } from "./card-detail-skeleton";
+import { CardForm } from "./card-form";
+import { useCardPlace } from "./card-place";
 import { ChargeForm } from "./charge-form";
 import { InstallmentGroups } from "./installment-groups";
-import { InvoiceCard } from "./invoice-card";
+import { InvoiceAnchor } from "./invoice-anchor";
+import { InstallmentLines, PurchaseLines } from "./invoice-lines";
 import { ObligationList } from "./obligation-list";
+
+/** A part of the statement: its own card, or half of a shared one where the tabs choose it. */
+function InvoicePart({
+  shared,
+  away = false,
+  title,
+  note,
+  filter,
+  value,
+  children,
+}: {
+  shared: boolean;
+  /** The other tab is the one open, on a phone. */
+  away?: boolean;
+  title: string;
+  note?: ReactNode;
+  filter?: ReactNode;
+  value?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const tabbed = shared && value !== undefined;
+  return (
+    <section
+      aria-labelledby={id}
+      className={cn(
+        "min-w-0",
+        shared
+          ? "lg:rounded-xl lg:border lg:border-outline lg:bg-card lg:px-6 lg:py-4.5"
+          : "rounded-xl border border-outline bg-card px-4 py-4 sm:px-6 sm:py-4.5",
+        tabbed && away && "max-lg:hidden",
+      )}
+    >
+      <div className="mb-1 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1 basis-40">
+          <h2
+            id={id}
+            className={cn(
+              "text-[17px] leading-[1.35rem] font-semibold",
+              tabbed && "max-lg:sr-only",
+            )}
+          >
+            {title}
+          </h2>
+          {note && (
+            <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
+              {note}
+            </p>
+          )}
+        </div>
+        {filter}
+        {value !== undefined && (
+          <p
+            className={cn(
+              "text-lg leading-7 font-semibold",
+              tabbed && "max-lg:hidden",
+            )}
+          >
+            <MoneyValue value={value} tone="auto" />
+          </p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function CardDetailClient({ id }: { id: string }) {
   const query = useCardDetail(id);
   const router = useRouter();
   const search = useSearchParams();
-  const expanded = search.get("invoice") ?? undefined;
+  const asked = search.get("invoice") ?? undefined;
   const chosen = search.get("category") ?? "";
+  const [editing, setEditing] = useState(false);
+  const [part, setPart] = useState("purchases");
   const t = useTranslations("Cards");
   const extras = useTranslations("CardsExtras");
   const ledger = useTranslations("LedgerFlow");
-  const format = useFormatter();
-  const missing = query.data?.missing === true;
-  if (query.error || missing) {
+  const day = useDayMonth();
+  const recordDay = useRecordDay();
+  const placeOf = useCardPlace();
+  const back = { href: "/app/cards", label: t("title") };
+  if (query.error)
     return (
-      <div className="space-y-3">
-        <PageHeader title={t("title")} />
-        <Notice tone={missing ? "warning" : "danger"} role="alert">
-          {t("loadError")}{" "}
-          <button
-            type="button"
-            className="font-medium underline underline-offset-2"
-            onClick={query.retry}
-          >
-            {t("retry")}
-          </button>
-        </Notice>
-      </div>
+      <>
+        <PageHeader back={back} title={t("title")} />
+        <LoadFailure title={t("detailFailed")} onRetry={query.retry} />
+      </>
     );
-  }
-  if (!query.data || query.data.missing) return <CardDetailSkeleton />;
+  if (query.data?.missing)
+    return (
+      <>
+        <PageHeader back={back} title={t("notFound")} />
+        <Notice tone="warning" role="alert">
+          {t("notFoundNote")}
+        </Notice>
+      </>
+    );
+  if (!query.data) return <CardDetailSkeleton />;
 
   const {
     card,
     invoices,
     limit,
-    current: currentCycle,
+    current,
     charges,
     today,
     obligations,
     installmentCandidates: candidates,
-    accounts: activeAccounts,
+    accounts,
     categories,
   } = query.data.page;
-  const day = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    });
-  const purchases = refundablePurchases(charges, day);
-  const shown = invoices.filter(
-    (invoice) => invoice.items.length > 0 || invoice.payments.length > 0,
+  // A category alone asks for everything the card has in it; with a statement, only for its part.
+  const wholeCard = !!chosen && !asked;
+  const page = invoicePage(
+    {
+      invoices: invoices.filter(
+        (item) =>
+          item.items.length > 0 ||
+          item.payments.length > 0 ||
+          item.cycle === current,
+      ),
+      charges,
+      current,
+    },
+    { cycle: asked, categoryId: wholeCard ? undefined : chosen || undefined },
   );
-  const main = invoices.find((invoice) => invoice.cycle === currentCycle);
-  // Open and unpaid invoices ask for something; the paid ones are history.
-  const { toPay, open } = openInvoices(shown);
-  const current = [...toPay, ...open];
-  const paid = shown.filter((invoice) => invoice.status === "paid");
-  const future = shown
-    .filter((invoice) => invoice.status === "future")
-    .reverse();
-  // Only the categories this card has something in, and the one that was asked for.
-  const choices = [
+  const { invoice, installments } = page;
+  const { institution, place } = placeOf(card, { whole: true });
+  const named = [
     { id: uncategorizedCategory, name: ledger("uncategorized") },
     ...categories,
-  ].filter(
+  ];
+  const choices = named.filter(
     ({ id: category }) =>
-      category === chosen || chargesInCategory(charges, category).length > 0,
+      category === chosen ||
+      (wholeCard
+        ? chargesInCategory(charges, category).length > 0
+        : page.categoryIds.includes(
+            category === uncategorizedCategory ? null : category,
+          )),
   );
   const picked = choices.find(({ id: category }) => category === chosen);
-  const matching = picked && chargesInCategory(charges, picked.id);
-  const invoiceCard = (invoice: (typeof shown)[number]) => (
-    <InvoiceCard
-      cardId={card.id}
-      cardName={card.nickname}
-      invoice={invoice}
-      charges={charges}
-      accounts={activeAccounts}
-      payAccountId={card.payAccountId}
-      today={today}
-      // The page opens on the purchases of the current invoice, unless another one was asked for.
-      expanded={invoice.cycle === (expanded ?? currentCycle)}
-      archived={card.archived}
-      primary={invoice === toPay[0]}
+  const lines = wholeCard ? categoryLines(charges, chosen) : page.purchases;
+  const importHref = `/app/imports/new?target=card&id=${card.id}`;
+  const both =
+    !wholeCard &&
+    installments.length > 0 &&
+    (page.purchases.length > 0 || !!picked);
+  const empty = !invoice?.items.length && !wholeCard;
+
+  const filter = choices.length > 0 && (
+    <Select
+      aria-label={extras("categoryFilter")}
+      value={picked?.id ?? ""}
+      onValueChange={(category) =>
+        router.push(
+          !category
+            ? `/app/cards/${card.id}${wholeCard || !invoice ? "" : `?invoice=${invoice.cycle}`}`
+            : wholeCard || !invoice
+              ? cardCategoryHref(card.id, category)
+              : `/app/cards/${card.id}?${new URLSearchParams({ invoice: invoice.cycle, category })}`,
+          { scroll: false },
+        )
+      }
+      options={[
+        { value: "", label: extras("everyCategory") },
+        ...choices.map(({ id: value, name: label }) => ({ value, label })),
+      ]}
+      className="flex min-h-11 max-w-48 items-center gap-1.5 rounded-control border border-input px-3.5 text-sm font-medium transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:min-h-9"
+      trigger={
+        <>
+          <span className="truncate">
+            {picked?.name ?? extras("allCategories")}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+        </>
+      }
     />
   );
+  const onlyPurchases = lines.every(({ kind }) => kind === "purchase");
+  const count = !invoice
+    ? null
+    : t("cycleCount", {
+        kind: onlyPurchases ? "purchases" : "entries",
+        count: lines.length,
+        from: day(invoice.opening),
+        to: day(invoice.closing),
+      });
+  const purchaseList =
+    lines.length > 0 ? (
+      <PurchaseLines
+        key={`${invoice?.cycle}-${chosen}`}
+        cardId={card.id}
+        cycle={wholeCard ? undefined : invoice?.cycle}
+        month={wholeCard ? undefined : invoice?.closing.slice(0, 7)}
+        lines={lines}
+        categories={categories}
+      />
+    ) : (
+      <EmptyState
+        icon={CategoriesIcon}
+        heading="p"
+        title={extras("noCategoryPurchases")}
+      />
+    );
+  const tab = (value: "purchases" | "installments", total: string) => ({
+    value,
+    label: (
+      <span className="block py-1.5">
+        <span className="block text-[13px]">{t(`${value}Tab`)}</span>
+        <MoneyValue
+          value={total}
+          tone="auto"
+          className="mt-0.5 block text-[15px]"
+        />
+      </span>
+    ),
+  });
+  const showPurchases =
+    page.purchases.length > 0 || !!picked || installments.length === 0;
+  const payments = invoice?.payments ?? [];
 
   return (
     <>
       <PageHeader
-        back={{ href: "/app/cards", label: t("back") }}
+        back={back}
         title={card.nickname}
-        description={`${t("cycleDays", { closing: card.closingDay, due: card.dueDay })} · BRL`}
-        actions={
+        meta={
           <>
-            {!card.archived && (
+            <span className="flex max-w-full min-w-0 items-center gap-1.5">
+              <InstitutionMark
+                size="xs"
+                accent={institution?.accent}
+                secondaryAccent={institution?.secondaryAccent}
+                logo={institution?.logo}
+                icon={CardsIcon}
+              />
+              <span className="min-w-0 text-[15px] leading-5 text-muted-foreground">
+                {place}
+              </span>
+            </span>
+            {card.archived && <Badge tone="neutral">{t("archivedOne")}</Badge>}
+          </>
+        }
+        actions={
+          card.archived ? (
+            <CardArchiveButton id={card.id} version={card.version} archived />
+          ) : (
+            <>
+              <Button asChild variant="soft" className="max-sm:hidden">
+                <Link href={importHref}>{extras("importInvoice")}</Link>
+              </Button>
+              <Button
+                variant="soft"
+                className="max-sm:hidden"
+                aria-label={t("edit")}
+                aria-haspopup="dialog"
+                onClick={() => setEditing(true)}
+              >
+                <PencilLine aria-hidden="true" />
+                {t("editShort")}
+              </Button>
+              <div className="ms-auto sm:hidden">
+                <Dropdown
+                  label={extras("cardActions")}
+                  triggerClassName="flex size-11 items-center justify-center rounded-control hover:bg-subtle"
+                  trigger={<Ellipsis aria-hidden="true" className="size-5" />}
+                >
+                  {(close) => (
+                    <>
+                      <MenuItem
+                        icon={<PencilLine className="size-4" />}
+                        onSelect={() => {
+                          close();
+                          setEditing(true);
+                        }}
+                      >
+                        {t("edit")}
+                      </MenuItem>
+                      <MenuLink
+                        href={importHref}
+                        icon={<Upload className="size-4" />}
+                      >
+                        {extras("importInvoice")}
+                      </MenuLink>
+                    </>
+                  )}
+                </Dropdown>
+              </div>
               <FormDialog
+                floating
                 title={t("chargeTitle")}
                 triggerLabel={t("chargeAction")}
-                triggerShort={ledger("entryShort")}
-                triggerVariant={toPay.length > 0 ? "outline" : "default"}
-                description={t("chargeNote")}
               >
                 <ChargeForm
                   card={{
@@ -145,217 +340,154 @@ export function CardDetailClient({ id }: { id: string }) {
                     termsHistory: card.termsHistory,
                   }}
                   categories={categories}
-                  purchases={purchases}
+                  purchases={refundablePurchases(charges, recordDay)}
                   today={today}
                 />
               </FormDialog>
-            )}
-            <FormDialog
-              title={t("edit")}
-              triggerLabel={t("edit")}
-              triggerIcon="pencil"
-              triggerVariant="outline"
-              size="lg"
-            >
-              <CardForm
-                card={card}
-                accounts={activeAccounts}
-                cycles={invoices.map((invoice) => invoice.cycle)}
-                today={today}
-              />
-            </FormDialog>
-            <CardArchiveButton
-              id={card.id}
-              version={card.version}
-              archived={card.archived}
-            />
-          </>
-        }
-        meta={
-          <>
-            <CardIdentity card={card} />
-            {card.brand && (
-              <Badge tone="neutral">{extras(`brand_${card.brand}`)}</Badge>
-            )}
-            {card.archived && <Badge tone="neutral">{t("archivedOne")}</Badge>}
-          </>
+            </>
+          )
         }
       />
-      {(main || limit) && (
-        <Anchor
-          className="mb-3"
-          bodyClassName={cn(
-            "grid gap-5",
-            main &&
-              limit &&
-              "md:grid-cols-2 md:gap-0 md:divide-x md:divide-divider",
-          )}
-        >
-          {main && (
-            <AnchorFigure
-              className={limit ? "md:pe-6" : undefined}
-              label={t(
-                main.status === "open" ? "openInvoice" : "pendingInvoices",
-              )}
-              value={<MoneyValue value={main.outstanding} tone="auto" />}
-              aside={
-                <span
-                  className={
-                    main.status === "overdue" ? "text-danger" : undefined
-                  }
-                >
-                  {t(main.status === "overdue" ? "overdueSince" : "dueOn", {
-                    date: day(main.due),
-                  })}
-                </span>
-              }
-            />
-          )}
-          {limit && (
-            <AnchorFigure
-              className={
-                main
-                  ? "border-t border-divider pt-4 md:border-t-0 md:ps-6 md:pt-0"
-                  : undefined
-              }
-              label={t("limitAvailable")}
-              value={<MoneyValue value={limit.available} tone="auto" />}
-              help={t("limitNote")}
-            >
-              <LimitBar limit={limit} className="mt-3" bare />
-            </AnchorFigure>
-          )}
-        </Anchor>
+      {editing && (
+        <Modal size="lg" title={t("edit")} onClose={() => setEditing(false)}>
+          <CardForm
+            card={card}
+            accounts={accounts}
+            cycles={invoices.map((item) => item.cycle)}
+            today={today}
+          />
+        </Modal>
       )}
-      <Section
-        title={
-          picked && matching
-            ? extras("categoryPurchases", {
-                count: matching.length,
-                name: picked.name,
-              })
-            : t("invoices")
-        }
-        description={picked ? undefined : t("invoicesNote")}
-        actions={
-          <>
-            {choices.length > 0 && (
-              <Select
-                key={picked?.id ?? ""}
-                aria-label={extras("categoryFilter")}
-                className="w-48 max-w-full max-sm:grow"
-                defaultValue={picked?.id ?? ""}
-                onValueChange={(category) =>
-                  router.push(
-                    category
-                      ? cardCategoryHref(card.id, category)
-                      : `/app/cards/${card.id}`,
-                    { scroll: false },
-                  )
-                }
-                options={[
-                  { value: "", label: extras("allCategories") },
-                  ...choices.map(({ id: value, name: label }) => ({
-                    value,
-                    label,
-                  })),
-                ]}
-              />
-            )}
-            {!card.archived && !picked && (
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/app/imports/new?target=card&id=${card.id}`}>
-                  <Upload aria-hidden="true" />
-                  {extras("importInvoice")}
-                </Link>
-              </Button>
-            )}
-          </>
-        }
-      >
-        {matching ? (
-          <CategoryPurchases cardId={card.id} charges={matching} />
-        ) : shown.length === 0 ? (
+      <div className="grid gap-3 sm:gap-4">
+        {invoice && (
+          <InvoiceAnchor
+            card={card}
+            invoice={invoice}
+            columns={page.columns}
+            limit={limit}
+            accounts={accounts}
+            today={today}
+          />
+        )}
+        {empty ? (
           <EmptyState
             icon={InvoiceIcon}
             heading="p"
             title={t("noInvoices")}
             description={t("noInvoicesNote")}
           />
+        ) : wholeCard ? (
+          <Panel
+            title={extras("categoryPurchases", {
+              count: lines.length,
+              name: picked?.name ?? "",
+            })}
+            actions={filter}
+          >
+            {purchaseList}
+          </Panel>
         ) : (
-          <>
-            {current.length > 0 && (
-              <ul
-                className={cn(
-                  "grid items-start gap-3",
-                  current.length > 1 && "xl:grid-cols-2",
+          <div
+            className={cn(
+              "grid items-start gap-3 sm:gap-4",
+              // On a phone the two share a card: the installments are one tap away, not a long scroll.
+              both &&
+                "max-lg:rounded-xl max-lg:border max-lg:border-outline max-lg:bg-card max-lg:px-4 max-lg:py-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23.75rem]",
+            )}
+          >
+            {both && (
+              <SegmentedControl
+                fill
+                className="lg:hidden"
+                name="invoice-part"
+                aria-label={t("invoiceParts")}
+                value={part}
+                onValueChange={setPart}
+                options={[
+                  tab("purchases", page.purchasesTotal),
+                  tab("installments", page.installmentsTotal),
+                ]}
+              />
+            )}
+            {showPurchases && (
+              <InvoicePart
+                shared={both}
+                away={part !== "purchases"}
+                title={t("cyclePurchases")}
+                note={count}
+                filter={filter}
+                value={page.purchasesTotal}
+              >
+                {purchaseList}
+              </InvoicePart>
+            )}
+            {(installments.length > 0 || payments.length > 0) && (
+              <div className="grid min-w-0 gap-3 sm:gap-4">
+                {installments.length > 0 && invoice && (
+                  <InvoicePart
+                    shared={both}
+                    away={part !== "installments"}
+                    title={t("cycleInstallments")}
+                    value={page.installmentsTotal}
+                  >
+                    <InstallmentLines
+                      cardId={card.id}
+                      cycle={invoice.cycle}
+                      lines={installments}
+                    />
+                  </InvoicePart>
                 )}
-              >
-                {current.map((invoice) => (
-                  <li key={invoice.cycle} className="min-w-0">
-                    {invoiceCard(invoice)}
-                  </li>
-                ))}
-              </ul>
+                {payments.length > 0 && (
+                  <InvoicePart shared={both} title={t("payments")}>
+                    <ul>
+                      {payments.map((payment, index) => (
+                        <li
+                          key={payment.entryId ?? index}
+                          className="relative flex min-h-11 items-center justify-between gap-3 border-b border-divider py-2 text-[15px] leading-5 last:border-0"
+                        >
+                          {payment.entryId ? (
+                            <Link
+                              className="font-medium after:absolute after:inset-0 hover:text-primary"
+                              href={`/app/transactions/${payment.entryId}`}
+                            >
+                              {recordDay(payment.date)}
+                            </Link>
+                          ) : (
+                            <span className="font-medium">
+                              {recordDay(payment.date)}
+                            </span>
+                          )}
+                          <span className="font-semibold">
+                            <MoneyValue value={payment.amount} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </InvoicePart>
+                )}
+              </div>
             )}
-            {paid.length > 0 && (
-              <Disclosure
-                variant="card"
-                className={current.length > 0 ? "mt-3" : undefined}
-                // With nothing to pay and nothing open, the history is all there is to see.
-                open={
-                  current.length === 0 ||
-                  paid.some((invoice) => invoice.cycle === expanded)
-                }
-                summary={extras("previousInvoices", { count: paid.length })}
-              >
-                <ul
-                  aria-label={t("paidInvoices")}
-                  className="rows rounded-xl border border-outline bg-card"
-                >
-                  {paid.map((invoice) => (
-                    <li key={invoice.cycle}>{invoiceCard(invoice)}</li>
-                  ))}
-                </ul>
-              </Disclosure>
-            )}
-            {future.length > 0 && (
-              <Disclosure
-                variant="card"
-                className={
-                  current.length + paid.length > 0 ? "mt-3" : undefined
-                }
-                open={future.some((invoice) => invoice.cycle === expanded)}
-                summary={extras("futureInvoices", { count: future.length })}
-                meta={
-                  <span className="hidden text-xs font-normal text-muted-foreground sm:inline">
-                    {extras("futureInvoicesNote")}
-                  </span>
-                }
-              >
-                <ul
-                  className={cn(
-                    "grid items-start gap-3",
-                    future.length > 1 && "xl:grid-cols-2",
-                  )}
-                >
-                  {future.map((invoice) => (
-                    <li key={invoice.cycle} className="min-w-0">
-                      {invoiceCard(invoice)}
-                    </li>
-                  ))}
-                </ul>
-              </Disclosure>
-            )}
-          </>
+          </div>
         )}
-      </Section>
-      <ObligationList cardId={card.id} obligations={obligations} />
-      <InstallmentGroups
-        cardId={card.id}
-        charges={charges}
-        candidates={candidates}
-      />
+        <ObligationList cardId={card.id} obligations={obligations} />
+        <InstallmentGroups
+          cardId={card.id}
+          charges={charges}
+          candidates={candidates}
+        />
+        {!card.archived && (
+          <Card className="flex min-h-16 items-center justify-between gap-3 px-4 py-2 sm:px-6">
+            <p className="min-w-0 text-sm leading-5 text-muted-foreground">
+              {t("archiveNote")}
+            </p>
+            <CardArchiveButton
+              id={card.id}
+              version={card.version}
+              archived={false}
+            />
+          </Card>
+        )}
+      </div>
     </>
   );
 }

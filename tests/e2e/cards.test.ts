@@ -22,35 +22,46 @@ it("creates a card and splits a purchase into exact installments", async () => {
   await page.goto(`${origin}/app/cards/new`);
   const tap = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
-  await tap("Another bank");
   await tap("Not on the list");
-  await tap("Day 17");
-  await tap("Day 10");
-  await tap("Skip for now");
   await page.getByLabel("Card name", { exact: true }).fill("Cartão sintético");
+  await page.getByLabel("Closes on day", { exact: true }).fill("10");
+  await page.getByLabel("Due on day", { exact: true }).fill("17");
   const created = page.waitForResponse(
     (response) =>
       response.url() === `${origin}/api/cards` &&
       response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Save card", exact: true }).click();
+  await page.getByRole("button", { name: "Create card", exact: true }).click();
   expect((await created).status()).toBe(201);
   await ui(
     page.getByRole("heading", { name: "Cartão sintético", exact: true }),
   ).toBeVisible();
 
   // Navigate inside the tab: a reload would start a new entity store.
-  await page.getByRole("link", { name: "Back to cards", exact: true }).click();
-  const cardLink = page.getByRole("link", { name: /Cartão sintético/u });
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Cards", exact: true })
+    .click();
+  const cardLink = page.getByRole("link", {
+    name: "Cartão sintético",
+    exact: true,
+  });
   await ui(cardLink).toBeVisible();
   await cardLink.click();
   await ui(
     page.getByRole("button", { name: "New transaction", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Back to cards", exact: true }).click();
-  await ui(page.getByRole("link", { name: /Cartão sintético/u })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Cards", exact: true })
+    .click();
+  await ui(
+    page.getByRole("link", { name: "Cartão sintético", exact: true }),
+  ).toBeVisible();
 
-  await page.getByRole("link", { name: /Cartão sintético/u }).click();
+  await page
+    .getByRole("link", { name: "Cartão sintético", exact: true })
+    .click();
   await ui(
     page.getByRole("button", { name: "New transaction", exact: true }),
   ).toBeVisible();
@@ -72,9 +83,16 @@ it("creates a card and splits a purchase into exact installments", async () => {
     page.getByText("Recorded. Statements were recalculated."),
   ).toBeVisible();
   await ui(page.getByText(/33\.34/u).first()).toBeVisible();
-  await page.getByRole("link", { name: "Back to cards", exact: true }).click();
-  await ui(page.getByRole("link", { name: /Cartão sintético/u })).toBeVisible();
-  await page.getByRole("link", { name: /Cartão sintético/u }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Cards", exact: true })
+    .click();
+  await ui(
+    page.getByRole("link", { name: "Cartão sintético", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Cartão sintético", exact: true })
+    .click();
   await ui(
     page.getByRole("button", { name: "New transaction", exact: true }),
   ).toBeVisible();
@@ -88,7 +106,8 @@ it("creates a card and splits a purchase into exact installments", async () => {
     page.getByRole("heading", { name: "Compra sintética", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("link", { name: "Back to Cartão sintético", exact: true })
+    .getByRole("link", { name: "Cartão sintético", exact: true })
+    .first()
     .click();
   await ui(
     page.getByRole("heading", { name: "Cartão sintético", exact: true }),

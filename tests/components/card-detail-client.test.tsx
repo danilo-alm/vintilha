@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { screen, waitFor, fireEvent, within } from "@testing-library/react";
+import {
+  cleanup,
+  screen,
+  waitFor,
+  fireEvent,
+  within,
+} from "@testing-library/react";
 import { CardDetailClient } from "@/modules/cards/components/card-detail-client";
 import { ChargeDetailClient } from "@/modules/cards/components/charge-detail-client";
 import { EntityStore } from "@/lib/entity-store";
@@ -80,7 +86,9 @@ it("computes the card and its charge details from the same synced entities", asy
       screen.getByRole("heading", { name: "Cartão sintético" }),
     ).toBeInTheDocument(),
   );
-  expect(screen.getByRole("heading", { name: "Faturas" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { name: "Fatura de novembro" }),
+  ).toBeInTheDocument();
   expect(document.body.textContent).not.toContain("synthetic-connection");
   const reads = fetch.mock.calls.length;
 
@@ -115,9 +123,9 @@ it("leads with paying the invoice that is due, with the same badge as the overvi
   const primary = screen
     .getAllByRole("button")
     .filter((button) => button.classList.contains("bg-primary"));
-  expect(primary.map((button) => button.textContent)).toEqual([
+  expect(primary.map((button) => button.textContent)).toContain(
     "Registrar pagamento",
-  ]);
+  );
 });
 
 it("hides the charge amount in privacy mode", async () => {
@@ -142,7 +150,7 @@ it("warns when the card is not among the synced entities", async () => {
     locale: "en",
   });
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent(en.Cards.loadError),
+    expect(screen.getByRole("alert")).toHaveTextContent(en.Cards.notFoundNote),
   );
   expect(screen.queryByText("Cartão sintético")).toBeNull();
 });
@@ -155,9 +163,7 @@ it("shows a translated error and retries", async () => {
     locale: "en",
   });
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Cards could not be loaded",
-    ),
+    expect(screen.getByRole("alert")).toHaveTextContent(en.Cards.detailFailed),
   );
   fail = false;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -188,13 +194,12 @@ it("shows what is left to pay on a purchase in installments", async () => {
     entityStore: new EntityStore(),
     locale: "pt-BR",
   });
-  const label = await screen.findByText("Falta pagar");
-  const stat = label.closest("dt")!.parentElement!;
-  expect(stat).toHaveTextContent(/200,00/u);
-  expect(stat).toHaveTextContent("2 de 3 parcelas");
+  const left = await screen.findByText(/^2ª de 3 parcelas de/u);
+  expect(left).toHaveTextContent(/100,00.*Faltam R\$\s100,00 depois desta/u);
+  expect(screen.getByRole("heading", { name: "Em cada fatura" })).toBeVisible();
 });
 
-it("shows the due date of a statement without the year, which broke the line on phones", async () => {
+it("draws the statements as links, with the one being read marked", async () => {
   serveEntities({
     ...collections,
     "cards.charges": [{ ...collections["cards.charges"][0]!, installments: 4 }],
@@ -204,13 +209,16 @@ it("shows the due date of a statement without the year, which broke the line on 
     locale: "pt-BR",
   });
   await screen.findByRole("heading", { name: "Cartão sintético" });
-  fireEvent.click(screen.getByText(/faturas futuras/u));
-  const due = screen
-    .getAllByText(/^Vence em/u)
-    .filter((node) => node.closest("li"))
-    .map((node) => node.textContent);
-  expect(due.length).toBeGreaterThan(1);
-  for (const text of due) expect(text).toMatch(/^Vence em \d+ de \p{L}+\.?$/u);
+  const columns = screen.getAllByRole("link", { name: /^Fatura de/u });
+  expect(columns).toHaveLength(4);
+  expect(columns[0]).toHaveAttribute("aria-current");
+  expect(columns[1]).toHaveAccessibleName(
+    /^Fatura de dezembro, R\$\s10,63, aberta$/iu,
+  );
+  expect(columns[1]).toHaveAttribute(
+    "href",
+    `/app/cards/${cardId}?invoice=2026-12`,
+  );
 });
 
 it("lists the purchases of the chosen category in place of the invoices", async () => {
@@ -284,42 +292,63 @@ const show = async (view: React.ReactElement, data: object, hidden = false) => {
   return fetch;
 };
 
-it("opens on the purchases of the current invoice, with the paid ones behind a line", async () => {
+const settled = {
+  ...collections,
+  "cards.cards": [
+    { ...collections["cards.cards"][0]!, settledUntil: "2026-10" },
+  ],
+  "cards.charges": [
+    purchase,
+    {
+      ...purchase,
+      id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e",
+      date: "2026-10-02",
+      firstCycle: "2026-10",
+      description: "Compra paga",
+    },
+  ],
+};
+
+it("opens on the current statement, and on another one when the address asks", async () => {
+  await show(<CardDetailClient id={cardId} />, settled);
+  expect(screen.getByRole("link", { name: "Compra sintética" })).toBeVisible();
+  expect(screen.queryByText("Compra paga")).toBeNull();
+  cleanup();
+  navigation.searchParams = new URLSearchParams({ invoice: "2026-10" });
+  await show(<CardDetailClient id={cardId} />, settled);
+  expect(
+    screen.getByRole("heading", { name: "Fatura de outubro" }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Compra paga" })).toHaveAttribute(
+    "href",
+    `/app/cards/${cardId}/charges/0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e?invoice=2026-10`,
+  );
+  expect(screen.queryByText("Compra sintética")).toBeNull();
+  navigation.searchParams = new URLSearchParams();
+});
+
+it("separates installments of older purchases from what was bought in the cycle", async () => {
   await show(
     <CardDetailClient id={cardId} />,
     withCharges(purchase, {
       ...purchase,
-      id: "old",
-      description: "Compra antiga",
+      id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e",
+      description: "Notebook sintético",
+      amount: "300.00",
+      installments: 3,
     }),
   );
+  const part = (name: string) =>
+    within(screen.getByRole("region", { name })).getAllByRole("link");
+  expect(part("Compras deste ciclo").map((l) => l.textContent)).toEqual([
+    "Compra sintética",
+  ]);
+  expect(part("Parcelas nesta fatura").map((l) => l.textContent)).toEqual([
+    "Notebook sintético",
+  ]);
   expect(
-    screen.getByText("Compra sintética").closest("details"),
-  ).toHaveAttribute("open");
-  expect(screen.queryByText(/faturas? anterior/u)).toBeNull();
-});
-
-it("keeps earlier invoices closed until asked", async () => {
-  const settled = {
-    ...collections,
-    "cards.cards": [
-      { ...collections["cards.cards"][0]!, settledUntil: "2026-10" },
-    ],
-    "cards.charges": [
-      purchase,
-      {
-        ...purchase,
-        id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0e",
-        date: "2026-10-02",
-        firstCycle: "2026-10",
-        description: "Compra paga",
-      },
-    ],
-  };
-  await show(<CardDetailClient id={cardId} />, settled);
-  const line = screen.getByText("1 fatura anterior").closest("details")!;
-  expect(line).not.toHaveAttribute("open");
-  expect(line).toContainElement(screen.getByText("Compra paga"));
+    screen.getByRole("radiogroup", { name: "Parte da fatura" }),
+  ).toBeInTheDocument();
 });
 
 it("records the refund of the purchase on the screen", async () => {
@@ -327,7 +356,10 @@ it("records the refund of the purchase on the screen", async () => {
     <ChargeDetailClient id={cardId} chargeId={chargeId} />,
     withCharges(purchase),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Registrar estorno" }));
+  // In the header on a computer and under the facts on a phone.
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Registrar estorno" })[0]!,
+  );
   const dialog = await screen.findByRole("dialog", {
     name: "Registrar estorno",
   });
@@ -357,7 +389,10 @@ it("links the credit the bank already sent instead of recording it twice", async
     <ChargeDetailClient id={cardId} chargeId={chargeId} />,
     withCharges(purchase, credit),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Registrar estorno" }));
+  // In the header on a computer and under the facts on a phone.
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Registrar estorno" })[0]!,
+  );
   const spy = stubFetch(jsonResponse({ charge: { id: credit.id } }));
   fireEvent.click(
     await screen.findByRole("button", {

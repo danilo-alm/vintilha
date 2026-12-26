@@ -23,7 +23,6 @@ import {
   matchingPurchases,
   refundLinkDetails,
   refundablePurchases,
-  installmentsLeft,
 } from "@/modules/cards/read-models/cards";
 import {
   isPositive,
@@ -214,25 +213,6 @@ describe("card commands", () => {
 });
 
 describe("card read models and shared rules", () => {
-  it("counts as left to pay every installment outside a fully paid invoice", () => {
-    const items = ["2026-10", "2026-11", "2026-12"].map((cycle) => ({
-      cycle,
-      amount: "33.34",
-    }));
-    const invoices = [
-      { cycle: "2026-10", status: "paid" as const },
-      { cycle: "2026-11", status: "partial" as const },
-    ];
-    expect(installmentsLeft(items, invoices)).toEqual({
-      count: 2,
-      amount: "66.68",
-    });
-    expect(installmentsLeft([items[0]!], invoices)).toEqual({
-      count: 0,
-      amount: "0.00",
-    });
-  });
-
   it("tells the form the same amount problems the command refuses", () => {
     expect(chargeAmountProblem("9.99", { refunded: "10.00" })).toBe(
       "belowRefunded",

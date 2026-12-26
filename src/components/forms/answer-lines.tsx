@@ -212,11 +212,14 @@ export function InputLine({
   label,
   help,
   error,
+  children,
   ...props
 }: {
   label: string;
   help?: string;
   error?: string | false;
+  /** Another kind of field, such as money, in place of the text. */
+  children?: ReactNode;
 } & Omit<ComponentProps<"input">, "className" | "id">) {
   const id = useId();
   return (
@@ -232,14 +235,16 @@ export function InputLine({
             <span className="text-sm leading-5 text-muted-foreground">
               {label}
             </span>
-            <input
-              type="text"
-              autoComplete="off"
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? id : undefined}
-              {...props}
-              className="w-full min-w-0 bg-transparent text-base leading-6 font-medium outline-none placeholder:text-muted-foreground @min-[34rem]:text-end sm:text-[15px]"
-            />
+            {children ?? (
+              <input
+                type="text"
+                autoComplete="off"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? id : undefined}
+                {...props}
+                className="w-full min-w-0 bg-transparent text-base leading-6 font-medium outline-none placeholder:text-muted-foreground @min-[34rem]:text-end sm:text-[15px]"
+              />
+            )}
           </span>
         </label>
         {help && <HelpPopover label={label}>{help}</HelpPopover>}

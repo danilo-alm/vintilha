@@ -3,15 +3,13 @@
 import { Card } from "@/components/ui/card";
 import {
   PageSkeleton,
+  SkeletonAnchor,
   SkeletonButton,
+  SkeletonHeader,
   SkeletonLine,
   SkeletonMeter,
-  SkeletonHeader,
-  SkeletonPeriodBar,
-  SkeletonAnchor,
-  SkeletonStats,
-  SkeletonCollectionGrid,
-  SkeletonSection,
+  SkeletonPanel,
+  SkeletonTile,
 } from "@/components/ui/page-skeleton";
 
 export function CardsPageSkeleton() {
@@ -26,25 +24,43 @@ export function CardsPageSkeleton() {
           </>
         }
       />
-      <SkeletonAnchor lines={0} />
-      <SkeletonCollectionGrid
-        count={2}
-        className="mt-3 grid gap-3 md:grid-cols-2"
-        badge
-        primary={
-          <>
-            <SkeletonStats count={2} emphasis className="grid-cols-2" />
-            <SkeletonMeter className="mt-3" />
-            <SkeletonLine size="xs" className="mt-1.5 w-1/2" />
-          </>
-        }
-      />
-      <SkeletonSection title="w-36">
-        <Card>
-          <SkeletonPeriodBar />
-          <SkeletonStats count={3} emphasis className="grid-cols-1 p-4" />
-        </Card>
-      </SkeletonSection>
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26.25rem]">
+        <SkeletonAnchor lines={4} />
+        <div className="grid min-w-0 gap-3 sm:gap-4">
+          <Card className="px-4 py-1.5 sm:px-6 sm:py-2.5">
+            {[0, 1].map((item) => (
+              <div
+                key={item}
+                className="border-b border-divider py-3.5 last:border-0"
+              >
+                <div className="flex min-h-9 items-center gap-3">
+                  <SkeletonTile className="size-9" />
+                  <div className="min-w-0 flex-1">
+                    <SkeletonLine className="w-40" />
+                    <SkeletonLine size="xs" className="w-28" />
+                  </div>
+                </div>
+                <SkeletonMeter className="mt-3" />
+                <div className="mt-1.5 flex justify-between gap-3">
+                  <SkeletonLine className="w-28" />
+                  <SkeletonLine className="w-28" />
+                </div>
+              </div>
+            ))}
+          </Card>
+          <SkeletonPanel title="w-44">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="flex min-h-13 items-center justify-between gap-3 border-b border-divider last:border-0"
+              >
+                <SkeletonLine className="w-32" />
+                <SkeletonLine className="w-24" />
+              </div>
+            ))}
+          </SkeletonPanel>
+        </div>
+      </div>
     </PageSkeleton>
   );
 }

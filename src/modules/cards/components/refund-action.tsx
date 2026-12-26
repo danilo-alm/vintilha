@@ -109,9 +109,8 @@ export function RefundAction({
     <FormDialog
       title={t("refundTitle")}
       triggerLabel={t("refundAction")}
-      triggerShort={t("refundShort")}
       description={t("refundNote")}
-      triggerVariant="outline"
+      triggerVariant="soft"
       triggerIcon="none"
     >
       {credits.length > 0 && (

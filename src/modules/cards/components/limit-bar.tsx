@@ -5,59 +5,54 @@ import { Masked } from "@/components/ui/meter";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { CardsCollectionItem } from "../read-models/cards";
 
-/** The limit in one bar: to pay, open and later installments, with what is left at the end. */
+/** The limit in one bar: what is taken, with what is left and the whole under it. */
 export function LimitBar({
   limit,
-  bare = false,
+  estimate = false,
   className,
 }: {
-  limit: NonNullable<CardsCollectionItem["limit"]>;
-  /** Only the informed limit is written, when what is left is already the figure above. */
-  bare?: boolean;
+  limit: Pick<
+    NonNullable<CardsCollectionItem["limit"]>,
+    "available" | "limit" | "usedShare"
+  >;
+  /** Writes that it is an estimate, and how much is taken. */
+  estimate?: boolean;
   className?: string;
 }) {
   const t = useTranslations("Cards");
-  const tight = limit.usedShare >= 90;
+  const share = () => <Masked>{Math.round(limit.usedShare)}%</Masked>;
   return (
     <div className={className}>
       <ShareBar
         parts={[
           {
-            key: "pending",
-            share: limit.shares.pending,
-            fill: tight ? "danger" : "1",
-          },
-          {
-            key: "open",
-            share: limit.shares.open,
-            fill: tight ? "danger" : "2",
-          },
-          {
-            key: "future",
-            share: limit.shares.future,
-            fill: tight ? "danger" : "2",
-            planned: true,
+            key: "used",
+            share: limit.usedShare,
+            fill: limit.usedShare >= 90 ? "danger" : "trail",
           },
         ]}
       />
-      <span className="sr-only">
-        {t("limitUsed")}: <Masked>{Math.round(limit.usedShare)}%</Masked>
-      </span>
-      <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground max-[22.4rem]:text-xs">
-        {bare ? (
-          t("limitOf")
-        ) : (
-          <>
-            <MoneyValue
-              value={limit.available}
-              tone="auto"
-              className="font-medium text-foreground"
-            />{" "}
-            {t("limitFree")}
-          </>
-        )}{" "}
-        <MoneyValue value={limit.limit} />
+      <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-sm leading-5 max-[22.4rem]:text-[13px]">
+        <span>
+          {t.rich("limitLeft", {
+            amount: () => <MoneyValue value={limit.available} tone="auto" />,
+          })}
+        </span>
+        <span className="text-muted-foreground">
+          {t.rich("limitWhole", {
+            amount: () => <MoneyValue value={limit.limit} />,
+          })}
+        </span>
       </p>
+      {estimate ? (
+        <p className="mt-1.5 text-[13px] leading-[1.125rem] text-muted-foreground">
+          {t.rich("limitEstimated", { share })}
+        </p>
+      ) : (
+        <span className="sr-only">
+          {t("limitUsed")}: {share()}
+        </span>
+      )}
     </div>
   );
 }

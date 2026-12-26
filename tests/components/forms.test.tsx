@@ -800,10 +800,9 @@ describe("CardForm", () => {
     const tap = (name: string) =>
       user.click(screen.getByRole("button", { name }));
     await tap("Não está na lista");
-    await tap("Dia 5");
-    await tap("Dia 28");
-    await tap("Pular por enquanto");
-    await tap("Salvar cartão");
+    await user.type(screen.getByLabelText("Fecha no dia"), "28");
+    await user.type(screen.getByLabelText("Vence no dia"), "5");
+    await tap("Criar cartão");
     expect(await screen.findByText("Dê um nome ao cartão.")).toBeVisible();
     await waitFor(() =>
       expect(screen.getByLabelText("Nome do cartão")).toHaveFocus(),

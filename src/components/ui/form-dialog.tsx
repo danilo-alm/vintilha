@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, PencilLine, Plus, X } from "lucide-react";
@@ -67,6 +68,8 @@ export function FormDialog({
   if (open && !rendered) setRendered(true);
   const [pending, setPending] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  // Opened from the night block, it leaves it: a dialog has the surface of the page, not of the block.
+  const [night, setNight] = useState(false);
   const pendingRef = useRef(false);
   const setBusy = useCallback((value: boolean) => {
     pendingRef.current = value;
@@ -96,6 +99,38 @@ export function FormDialog({
   const depth = open && flow ? flow.depth + (closeHref ? 0 : 1) : 0;
   useBackSteps(steps, depth, { flow, busy: pendingRef, close });
   const Icon = triggerIcon === "pencil" ? PencilLine : Plus;
+  const surface = rendered && ready && (
+    <DialogSurface
+      id={id}
+      open={open}
+      onExited={() => setRendered(false)}
+      title={title}
+      description={description}
+      descriptionAsHelp
+      size={size}
+      pending={pending}
+      onClose={close}
+      flow={flow}
+      fallbackFocus={trigger}
+    >
+      {(container) => (
+        <FormDialogContext
+          value={{
+            container,
+            pending,
+            preserveRoute: !defaultOpen,
+            close,
+            setPending: setBusy,
+            complete,
+            setFlow,
+            leave,
+          }}
+        >
+          {children}
+        </FormDialogContext>
+      )}
+    </DialogSurface>
+  );
 
   return (
     <div
@@ -115,7 +150,10 @@ export function FormDialog({
         disabled={!ready}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          setNight(event.currentTarget.closest(".night") !== null);
+          setOpen(true);
+        }}
       >
         {triggerIcon !== "none" && <Icon aria-hidden="true" />}
         {triggerShort ? (
@@ -129,38 +167,7 @@ export function FormDialog({
           triggerLabel
         )}
       </Button>
-      {rendered && ready && (
-        <DialogSurface
-          id={id}
-          open={open}
-          onExited={() => setRendered(false)}
-          title={title}
-          description={description}
-          descriptionAsHelp
-          size={size}
-          pending={pending}
-          onClose={close}
-          flow={flow}
-          fallbackFocus={trigger}
-        >
-          {(container) => (
-            <FormDialogContext
-              value={{
-                container,
-                pending,
-                preserveRoute: !defaultOpen,
-                close,
-                setPending: setBusy,
-                complete,
-                setFlow,
-                leave,
-              }}
-            >
-              {children}
-            </FormDialogContext>
-          )}
-        </DialogSurface>
-      )}
+      {night ? createPortal(surface, document.body) : surface}
     </div>
   );
 }
