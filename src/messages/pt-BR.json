@@ -2566,7 +2566,7 @@
     "markReceived": "Marcar como recebida",
     "paidOn": "Data em que pagou",
     "receivedOn": "Data em que recebeu",
-    "payCandidates": "Já há um lançamento parecido perto desta data. Se for o mesmo pagamento, feche e use “Vincular a lançamento” para não contar duas vezes.",
+    "payCandidates": "Já há um lançamento parecido perto desta data. Se for o mesmo pagamento, feche e use “Vincular” para não contar duas vezes.",
     "payEstimated": "O valor da série é uma estimativa. Informe o valor cobrado de verdade.",
     "moreActions": "Mais ações para {name}",
     "openEntry": "Ver lançamento",

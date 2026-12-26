@@ -6,6 +6,7 @@ import {
   bankHoliday,
   daysBetween,
   daysInMonthOf,
+  nextBusinessDay,
   type BankHoliday,
 } from "../domain/calendar";
 import type { PendingMovement, DueInvoice } from "../domain/projection";
@@ -25,6 +26,8 @@ export interface AgendaLine extends AgendaItem {
         card: Pick<Card, "id" | "nickname" | "institutionId" | "payAccountId">;
       })
     | null;
+  /** The working day on which the invoice is really due. */
+  invoiceDue: string | null;
   /** Why the money moves on another day. */
   movedBy: "weekend" | BankHoliday | null;
 }
@@ -60,6 +63,7 @@ export function agendaLines(
           ?.nickname ?? null,
       institutionId: found?.card.institutionId ?? null,
       categoryId: item.occurrence?.categoryId ?? null,
+      invoiceDue: invoice ? nextBusinessDay(invoice.due) : null,
       invoice:
         found && invoice
           ? {
