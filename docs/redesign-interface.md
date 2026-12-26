@@ -10,6 +10,16 @@ O Vintilha se apresenta como um extrato bem impresso, não como um kit de cards.
 - **Superfícies planas.** Botão em pílula; os outros cantos seguem a [escala](#cantos-d-63). Sem contorno nem sombra em repouso e sem levantar no hover; só o que flutua (menu, ajuda, diálogo) tem borda e sombra. Ver [superfícies](#superfícies-d-61).
 - **Uma família de letra.** IBM Plex Sans 400, 500 e 600, com algarismos tabulares nos valores. Nada abaixo de 12px, nada em caixa-alta espaçada; campos usam 16px no toque para o iOS não ampliar a página.
 
+### A trilha (D-80)
+
+O dinheiro no tempo tem um desenho só, igual em gráfico, lista e meta:
+
+- **Linha cheia** (`trail`) é o que aconteceu; **pontilhada** e **bolinha vazada** são o que está previsto; o ponto violeta (`today`) é hoje, e o anel violeta é o destino. Vermelho é atraso, sempre com a palavra.
+- **Barra:** parte cheia é o gasto, parte vazada com contorno é o previsto (`planned` do `ShareBar`).
+- **Peças** (`src/components/financial`): `TrailChart` (saldo ao longo dos dias), `Timeline` (lista por data), `GoalTrail` (quanto falta de uma meta), `ColumnsChart` (meses), `StateDot`.
+- As marcas do gráfico vêm do modelo de leitura, que escolhe o que importa; o componente não decide nem calcula.
+- Valem para Início, Lançamentos, Favorecidos, Contas, Câmbio, Cartões e Planejamento. As outras áreas usam as peças comuns e ainda não têm desenho próprio.
+
 ## Superfícies (D-61)
 
 O cartão se separa da página só pela própria cor, com pouca diferença: `#f7f9fc` e `#ffffff` no claro, `#101624` e `#141b2a` no escuro.
@@ -24,9 +34,9 @@ O cartão se separa da página só pela própria cor, com pouca diferença: `#f7
 
 ## Azul-noite: a âncora da página
 
-O azul-noite (`#0b1222`, classe `night`) marca a moldura (sidebar, drawer e, no celular, as barras de cima e de baixo) e **um único bloco por página**: `Anchor`, com o número que a página existe para responder. Se tudo for escuro, nada se destaca; painéis, cartões, listas e formulários ficam no claro. Página sem uma resposta única (agenda, revisão, relatórios, configurações) não ganha o bloco.
+O azul-noite (`#0b1222`, classe `night`) marca a moldura (sidebar, drawer e, no celular, as barras de cima e de baixo) e **um único bloco por página**: `Anchor`, com o número que a página existe para responder. Se tudo for escuro, nada se destaca; painéis, cartões, listas e formulários ficam no claro. Página sem uma resposta única (agenda, revisão, configurações) não ganha o bloco.
 
-- `.night` redefine os mesmos tokens semânticos, então componentes não têm variante escura própria. No tema escuro o bloco e a navegação são quase pretos (`#060a12`): o bloco se destaca por ser mais escuro que a página, sem contorno (D-61).
+- `.night` redefine os mesmos tokens semânticos, então componentes não têm variante escura própria. No tema escuro a navegação é quase preta (`#060a12`) e o bloco principal é um azul-noite mais claro que os cartões (`mainOnDark`, em `tokens.ts`), sem contorno (D-80).
 - `data-1` a `data-4` são a família de azuis das partes de um todo; `data-soft` é a superfície secundária. Eles não têm significado próprio; receita, despesa e estado têm as suas cores.
 - Violeta continua só em ação, lugar atual e foco.
 
@@ -34,9 +44,9 @@ O azul-noite (`#0b1222`, classe `night`) marca a moldura (sidebar, drawer e, no 
 
 A resposta principal de cada tela se entende em cerca de três segundos, sem ler uma frase.
 
-- **Forma antes de texto.** `ShareBar` com `Breakdown` mostra um todo e suas partes; `CascadeChart` mostra o caminho de um saldo; `BudgetBar` e `LimitBar` mostram gasto, previsto (hachurado) e o que sobra. O valor fica sempre escrito ao lado: a barra é decorativa para leitores de tela e a cor nunca é o único sinal. Toda parte desenhada tem marca, nome e valor em `Breakdown`: em Contas, a barra separa dinheiro e investimento, e a parte de cada conta no total fica no cartão dela.
+- **Forma antes de texto.** `ShareBar` com `Breakdown` mostra um todo e suas partes; `TrailChart` mostra o caminho de um saldo; `BudgetBar` e `LimitBar` mostram gasto, previsto (vazado) e o que sobra. O valor fica sempre escrito ao lado: a barra é decorativa para leitores de tela e a cor nunca é o único sinal. Toda parte desenhada tem marca, nome e valor em `Breakdown`: em Contas, a barra separa dinheiro e investimento, e a parte de cada conta no total fica no cartão dela.
 - **Proporções nascem no domínio** (`transactions/domain/shares.ts`) e nos modelos de leitura. São escala de desenho, nunca viram valor. Parte negativa ou ausente não tem tamanho.
-- **Modo privado** esvazia barras e cascata: proporção também revela valor.
+- **Modo privado** esvazia barras e gráficos: proporção também revela valor.
 - **Zero não ocupa linha** em lista de partes, e regra comum aparece uma vez. Explicação de conceito vai para `HelpPopover`; erro, confirmação e aviso de cobertura continuam visíveis.
 - **Uma linha por elemento.** Em 320 e 390, dentro de cartões e linhas de lista, título, rótulo, metadado, selo e valor ocupam uma linha cada. Encurte ou tire o texto antes de recorrer às reticências: só nome dado pela pessoa trunca, com o nome completo em `title` e para leitores de tela, e valor nunca trunca nem quebra. Datas usam `useDayMonth` ou `useRecordDay`, que só mostra o ano quando não é o atual.
 - Em inglês, a fatura do cartão é sempre “statement”.
@@ -71,12 +81,11 @@ A landing, o cadastro e o login usam os mesmos tokens e a mesma letra do aplicat
 
 ## Visão geral
 
-Ordem: bloco noite com o patrimônio e o que está livre para gastar, cada um com sua barra e suas partes; resultado do mês ao lado das faturas; compromissos, revisão, orçamento e metas; detalhes. No computador, tudo depois do bloco noite fica em pares de duas colunas iguais.
+Abre com o que está livre para gastar e a trilha que leva até o próximo recebimento. Depois vêm o que vence, o mês, limites, metas e patrimônio, cada um com um link para a própria área.
 
 - Comparação é seta e valor. Com o mês em andamento a seta não tem cor nem percentual, porque a diferença reflete contas que ainda não venceram; a frase completa fica para leitores de tela.
 - Fatura vencida e “Vence hoje” têm selo; as outras mostram só o vencimento.
 - O detalhe do cartão abre na fatura atual com as compras à vista (D-78). As que pedem pagamento também ficam à vista; as pagas, atrás de “faturas anteriores”, e as futuras, em outra linha. Um link para uma fatura (`?invoice=`) abre a linha onde ela está.
-- Abaixo de `lg`, os quatro detalhes (mês a mês, patrimônio, categorias, lugares) aparecem um por vez.
 - Uma conta vazia mostra o primeiro passo, não uma página de zeros.
 
 ## Cantos (D-63)
@@ -94,9 +103,16 @@ A escala fica em `radii`, nos tokens. O canto de dentro é sempre menor que o de
 
 Botão só com ícone vira círculo. Campo não vira pílula: nele se escreve, e o canto o separa do botão ao lado. Não escreva raio à mão.
 
-## Orçamentos
+## Planejamento
 
-Os limites por categoria ficam em “Acima do limite” e “Dentro do limite”, com a contagem no título (`budgetGroups`, no modelo de leitura). O título já diz o estado, então o cartão não repete o selo; “Atenção” continua, porque o grupo não o informa. Grupo vazio não aparece.
+As páginas têm um título só e a faixa abaixo dele (`PlanningHead`): Resumo, Agenda, Orçamentos (no celular, “Limites”), Metas e Projeção. No computador, mês, visão e botão ficam na linha da faixa; abaixo de `lg`, em uma linha própria.
+
+- **Resumo:** os próximos 60 dias das contas do dia a dia (`trailAhead`) e o que está livre para gastar; ao lado, cinco itens da agenda, dos limites e das metas.
+- **Agenda:** em seções, primeiro até a véspera do próximo recebimento e depois por mês (`agendaSections`), com o que entra e sai em cada uma. A linha diz por que a data mudou (“Dia 10 é domingo”). O calendário mostra cinco semanas. As séries mensais ficam em “Todo mês”, com a soma das despesas fixas.
+- **Limites:** o que ainda cabe no mês, com a marca de hoje na barra; cada categoria é uma linha com “Acima” ou “Perto”, que abre os detalhes. O gasto em categoria sem limite aparece somado no fim (`withoutLimit`).
+- **Envelopes:** o dinheiro sem destino no mês; sem nenhum envelope, sugere começar por um dos limites (`envelopeIdeas`).
+- **Metas:** do prazo mais perto ao mais longe, com o que é preciso guardar por mês e onde o dinheiro está. Tocar no nome abre detalhes e edição.
+- **Projeção:** uma barra com o livre e o guardado, e a conta que chega nesse valor (`projectionLines`), que fecha sempre: cada movimento, ou cada série, ou só os tipos em período longo.
 
 ## Valores, vazios e avisos (D-37)
 
@@ -113,7 +129,7 @@ Modo privado mascara texto sensível, valores derivados, gráficos e conteúdo a
 
 ## Componentes e composição
 
-Use os componentes existentes em `src/components/ui` e `src/components/financial`: `PageHeader`, `Panel`, `Section`, `StatGrid`, `Notice`, `EmptyState`, `IconTile`, `Meter`, `Masked`, `AreaNav`, `SegmentedNav`, `FilterNav`, `MonthSwitcher`, `PeriodBar`, `TableFrame`, `MetricCard`, `Sum`, `Anchor`, `Breakdown`, `ShareBar`, `CascadeChart` e `InstitutionMark`. Formulários usam os estilos compartilhados de campos e os componentes Select existentes.
+Use os componentes existentes em `src/components/ui` e `src/components/financial`: `PageHeader`, `Panel`, `Section`, `StatGrid`, `Notice`, `EmptyState`, `IconTile`, `Meter`, `Masked`, `AreaNav`, `SegmentedNav`, `FilterNav`, `MonthSwitcher`, `PeriodBar`, `TableFrame`, `MetricCard`, `Sum`, `Anchor`, `Breakdown`, `ShareBar`, `TrailChart`, `Timeline`, `GoalTrail` e `InstitutionMark`. Formulários usam os estilos compartilhados de campos e os componentes Select existentes.
 
 `CollectionCard` é o padrão para coleções; evite criar outra variação de card. O card e as linhas de movimentação são links completos. No card, valor e barra começam na coluna do nome; a seta fica junto do nome a partir de `md` e no fim da linha no celular. Edição fica na página de detalhe. Na linha de lançamento do celular, conta e categoria aparecem inteiras: o que não cabe ao lado da data ocupa mais uma linha. Uma ação compacta de próximo passo só aparece quando necessária.
 
@@ -127,13 +143,15 @@ A lista de sugestões (`useFloatingPlacement` com `list`) para antes da borda do
 
 Um cadastro pergunta uma coisa por vez, e um registro existente muda um dado por vez. Formulário com muitos campos num diálogo é o que este padrão substitui. Continuam em formulário comum os que são curtos ou de conferir e confirmar (aporte, envelope, categoria, quitação, ocorrência). O lançamento, a ação mais frequente, tem [desenho próprio](#lançamento), em uma tela só.
 
+Contas, cartões e planejamento usam **uma tela só** (D-80): `OneScreenForm` (`src/components/forms`), com o valor grande, até quatro opções em pílulas (`PillLine`) e o resto em linhas que abrem menu, dia ou texto (`answer-lines.tsx`). No computador os campos ficam em dois por linha. Só a escolha que muda o formulário inteiro, como o banco ou o objetivo da meta, vem numa etapa antes.
+
 | Cadastro | Ao criar | Ao editar |
 | --- | --- | --- |
-| Conta | Onde fica o dinheiro: bancos mais usados, dinheiro vivo, outro banco ou busca pelo nome (D-67). A conta aparece pronta: falta só o saldo de hoje, opcional | Linhas: nome, instituição, tipo, final, favorita. A moeda é só leitura |
-| Cartão | Banco (os que a pessoa já tem, ou busca pelo nome, D-67), vencimento, fechamento, limite (dá para pular) e conferência, com a figura se montando | Linhas. Os dois dias mudam juntos e pedem a partir de qual fatura, com a prévia |
-| Recorrência | Uma frase que se completa, com lacunas que se tocam; no fim, três meses com os dias marcados. “Pago”, “todo mês” e a única conta já vêm na frase. Vinda de uma sugestão, abre na conferência | **Editar**: linhas. **Alterar a série futura**: novo valor, a partir de quando e conferência, com o resto em Ajustar |
-| Meta, provisão e reserva | O objetivo decide as perguntas; no fim, quanto guardar por mês. Na reserva, um mês da pessoa sai das categorias, pela média, ou de um valor digitado | Linhas |
-| Orçamento | Categoria, com busca e a média de cada uma, e o limite sobre o gasto dos três últimos meses | Linhas |
+| Conta | O banco (D-67), e depois tipo, nome e saldo em uma tela | A mesma tela. A moeda é só leitura |
+| Cartão | O banco, e depois dias da fatura, limite, conta que paga e a figura | A mesma tela. Os dois dias mudam juntos e pedem a partir de qual fatura |
+| Recorrência | Uma frase que se completa: a parte tocada se responde logo abaixo, e “Continuar” abre a próxima lacuna. Completa, diz quando a primeira aparece e por quê | A mesma frase. **Alterar a série futura** pede também a partir de quando |
+| Meta, provisão e reserva | O objetivo, e depois tudo em uma tela, com quanto guardar por mês. Na reserva, um mês da pessoa sai das categorias, pela média, ou de um valor digitado | A mesma tela |
+| Limite | Categoria em pílulas, o valor e o que a pessoa costuma gastar, com um toque para usar | A mesma tela |
 | Bem ou dívida | Fluxo genérico: cada resposta vira linha e decide a próxima pergunta | Linhas. O valor muda junto da data, que começa em hoje |
 | Ativo, operação, posição, provento, evento, cotação | Genérico. Código escolhido na busca responde nome, tipo e bolsa | Linhas, onde há edição |
 | Parcelar fatura ou rotativo | Genérico, com total e encargos na conferência | Não há |
@@ -192,7 +210,7 @@ Uma área entra na barra ao declarar `tab` em `NavigationItem`; o rótulo inteir
 
 ### Deslizar entre áreas (D-62)
 
-Abaixo de `lg` a faixa de áreas divide a largura toda em partes iguais (`areaList`, em `area-strip.ts`) e uma só marca corre sob a página atual. Quando o nome mais longo não cabe, todas ficam com a largura dele e a faixa rola. De `lg` para cima, cada aba tem a largura do nome.
+A faixa de áreas fica sob o título, sobre o fundo claro, em qualquer largura. Cada aba tem a largura do nome, uma só marca corre sob a página atual e o que não cabe rola. `short`, em `AreaItem`, dá um nome menor para o celular.
 
 No mesmo layout, deslizar a página para o lado abre a área vizinha. A regra (eixo, vizinha, resistência nas pontas, distância ou velocidade para trocar) é pura e fica em `src/lib/area-swipe.ts`, para o app React Native usar. `AreaSwipe` só ouve o dedo, já vem dentro de `AreaNav` e `AreaTabs` e termina na mesma navegação do toque na faixa: endereço, voltar, título e `loading.tsx` não mudam.
 
@@ -207,12 +225,12 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 
 | Nível   | O que é                                                                                  | Componente                                                                | Lugar                                                                                           |
 | ------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Área    | Páginas de uma área (Planejamento, Relatórios, Configurações, Notificações, Organização) | `AreaNav`; `AreaTabs` quando as partes não têm endereço. No celular, [desliza](#deslizar-entre-áreas-d-62) | No `layout.tsx` da área, antes da página ([movimento](#movimento-d-65)). No celular continua a faixa noturna do topo |
+| Área    | Páginas de uma área (Planejamento, Relatórios, Configurações, Notificações, Organização) | `AreaNav`; `AreaTabs` quando as partes não têm endereço. No celular, [desliza](#deslizar-entre-áreas-d-62) | Sob o título da área (`AreaHead`), igual em todas as páginas dela ([movimento](#movimento-d-65)) |
 | Período | O mês a que os números respondem                                                         | `MonthSwitcher`                                                           | Cabeçalho do bloco que ele filtra: `period` do `Anchor`, ou `PeriodBar` em um card              |
 | Visão   | Outra forma ou parte da mesma lista                                                      | `SegmentedNav`                                                            | Na linha do título da lista (`actions` de `Section`); `iconsOnly` dentro de `PeriodBar`         |
 | Filtro  | O que estreita o bloco                                                                   | `MultiSelect` com `compact` e `onCommit`; `FilterNav` para o tipo de item (Revisão); formulário longo fica recolhido | À direita do período, abaixo do título ou recolhido no cabeçalho do conteúdo                                     |
 
-- **No máximo um andar de controles** entre o título e o primeiro conteúdo em 390 px.
+- **No máximo um andar de controles** entre o título e o primeiro conteúdo em 390 px. Em Orçamentos são dois: o mês e a escolha entre Limites e Envelopes não cabem na mesma linha.
 - Nenhum nível quebra linha. O que não cabe rola, com o próximo item cortado na borda e o atual trazido à vista (`ScrollFade`). Rótulos de área têm uma palavra quando possível.
 - Visão usada raramente, como arquivados, fica no menu “⋯” do título e abre com título próprio e volta.
 - Trocar mês, visão ou aba preserva os outros filtros. Filtro fora de formulário aplica ao fechar, sem botão “Aplicar”.
@@ -221,7 +239,7 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 ### Confirmação e ação principal
 
 - Confirmação de algo que já aconteceu usa `notify()` (`src/lib/notify.ts`) e aparece no `Toaster` do shell, sobre a página: nada muda de lugar. `FormDialog` já faz isso em `complete(mensagem)`. Erro continua junto do que o causou, nunca no `Toaster`; a única exceção é o Desfazer que falha.
-- O aviso não cobre a coluna de valores nem a barra inferior: abaixo de `lg` fica no início da linha, acima da barra; no desktop, no centro inferior do conteúdo. `notify(mensagem, { label, run })` acrescenta Desfazer, só quando existe um comando que desfaz. Apagar lançamento usa `useEntryRemoval`, que pede ao servidor a [restauração](modulos-persistentes.md#desfazer-a-remoção-de-um-lançamento).
+- O aviso não cobre a coluna de valores nem a barra inferior: fica no início da linha em qualquer largura e, abaixo de `lg`, acima da barra. `notify(mensagem, { label, run })` acrescenta Desfazer, só quando existe um comando que desfaz. Apagar lançamento usa `useEntryRemoval`, que pede ao servidor a [restauração](modulos-persistentes.md#desfazer-a-remoção-de-um-lançamento).
 - Uma ação principal por página, no cabeçalho. No cartão com fatura a pagar, a principal é o pagamento da primeira fatura, e as outras viram secundárias. Na conta sem saldo, é “Informar saldo inicial”; com saldo, “Novo lançamento”; “Conciliar conta” só aparece com lançamentos; na conta arquivada resta “Restaurar conta”. Nenhuma ação aparece duas vezes na página.
 - No celular a ação principal do detalhe tem rótulo curto (`triggerShort` de `FormDialog`), nunca só o ícone. Estado também tem texto: fatura paga mostra “Paga” ao lado do visto. Em painéis, o botão secundário é `soft`; no cabeçalho, `outline`.
 - Abaixo de `sm`, duas ou mais ações em fila dividem a linha toda (D-75): `action-row`, em `globals.css`, já presente em `PageHeader`, `Section`, `Panel` e nos rodapés de formulário. Ao lado de um título que cabe na mesma linha, os botões mantêm o tamanho. Uma ação sozinha também. `npm run capture:screens` lista em `medidas.jsonl` as filas que ainda deixam sobra.
