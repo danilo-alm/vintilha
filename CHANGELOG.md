@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.0-beta.4](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.3...v0.1.0-beta.4) (2026-12-26)
+
+
+### What's New
+
+* **cards:** show purchase history and search statements ([#10](https://github.com/danilo-alm/vintilha/issues/10)) ([60975b7](https://github.com/danilo-alm/vintilha/commit/60975b75af675ee57df7502ec2a5e6be6c1228a7))
+* **ops:** back up production to Cloudflare R2 every day ([b0a313c](https://github.com/danilo-alm/vintilha/commit/b0a313cc4d0e59eecc65659afa77a1ea3f55de0d))
+* **web:** rebuild the landing page along the app's trail ([#9](https://github.com/danilo-alm/vintilha/issues/9)) ([b0a313c](https://github.com/danilo-alm/vintilha/commit/b0a313cc4d0e59eecc65659afa77a1ea3f55de0d))
+
 ## [0.1.0-beta.3](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.2...v0.1.0-beta.3) (2026-12-26)
 
 
