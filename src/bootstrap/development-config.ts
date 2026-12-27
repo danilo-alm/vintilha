@@ -25,8 +25,6 @@ const publicSchema = z.object({
           isIP(value.slice(1, -1)) === 6),
     ),
   WEB_PORT: z.coerce.number().int().min(1024).max(65535),
-  RUSTFS_API_PORT: z.coerce.number().int().min(1024).max(65535),
-  RUSTFS_CONSOLE_PORT: z.coerce.number().int().min(1024).max(65535),
   DEV_POSTGRES_HOST: z.string().regex(/^[a-zA-Z0-9.-]+$/),
   DEV_POSTGRES_PORT: z.coerce.number().int().min(1).max(65535),
   DEV_POSTGRES_DB: z.string().regex(/^[a-z][a-z0-9_]{2,62}$/),
@@ -49,7 +47,7 @@ const requiredFiles = [
   "migrations.env",
   "provision.env",
   "storage.env",
-  "rustfs.env",
+  "garage.env",
   "postgres-password",
   "kek.bin",
   "identity-index.bin",
@@ -211,7 +209,7 @@ export async function prepareDevelopmentConfig(
       web = randomBytes(32).toString("hex"),
       migrator = randomBytes(32).toString("hex"),
       worker = randomBytes(32).toString("hex");
-    const storageId = randomBytes(16).toString("hex"),
+    const storageId = `GK${randomBytes(16).toString("hex")}`,
       storageSecret = randomBytes(32).toString("hex");
     const installationId = randomUUID();
     const manifest = {
@@ -271,9 +269,11 @@ export async function prepareDevelopmentConfig(
         ...keys,
       }),
       "storage.env": envFile({ ...storage, VINTILHA_LOCAL_BOOTSTRAP: "true" }),
-      "rustfs.env": envFile({
-        RUSTFS_ACCESS_KEY: storageId,
-        RUSTFS_SECRET_KEY: storageSecret,
+      "garage.env": envFile({
+        GARAGE_DEFAULT_ACCESS_KEY: storageId,
+        GARAGE_DEFAULT_SECRET_KEY: storageSecret,
+        GARAGE_DEFAULT_BUCKET: config.DEV_OBJECT_STORAGE_BUCKET,
+        GARAGE_RPC_SECRET: randomBytes(32).toString("hex"),
       }),
     };
     for (const [name, value] of Object.entries(files))

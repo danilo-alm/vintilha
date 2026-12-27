@@ -40,6 +40,7 @@
     "prod:status": "node scripts/production.mjs status",
     "prod:logs": "node scripts/production.mjs logs",
     "prod:backup": "node scripts/production.mjs backup",
+    "backup:rehearse": "bash docker/backup/rehearse.sh",
     "prod:provision": "node scripts/production.mjs provision",
     "prod:provision-admin": "node scripts/production.mjs provision-admin",
     "db:migrate:synthetic": "tsx scripts/migrate-synthetic.mts",

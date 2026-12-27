@@ -12,8 +12,8 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 - Preferências de negócio, idioma e dados do usuário não são configuração de infraestrutura; pertencem à persistência autorizada.
 - `.env` real não é versionado nem entregue ao navegador. Não usar prefixos públicos do Next.js para segredos.
 - Validar configuração no servidor com Zod e produzir erros sanitizados, sem imprimir DSNs, senhas ou chaves.
-- A aplicação não detecta “Supabase” ou “RustFS” no domínio. O adaptador recebe configuração S3/PostgreSQL e valida capacidades necessárias.
-- Uma configuração externa de produção não depende de Postgres ou RustFS locais ativos.
+- A aplicação não detecta “Supabase” ou “Garage” no domínio. O adaptador recebe configuração S3/PostgreSQL e valida capacidades necessárias.
+- Uma configuração externa de produção não depende de Postgres ou Garage locais ativos.
 - Fornecer a cada processo somente sua configuração. Arquivos/variáveis de migração e manutenção não ficam acessíveis a web/worker; não injetar um arquivo operacional completo em todos os containers.
 
 ## Banco e fila
@@ -23,7 +23,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | DATABASE_URL | Conexão PostgreSQL da aplicação web e repositórios. |
 | DATABASE_WORKER_URL | Conexão opcional dedicada ao worker/fila; se ausente, usa DATABASE_URL. |
 | DATABASE_MIGRATIONS_URL | Conexão administrativa de schema, exigida explicitamente pelo processo de migração e ausente de web/worker. Sem fallback para DATABASE_URL. |
-| COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, RustFS e Redis; `bundled,backup` liga também o [backup diário](operacao.md#backup-e-recuperação). Vazio: serviços externos. |
+| COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, Garage e Redis; `bundled,backup` liga também o [backup diário](operacao.md#backup-e-recuperação). Vazio: serviços externos. |
 | POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco, a preparação das roles e o backup a recebem. |
 | R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Conta e token do Cloudflare R2, só no serviço `backup`. Obrigatórias com o profile `backup`. |
 | R2_BUCKET | Bucket privado dos backups. Padrão `vintilha-backups`. |
@@ -43,7 +43,7 @@ Migração e manutenção exigem a própria variável e falham sem ela. Não ele
 
 | Variável | Finalidade |
 | --- | --- |
-| OBJECT_STORAGE_ENDPOINT | URL do serviço S3, local RustFS ou externo. |
+| OBJECT_STORAGE_ENDPOINT | URL do serviço S3, local Garage ou externo. |
 | OBJECT_STORAGE_REGION | Região exigida pelo serviço. |
 | OBJECT_STORAGE_BUCKET | Bucket privado de documentos da aplicação. |
 | OBJECT_STORAGE_ACCESS_KEY_ID | Identificador de credencial S3 de servidor. |
@@ -52,7 +52,7 @@ Migração e manutenção exigem a própria variável e falham sem ela. Não ele
 
 Uma URL isolada não contém necessariamente os parâmetros de autenticação S3; endpoint e demais valores são fornecidos pelo mesmo `.env`. Não embutir usuário/senha em URLs públicas de arquivos.
 
-O adaptador S3 utiliza AWS SDK for JavaScript v3. RustFS é o serviço local escolhido; Supabase Storage é uma opção externa com endpoint S3 e chaves próprias. Validar o conjunto efetivamente usado de operações, limites e comportamento, sem assumir compatibilidade com toda extensão AWS. [RustFS: SDKs](https://docs.rustfs.com/en/developer/sdk), [Supabase: S3](https://supabase.com/docs/guides/storage/s3/authentication)
+O adaptador S3 utiliza AWS SDK for JavaScript v3. O Garage é o serviço local escolhido, com a configuração em [`docker/garage/garage.toml`](../docker/garage/garage.toml); Supabase Storage é uma opção externa com endpoint S3 e chaves próprias. Validar o conjunto efetivamente usado de operações, limites e comportamento, sem assumir compatibilidade com toda extensão AWS. [Garage: compatibilidade com S3](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/), [Supabase: S3](https://supabase.com/docs/guides/storage/s3/authentication)
 
 No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ignoram RLS. O adaptador e a aplicação precisam impor autorização de tenant; políticas do bucket ou prefixo de objeto não substituem essa verificação. [Autenticação S3](https://supabase.com/docs/guides/storage/s3/authentication)
 
@@ -100,7 +100,7 @@ Outras variáveis públicas:
 | Variável | Finalidade |
 | --- | --- |
 | WEB_BIND_ADDRESS, WEB_PORT | Endereço e porta publicados pela web. `APP_URL` acompanha a mesma origem. |
-| DEV_POSTGRES_*, DEV_OBJECT_STORAGE_*, RUSTFS_API_PORT, RUSTFS_CONSOLE_PORT | Infraestrutura dos Composes locais. |
+| DEV_POSTGRES_*, DEV_OBJECT_STORAGE_* | Infraestrutura dos Composes locais. |
 | INSTALLATION_ID, AUTH_INDEX_KEY_PATH | UUID estável da instalação e arquivo privado de 32 bytes que indexa a identidade. |
 | WORKER_DISPATCH_INTERVAL_MS, SYNC_CHANGE_RETENTION_DAYS | Intervalo do [worker](worker.md) e retenção do registro de mudanças. |
 | MARKET_CATALOG_SYNC_ENABLED, MARKET_CATALOG_BASE_URL | Catálogo de tickers, só no worker. |

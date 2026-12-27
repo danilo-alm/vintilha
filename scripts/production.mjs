@@ -118,6 +118,15 @@ function configuration() {
   const profiles = (values.COMPOSE_PROFILES ?? "").split(",");
   const bundled = profiles.includes("bundled");
   if (bundled && !values.POSTGRES_PASSWORD) missing.push("POSTGRES_PASSWORD");
+  // Garage also takes it as its RPC secret, which has a fixed format.
+  if (
+    bundled &&
+    values.OBJECT_STORAGE_SECRET_ACCESS_KEY &&
+    !/^[a-f0-9]{64}$/u.test(values.OBJECT_STORAGE_SECRET_ACCESS_KEY)
+  )
+    throw new Refusal(
+      "With COMPOSE_PROFILES=bundled, OBJECT_STORAGE_SECRET_ACCESS_KEY must come from: openssl rand -hex 32",
+    );
   if (profiles.includes("backup")) {
     if (!bundled)
       throw new Refusal(
@@ -186,7 +195,7 @@ function migrate({ bundled, values }, env) {
       ),
     };
     if (
-      !compose(["up", "--detach", "--wait", "postgres", "rustfs", "redis"], {
+      !compose(["up", "--detach", "--wait", "postgres", "garage", "redis"], {
         env,
       })
     )

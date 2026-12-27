@@ -1,6 +1,6 @@
 # Ambiente de desenvolvimento
 
-O Compose local executa web, worker, PostgreSQL, RustFS e Redis. Banco e arquivos têm volumes persistentes. Só dados pessoais sintéticos; cotações públicas podem ser reais.
+O Compose local executa web, worker, PostgreSQL, Garage e Redis. Banco e arquivos têm volumes persistentes. Só dados pessoais sintéticos; cotações públicas podem ser reais.
 
 ## Comandos
 
@@ -28,7 +28,7 @@ Participantes criam a conta em `/register` ou são criados no painel administrat
 | Web | `localhost:3000` | Nada no filesystem |
 | Worker | Rede interna | Agendas, notificações, PDFs e catálogo de tickers ([worker](worker.md)) |
 | PostgreSQL | `postgres:5432`, rede interna | Volume persistente, roles separadas |
-| RustFS | `localhost:9000` (S3) e `localhost:9001` (console) | Anexos e PDFs cifrados |
+| Garage | `garage:3900` (S3), rede interna | Anexos e PDFs cifrados |
 | Redis | `redis:6379`, rede interna | Cache público de mercado e contadores de limite; em memória, opcional, sem dado de tenant |
 
 `database-bootstrap`, `migrate`, `storage-bootstrap` e `prepare-keys` são tarefas isoladas que terminam antes da aplicação.
@@ -42,7 +42,7 @@ Participantes criam a conta em `/register` ou são criados no painel administrat
 | `web.env` | Conexão restrita, autenticação, chaves e S3 da web |
 | `worker.env` | Conexão restrita do worker |
 | `database-bootstrap.env`, `migrations.env`, `provision.env` | Processos operacionais, nunca web ou worker |
-| `storage.env`, `rustfs.env` | Bucket e serviço local |
+| `storage.env`, `garage.env` | Bucket e serviço local |
 | `market-data.env` (opcional) | Token brapi, só para a web |
 | `email.env` (opcional) | Parâmetros do Brevo, só para o worker |
 
