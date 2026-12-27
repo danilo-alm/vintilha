@@ -121,6 +121,9 @@ export function reviewItems(sources: {
         amount: suggestion.amount,
         accountId: suggestion.accountId,
         count: suggestion.count,
+        dayOfMonth: suggestion.dayOfMonth,
+        /** What the planning knows it by: there it becomes a series or is dismissed. */
+        suggestion: suggestion.key,
       },
     });
   const dismissed = new Map(

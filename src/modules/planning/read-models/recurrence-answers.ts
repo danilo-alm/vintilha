@@ -11,7 +11,19 @@ import {
   seriesDates,
   type RecurrenceDetails,
   type RecurrenceUnit,
+  type Suggestion,
 } from "../domain/recurrence";
+
+/** Series are kept in reais, so only an account in reais can hold one. */
+export const holdsSeries = ({ currency }: { currency: string }) =>
+  currency === "BRL";
+
+/** The accounts a new series can go to. */
+export const seriesAccounts = <
+  Account extends { currency: string; archived: boolean },
+>(
+  accounts: readonly Account[],
+) => accounts.filter((account) => !account.archived && holdsSeries(account));
 
 type Answers = Readonly<Record<string, string | boolean>>;
 
@@ -33,6 +45,30 @@ export const recurrenceAnswers = (
   accountId: source.accountId ?? start.accountId,
   categoryId: source.categoryId ?? "",
 });
+
+/**
+ * What the history already answers about a series that it suggests. Nothing when none of `accounts`
+ * is the one of the suggestion: an amount in dollars must not be saved as reais.
+ */
+export const suggestedRecurrence = (
+  suggestion: Suggestion,
+  accounts: readonly { id: string }[],
+): Partial<RecurrenceDetails> | undefined =>
+  accounts.some(({ id }) => id === suggestion.accountId)
+    ? {
+        name: suggestion.name,
+        kind: suggestion.kind,
+        amount: suggestion.amount,
+        amountType: "estimated",
+        unit: "month",
+        interval: 1,
+        startDate: suggestion.lastDate,
+        accountId: suggestion.accountId,
+        endDate: null,
+        categoryId: null,
+      }
+    : undefined;
+
 const text = (value: unknown) => String(value ?? "").trim();
 export const intervalOf = (answers: Answers) =>
   /^\d{1,3}$/.test(text(answers.interval)) ? Number(answers.interval) : 0;

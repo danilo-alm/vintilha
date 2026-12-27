@@ -11,7 +11,7 @@ O que está implementado nos módulos centrais, o mapa do que é cifrado e as es
 | Cartões | `/app/cards` | Cartões múltiplos, ciclos explícitos, faturas, parcelas, tarifas, estornos e pagamentos |
 | Visão geral | `/app` | Saldos, receitas/despesas/resultado, gráficos, evidências e filtros |
 | Limites | `/app/planning/budgets` | Limites, subcategorias, realizado/comprometido/disponível/projetado e carrego |
-| Agenda e recorrências | `/app/planning/agenda` | Séries, ocorrências, vínculos com lançamentos, vencimentos e sugestões do histórico |
+| Agenda e recorrências | `/app/planning/agenda` | Séries, ocorrências, vínculos com lançamentos e vencimentos; as sugestões do histórico ficam em `/app/review` |
 | Metas e reserva | `/app/planning/goals` | Metas, contas anuais, reserva por meses essenciais, aportes/retiradas e simulação de prazo |
 | Projeções | `/app/planning/projection` | Disponível por data/próximo recebimento, componentes, déficits e cenários sem criar movimentos |
 | Investimentos e patrimônio | `/app/investments` | Ativos, posições declaradas, cotações pessoais, proventos, patrimônio e dívidas |
@@ -81,14 +81,14 @@ As marcadas com (D-35) foram confirmadas pelo dono. As demais são **provisória
 - (D-35) **Dias úteis:** fins de semana, feriados nacionais fixos, Carnaval, Sexta-feira Santa e Corpus Christi. Feriados estaduais/municipais não são considerados.
 - **Sugestão de recorrência:** pelo menos três lançamentos efetivados da mesma origem/conta, com intervalo de 26 a 35 dias e variação de valor até 10%.
 - **Disponível para gastar:** desconta reservas por padrão (opção para ignorá-las), conta cartões apenas por faturas a vencer e ignora limite e cheque especial.
-- **Livre para gastar:** `freeToSpend` (`planning/domain/projection.ts`) reutiliza `projectCash` e aparece na visão geral e no planejamento; o valor por dia é arredondado para baixo. Poupança e investimentos ficam de fora. A regra completa está em [RF-07](requisitos-funcionais.md#rf-07--orçamentos-e-provisões).
+- **Livre para gastar:** `freeToSpend` (`planning/domain/projection.ts`) reutiliza `projectCash` e aparece na visão geral e no planejamento do app para celular; o valor por dia é arredondado para baixo. Poupança e investimentos ficam de fora. A regra completa está em [RF-07](requisitos-funcionais.md#rf-07--orçamentos-e-provisões).
 - **Período de comparação:** `previousPeriod` (`planning/domain/calendar.ts`) vale para a visão geral e os relatórios. Mês em andamento compara os mesmos dias; mês completo compara o mês anterior inteiro.
 - **Saldo de hoje e datas futuras:** o saldo mostrado conta os movimentos até hoje. O que tem data futura entra na projeção, na data dele.
 - **Gastou, no Início:** compara contas e cartões com os mesmos dias do período de referência (`month.spentChange`); sem gasto anterior, não há comparação.
 - **Fatura inicial do cartão:** o cadastro aceita o que a fatura atual já tem (`openInvoice`). `createCardWithInvoice` cria uma única compra, com a data de hoje e sem categoria, na mesma transação; ela conta como gasto do mês até ser categorizada ou corrigida.
 - **Nome sugerido:** conta ou cartão com nome já usado recebe o tipo da conta ou um número (`freeName`).
 - **Categorias rápidas:** receita oferece as categorias de receita do conjunto inicial (`income` em `starter-labels.ts`) e as já usadas em receitas; despesa não oferece as de receita.
-- **Sobra da conta em cada meta:** Metas mostra, na linha da meta, quanto a conta dela tem e ainda não está em nenhuma meta.
+- **Sobra de cada conta:** Metas mostra, em “Onde está esse dinheiro”, uma vez por conta, quanto ela tem e ainda não está em nenhuma meta, em reais. Sem saldo ou cotação, a linha não aparece.
 - **Primeiros passos:** a criação da conta aceita o saldo de hoje, registrado como saldo inicial (D-28). `POST /api/ledger/labels/starter` cria um conjunto de categorias comuns no idioma da pessoa, sem repetir as que já existem.
 - **Resultado total dos investimentos:** ganho ou perda das posições atuais, resultado das vendas e proventos recebidos; ausente quando falta custo ou cotação.
 - **Patrimônio:** conta de investimento com posições detalhadas usa o valor das posições e não soma o saldo da conta; cotação ausente deixa o ativo fora do total, sinalizado; dívida de cartão são as faturas conhecidas e não pagas.

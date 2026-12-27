@@ -48,7 +48,7 @@ export function useAgendaWords(
     return item.title;
   };
 
-  const note = (item: AgendaLine): ReactNode => {
+  const reason = (item: AgendaLine): ReactNode => {
     if (item.type === "invoice-closing")
       return t.rich("closingNote", {
         state: item.status,
@@ -74,6 +74,17 @@ export function useAgendaWords(
     }
     if (item.type === "invoice-due") return item.title;
     return estimated ? t("estimated") : (item.account ?? undefined);
+  };
+
+  const note = (item: AgendaLine): ReactNode => {
+    const text = reason(item);
+    return item.closes && typeof text === "string"
+      ? t("withClosing", {
+          note: text,
+          state: item.closes.state,
+          date: day(item.closes.date),
+        })
+      : text;
   };
 
   const state = (item: AgendaLine) =>

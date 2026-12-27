@@ -47,6 +47,7 @@ import {
   quoteSourceLabel,
   type MarketRange,
 } from "./market-windows";
+import { EmptyRecord } from "./record-rows";
 
 export type AssetMarketView = Awaited<ReturnType<InvestmentMarket["asset"]>>;
 type EligibleView = Extract<AssetMarketView, { eligible: true }>;
@@ -653,27 +654,25 @@ function RecordAction({
 }
 
 /**
- * Compact market card for an asset without a public price (no ticker, unlisted, crypto) or an
+ * Market line of an asset without a public price (no ticker, unlisted, crypto) or of an
  * installation without a market source, with the step that would give it a value.
  */
 export function MarketIneligibleNote({
   reason,
-  className,
 }: {
   reason: MarketIneligibility | "not-configured";
-  className?: string;
 }) {
   const t = useTranslations("InvestmentsMarket");
   return (
-    <Panel className={className} title={t("title")} description={t("help")}>
-      <AbsentPrice
-        note={
-          reason === "not-configured"
-            ? t("notConfigured")
-            : t(`ineligible_${reason}`)
-        }
-      />
-    </Panel>
+    <EmptyRecord
+      title={t("title")}
+      help={t("help")}
+      note={
+        reason === "not-configured"
+          ? t("notConfigured")
+          : t(`ineligible_${reason}`)
+      }
+    />
   );
 }
 

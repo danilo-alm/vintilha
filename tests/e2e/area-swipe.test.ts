@@ -117,7 +117,7 @@ describe("sliding between the pages of an area", () => {
   });
 
   it("resists at the first and at the last, without going around", async () => {
-    await open("/app/planning");
+    await open("/app/planning/agenda");
     await slide(...right(), false);
     await ui(page.locator("[data-swipe-neighbour]")).toHaveCount(0);
     expect(
@@ -127,7 +127,7 @@ describe("sliding between the pages of an area", () => {
     ).toBe("60px");
     await touch("touchEnd");
     await ready();
-    await stays("Resumo");
+    await stays("Agenda");
     await page.goto(`${e2e().origin}/app/planning/projection`);
     await ready();
     // Beside the title, away from the chart.
@@ -153,12 +153,13 @@ describe("sliding between the pages of an area", () => {
     const { context: known } = await signedInContext({ hasTouch: true });
     const account = await seedAccount(known);
     await seedBalance(known, account.id, "1000.00");
-    await open("/app/planning", 390, known);
+    await open("/app/planning/projection", 390, known);
     const chart = page.locator("[data-chart-graphic]").first();
     await chart.scrollIntoViewIfNeeded();
     const box = (await chart.boundingBox())!;
-    await slide(...left(box.y + box.height / 2));
-    await stays("Resumo");
+    // There is a page before this one: only the chart keeps the finger.
+    await slide(...right(box.y + box.height / 2));
+    await stays("Projeção");
   });
 
   it("does not leave a form with changes", async () => {

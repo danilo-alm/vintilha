@@ -60,6 +60,8 @@ export interface NavigationItem {
   label: string;
   icon: IconComponent;
   matchPrefix?: boolean;
+  /** The address over every page of the area, when `href` is only the first of them. */
+  area?: string;
   /**
    * Short name in the bottom bar of a narrow screen. The main destinations stay in sight there and
    * the drawer keeps the rest; an area that marks none has only the drawer.
@@ -333,9 +335,9 @@ function AccountMenu({ content }: { content?: AccountMenuContent }) {
 }
 
 function isActive(pathname: string, item: NavigationItem) {
+  const area = item.area ?? item.href;
   return (
-    pathname === item.href ||
-    (!!item.matchPrefix && pathname.startsWith(`${item.href}/`))
+    pathname === area || (!!item.matchPrefix && pathname.startsWith(`${area}/`))
   );
 }
 

@@ -1,14 +1,27 @@
 "use client";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useFormDialog } from "@/components/ui/form-dialog-context";
 import {
   MutationError,
   useMutation,
 } from "@/modules/transactions/components/mutation";
 
-/** Deletes an operation or event from the asset's page after confirming what gets recalculated. */
+/** Runs once this content is gone from the screen. */
+function OnGone({ run }: { run: () => void }) {
+  const gone = useEffectEvent(run);
+  useEffect(() => () => gone(), []);
+  return null;
+}
+
+/**
+ * Deletes an operation or event after confirming what gets recalculated. Inside the details of the
+ * record, they close too, but only after the confirmation: each dialog restores the page it found,
+ * so the inner one has to leave first.
+ */
 export function DeleteRecord({
   endpoint,
   title,
@@ -29,6 +42,8 @@ export function DeleteRecord({
   const shared = useTranslations("Shared");
   const router = useRouter();
   const { error, send } = useMutation();
+  const details = useFormDialog();
+  const deleted = useRef(false);
   return (
     <ConfirmDialog
       title={title}
@@ -41,7 +56,10 @@ export function DeleteRecord({
       triggerIcon={<Trash2 aria-hidden="true" />}
       onConfirm={async () => (await send(endpoint, "DELETE", {})) ?? false}
       doneMessage={shared("deleted")}
-      onComplete={() => router.refresh()}
+      onComplete={() => {
+        deleted.current = true;
+        router.refresh();
+      }}
       error={
         error ? (
           <MutationError
@@ -51,6 +69,12 @@ export function DeleteRecord({
           />
         ) : undefined
       }
-    />
+    >
+      <OnGone
+        run={() => {
+          if (deleted.current) details?.close();
+        }}
+      />
+    </ConfirmDialog>
   );
 }

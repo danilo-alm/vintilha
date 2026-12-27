@@ -421,8 +421,8 @@ it("says how many months an emergency reserve covers and what is still free in i
   expect(
     screen.getByText(/O alvo são 6 meses da base mensal que você informou/u),
   ).toHaveTextContent(/2\.000,00/u);
-  expect(screen.getByText(/^Conta sintética tem mais/u)).toHaveTextContent(
-    /2\.000,00 que ainda não separou/u,
+  expect(screen.getByText(/ainda sem meta/u)).toHaveTextContent(
+    /^R\$\s2\.000,00 ainda sem meta$/u,
   );
 });
 

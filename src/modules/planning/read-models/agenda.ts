@@ -31,6 +31,8 @@ export interface AgendaLine extends AgendaItem {
   invoiceDue: string | null;
   /** Why the money moves on another day. */
   movedBy: "weekend" | BankHoliday | null;
+  /** When the invoice that is due closes, only where `joinClosings` put both in one line. */
+  closes?: { date: string; state: "past" | "open" | "future" };
 }
 
 interface Names {
@@ -176,6 +178,44 @@ export function agendaSections<T extends AgendaItem>(
       items: list,
     };
   });
+}
+
+/**
+ * The day an invoice closes goes to the line where the same invoice is due, wherever in the list it
+ * is. A closing whose invoice is not listed (due after the range, or already paid) keeps its line.
+ */
+export function joinClosings(
+  sections: readonly AgendaSection[],
+  today: string,
+): AgendaSection[] {
+  const invoiceOf = (type: AgendaLine["type"], item: AgendaLine) =>
+    item.type === type && item.invoice
+      ? `${item.refId}|${item.invoice.cycle}`
+      : null;
+  const items = sections.flatMap((section) => section.items);
+  const listed = new Set(items.map((item) => invoiceOf("invoice-due", item)));
+  const closings = new Map<string, AgendaLine>();
+  for (const item of items) {
+    const key = invoiceOf("invoice-closing", item);
+    if (key && listed.has(key)) closings.set(key, item);
+  }
+  return sections
+    .map((section) => ({
+      ...section,
+      items: section.items.flatMap((item): AgendaLine[] => {
+        if (closings.has(invoiceOf("invoice-closing", item) ?? "")) return [];
+        const closing = closings.get(invoiceOf("invoice-due", item) ?? "");
+        if (!closing) return [item];
+        const state =
+          closing.date < today
+            ? "past"
+            : closing.status === "future"
+              ? "future"
+              : "open";
+        return [{ ...item, closes: { date: closing.date, state } }];
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
 }
 
 const monthly = (recurrence: Pick<Recurrence, "unit" | "interval">) =>
