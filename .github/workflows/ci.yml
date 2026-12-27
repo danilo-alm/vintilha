@@ -1,6 +1,7 @@
 name: CI
 
-# Only main and pull requests into main: commits on dev do not spend the Actions quota.
+# Only main and pull requests into main: a branch without a pull request does not spend the
+# Actions quota.
 # Browser tests stay out for the same reason; run them locally with npm run test:e2e.
 on:
   push:

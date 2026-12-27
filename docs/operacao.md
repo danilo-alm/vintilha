@@ -69,11 +69,11 @@ Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vinti
 
 ## Releases e deploy (D-71)
 
-1. Cada push em `main` que passa nos testes atualiza o PR de release do release-please, com a versão e o `CHANGELOG.md` tirados dos Conventional Commits.
+1. Cada PR que entra na `main` e passa nos testes atualiza o PR de release do release-please, com a versão e o `CHANGELOG.md` tirados dos Conventional Commits.
 2. O merge desse PR cria a tag `v<versão>` e a release no GitHub, publica as imagens com a versão e chama `deploy.yml`. Tudo na mesma execução, porque o que o `GITHUB_TOKEN` cria não dispara outro workflow. Pelo mesmo motivo, o PR de release não roda o CI: os testes rodam depois do merge, antes da tag.
 3. O deploy entra na VPS como `vintilha`, põe `/srv/vintilha` na tag e roda `prod:deploy`. O acesso ao GHCR usa o token da execução e é desfeito no fim.
 
-As versões são betas (`0.1.0-beta`, `0.1.0-beta.1`, …), marcadas como pre-release. Antes da 1.0, mudança incompatível não muda a versão maior (`bump-minor-pre-major`): a 1.0 só sai por escolha. Para outra versão, faça um commit em `main` com o rodapé `Release-As: x.y.z`. Para sair das betas, tire `versioning`, `prerelease` e `prerelease-type` de `release-please-config.json`.
+As versões são betas (`0.1.0-beta`, `0.1.0-beta.1`, …), marcadas como pre-release. Antes da 1.0, mudança incompatível não muda a versão maior (`bump-minor-pre-major`): a 1.0 só sai por escolha. Para outra versão, faça o merge de um PR cujo commit de squash tenha o rodapé `Release-As: x.y.z`. Para sair das betas, tire `versioning`, `prerelease` e `prerelease-type` de `release-please-config.json`.
 
 Para implantar de novo uma versão publicada, rode o workflow Deploy com a tag. Voltar de versão não desfaz migração: se o schema mudou, restaure também a cópia do banco.
 
