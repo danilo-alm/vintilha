@@ -95,6 +95,17 @@ Direção (D-60): ver em vez de ler. Os detalhes de componentes e tokens estão 
 - No celular, duas ou mais ações em fila preenchem a linha: use `action-row` (`PageHeader`, `Section` e `Panel` já usam).
 - Antes de concluir, olhe capturas em celular, tablet e desktop com nomes longos, valores extremos e campos vazios. Lint e teste não veem espaço mal distribuído.
 
+## Branches e PRs (D-96)
+
+A `main` é a única branch permanente e tudo sai dela. O GitHub recusa push direto, inclusive do Danilo.
+
+1. Trabalho novo, de agente ou subagente, começa em uma branch curta a partir da `main` atualizada, nunca de outra branch: `git fetch origin && git switch --no-track -c <tipo>/<assunto> origin/main`.
+2. Para trabalhar em paralelo ou com o checkout ocupado, use uma worktree própria: `git worktree add --no-track -b <tipo>/<assunto> .claude/worktrees/<assunto> origin/main`. Não troque a branch de um checkout com mudanças de outra pessoa ou sessão.
+3. Uma tarefa por branch, com PR para a `main`. Se a `main` andou, junte `origin/main` na branch e rode de novo o que a mudança afeta.
+4. O merge é por squash, com o CI verde: o GitHub não exige, então confira. O título do PR (ou do commit, se houver um só) vira o commit na `main` e segue Conventional Commits, porque o release-please tira dele a versão e o `CHANGELOG.md`.
+5. Depois do merge, apague a branch, local e no GitHub, e a worktree, conferindo antes se não há nada sem commit.
+6. Versão só sai pelo PR do release-please. O merge dele **implanta em produção**: só com pedido do Danilo. Não crie tag nem mude a versão à mão ([releases](docs/operacao.md#releases-e-deploy-d-71)).
+
 ## Trabalho no checkout
 
 - Uma única web local, em `http://localhost:3000` (ou `WEB_PORT`). Se não houver, um agente mantém `npm run dev:watch`. Não rode `npm run dev`, `next dev` ou outro watcher.
