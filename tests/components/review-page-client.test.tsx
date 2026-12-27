@@ -174,3 +174,29 @@ it("never offers to delete a charge the bank sent twice", async () => {
   ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Apagar cópia" })).toBeNull();
 });
+
+it("shows a possible recurrence in the currency of its account", async () => {
+  serveEntities({
+    "accounts.accounts": [
+      { ...syntheticAccount(accountId, "Conta em dólar"), currency: "USD" },
+    ],
+    "ledger.entries": syntheticEntries(
+      ...["2026-08-05", "2026-09-05", "2026-10-06"].map((date) => ({
+        accountId,
+        amount: "39.90",
+        currency: "USD" as const,
+        date,
+        description: "Assinatura sintética",
+      })),
+    ),
+  });
+  renderUi(
+    <ReviewPageClient
+      requestedType="recurrence-suggestion"
+      skeleton={skeleton}
+    />,
+    { entityStore: new EntityStore(), locale: "en" },
+  );
+  expect(await screen.findByText("Assinatura sintética")).toBeVisible();
+  expect(screen.getByText("$39.90")).toBeVisible();
+});

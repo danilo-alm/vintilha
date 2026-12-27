@@ -27,7 +27,7 @@ import { Modal } from "@/modules/transactions/components/modal";
 import {
   trailMarks,
   useTrailAxis,
-} from "@/modules/planning/components/free-hero";
+} from "@/modules/planning/components/trail-marks";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -39,6 +39,7 @@ import { todayInBrazil } from "@/lib/brazil-date";
 import { ArchiveButton } from "./archive-button";
 import { AccountForm } from "./account-form";
 import { useAccountDetail } from "./account-detail-query";
+import { useTrailDetail } from "@/modules/balances/components/trail-detail";
 import { BalanceReferenceForm } from "@/modules/balances/components/balance-reference-form";
 import { StatementComparison } from "@/modules/balances/components/statement-comparison";
 import { presentationCurrency } from "@/modules/currencies/domain/fx";
@@ -78,6 +79,7 @@ export function AccountDetailClient({
   const format = useFormatter();
   const monthName = useMonthName();
   const axis = useTrailAxis();
+  const detail = useTrailDetail();
   const placeOf = useAccountPlace();
   const missing = query.data?.missing === true;
   if (query.error)
@@ -335,6 +337,7 @@ export function AccountDetailClient({
                       ? income.name
                       : home("income"),
                 },
+                detail: (step) => detail(step, account.currency),
               })}
               axis={axis(trail[0]!.date, today)}
             />

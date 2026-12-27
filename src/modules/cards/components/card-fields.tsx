@@ -6,24 +6,10 @@ import { Field } from "@/components/ui/field";
 import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
 import { useDayMonth } from "@/lib/use-day-month";
-import { purchaseToday, type CardAnswers } from "../read-models/card-answers";
-
-export function useCardMessage() {
-  const t = useTranslations("Cards");
-  return (field: string, { creditLimit }: Pick<CardAnswers, "creditLimit">) =>
-    ({
-      nickname: t("nicknameError"),
-      last4: t("last4Error"),
-      dueDay: t("dayError"),
-      closingDay: t("dayError"),
-      creditLimit: t(
-        /[1-9]/u.test(creditLimit) ? "limitError" : "limitPositive",
-      ),
-    })[field] ?? t("nicknameError");
-}
-
-const validDay = (value: string) =>
-  /^\d{1,2}$/u.test(value) && Number(value) >= 1 && Number(value) <= 31;
+import {
+  statementOfToday,
+  type CardAnswers,
+} from "../read-models/card-answers";
 
 /** The name and the two days of the bill, with what they mean for a purchase made today. */
 export function StatementDays({
@@ -42,16 +28,7 @@ export function StatementDays({
 }) {
   const t = useTranslations("Cards");
   const day = useDayMonth();
-  const dated =
-    effect && validDay(answers.closingDay) && validDay(answers.dueDay)
-      ? purchaseToday(
-          {
-            closingDay: Number(answers.closingDay),
-            dueDay: Number(answers.dueDay),
-          },
-          today,
-        )
-      : null;
+  const dated = effect ? statementOfToday(answers, today) : null;
   return (
     <>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-6 gap-y-4 @min-[34rem]:grid-cols-2">

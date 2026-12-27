@@ -110,11 +110,12 @@ export function budgetsOf(
   );
 }
 
-export function envelopesOf(
-  sources: Needs<"state" | "ledger" | "today">,
-  input: unknown = {},
-) {
-  return envelopesView(sources, parse(monthQuerySchema, input));
+export function envelopesOf(sources: PlanningSources, input: unknown = {}) {
+  const { invoices, ...rest } = sources;
+  return envelopesView(
+    { ...rest, charges: invoices.charges, cards: invoices.cards },
+    parse(monthQuerySchema, input),
+  );
 }
 
 /** Calendar of expected income and bills, card closings/dues and goal deadlines. */
@@ -210,6 +211,7 @@ export function planningSummaryPage(sources: PlanningSources) {
             addDays(today, ahead),
           ),
           ...dueMovements({ ledger, cards: invoices.cards, today }),
+          cards: invoices.cards.map(({ card }) => card),
         },
         { today, days: ahead },
       ),
@@ -242,10 +244,7 @@ export function budgetsPage(
   };
 }
 
-export function envelopesPage(
-  sources: Needs<"state" | "ledger" | "today">,
-  input: unknown = {},
-) {
+export function envelopesPage(sources: PlanningSources, input: unknown = {}) {
   return {
     ...envelopesPageView(
       orDefault((query) => envelopesOf(sources, query), input),

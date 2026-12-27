@@ -92,7 +92,9 @@ export function ReviewPageClient({
       case "import-incomplete":
         return <ImportCard key={item.key} item={item} />;
       case "recurrence-suggestion":
-        return <RecurrenceCard key={item.key} item={item} />;
+        return (
+          <RecurrenceCard key={item.key} item={item} accounts={accountMap} />
+        );
     }
   };
   return (

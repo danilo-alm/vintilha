@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
-import { everydayName } from "@/components/financial/institution-choices";
 import { findInstitution } from "@/modules/institutions/catalog";
+import { everydayName } from "@/modules/institutions/everyday-name";
 
 /** "Fatura do Itaú", or "Fatura de novembro do Itaú": how a bill is told apart from the others. */
 export function useInvoiceTitle() {

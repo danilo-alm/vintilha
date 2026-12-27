@@ -21,8 +21,6 @@ import { HelpPopover } from "@/components/ui/help-popover";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { todayInBrazil } from "@/lib/brazil-date";
-import { useNicknames } from "@/lib/entity-selectors";
-import { freeName } from "@/modules/common/domain/free-name";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { useHydrated } from "@/lib/use-hydrated";
 import { findInstitution } from "@/modules/institutions/catalog";
@@ -38,8 +36,10 @@ import {
   newCardProblems,
   otherBank,
 } from "../read-models/card-answers";
-import { StatementDays, useCardMessage } from "./card-fields";
+import { StatementDays } from "./card-fields";
+import { useCardMessage } from "./card-message";
 import { accountOptions, type PayAccount } from "./pay-accounts";
+import { useSuggestedCardName } from "./suggested-name";
 
 /** The bank everyone knows by its logo, and then what the bill says, in one screen. */
 export function CardCreate({
@@ -59,7 +59,7 @@ export function CardCreate({
   const message = useCardMessage();
   const { pending, error, create } = useMutation();
   const [refused, setRefused] = useState(false);
-  const taken = useNicknames("cards.cards");
+  const suggestedFor = useSuggestedCardName();
   const flow = useStepFlow({
     name: "card",
     steps: cardSteps,
@@ -69,13 +69,6 @@ export function CardCreate({
   });
   const answers = flow.values;
   const institution = findInstitution(answers.bank);
-  const suggestedFor = (id: string) => {
-    const bank = findInstitution(id);
-    return bank
-      ? freeName([t("suggestedName", { bank: everydayName(bank) })], taken)
-      : "";
-  };
-
   if (flow.step === "bank")
     return (
       <StepFrame flow={flow} title={t("bankQuestion")}>

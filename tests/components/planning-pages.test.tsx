@@ -8,7 +8,11 @@ import { GoalsPageClient } from "@/modules/planning/components/goals-page-client
 import { ScenarioBuilder } from "@/modules/planning/components/scenario-builder";
 import { ProjectionPageClient } from "@/modules/planning/components/projection-page-client";
 import { EntityStore } from "@/lib/entity-store";
-import { syntheticAccount, syntheticReference } from "./entities";
+import {
+  syntheticAccount,
+  syntheticEntries,
+  syntheticReference,
+} from "./entities";
 import { PlanningArea } from "@/modules/planning/components/planning-head";
 import {
   jsonResponse,
@@ -111,6 +115,67 @@ it.each(cases)(
     expect(onlySnapshots(fetch)).toBe(true);
   },
 );
+
+it("shows how the money without a destination is reached, whatever was received before", async () => {
+  const account = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
+  serveEntities({
+    "accounts.accounts": [syntheticAccount(account, "Conta sintética")],
+    "balances.references": [syntheticReference(account, "1000.00")],
+    "ledger.entries": syntheticEntries(
+      {
+        accountId: account,
+        amount: "9000.00",
+        kind: "income",
+        date: "2026-10-05",
+      },
+      {
+        accountId: account,
+        amount: "8500.00",
+        kind: "expense",
+        date: "2026-10-06",
+      },
+    ),
+    "planning.envelopes": [
+      {
+        id: "0d0d0d0d-0d0d-4d0d-8d0d-0d0d0d0d0d0d",
+        version: 1,
+        archived: false,
+        name: "Envelope sintético",
+        categoryIds: [],
+        allocations: { "2026-11": "300.00" },
+      },
+    ],
+  });
+  renderUi(<EnvelopesPageClient input={{}} skeleton={skeleton} />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "en",
+  });
+  await opened();
+  const sum = screen.getByRole("region", {
+    name: "Without a destination today",
+  });
+  expect(sum).toHaveTextContent("1,200.00");
+  expect(
+    screen.getByRole("link", { name: "In the accounts today" }).closest("div"),
+  ).toHaveTextContent("1,500.00");
+  expect(screen.getByText("In envelopes").closest("div")).toHaveTextContent(
+    "minus R$300.00",
+  );
+});
+
+it("asks for a balance when no account has one", async () => {
+  serveEntities({});
+  renderUi(<EnvelopesPageClient input={{}} skeleton={skeleton} />, {
+    queryClient: makeClient(),
+    entityStore: new EntityStore(),
+    locale: "en",
+  });
+  await opened();
+  expect(
+    screen.getByRole("link", { name: "Enter an account balance" }),
+  ).toHaveAttribute("href", "/app/accounts");
+});
 
 it("navigates projection filters in the client and computes them without new reads", async () => {
   const fetch = serveEntities({});

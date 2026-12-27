@@ -4,7 +4,7 @@ import {
   formatIsoDate,
   parseIsoDate,
 } from "@/lib/calendar-date";
-import { quoteSources } from "../domain/portfolio";
+import { quoteSources, type Quote } from "../domain/portfolio";
 
 /**
  * Chart windows over the provider's daily series. The configured plan returns one close per
@@ -59,6 +59,24 @@ export function isMarketQuoteSource(source: string, marketSource?: string) {
     source === "brapi" ||
     (!!marketSource && marketSource !== "none" && source === marketSource)
   );
+}
+
+/**
+ * The quote's source in words when the application wrote it: a reserved id is never shown raw.
+ * `marketSource` is the market reader's id; a delayed quote always came from the market.
+ */
+export function reservedQuoteSource(
+  quote: Pick<Quote, "source" | "nature">,
+  marketSource?: string,
+): "market" | "operation" | "connection" | null {
+  if (quote.source === quoteSources.operation) return "operation";
+  if (quote.source === quoteSources.connection) return "connection";
+  if (
+    quote.nature === "delayed" ||
+    isMarketQuoteSource(quote.source, marketSource)
+  )
+    return "market";
+  return null;
 }
 
 /**

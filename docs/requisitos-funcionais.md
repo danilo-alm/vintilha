@@ -105,6 +105,8 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 - Acompanhar realizado, comprometido, disponível e projeção; distinguir esses conceitos.
 - Configurar alertas e tratamento do saldo não utilizado: carregar ou reiniciar no período seguinte.
 - Oferecer orçamento por limites de gastos e, em evolução, alocação de recursos por envelopes, sem obrigar um único método.
+- "Sem destino", nos envelopes, é dinheiro que existe: saldo das contas correntes, de pagamento e em dinheiro, menos reservas em metas, faturas a pagar e o que ainda resta nos envelopes. Receita acumulada não entra na conta. Envelope que passou do que tinha conta como zero, porque o gasto já saiu do saldo ou está na fatura.
+- Compra no cartão sai do envelope no dia dela e entra na fatura a pagar ao mesmo tempo; pagar a fatura não muda "Sem destino". Compra parcelada sai uma parcela por mês, e a parcela só conta como fatura a pagar quando também já saiu do envelope. Gasto anterior ao primeiro mês com valor distribuído não sai do envelope.
 - Provisionar despesas anuais como IPVA, IPTU, seguro e matrícula com meta, vencimento e contribuição periódica.
 - Reservar dinheiro para uma provisão ou meta não constitui nova despesa de consumo. Evitar contar a reserva e a despesa final duas vezes.
 - Indicar a base escolhida para gastos de cartão e parcelas, alinhada às visões do RF-05.

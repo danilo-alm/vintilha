@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Archive, Plus } from "lucide-react";
-import { Anchor, AnchorFigure } from "@/components/financial/anchor";
+import { Anchor, AnchorFigure, Breakdown } from "@/components/financial/anchor";
 import { ShareBar } from "@/components/financial/share-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -118,6 +119,50 @@ function EnvelopeRow({
   );
 }
 
+/** How today's money without a destination is reached: every part opens where it comes from. */
+function UnassignedSum({ money }: { money: NonNullable<View["unassigned"]> }) {
+  const p = useTranslations("Plans");
+  const common = useTranslations("Common");
+  const parts = [
+    {
+      key: "reserved",
+      label: p("savedForGoals"),
+      value: money.reserved,
+      href: "/app/planning/goals",
+    },
+    {
+      key: "invoices",
+      label: p("unassignedInvoices"),
+      value: money.invoices,
+      href: "/app/cards",
+    },
+    {
+      key: "envelopes",
+      label: p("unassignedEnvelopes"),
+      value: money.envelopes,
+    },
+  ].filter(({ value }) => value !== "0.00");
+  return (
+    <Breakdown
+      className="text-[15px]"
+      items={[
+        {
+          key: "balance",
+          label: p("accountsToday"),
+          value: <MoneyValue value={money.balance} tone="auto" />,
+          href: "/app/accounts",
+        },
+        ...parts.map(({ value, ...part }) => ({
+          ...part,
+          value: <MoneyValue value={value} />,
+          minus: true,
+          minusLabel: common("sum_minus"),
+        })),
+      ]}
+    />
+  );
+}
+
 export function EnvelopesPageClient({
   input,
   skeleton,
@@ -165,10 +210,17 @@ export function EnvelopesPageClient({
   );
   const figure = (
     <AnchorFigure
-      label={p("noDestination", { month })}
-      value={<MoneyValue value={view.toAssign} tone="auto" />}
+      label={p("noDestination")}
+      value={<MoneyValue value={view.unassigned?.amount ?? null} tone="auto" />}
       help={x("toAssignNote")}
     />
+  );
+  const origin = view.unassigned ? (
+    <UnassignedSum money={view.unassigned} />
+  ) : (
+    <Button asChild variant="soft">
+      <Link href="/app/accounts">{p("unassignedStart")}</Link>
+    </Button>
   );
   return (
     <>
@@ -179,12 +231,10 @@ export function EnvelopesPageClient({
         create={create}
       />
       {view.items.length === 0 ? (
-        <Anchor
-          moment={view.month}
-          bodyClassName="grid gap-x-10 gap-y-6 lg:grid-cols-2 lg:px-10 lg:py-8"
-        >
+        <Anchor bodyClassName="grid gap-x-10 gap-y-6 lg:grid-cols-2 lg:px-10 lg:py-8">
           <div className="min-w-0">
             {figure}
+            {view.ideas.length > 0 && <div className="mt-3">{origin}</div>}
             <p className="mt-3.5 text-base leading-6 text-muted-foreground">
               {p("envelopeWhat")}
             </p>
@@ -200,7 +250,9 @@ export function EnvelopesPageClient({
               </FormDialog>
             </div>
           </div>
-          {view.ideas.length > 0 && (
+          {view.ideas.length === 0 ? (
+            <div className="min-w-0 self-center">{origin}</div>
+          ) : (
             <div className="min-w-0">
               <h2 className="mb-1 text-sm leading-5 font-semibold">
                 {p("envelopeIdeas")}
@@ -247,40 +299,43 @@ export function EnvelopesPageClient({
           )}
         </Anchor>
       ) : (
-        <Anchor moment={view.month}>
-          {figure}
-          {totals.overAssigned && (
-            <Notice tone="warning" className="mt-3">
-              {x("toAssignNegative")}
-            </Notice>
-          )}
-          <div className="action-row mt-3.5 flex flex-wrap gap-2">
-            <FormDialog
-              title={x("envelopeAllocate")}
-              triggerLabel={x("envelopeAllocate")}
-              triggerIcon="none"
-            >
-              <DistributeForm
-                envelopes={envelopes}
-                month={view.month}
-                monthLabel={month}
-              />
-            </FormDialog>
-            {envelopes.length > 1 && (
+        <Anchor bodyClassName="grid items-center gap-x-10 gap-y-3 lg:grid-cols-2">
+          <div className="min-w-0">
+            {figure}
+            {totals.overAssigned && (
+              <Notice tone="warning" className="mt-3">
+                {x("toAssignNegative")}
+              </Notice>
+            )}
+            <div className="action-row mt-3.5 flex flex-wrap gap-2">
               <FormDialog
-                title={p("envelopeMove")}
-                triggerLabel={p("envelopeMove")}
-                triggerVariant="soft"
+                title={x("envelopeAllocate")}
+                triggerLabel={x("envelopeAllocate")}
                 triggerIcon="none"
               >
-                <MoveForm
+                <DistributeForm
                   envelopes={envelopes}
                   month={view.month}
                   monthLabel={month}
                 />
               </FormDialog>
-            )}
+              {envelopes.length > 1 && (
+                <FormDialog
+                  title={p("envelopeMove")}
+                  triggerLabel={p("envelopeMove")}
+                  triggerVariant="soft"
+                  triggerIcon="none"
+                >
+                  <MoveForm
+                    envelopes={envelopes}
+                    month={view.month}
+                    monthLabel={month}
+                  />
+                </FormDialog>
+              )}
+            </div>
           </div>
+          <div className="min-w-0">{origin}</div>
         </Anchor>
       )}
       {view.items.length > 0 && (

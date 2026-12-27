@@ -1,5 +1,6 @@
 "use client";
 
+import { useMonthName } from "@/lib/use-day-month";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
@@ -30,13 +31,13 @@ import {
   TransferLinkAction,
   TransferUnlinkAction,
 } from "@/modules/transactions/components/transfer-link";
-import { daysInMonth } from "@/lib/calendar-date";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
+import { entryFacts, relatedHref } from "../presentation/entry-detail";
 import { payeeHref } from "../presentation/payee-href";
 import { hasPayee } from "../read-models/payees";
 import { EntryDetailSkeleton } from "./entry-detail-skeleton";
@@ -52,6 +53,7 @@ export function EntryDetailClient({
 }) {
   const query = useEntryDetail(id, backQuery);
   const t = useTranslations("LedgerFlow");
+  const monthName = useMonthName();
   const x = useTranslations("LedgerExtras");
   const l = useTranslations("Ledger");
   const accountT = useTranslations("AccountFlow");
@@ -103,11 +105,6 @@ export function EntryDetailClient({
     (entry.kind === "income" || entry.kind === "expense") && !entry.cardPayment;
   const reconciled = !!entry.reconciliationId;
   const original = entry.origin.original;
-  // A rule writes the readable name in the payee; the name from the source stays on the record.
-  const renamedFrom =
-    entry.ruleId && entry.payee && entry.payee !== original.payee
-      ? original.payee || original.description
-      : null;
   const withoutRate = entryLegs.filter((leg) => leg.converted.value === null);
   const rateText = (rate: string) =>
     locale.startsWith("pt") ? rate.replace(".", ",") : rate;
@@ -154,30 +151,10 @@ export function EntryDetailClient({
   const inflow =
     match && other && (entry.id === match.inflowId ? entry : other);
 
-  const relatedQuery = related && new URLSearchParams();
-  if (relatedQuery && related.by === "payee")
-    relatedQuery.set("q", related.name.slice(0, 160));
-  else if (relatedQuery && related.by === "account")
-    relatedQuery.set("accountId", entry.accountId);
-  else if (relatedQuery && entry.categoryId && related?.month) {
-    relatedQuery.set("categoryId", entry.categoryId);
-    relatedQuery.set("from", `${related.month}-01`);
-    const [year, month] = related.month.split("-").map(Number);
-    relatedQuery.set("to", `${related.month}-${daysInMonth(year!, month!)}`);
-  }
-
-  const transfer = entry.kind === "transfer" && !entry.cardPayment;
-  const outward =
-    entry.kind === "expense" ||
-    !!entry.cardPayment ||
-    entry.direction === "out";
-  const opening = openings.get(entry.accountId);
-  const state =
-    entry.status === "pending"
-      ? "statePending"
-      : opening && entry.date < opening
-        ? "stateBefore"
-        : "stateDone";
+  const { transfer, outward, value, state, weekend, renamedFrom } = entryFacts(
+    entry,
+    openings.get(entry.accountId),
+  );
   const editForm = (
     <EntryForm
       entry={entry}
@@ -275,9 +252,11 @@ export function EntryDetailClient({
           {t("cardPaymentNote")}{" "}
           <Link
             className="font-medium underline"
-            href={`/app/cards/${entry.cardPayment.cardId}`}
+            href={`/app/cards/${entry.cardPayment.cardId}?invoice=${entry.cardPayment.cycle}`}
           >
-            {t("cardPaymentLink", { cycle: entry.cardPayment.cycle })}
+            {t("cardPaymentLink", {
+              cycle: monthName(entry.cardPayment.cycle),
+            })}
           </Link>
         </Notice>
       )}
@@ -306,11 +285,7 @@ export function EntryDetailClient({
         <Card className="min-w-0 px-4 py-4.5 sm:px-6 sm:pt-5.5 sm:pb-3.5">
           <p className="text-[15px] leading-6 text-muted-foreground">
             {l(transfer ? "movedOn" : outward ? "leftOn" : "enteredOn", {
-              weekend: String(
-                [0, 6].includes(
-                  new Date(`${entry.date}T12:00:00Z`).getUTCDay(),
-                ),
-              ),
+              weekend: String(weekend),
               date: format
                 .dateTime(new Date(`${entry.date}T12:00:00Z`), {
                   dateStyle: "full",
@@ -321,11 +296,7 @@ export function EntryDetailClient({
           </p>
           <p className="mt-0.5 text-[2.125rem] leading-10 font-bold tracking-tight sm:text-[2.75rem] sm:leading-12.5">
             <MoneyValue
-              value={
-                outward && !transfer && !entry.amount.startsWith("-")
-                  ? `-${entry.amount}`
-                  : entry.amount
-              }
+              value={value}
               currency={entry.currency}
               className="whitespace-normal!"
             />
@@ -527,8 +498,7 @@ export function EntryDetailClient({
         {related?.by === "payee" && hasPayee(entry) ? (
           <PayeeCard name={related.name} except={[entry.id]} />
         ) : (
-          related &&
-          relatedQuery && (
+          related && (
             <Panel
               className="min-w-0"
               title={
@@ -546,13 +516,7 @@ export function EntryDetailClient({
               }
               actions={
                 <Button asChild variant="text" size="sm">
-                  <Link
-                    href={
-                      related.by === "payee" && entry.payee && hasPayee(entry)
-                        ? payeeHref(entry.payee)
-                        : `/app/transactions?${relatedQuery}`
-                    }
-                  >
+                  <Link href={relatedHref(entry, related)}>
                     {x("relatedAll")}
                   </Link>
                 </Button>

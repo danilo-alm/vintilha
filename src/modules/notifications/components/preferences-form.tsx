@@ -16,6 +16,11 @@ import {
   type NotificationPreferences,
   type TypePreference,
 } from "../domain/notifications";
+import {
+  preferencesAnswers,
+  preferencesDetailsOf,
+  preferencesProblems,
+} from "../read-models/preferences-answers";
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
@@ -26,17 +31,6 @@ const hours = Array.from({ length: 24 }, (_, hour) => ({
   value: String(hour),
   label: `${String(hour).padStart(2, "0")}:00`,
 }));
-/** The application's civil day is UTC-3: "until this date" means its last second there. */
-const endOfDay = (day: string) => {
-  const [year, month, date] = day.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  return new Date(Date.UTC(year, month - 1, date + 1, 2, 59, 59)).toISOString();
-};
-const civilDay = (iso: string) =>
-  new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
 const frequencies = ["immediate", "daily", "weekly"] as const;
 
 export function PreferencesForm({
@@ -51,21 +45,14 @@ export function PreferencesForm({
   const t = useTranslations("Notifications");
   const router = useRouter();
   const { pending, error, send } = useMutation();
-  const [types, setTypes] = useState(preferences.types);
-  const [digestHour, setDigestHour] = useState(String(preferences.digestHour));
-  const [digestWeekday, setDigestWeekday] = useState(
-    String(preferences.digestWeekday),
-  );
-  const [quietStart, setQuietStart] = useState(
-    preferences.quietStart === null ? "" : String(preferences.quietStart),
-  );
-  const [quietEnd, setQuietEnd] = useState(
-    preferences.quietEnd === null ? "" : String(preferences.quietEnd),
-  );
-  const [mutedUntil, setMutedUntil] = useState(
-    preferences.mutedUntil ? civilDay(preferences.mutedUntil) : "",
-  );
-  const [days, setDays] = useState(String(preferences.dueSoonDays));
+  const [initial] = useState(() => preferencesAnswers(preferences));
+  const [types, setTypes] = useState(initial.types);
+  const [digestHour, setDigestHour] = useState(initial.digestHour);
+  const [digestWeekday, setDigestWeekday] = useState(initial.digestWeekday);
+  const [quietStart, setQuietStart] = useState(initial.quietStart);
+  const [quietEnd, setQuietEnd] = useState(initial.quietEnd);
+  const [mutedUntil, setMutedUntil] = useState(initial.mutedUntil);
+  const [days, setDays] = useState(initial.days);
   const [bad, setBad] = useState<string[]>([]);
   const setType = (type: keyof typeof types, patch: Partial<TypePreference>) =>
     setTypes((current) => ({
@@ -78,32 +65,26 @@ export function PreferencesForm({
       noValidate
       onSubmit={async (event) => {
         event.preventDefault();
-        const dueDays = Number(days);
-        const problems = [
-          ...(/^\d{1,2}$/.test(days) && dueDays >= 1 && dueDays <= 30
-            ? []
-            : ["days"]),
-          // Quiet hours need both ends, and an equal pair would mean nothing.
-          ...((quietStart === "") !== (quietEnd === "") ||
-          (quietStart !== "" && quietStart === quietEnd)
-            ? ["quiet"]
-            : []),
-        ];
+        const answers = {
+          types,
+          digestHour,
+          digestWeekday,
+          quietStart,
+          quietEnd,
+          mutedUntil,
+          days,
+        };
+        const problems = preferencesProblems(answers);
         setBad(problems);
         if (problems.length) {
           focusFirstInvalid(event.currentTarget);
           return;
         }
-        const result = await send("/api/notifications/preferences", "PUT", {
-          version: preferences.version,
-          types,
-          digestHour: Number(digestHour),
-          digestWeekday: Number(digestWeekday),
-          quietStart: quietStart === "" ? null : Number(quietStart),
-          quietEnd: quietEnd === "" ? null : Number(quietEnd),
-          mutedUntil: mutedUntil ? endOfDay(mutedUntil) : null,
-          dueSoonDays: dueDays,
-        });
+        const result = await send(
+          "/api/notifications/preferences",
+          "PUT",
+          preferencesDetailsOf(answers, preferences.version),
+        );
         if (!result) return;
         notify(t("saved"));
         router.refresh();

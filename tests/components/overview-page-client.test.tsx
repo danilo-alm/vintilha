@@ -326,6 +326,53 @@ it("opens with what is free and an account that closes on the same number", asyn
   ).toBeVisible();
 });
 
+it("says the date, the balance and what is paid at each point of the trail", async () => {
+  serve({
+    ...base,
+    "cards.cards": [card],
+    "cards.charges": [charge("2026-11", "2026-11-05", "42.00")],
+  });
+  show();
+  const chart = await screen.findByRole("slider", {
+    name: /^Percorrer o gráfico: Saldo das contas do dia a dia/u,
+  });
+  const detail = () =>
+    document
+      .querySelector("[data-trail-detail]")
+      ?.textContent!.replace(/\s/gu, " ");
+  expect(detail()).toBeUndefined();
+  // The keyboard starts on today and walks to what comes next.
+  fireEvent.focus(chart);
+  expect(detail()).toMatch(/Hoje, 10 de nov.*Saldo agora.*R\$ 1\.000,00/u);
+  fireEvent.keyDown(chart, { key: "ArrowRight" });
+  expect(detail()).toMatch(
+    /^25 de nov.*Saldo previsto.*R\$ 958,00.*Fatura do cartão.*\u2212R\$ 42,00/u,
+  );
+  expect(chart.getAttribute("aria-valuetext")!.replace(/\s/gu, " ")).toMatch(
+    /25 de nov.*Saldo previsto: R\$ 958,00.*Fatura do cartão \u2212R\$ 42,00/u,
+  );
+  fireEvent.keyDown(chart, { key: "Escape" });
+  expect(detail()).toBeUndefined();
+  // The mouse shows the closest day and leaves nothing behind.
+  fireEvent.pointerMove(chart, {
+    clientX: 0,
+    clientY: 0,
+    pointerType: "mouse",
+  });
+  expect(detail()).toMatch(/^1 de nov.*Saldo no fim do dia/u);
+  fireEvent.pointerLeave(chart, { pointerType: "mouse" });
+  expect(detail()).toBeUndefined();
+});
+
+it("has nothing to explore in the trail while values are hidden", async () => {
+  serve(base);
+  show({}, { hidden: true });
+  await screen.findAllByRole("img", {
+    name: "Gráfico oculto no modo privado",
+  });
+  expect(screen.queryByRole("slider")).toBeNull();
+});
+
 const twoMonths = {
   ...base,
   "ledger.entries": syntheticEntries(

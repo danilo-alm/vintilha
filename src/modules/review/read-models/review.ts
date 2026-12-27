@@ -119,6 +119,7 @@ export function reviewItems(sources: {
       detail: {
         name: suggestion.name,
         amount: suggestion.amount,
+        accountId: suggestion.accountId,
         count: suggestion.count,
       },
     });

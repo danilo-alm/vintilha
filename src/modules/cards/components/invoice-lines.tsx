@@ -10,18 +10,10 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { LabelIcon } from "@/modules/transactions/components/label-icon";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import {
-  defaultLabelIcon,
-  type LabelIconKey,
-} from "@/modules/transactions/domain/label-icon";
 import type { InvoiceLine } from "../read-models/invoice-page";
+import { useInstallmentNote, useInvoiceLineText } from "./invoice-line-text";
 
-type Category = {
-  id: string;
-  name: string;
-  type: "category" | "tag";
-  icon: LabelIconKey | null;
-};
+type Category = Parameters<typeof useInvoiceLineText>[0][number];
 
 const lineHref = (cardId: string, line: InvoiceLine, cycle?: string) =>
   line.obligation
@@ -46,9 +38,7 @@ export function PurchaseLines({
   lines: readonly InvoiceLine[];
   categories: readonly Category[];
 }) {
-  const t = useTranslations("Cards");
-  const extras = useTranslations("CardsExtras");
-  const ledger = useTranslations("LedgerFlow");
+  const textOf = useInvoiceLineText(categories);
   const x = useTranslations("LedgerExtras");
   const format = useFormatter();
   const { hidden } = useFinancialPrivacy();
@@ -67,29 +57,8 @@ export function PurchaseLines({
       <ol className="@container">
         {shown.map((line, index) => {
           const opens = shown[index - 1]?.date !== line.date || !index;
-          const category = categories.find(({ id }) => id === line.categoryId);
-          const missing = line.kind === "purchase" && !category;
-          const icon = category
-            ? (category.icon ?? defaultLabelIcon(category.type))
-            : missing
-              ? ("uncategorized" as const)
-              : ("finance" as const);
-          const kind = line.kind !== "purchase" && t(`kind_${line.kind}`);
-          const name = line.description || t(`kind_${line.kind}`);
-          const classification =
-            category?.name ??
-            (missing ? ledger("uncategorized") : kind || null);
-          const credit = !line.value.startsWith("-");
-          const notes = [
-            line.merchant && line.merchant !== name && line.merchant,
-            kind && kind !== name && kind,
-            line.obligation && extras("notConsumption"),
-            line.of > 1 &&
-              !line.obligation &&
-              (line.whole
-                ? t("inInstallments", { of: line.of })
-                : t("installmentOf", { number: line.number, of: line.of })),
-          ].filter(Boolean);
+          const { name, missing, icon, classification, credit, notes } =
+            textOf(line);
           return (
             <li
               key={line.key}
@@ -212,7 +181,7 @@ export function InstallmentLines({
   lines: readonly InvoiceLine[];
 }) {
   const t = useTranslations("Cards");
-  const extras = useTranslations("CardsExtras");
+  const noteOf = useInstallmentNote();
   return (
     <ul>
       {lines.map((line) => {
@@ -231,14 +200,7 @@ export function InstallmentLines({
                   {name}
                 </Link>
                 <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
-                  {[
-                    t("installmentOf", { number: line.number, of: line.of }),
-                    line.merchant && line.merchant !== name && line.merchant,
-                    line.isolated &&
-                      (line.linked ? extras("linkedTag") : t("isolatedTag")),
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
+                  {noteOf(line)}
                 </p>
               </div>
               <p className="shrink-0 text-end text-[15px] leading-5 font-semibold">

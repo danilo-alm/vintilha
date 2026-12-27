@@ -251,7 +251,7 @@ export function homeView(sources: {
       inProgress && free ? { ...free, lines: freeLines(free, cards) } : null,
     trail:
       inProgress && free
-        ? freeTrail(past, free, { from: period.from, today })
+        ? freeTrail(past, free, { from: period.from, today, cards })
         : past,
     closing: past.at(-1) ?? null,
     income: income ? { date: income.date, name: income.name } : null,

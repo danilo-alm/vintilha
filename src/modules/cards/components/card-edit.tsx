@@ -29,9 +29,11 @@ import {
   cardProblems,
   otherBank,
 } from "../read-models/card-answers";
-import { StatementDays, useCardMessage } from "./card-fields";
+import { StatementDays } from "./card-fields";
+import { useCardMessage } from "./card-message";
 import { accountOptions, type PayAccount } from "./pay-accounts";
-import { TermsReview, useTermsPreview } from "./terms-review";
+import { useTermsPreview } from "./terms-preview";
+import { TermsReview } from "./terms-review";
 
 /** Everything the card says about itself, changed and saved at once. */
 export function CardEdit({

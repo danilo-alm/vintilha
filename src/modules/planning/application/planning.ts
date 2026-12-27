@@ -120,14 +120,7 @@ export class Planning {
 
   async envelopesPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
-    return envelopesPage(
-      {
-        state: await this.state(session),
-        ledger: await this.ledgerState(session),
-        today: this.runtime.today(),
-      },
-      input,
-    );
+    return envelopesPage(await this.sources(session), input);
   }
 
   async goalsPage(session: string | undefined) {
@@ -465,14 +458,7 @@ export class Planning {
 
   // ---- envelopes ----
   async envelopes(session: string | undefined, input: unknown = {}) {
-    return envelopesOf(
-      {
-        state: await this.state(session),
-        ledger: await this.ledgerState(session),
-        today: this.runtime.today(),
-      },
-      input,
-    );
+    return envelopesOf(await this.sources(session), input);
   }
   async createEnvelope(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "planning:write");

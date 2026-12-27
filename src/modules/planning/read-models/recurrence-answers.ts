@@ -56,6 +56,9 @@ export const recurrenceDetailsOf = (
 export const recurrenceProblems = (answers: Answers) =>
   contractProblems(recurrenceDetailsSchema, recurrenceDetailsOf(answers));
 
+/** The usual rhythms, as "interval-unit"; any other one is typed. */
+export const usualCadences = ["1-month", "1-week", "2-week", "1-year"];
+
 /** What is still to be answered, in the order of the sentence. */
 export const recurrenceParts = [
   "kind",

@@ -32,7 +32,7 @@ import type {
 import {
   budgetMonth,
   envelopeMonth,
-  toAssign,
+  unassignedMoney,
   type BudgetFacts,
 } from "../domain/budget";
 import {
@@ -69,6 +69,7 @@ import {
   type Occurrence,
 } from "../domain/recurrence";
 import type { PlanningState } from "../domain/state";
+import { trailAhead } from "./agenda";
 import {
   byDeadline,
   projectionAccounts,
@@ -222,21 +223,39 @@ export function budgetsView(
 }
 
 export function envelopesView(
-  sources: { state: PlanningState; ledger: Ledger; today: string },
+  sources: {
+    state: PlanningState;
+    ledger: Ledger;
+    charges: Charge[];
+    cards: CardInvoices;
+    accounts: readonly DailyAccount[];
+    summaries: ProjectionSources["summaries"];
+    today: string;
+  },
   query: z.infer<typeof monthQuerySchema>,
 ) {
-  const { state, ledger, today } = sources;
+  const { state, ledger, charges, today } = sources;
   const month = query.month ?? today.slice(0, 7);
-  const entries = budgetEntries(ledger.entries, ledger.rates);
-  const parents = parentsOf(ledger);
+  const facts = {
+    entries: budgetEntries(ledger.entries, ledger.rates),
+    charges,
+    parents: parentsOf(ledger),
+    today,
+  };
   const active = state.envelopes.filter((item) => !item.archived);
   return {
     month,
     categories: categoriesOf(ledger),
-    toAssign: toAssign(active, month, entries),
+    unassigned: unassignedMoney({
+      accounts: dailyBalances(sources),
+      reservations: reservationsOf(state),
+      invoices: sources.cards.flatMap(({ invoices }) => invoices),
+      envelopes: active,
+      facts,
+    }),
     items: active.map((envelope) => ({
       envelope,
-      result: envelopeMonth(envelope, month, { entries, parents }),
+      result: envelopeMonth(envelope, month, facts),
     })),
     archived: state.envelopes.filter((item) => item.archived),
   };
@@ -478,20 +497,38 @@ const reservationsOf = (state: PlanningState) =>
     amount: reserved(g).toFixed(2),
   }));
 
+interface DailyAccount {
+  id: string;
+  nickname: string;
+  type: AccountType;
+  archived: boolean;
+}
+/** The accounts of everyday money, with what each one has. */
+const dailyBalances = ({
+  accounts,
+  summaries,
+}: {
+  accounts: readonly DailyAccount[];
+  summaries: ProjectionSources["summaries"];
+}) =>
+  accounts
+    .filter((a) => !a.archived && dailyAccounts.has(a.type))
+    .map((a) => ({
+      id: a.id,
+      name: a.nickname,
+      balance:
+        summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
+    }));
+
 /** An income further than this is no reference for the days ahead. */
 const incomeHorizon = 45;
 
 export function freeToSpendView(
   sources: Omit<ProjectionSources, "accounts"> & {
-    accounts: readonly {
-      id: string;
-      nickname: string;
-      type: AccountType;
-      archived: boolean;
-    }[];
+    accounts: readonly DailyAccount[];
   },
 ) {
-  const { live, summaries, today } = sources;
+  const { live, today } = sources;
   const horizon = addDays(today, incomeHorizon);
   const occurrences = allOccurrences(live, today, horizon);
   const due = dueMovements(sources);
@@ -505,14 +542,7 @@ export function freeToSpendView(
   const free = freeToSpend({
     today,
     withoutIncome: hasIncome ? horizon : addDays(today, 30),
-    accounts: sources.accounts
-      .filter((a) => !a.archived && dailyAccounts.has(a.type))
-      .map((a) => ({
-        id: a.id,
-        name: a.nickname,
-        balance:
-          summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
-      })),
+    accounts: dailyBalances(sources),
     occurrences,
     ...due,
     reservations: reservationsOf(live),
@@ -668,6 +698,25 @@ export function projectionView(
     /** From today's balance to the projected one, written line by line. */
     lines: projectionLines(movements),
     split: projectionSplit(result.consolidated),
+    /** The same movements on their days; it ends at `split.subtotal`, before what goals keep. */
+    trail:
+      result.consolidated.balance === null
+        ? null
+        : trailAhead(
+            {
+              balance: result.consolidated.balance,
+              // The sum takes what moves an archived account too.
+              accountIds: sources.accounts.map(({ id }) => id),
+            },
+            {
+              occurrences: all,
+              // An invoice already due is not part of the sum.
+              invoices: invoices.filter(({ due }) => due >= today),
+              pending,
+              cards: sources.cards.map(({ card }) => card),
+            },
+            { today, days: daysBetween(today, until) },
+          ),
     accounts: projectionAccounts(result.accounts, movements),
   };
 }
@@ -910,9 +959,9 @@ export const byAttention = (
       b.result.percent - a.result.percent,
   );
 
-/** Totals of the envelopes of a month, and whether more was assigned than there was to assign. */
+/** Totals of the envelopes of a month, and whether more was assigned than there is. */
 export function envelopesTotals(
-  view: Pick<ReturnType<typeof envelopesView>, "toAssign"> & {
+  view: Pick<ReturnType<typeof envelopesView>, "unassigned"> & {
     items: { result: ReturnType<typeof envelopeMonth> }[];
   },
 ) {
@@ -924,7 +973,7 @@ export function envelopesTotals(
     assigned: sum((r) => r.assigned),
     spent: sum((r) => r.spent),
     available: sum((r) => r.available),
-    overAssigned: new Money(view.toAssign).isNegative(),
+    overAssigned: new Money(view.unassigned?.amount ?? 0).isNegative(),
   };
 }
 

@@ -11,43 +11,17 @@ import { Panel } from "@/components/ui/panel";
 import { confirmWrite } from "@/lib/confirmed-write";
 import { useHydrated } from "@/lib/use-hydrated";
 import { FileInput } from "@/components/ui/file-input";
+import {
+  attachmentFailure,
+  attachmentSize,
+  attachmentTypes,
+  type AttachmentFailure,
+  type AttachmentItem,
+} from "../presentation/attachments";
 
-export interface AttachmentItem {
-  id: string;
-  fileName: string;
-  contentType: string;
-  size: number;
-}
+export type { AttachmentItem };
 
-const accepted: Record<string, string> = {
-  "application/pdf": "PDF",
-  "image/png": "PNG",
-  "image/jpeg": "JPEG",
-  "image/webp": "WebP",
-};
 const sizeLimit = 5 * 1024 * 1024;
-type Failure = "storage" | "type" | "size" | "invalid" | "capacity" | "failed";
-
-const failureOf = (status: number): Failure =>
-  status === 503
-    ? "storage"
-    : status === 400
-      ? "invalid"
-      : status === 429
-        ? "capacity"
-        : "failed";
-
-function formatSize(bytes: number, locale: string) {
-  const megabytes = bytes >= 1024 * 1024;
-  return new Intl.NumberFormat(locale, {
-    style: "unit",
-    unit: megabytes ? "megabyte" : "kilobyte",
-    maximumFractionDigits: megabytes ? 1 : 0,
-  }).format(
-    Math.max(bytes / (megabytes ? 1024 * 1024 : 1024), megabytes ? 0 : 1),
-  );
-}
-
 /** Receipts of one entry. Listing works without storage; moving a file needs it. */
 export function AttachmentsPanel({
   entryId,
@@ -62,11 +36,11 @@ export function AttachmentsPanel({
   const queryClient = useQueryClient();
   const [items, setItems] = useState(initial);
   const [uploading, setUploading] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<AttachmentFailure | null>(null);
   const [removing, setRemoving] = useState<AttachmentItem | null>(null);
 
   async function upload(file: File) {
-    if (!accepted[file.type]) return setFailure("type");
+    if (!attachmentTypes[file.type]) return setFailure("type");
     if (file.size > sizeLimit) return setFailure("size");
     setFailure(null);
     setUploading(true);
@@ -75,7 +49,7 @@ export function AttachmentsPanel({
       body.append("file", file);
       const url = `/api/ledger/entries/${entryId}/attachments`;
       const response = await fetch(url, { method: "POST", body });
-      if (!response.ok) return setFailure(failureOf(response.status));
+      if (!response.ok) return setFailure(attachmentFailure(response.status));
       const { attachment, sync } = (await response.json()) as {
         attachment: AttachmentItem;
         sync?: Parameters<typeof confirmWrite>[1];
@@ -102,7 +76,7 @@ export function AttachmentsPanel({
     setFailure(null);
     try {
       const response = await fetch(`/api/attachments/${item.id}`);
-      if (!response.ok) return setFailure(failureOf(response.status));
+      if (!response.ok) return setFailure(attachmentFailure(response.status));
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
@@ -120,7 +94,7 @@ export function AttachmentsPanel({
         roomy
         shortLabel={x("attachmentAdd")}
         hint={x("attachmentsNote")}
-        accept={Object.keys(accepted).join(",")}
+        accept={Object.keys(attachmentTypes).join(",")}
         aria-label={x("attachmentUpload")}
         disabled={!ready}
         busy={uploading}
@@ -156,8 +130,8 @@ export function AttachmentsPanel({
                     {item.fileName}
                   </p>
                   <p className="text-xs leading-4 text-muted-foreground">
-                    {accepted[item.contentType] ?? item.contentType},{" "}
-                    {formatSize(item.size, locale)}
+                    {attachmentTypes[item.contentType] ?? item.contentType},{" "}
+                    {attachmentSize(item.size, locale)}
                   </p>
                 </div>
                 <Button
@@ -205,7 +179,7 @@ export function AttachmentsPanel({
             }
             return {
               error: x(
-                `attachmentError_${response ? failureOf(response.status) : "failed"}`,
+                `attachmentError_${response ? attachmentFailure(response.status) : "failed"}`,
               ),
             };
           }}
