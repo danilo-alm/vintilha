@@ -46,9 +46,19 @@ Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,co
 - Cores só por `useColors`, espaço e raio só pelos tokens.
 - Ação que apaga pede confirmação do sistema (`Alert.alert` com `style: "destructive"`).
 
+## Comprovantes
+
+"Adicionar comprovante", no detalhe do lançamento, abre a câmera, as fotos ou os arquivos do sistema. A rota, os tipos, o limite de 5 MB e as mensagens de erro são os da web (`sendAttachment` e `attachmentRefusal`, em `src/modules/transactions/presentation/attachments.ts`); o servidor cifra o arquivo antes de guardá-lo.
+
+- Foto vira um JPEG novo de até 12 megapixels, reduzido de novo se passar do limite. Assim HEIC é aceito, e o local e o aparelho gravados na foto original não vão junto. Arquivo escolhido em "Escolher arquivo" segue como está, com os dados que tiver.
+- Só a câmera pede permissão. Negada, a tela explica e leva aos Ajustes. O seletor de fotos do sistema entrega só a foto escolhida, sem dar acesso à galeria.
+- As cópias que os seletores e a folha de compartilhar deixam em claro são apagadas ao terminar, ao abrir o app e ao sair da conta (`eraseReceiptFiles`). No Android, o arquivo escolhido é o original da pessoa e nunca é apagado.
+- Enviar exige rede. Apagar um comprovante ainda é feito no site; no Android, abrir também.
+- O corpo da requisição é montado em `multipartFile`: o `FormData` do Expo grava "nota fiscal.pdf" como "nota%20fiscal.pdf".
+
 ## O que fica no site
 
-Conexões, importar e exportar, conciliação, relatórios, anexar comprovante, as regras de categorização, a verificação em duas etapas e as chaves de API abrem no navegador, com a seta que indica saída do app.
+Conexões, importar e exportar, conciliação, relatórios, as regras de categorização, a verificação em duas etapas e as chaves de API abrem no navegador, com a seta que indica saída do app.
 
 ## Diferenças do motor
 

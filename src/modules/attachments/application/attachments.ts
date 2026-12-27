@@ -9,6 +9,7 @@ import {
 } from "@/modules/access/application/access";
 import type { LedgerRepository } from "@/modules/transactions/application/ledger";
 import { addAttachment, removeAttachment } from "../commands/attachments";
+import { attachmentLimit } from "../contracts/files";
 
 /** Private object storage. Keys are built by the application and never come from the user. */
 export interface ObjectStorage {
@@ -35,7 +36,6 @@ const allowed = new Map([
   ["image/jpeg", [0xff, 0xd8, 0xff]],
   ["image/webp", [0x52, 0x49, 0x46, 0x46]],
 ]);
-export const attachmentLimit = 5 * 1024 * 1024;
 /** Receipts stay in the same access scope as their entry (RF-02), encrypted before leaving. */
 export class Attachments {
   constructor(

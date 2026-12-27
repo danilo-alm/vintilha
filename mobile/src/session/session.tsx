@@ -25,6 +25,7 @@ import {
   writeLocalCopy,
 } from "~/data/local-copy";
 import { syncReader } from "~/data/reader";
+import { eraseReceiptFiles } from "~/entries/receipt-files";
 import { api, forgetSession, hasSession, postJson } from "./api";
 
 type Status = "out" | "in" | "password";
@@ -54,8 +55,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(hasSession() ? "in" : "out");
   /** Each sign-in has its own store, so nothing of a person reaches the next. */
   const [turn, setTurn] = useState(0);
+  // What an app closed in the middle of sending or opening a receipt left behind.
+  useEffect(eraseReceiptFiles, []);
   const drop = useCallback(async () => {
     eraseLocalCopy();
+    eraseReceiptFiles();
     await forgetSession();
     setTurn((value) => value + 1);
     setStatus("out");

@@ -4521,6 +4521,12 @@
     "skipTitle": "Skip {name} this time?",
     "skipNote": "It leaves the agenda and the expected bills. The next dates do not change.",
     "projectionTrail": "Balance of all accounts until {date}, with what is on the agenda",
-    "chosenCount": "{count, plural, =0 {None} one {# chosen} other {# chosen}}"
+    "chosenCount": "{count, plural, =0 {None} one {# chosen} other {# chosen}}",
+    "receiptCamera": "Take photo",
+    "receiptPhotos": "Choose photo",
+    "receiptFiles": "Choose file",
+    "receiptCameraOff": "Vintilha has no access to the camera. Allow it in the device settings.",
+    "openSettings": "Open Settings",
+    "receiptName": "Receipt"
   }
 }
