@@ -17,6 +17,7 @@ import {
   type AgendaItem,
   type budgetsView,
   type freeToSpendView,
+  type goalsView,
 } from "@/modules/planning/read-models/planning";
 import { toPresentation, type FxRate } from "@/modules/currencies/domain/fx";
 import type { ReviewItem } from "@/modules/review/domain/review";
@@ -114,6 +115,7 @@ export function homeView(sources: {
   free: ReturnType<typeof freeToSpendView>;
   agenda: readonly AgendaItem[];
   budgets: ReturnType<typeof budgetsView>;
+  goals: Pick<ReturnType<typeof goalsView>, "items" | "totalReserved">;
   totals: { income: string; expense: string; result: string };
   /** The accounts in the period of comparison; null when it has no records. */
   totalsBefore: { income: string; expense: string } | null;
@@ -300,6 +302,7 @@ export function homeView(sources: {
       result: sources.totals.result,
       shares: {
         income: flow(sources.totals.income),
+        spent: flow(spent),
         accounts: flow(sources.totals.expense),
         cards: flow(onCards),
       },
@@ -332,6 +335,11 @@ export function homeView(sources: {
     )
       .slice(0, shown)
       .map((item) => ({ ...item, name: names.get(item.key ?? "") ?? "" })),
+    /** All goals in one line, for a phone. */
+    goals: {
+      reserved: sources.goals.totalReserved,
+      count: sources.goals.items.length,
+    },
     /** Category limits that ask for a look, beside the overall one. */
     limits: byAttention(sources.budgets)
       .filter(

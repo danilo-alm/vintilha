@@ -90,6 +90,17 @@ Abre com o que está livre para gastar e a trilha que leva até o próximo receb
 - O detalhe do cartão tem uma busca por nome, estabelecimento, categoria ou valor (`searchCard`). O resultado toma o lugar das listas, com a soma e a escolha entre “Nesta fatura” e “Todas”, que já dizem quantos há em cada uma; sem nada nesta, abre em todas. Em “Todas”, a compra parcelada aparece uma vez, com o valor inteiro. A busca fica no endereço, para o Voltar encontrá-la.
 - Uma conta vazia mostra o primeiro passo, não uma página de zeros.
 
+### No celular (D-90)
+
+Abaixo de 640 px, o Início mostra os mesmos assuntos em cartões mais curtos, cerca de 2,4 alturas de tela com dados comuns. O que só muda de tamanho usa `max-sm:`; o que muda de conteúdo ou de ordem usa `usePhone` (`src/lib/use-phone.ts`), para o código, a leitura e o foco seguirem a ordem da tela.
+
+- Ordem: livre para gastar, itens para conferir, “O que vem agora”, “Onde gastou”, limites, metas e patrimônio, mês, mês a mês.
+- Abrem no lugar, com um toque: a conta do valor livre; os itens de “O que vem agora” além do terceiro, com nomes de conta e cartão; a comparação e a parte do cartão no mês; a escala do mês a mês. O botão fica no título e não perde o foco.
+- Na lista curta, a fatura leva o nome do cartão, em até duas linhas; atraso e “Vence hoje” seguem com selo.
+- “Onde gastou” é igual ao do computador, com as seis linhas, a troca para favorecido e a legenda. Encurtar nunca tira a legenda de uma barra.
+- Metas e Patrimônio dividem uma linha (`GoalsAndWorth`): o total guardado e a direção do patrimônio (`Sparkline`). O cartão inteiro abre a área; quando o valor não cabe, um vai para baixo do outro.
+- Em “itens para conferir”, a segunda linha só aparece quando diz algo específico, como a diferença de um saldo.
+
 ## Cantos (D-63)
 
 A escala fica em `radii`, nos tokens. O canto de dentro é sempre menor que o de fora, e a pílula é só para o que se aperta ou se escolhe.

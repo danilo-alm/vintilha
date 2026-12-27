@@ -355,6 +355,7 @@ export function overviewPageOf(
     );
     const free = freeToSpendOf(planningSourcesOf(state, today));
     const queue = reviewQueue(ledger, summaries, planning);
+    const goals = goalsView({ state: planning, ledger, summaries, today });
     const month = overviewMonth({
       ...plan,
       today,
@@ -363,7 +364,7 @@ export function overviewPageOf(
       cardOverview: overview,
       agenda,
       budgets,
-      goals: goalsView({ state: planning, ledger, summaries, today }),
+      goals,
       series: netWorthSeriesView({
         state: investmentsStateOf(state),
         accounts,
@@ -414,6 +415,7 @@ export function overviewPageOf(
         free,
         agenda: agenda.items,
         budgets,
+        goals,
         // A month without records in the accounts can still have card purchases.
         totals: month.totals ?? {
           income: "0.00",

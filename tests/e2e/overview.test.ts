@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  api,
   applyDisplay,
   e2e,
   signedIn,
@@ -147,4 +148,61 @@ it("answers to the mouse and to touch on the trail with the date, the balance an
     .getByRole("heading", { name: "Início", exact: true })
     .tap({ force: true });
   await ui(detail).toHaveCount(0);
+});
+
+it("says the essential on a phone and opens the rest in place, without leaving the button", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn({ hasTouch: true });
+  const account = await seedAccount(context, {
+    nickname: "Conta celular sintética",
+  });
+  await seedBalance(context, account.id, "1500.00");
+  for (const days of [1, 2, 3, 4, 5])
+    await api(context).post(
+      "/api/planning/recurrences",
+      {
+        name: `Conta sintética ${days}`,
+        kind: "expense",
+        amount: "10.00",
+        amountType: "fixed",
+        unit: "month",
+        interval: 1,
+        startDate: addDays(todayInBrazil(), days),
+        endDate: null,
+        accountId: account.id,
+        categoryId: null,
+        active: true,
+      },
+      201,
+    );
+  await applyDisplay(context, page, {
+    locale: "pt-BR",
+    theme: "light",
+    width: 390,
+  });
+  await page.goto(`${origin}/app`);
+  const fold = page.getByRole("button", { name: /: O que vem agora$/u });
+  const rows = page
+    .locator("section", { has: fold })
+    .locator("ol")
+    .getByRole("listitem");
+  await ui(rows).toHaveCount(3);
+  await fold.focus();
+  await page.keyboard.press("Enter");
+  await ui(rows).toHaveCount(5);
+  await ui(fold).toBeFocused();
+  await ui(fold).toHaveAttribute("aria-expanded", "true");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  }
+  // A wider window, such as a turned tablet, has the whole page back at once.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await ui(fold).toHaveCount(0);
+  await ui(rows).toHaveCount(0);
+  await ui(page.getByRole("link", { name: "Abrir agenda" })).toBeVisible();
 });
