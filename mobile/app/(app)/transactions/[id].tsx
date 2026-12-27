@@ -113,7 +113,7 @@ export default function EntryDetail() {
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       </HeaderActions>
-      <Screen>
+      <Screen typing={false}>
         {writes.error && <Notice tone="danger">{t(writes.error)}</Notice>}
         <Hero page={page} />
         {entry.cardPayment && (

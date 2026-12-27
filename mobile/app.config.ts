@@ -62,6 +62,15 @@ const config: ExpoConfig = {
     // D-55: the local copy is a SQLCipher database, with its key in the Keychain or Keystore.
     ["expo-sqlite", { useSQLCipher: true }],
     "expo-localization",
+    [
+      "expo-image-picker",
+      {
+        cameraPermission:
+          "Fotografar comprovantes para anexar aos seus lançamentos.",
+        photosPermission: "Escolher fotos de comprovantes para anexar.",
+        microphonePermission: false,
+      },
+    ],
     "expo-web-browser",
     "@react-native-community/datetimepicker",
   ],

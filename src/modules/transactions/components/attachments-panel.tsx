@@ -13,15 +13,16 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { FileInput } from "@/components/ui/file-input";
 import {
   attachmentFailure,
+  attachmentRefusal,
   attachmentSize,
   attachmentTypes,
+  sendAttachment,
   type AttachmentFailure,
   type AttachmentItem,
 } from "../presentation/attachments";
 
 export type { AttachmentItem };
 
-const sizeLimit = 5 * 1024 * 1024;
 /** Receipts of one entry. Listing works without storage; moving a file needs it. */
 export function AttachmentsPanel({
   entryId,
@@ -40,31 +41,20 @@ export function AttachmentsPanel({
   const [removing, setRemoving] = useState<AttachmentItem | null>(null);
 
   async function upload(file: File) {
-    if (!attachmentTypes[file.type]) return setFailure("type");
-    if (file.size > sizeLimit) return setFailure("size");
+    const refusal = attachmentRefusal(file);
+    if (refusal) return setFailure(refusal);
     setFailure(null);
     setUploading(true);
     try {
       const body = new FormData();
       body.append("file", file);
-      const url = `/api/ledger/entries/${entryId}/attachments`;
-      const response = await fetch(url, { method: "POST", body });
-      if (!response.ok) return setFailure(attachmentFailure(response.status));
-      const { attachment, sync } = (await response.json()) as {
-        attachment: AttachmentItem;
-        sync?: Parameters<typeof confirmWrite>[1];
-      };
+      const sent = await sendAttachment(entryId, (url) =>
+        fetch(url, { method: "POST", body }),
+      );
+      if ("failure" in sent) return setFailure(sent.failure);
       // The movement detail would otherwise reopen without the new file.
-      await confirmWrite(queryClient, sync);
-      setItems((current) => [
-        {
-          id: attachment.id,
-          fileName: attachment.fileName,
-          contentType: attachment.contentType,
-          size: attachment.size,
-        },
-        ...current,
-      ]);
+      await confirmWrite(queryClient, sent.sync);
+      setItems((current) => [sent.attachment, ...current]);
     } catch {
       setFailure("failed");
     } finally {

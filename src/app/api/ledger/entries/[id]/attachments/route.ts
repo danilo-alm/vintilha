@@ -1,6 +1,6 @@
 import { privateHttp } from "@/entrypoints/application";
 import { json } from "@/entrypoints/http";
-import { attachmentLimit } from "@/modules/attachments/application/attachments";
+import { attachmentLimit } from "@/modules/attachments/contracts/files";
 import { ApplicationFailure } from "@/modules/access/application/access";
 
 type Context = { params: Promise<{ id: string }> };

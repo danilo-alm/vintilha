@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { attachmentLimit } from "@/modules/attachments/contracts/files";
 import {
   entryFacts,
   relatedHref,
 } from "@/modules/transactions/presentation/entry-detail";
 import {
   attachmentFailure,
+  attachmentRefusal,
   attachmentSize,
+  sendAttachment,
 } from "@/modules/transactions/presentation/attachments";
 import {
   movementView,
@@ -177,10 +180,63 @@ describe("the detail of a movement", () => {
 it("tells the size of a receipt and why it did not open", () => {
   expect(attachmentSize(200, "pt-BR")).toMatch(/^1\skB$/);
   expect(attachmentSize(1.5 * 1024 * 1024, "pt-BR")).toMatch(/^1,5\sMB$/);
+  // An engine that formats the number as it comes, without rounding.
+  class Unrounded {
+    format(value: number) {
+      return String(value);
+    }
+  }
+  vi.stubGlobal("Intl", { NumberFormat: Unrounded });
+  expect(attachmentSize(357_542, "pt-BR")).toBe("349");
+  expect(attachmentSize(1.26 * 1024 * 1024, "pt-BR")).toBe("1.3");
+  vi.unstubAllGlobals();
   expect([503, 400, 429, 500].map(attachmentFailure)).toEqual([
     "storage",
     "invalid",
     "capacity",
     "failed",
   ]);
+});
+
+describe("sending a receipt", () => {
+  it("refuses before sending what the server would refuse", () => {
+    const type = "image/jpeg";
+    expect(attachmentRefusal({ type, size: 1 })).toBeNull();
+    expect(attachmentRefusal({ type, size: attachmentLimit })).toBeNull();
+    expect(attachmentRefusal({ type, size: attachmentLimit + 1 })).toBe("size");
+    expect(attachmentRefusal({ type, size: 0 })).toBe("invalid");
+    expect(attachmentRefusal({ type: "image/heic", size: 1 })).toBe("type");
+  });
+  it("returns the item and the changes, without what only the server uses", async () => {
+    const item = {
+      id: bank,
+      fileName: "recibo.pdf",
+      contentType: "application/pdf",
+      size: 9,
+    };
+    const sync = { cursor: 3, changes: [] };
+    const post = vi.fn(async () =>
+      Response.json({ attachment: { ...item, objectKey: "segredo" }, sync }),
+    );
+    expect(await sendAttachment(wallet, post)).toEqual({
+      attachment: item,
+      sync,
+    });
+    expect(post).toHaveBeenCalledWith(
+      `/api/ledger/entries/${wallet}/attachments`,
+    );
+  });
+  it("tells a refusal from a lost connection", async () => {
+    expect(
+      await sendAttachment(
+        wallet,
+        async () => new Response(null, { status: 503 }),
+      ),
+    ).toEqual({ failure: "storage" });
+    expect(
+      await sendAttachment(wallet, async () => {
+        throw new TypeError("offline");
+      }),
+    ).toEqual({ failure: "failed" });
+  });
 });

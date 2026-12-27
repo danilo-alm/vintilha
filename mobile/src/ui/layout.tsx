@@ -45,10 +45,13 @@ export function usePullToRefresh() {
 export function Screen({
   children,
   refreshable = true,
+  typing = true,
   footer,
 }: {
   children: ReactNode;
   refreshable?: boolean;
+  /** False where nothing is typed: the keyboard of a system picker above would scroll the page. */
+  typing?: boolean;
   /** Fixed under the content. */
   footer?: ReactNode;
 }) {
@@ -63,7 +66,7 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets={focused}
+        automaticallyAdjustKeyboardInsets={typing && focused}
         contentContainerStyle={styles.page}
         refreshControl={refreshable ? refresh : undefined}
       >

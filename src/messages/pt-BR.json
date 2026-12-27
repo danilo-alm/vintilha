@@ -4521,6 +4521,12 @@
     "skipTitle": "Pular {name} desta vez?",
     "skipNote": "Sai da agenda e das contas previstas. As próximas datas não mudam.",
     "projectionTrail": "Saldo de todas as contas até {date}, com o que está na agenda",
-    "chosenCount": "{count, plural, =0 {Nenhuma} one {# escolhida} other {# escolhidas}}"
+    "chosenCount": "{count, plural, =0 {Nenhuma} one {# escolhida} other {# escolhidas}}",
+    "receiptCamera": "Tirar foto",
+    "receiptPhotos": "Escolher foto",
+    "receiptFiles": "Escolher arquivo",
+    "receiptCameraOff": "O Vintilha não tem acesso à câmera. Libere nos Ajustes do aparelho.",
+    "openSettings": "Abrir Ajustes",
+    "receiptName": "Comprovante"
   }
 }
