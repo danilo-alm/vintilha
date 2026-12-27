@@ -15,6 +15,7 @@ import {
   recurrenceAnswers,
   recurrenceDetailsOf,
   recurrenceProblems,
+  seriesAccounts,
   usualCadences,
 } from "@/modules/planning/read-models/recurrence-answers";
 import { useWrite } from "~/data/use-write";
@@ -61,9 +62,10 @@ export function RecurrenceForm({
   const firstDate = useFirstDate();
   const { pending, error, send, create } = useWrite();
   const { today, categories } = data;
-  const accounts = data.accounts.filter(
-    ({ id, archived }) => !archived || id === recurrence?.accountId,
-  );
+  const own = data.accounts.find(({ id }) => id === recurrence?.accountId);
+  const open = seriesAccounts(data.accounts);
+  // The account of an existing series stays, even archived.
+  const accounts = own && !open.includes(own) ? [own, ...open] : open;
   const [requestId] = useState(() => crypto.randomUUID());
   const [values, setValues] = useState(() => {
     const start = recurrenceAnswers(
