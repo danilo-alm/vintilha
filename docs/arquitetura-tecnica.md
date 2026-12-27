@@ -28,6 +28,7 @@ As versões concretas estão em `package.json` e `package-lock.json`; os arquivo
 - `src/modules/<módulo>/application`: casos de uso e portas internas; cada operação privada recebe autorização explícita.
 - `src/adapters/`: PostgreSQL/Drizzle, armazenamento, criptografia, filas e APIs externas.
 - `src/bootstrap/`: composição de adaptadores e serviços para web e worker.
+- `mobile/`: aplicativo Expo, que importa o código compartilhado de `src/` ([aplicativo para celular](app-mobile.md)).
 - `src/entrypoints/` e `src/app/`: tradução entre HTTP/interface e casos de uso autorizados.
 
 Adaptadores falsos ficam restritos aos testes. Não reintroduzir rotas, APIs ou fixtures da antiga demo/sandbox.

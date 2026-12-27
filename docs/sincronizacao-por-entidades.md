@@ -8,7 +8,7 @@ Como uma escrita chega à tela sem recarregar módulos, e onde cada regra de neg
 | --- | --- |
 | 0 a 4 — registro de mudanças, API de sincronização, regras compartilhadas, web por entidades | Implementadas |
 | 5 — [avisos por SSE](#eventos-em-tempo-real) | Pendente |
-| 6 — [app Expo local-first](#app-expo) | Futuro; exige nova autorização do dono |
+| 6 — [app Expo local-first](#app-expo) | Em andamento: leitura sem rede pronta; escrita sem rede pendente |
 
 Ao concluir uma etapa, atualize esta tabela na mesma alteração.
 
@@ -118,14 +118,15 @@ Aceite: aviso só após commit, também para escrita do worker; nenhum aviso cru
 
 ## App Expo
 
-**Futuro (fase 6, D-55); depende de nova autorização.** O que as mudanças de hoje precisam preservar:
+**Fase 6 (D-55, D-87).** O app mora em `mobile/`; como é montado e o que tem está em [aplicativo para celular](app-mobile.md). O que vale para as regras compartilhadas:
 
-- O app importa as quatro camadas compartilhadas e não tem regra própria. Elas viram pacotes do monorepo movendo, não copiando. Regra que faltar é extraída antes de ser usada.
+- O app importa as quatro camadas compartilhadas direto de `src/`, sem cópia e sem regra própria. Regra que faltar é extraída antes de ser usada.
+- O motor do app (Hermes) não tem tudo o que o navegador tem: não formata `BigInt` e não traz `Intl.PluralRules`, `ListFormat`, `DisplayNames`, `RelativeTimeFormat`, `formatRange` nem `toSorted`. O que o código compartilhado usa está completado em `mobile/src/polyfills.ts`; recurso novo pede conferência lá.
 - Banco local SQLCipher, com chave no Keychain/Keystore, as mesmas coleções e o mesmo protocolo. Sair da conta apaga banco e chave.
-- Escritas offline entram em fila cifrada com `requestId`, `version` esperada, versão do app e IDs gerados no aparelho. O app roda o mesmo comando, marca como pendente e reaplica os pendentes sobre a resposta do servidor.
-- Em conflito, a pessoa escolhe entre as duas versões. Regra incompatível faz o servidor pedir atualização do app.
-- Só online: Open Finance, mercado, PDFs, IA, conteúdo de relatório e binários.
-- A validar antes: autenticação por bearer no Better Auth e TanStack DB, a reavaliar quando houver 1.0 estável (suas agregações usam ponto flutuante e não servem para dinheiro).
+- Autenticação: a sessão do Better Auth, com o cookie guardado e enviado pelo app.
+- Só online: Open Finance, mercado, PDFs, conteúdo de relatório e binários.
+
+**Pendente:** escritas sem rede. Entram em fila cifrada com `requestId`, `version` esperada, versão do app e IDs gerados no aparelho. O app roda o mesmo comando, marca como pendente e reaplica os pendentes sobre a resposta do servidor. Em conflito, a pessoa escolhe entre as duas versões. Regra incompatível faz o servidor pedir atualização do app.
 
 ## Invariantes
 

@@ -1,0 +1,70 @@
+# Aplicativo para celular
+
+O aplicativo mora em `mobile/`, feito com React Native e Expo (D-55). Fala com a mesma API da web e usa o mesmo código de domínio, visão, tokens, ícones e textos. O que muda é a tela: barra, abas, folhas, menus, calendário e controles são os do sistema.
+
+## Como o código é compartilhado
+
+| No app | É |
+| --- | --- |
+| `@/…` | `src/…` da raiz, sem cópia |
+| `~/…` | `mobile/src/…` |
+| `next-intl` | `use-intl`, a mesma API |
+| `src/components/icons/create-icon.tsx` | trocado por `mobile/src/ui/create-icon.tsx`, que desenha os mesmos ícones em nativo |
+
+Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,commands,read-models}`, `src/lib/entity-selectors.ts` (os mesmos hooks da web), `src/lib/use-day-month.ts`, `src/lib/format-money.ts`, `src/lib/money-input.ts`, `src/design/tokens.ts` e `src/messages`. Se uma regra que o app precisa estiver dentro de um componente da web, tire-a de lá para um arquivo comum e use nos dois lados. Componente não calcula valor financeiro.
+
+`mobile/` tem dependências e `package-lock.json` próprios. O Metro resolve os pacotes importados de `src/` pelos de `mobile/node_modules`, para haver um React só.
+
+## Pastas
+
+- `mobile/app`: uma rota por arquivo, com o mesmo caminho da web sem `/app`. `appPath` (`~/navigation`) converte o endereço que os modelos de leitura devolvem.
+- `mobile/app/(app)`: tudo que exige sessão. `login` e `register` ficam fora dele.
+- `mobile/app/(app)/(tabs)`: Início, Lançamentos, Cartões, Planejamento e Mais, na barra de abas nativa. Os detalhes ficam por cima das abas.
+- `mobile/app/(app)/sheet`: formulários. Todo arquivo desta pasta abre como folha, sem registro à parte; `appPath` leva `/new` e `/edit` da web para cá. Uma folha que termina em outra página chama `router.dismiss()` antes de `router.push`; sem isso, a página abre dentro da folha.
+- `mobile/app/+not-found.tsx`: endereço que o app não tem.
+- `mobile/src/ui`: texto, dinheiro, cartões, gráficos e ícones. `mobile/src/forms`: folha e campos. `mobile/src/session` e `mobile/src/data`: sessão, leitura, escrita e cópia local.
+
+## Sessão e dados
+
+- O login é o da web. O cookie de sessão fica no Keychain ou Keystore (`expo-secure-store`), só neste aparelho, e vai em cada requisição com a origem do servidor. Conta de administrador entra só pelo site.
+- As entidades lidas ficam numa cópia local em SQLite cifrado (SQLCipher). A chave é aleatória, fica no Keychain ou Keystore e é apagada com o banco ao sair da conta. Um arquivo ilegível é descartado e lido de novo do servidor.
+- A cópia permite abrir e consultar sem rede. **Escrever exige rede**: a fila de escritas sem rede da D-55 não existe.
+
+## Regras de tela
+
+- Componente do sistema primeiro: voltar, abas, folha com X à esquerda e confirmação à direita, menu de contexto, calendário, seletor segmentado, chave, puxar para atualizar e retorno tátil.
+- O nome da área (`AreaTitle`) fica na mesma linha das ações, sem o título grande do sistema, que empurra a página para baixo. No topo ficam só o olho, a lupa onde há busca e as reticências no detalhe de um item, com editar, arquivar e apagar (`HeaderActions`). As ações raras de uma área são linhas no fim da página. Uma página sem valores não mostra o olho. Ao rolar, `scrollEdgeEffects: { top: "hard" }` cobre o que passa sob o nome; sem ele, o conteúdo se mistura com o título. A tela de entrada desliga esse efeito, porque o bloco azul-noite vai até o topo.
+- Adicionar é o botão violeta no canto inferior direito, acima das abas (`FloatingAdd`), escrito depois da lista para ficar por cima dela.
+- Lançamentos e Favorecidos são duas visões da mesma aba, em um seletor segmentado (`?view=payees`).
+- A busca da barra é `useBarSearch`: a lupa abre o campo do sistema.
+- Atalho de filtro sem nada a mostrar não aparece.
+- Ícones das barras são imagens, geradas de nossos desenhos e do lucide por `npm run native-icons`. Os símbolos do sistema saem maiores e não aceitam tamanho.
+- Ícone é decoração para o leitor de tela (`Sign` fica escondido dele): o texto da linha ou o rótulo do botão diz tudo.
+- Campo de valor: digitar 1 é um real. Fora do campo aparece 1,00; ao voltar, o campo mostra 1 de novo, para o próximo dígito continuar o número (`src/forms/money-text.ts`).
+- `Screen` já rola, respeita as áreas seguras e atualiza ao puxar. Um bloco azul-noite (`Anchor`) por página; o resto em `Panel` e `Row`.
+- Valor sempre por `Money` ou `useMoney`, que respeitam o modo privado. Texto sempre por `Text`, com a fonte do produto.
+- Cores só por `useColors`, espaço e raio só pelos tokens.
+- Ação que apaga pede confirmação do sistema (`Alert.alert` com `style: "destructive"`).
+
+## O que fica no site
+
+Conexões, importar e exportar, conciliação, relatórios, anexar comprovante, as regras de categorização, a verificação em duas etapas e as chaves de API abrem no navegador, com a seta que indica saída do app.
+
+## Diferenças do motor
+
+O Hermes não tem tudo que o código comum usa. `mobile/src/polyfills.ts` completa o que falta e é importado antes de tudo.
+
+## Rodar
+
+Com a web local em `http://localhost:3000`:
+
+```sh
+cd mobile
+npm ci
+npx expo prebuild --platform ios   # gera ios/, que não é versionado
+npm run ios                        # compila e abre no simulador
+npm start                          # só o Metro, depois de compilado uma vez
+npm run check                      # tipos, lint, formatação e testes
+```
+
+`EXPO_PUBLIC_API_URL` muda o servidor. Módulo nativo novo pede `prebuild` e nova compilação; mudança em TypeScript, não.

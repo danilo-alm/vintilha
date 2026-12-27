@@ -30,6 +30,9 @@ jobs:
       - run: npm run check:messages
       - run: npm run test:coverage
       - run: npm run worker:build
+      # The app shares src/, so a change there has to keep it compiling.
+      - run: npm ci --prefix mobile
+      - run: npm run check --prefix mobile
 
   integration:
     runs-on: ubuntu-latest
