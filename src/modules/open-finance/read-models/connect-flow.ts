@@ -1,12 +1,38 @@
 import { Money } from "@/modules/transactions/domain/ledger";
-import { findInstitution } from "@/modules/institutions/catalog";
+import { institutions } from "@/modules/institutions/catalog";
 import {
-  answersTo,
-  institutionNamed,
   mostUsedInstitutions,
+  searchInstitutions,
 } from "@/modules/institutions/suggestions";
-import type { FinanceInstitution, FinanceResource } from "../ports";
+import type { FinanceResource } from "../ports";
 import type { ConnectionsView } from "./connections";
+
+/** Where the person connects the banks and creates the keys. */
+export const pluggyAddress = "https://passport.pluggy.ai";
+
+/** The `itemId` of Pluggy. */
+export const itemIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** The identifier in what was pasted, also with a label or spaces around; null when it is not whole. */
+export function itemIdIn(typed: string): string | null {
+  const found = typed
+    .toLowerCase()
+    .match(
+      /(?<![0-9a-f-])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f-])/gu,
+    );
+  return found?.length === 1 ? found[0]! : null;
+}
+
+export type KeysOutcome = "saved" | "refused";
+/** What came of a bank's identifier. Only `linked` changed something. */
+export type LinkOutcome =
+  | { outcome: "linked"; id: string }
+  /** It is already the identifier of this bank. */
+  | { outcome: "taken"; bank: string }
+  | { outcome: "not-found" }
+  | { outcome: "test-only" }
+  /** Pluggy no longer accepts the keys. */
+  | { outcome: "refused" };
 
 export interface ImportPreview {
   id: string;
@@ -48,54 +74,27 @@ export interface PreviewResource {
 /** Which bank: what is offered before anything is typed. */
 const offered = 6;
 
-/** The banks still to be connected. One that is authorized or being authorized is already here. */
-export function banksToConnect({
-  institutions,
-  connections,
-}: Pick<ConnectionsView, "institutions" | "connections">) {
-  const taken = new Set(
+/**
+ * The likely banks (D-67) until a name is typed; then every one that it can mean. One that is
+ * already here is left out.
+ */
+export function banksToAdd(
+  { connections }: Pick<ConnectionsView, "connections">,
+  typed: string,
+) {
+  const here = new Set(
     connections
-      .filter(({ status }) => status === "authorised" || status === "pending")
-      .map(({ institutionId }) => institutionId),
+      .filter(({ status }) => status !== "revoked")
+      .map(({ catalogId }) => catalogId),
   );
-  return institutions
-    .filter(({ id, type }) => type !== "business" && !taken.has(id))
-    .map((institution) => ({
-      ...institution,
-      catalogId: institutionNamed(institution.name)?.id ?? null,
-    }));
-}
-type Bank = ReturnType<typeof banksToConnect>[number];
-
-const namesOf = (bank: Bank) => {
-  const known = findInstitution(bank.catalogId ?? "");
+  const free = ({ id }: { id: string }) => !here.has(id);
+  if (typed.trim()) return searchInstitutions(typed).filter(free);
+  const likely = mostUsedInstitutions.filter(free);
   return [
-    bank.name,
-    bank.organizationName,
-    bank.parentOrganizationName,
-    known?.name,
-    known?.shortName,
-    ...(known?.aliases ?? []),
-  ].filter((name): name is string => !!name);
-};
-
-/** The likely banks (D-67) until a name is typed; then every one that it can mean. */
-export function banksShown(banks: readonly Bank[], typed: string) {
-  if (typed.trim())
-    return banks.filter((bank) => answersTo(namesOf(bank), typed));
-  const likely = mostUsedInstitutions.flatMap(
-    ({ id }) => banks.find(({ catalogId }) => catalogId === id) ?? [],
-  );
-  return [...likely, ...banks.filter((bank) => !likely.includes(bank))].slice(
-    0,
-    offered,
-  );
+    ...likely,
+    ...institutions.filter((bank) => free(bank) && !likely.includes(bank)),
+  ].slice(0, offered);
 }
-
-export const productsOf = (institution: FinanceInstitution | undefined) =>
-  (["accounts", "cards", "investments"] as const).filter(
-    (product) => !institution || institution.products.includes(product),
-  );
 
 /** What the person answered about a resource; `localId` null means it is another one. */
 export interface ImportAnswers {

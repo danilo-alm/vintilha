@@ -18,14 +18,14 @@ describe("configuration reading", () => {
   it("reports names and presence, and never a value", () => {
     const seen = configurationOf(
       {
-        POLP_SANDBOX_CLIENT_ID: "synthetic-value",
-        POLP_SANDBOX_CLIENT_SECRET: "   ",
+        SYNTHETIC_ID: "synthetic-value",
+        SYNTHETIC_SECRET: "   ",
       },
-      ["POLP_SANDBOX_CLIENT_ID", "POLP_SANDBOX_CLIENT_SECRET", "ABSENT"],
+      ["SYNTHETIC_ID", "SYNTHETIC_SECRET", "ABSENT"],
     );
     expect(seen).toEqual([
-      { name: "POLP_SANDBOX_CLIENT_ID", present: true },
-      { name: "POLP_SANDBOX_CLIENT_SECRET", present: false },
+      { name: "SYNTHETIC_ID", present: true },
+      { name: "SYNTHETIC_SECRET", present: false },
       { name: "ABSENT", present: false },
     ]);
     expect(JSON.stringify(seen)).not.toContain("synthetic-value");
@@ -148,39 +148,16 @@ describe("key provider probe", () => {
 
 describe("connector and queue probes", () => {
   it("reports the selected adapter status and server configuration without revealing credentials", async () => {
-    const result = await new ConnectorProbe(unavailableConnectors.openFinance, {
-      OPEN_FINANCE_PROVIDER: "polp",
-      POLP_MODE: "sandbox",
-      POLP_SANDBOX_CLIENT_ID: "synthetic-id",
-      POLP_SANDBOX_CLIENT_SECRET: "synthetic-secret",
+    const result = await new ConnectorProbe(unavailableConnectors.marketData, {
+      MARKET_DATA_PROVIDER: "brapi",
+      BRAPI_API_TOKEN: "synthetic-secret",
     }).check();
-    expect(result).toMatchObject({
-      id: "open-finance",
-      group: "external",
-      provider: "Polp / Celcoin v2",
-      state: "notImplemented",
-      configuration: [
-        { name: "OPEN_FINANCE_PROVIDER", present: true },
-        { name: "POLP_MODE", present: true },
-        { name: "POLP_SANDBOX_CLIENT_ID", present: true },
-        { name: "POLP_SANDBOX_CLIENT_SECRET", present: true },
-      ],
+    expect(result).toMatchObject({ id: "market-data", group: "external" });
+    expect(result.configuration).toContainEqual({
+      name: "BRAPI_API_TOKEN",
+      present: true,
     });
     expect(JSON.stringify(result)).not.toContain("synthetic-secret");
-    const production = await new ConnectorProbe(
-      unavailableConnectors.openFinance,
-      {
-        OPEN_FINANCE_PROVIDER: "polp",
-        POLP_MODE: "production",
-        POLP_PRODUCTION_CLIENT_ID: "synthetic-id",
-      },
-    ).check();
-    expect(production.configuration).toEqual([
-      { name: "OPEN_FINANCE_PROVIDER", present: true },
-      { name: "POLP_MODE", present: true },
-      { name: "POLP_PRODUCTION_CLIENT_ID", present: true },
-      { name: "POLP_PRODUCTION_CLIENT_SECRET", present: false },
-    ]);
   });
   it.each([
     [{ available: true } as const, "operational", null],

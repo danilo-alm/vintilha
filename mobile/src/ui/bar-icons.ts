@@ -9,5 +9,6 @@ export const barIcons = {
   edit: require("../../assets/bar/edit.png"),
   settings: require("../../assets/bar/settings.png"),
   close: require("../../assets/bar/close.png"),
+  back: require("../../assets/bar/back.png"),
   check: require("../../assets/bar/check.png"),
 };

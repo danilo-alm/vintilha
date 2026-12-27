@@ -127,10 +127,6 @@ export function RegisterForm() {
           )}
           {t(pending ? "registering" : "register")}
         </Button>
-        {/* Said before the account exists, not discovered after it. */}
-        <p className="text-sm leading-5 text-muted-foreground">
-          {t("registerNote")}
-        </p>
       </fieldset>
     </form>
   );

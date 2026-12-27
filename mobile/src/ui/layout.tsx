@@ -24,7 +24,7 @@ import { Text } from "./text";
 export const gap = spacing[3];
 
 /** Pull to refresh from the change feed, for any scroll view or list. */
-export function usePullToRefresh() {
+export function usePullToRefresh(also?: () => Promise<unknown>) {
   const colors = useColors();
   const store = useEntityStore();
   const [refreshing, setRefreshing] = useState(false);
@@ -34,7 +34,7 @@ export function usePullToRefresh() {
       tintColor={colors["muted-foreground"]}
       onRefresh={async () => {
         setRefreshing(true);
-        await store.catchUp();
+        await Promise.all([store.catchUp(), also?.()]);
         setRefreshing(false);
       }}
     />
@@ -45,17 +45,20 @@ export function usePullToRefresh() {
 export function Screen({
   children,
   refreshable = true,
+  onRefresh,
   typing = true,
   footer,
 }: {
   children: ReactNode;
   refreshable?: boolean;
+  /** What this page reads besides the entities. */
+  onRefresh?: () => Promise<unknown>;
   /** False where nothing is typed: the keyboard of a system picker above would scroll the page. */
   typing?: boolean;
   /** Fixed under the content. */
   footer?: ReactNode;
 }) {
-  const refresh = usePullToRefresh();
+  const refresh = usePullToRefresh(onRefresh);
   // The keyboard of a sheet above is not of this page: it would come back scrolled.
   const focused = useIsFocused();
   return (

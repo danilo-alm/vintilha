@@ -10,5 +10,7 @@ it.each([
   ["/app/accounts/new", "/sheet/accounts/new"],
   ["/app/cards/x/edit?back=y", "/sheet/cards/x/edit?back=y"],
   ["/sheet/cards/new", "/sheet/cards/new"],
+  ["/app/connections", "/connections"],
+  ["/app/connections?consent=x", "/connections/x"],
   ["/app/transactions/newest", "/transactions/newest"],
 ])("turns %s into %s", (web, app) => expect(appPath(web)).toBe(app));

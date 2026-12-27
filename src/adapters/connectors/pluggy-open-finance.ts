@@ -5,13 +5,14 @@ import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import {
   FinanceFailure,
   type FinanceConsent,
-  type FinanceInstitution,
+  type FinanceKeys,
   type FinancePage,
   type FinanceProduct,
   type FinanceResource,
   type FinanceTransaction,
   type OpenFinanceConnector,
 } from "@/modules/open-finance/ports";
+import { itemIdPattern } from "@/modules/open-finance/read-models/connect-flow";
 
 const endpoint = "https://api.pluggy.ai";
 /** The key lasts two hours; renewing earlier avoids losing one in the middle of a collection. */
@@ -53,6 +54,7 @@ const itemSchema = z.object({
   status: text,
   executionStatus: text.nullish(),
   lastUpdatedAt: text.nullish(),
+  connector: z.object({ isSandbox: z.boolean().nullish() }).nullish(),
 });
 const accountSchema = z.object({
   id,
@@ -357,36 +359,17 @@ function statementsOf(
 }
 
 /**
- * Pluggy with personal credentials (Passport): reads banks the owner connected there. The items come
- * from the server configuration, so no identifier from a client reaches the provider.
+ * Pluggy with the keys of one person (Passport): reads the banks they connected there. The access of
+ * those keys is the limit of what an identifier can reach.
  */
 export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
-  readonly id = "open-finance" as const;
-  readonly provider = "pluggy" as const;
-  readonly linkage = "linked" as const;
-  readonly mode = "production" as const;
-  readonly configured: boolean;
   private key: { value: string; expiresAt: number } | null = null;
   constructor(
-    private readonly settings: {
-      clientId: string | null;
-      clientSecret: string | null;
-      ownerEmail: string | null;
-      items: readonly { id: string; name: string }[];
-    },
+    private readonly keys: FinanceKeys,
+    /** `testOnly`: a bank that is not one of Pluggy's test ones is refused before it is read. */
+    private readonly options: { testOnly: boolean },
     private readonly transport: typeof fetch = fetch,
-  ) {
-    this.configured =
-      !!settings.clientId &&
-      !!settings.clientSecret &&
-      !!settings.ownerEmail &&
-      settings.items.length > 0;
-  }
-  async status() {
-    return this.configured
-      ? { available: true as const }
-      : { available: false as const, reason: "not-configured" as const };
-  }
+  ) {}
   private async send(path: string, init: RequestInit): Promise<unknown> {
     let response: Response;
     try {
@@ -414,7 +397,9 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
               ? "plan-restricted"
               : response.status === 404
                 ? "not-found"
-                : "provider-unavailable",
+                : response.status === 400
+                  ? "invalid-request"
+                  : "provider-unavailable",
         retry && /^\d{1,6}$/u.test(retry) ? Number(retry) : null,
       );
     }
@@ -435,25 +420,39 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
   }
   private async authenticate() {
     if (this.key && this.key.expiresAt > Date.now()) return this.key.value;
-    const { apiKey } = this.parse(
-      z.object({ apiKey: z.string().min(1).max(10000) }),
-      await this.send("/auth", {
+    let answer: unknown;
+    try {
+      answer = await this.send("/auth", {
         method: "POST",
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          clientId: this.settings.clientId,
-          clientSecret: this.settings.clientSecret,
+          clientId: this.keys.clientId,
+          clientSecret: this.keys.clientSecret,
         }),
-      }),
+      });
+    } catch (error) {
+      // The sign-in says nothing but whether the pair is good; 400 is one that is not even well formed.
+      if (
+        error instanceof FinanceFailure &&
+        ["plan-restricted", "invalid-request", "not-found"].includes(error.code)
+      )
+        throw new FinanceFailure("authentication");
+      throw error;
+    }
+    const { apiKey } = this.parse(
+      z.object({ apiKey: z.string().min(1).max(10000) }),
+      answer,
     );
     this.key = { value: apiKey, expiresAt: Date.now() + keyLifetime };
     return apiKey;
   }
+  async verify() {
+    await this.authenticate();
+  }
   private async get(path: string): Promise<unknown> {
-    if (!this.configured) throw new FinanceFailure("authentication");
     const read = async () =>
       this.send(path, {
         method: "GET",
@@ -481,12 +480,6 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     const parsed = schema.safeParse(value);
     if (!parsed.success) throw new FinanceFailure("invalid-response");
     return parsed.data;
-  }
-  /** Items outside the configuration do not exist here, even when the credentials could read them. */
-  private item(externalId: string) {
-    const item = this.settings.items.find((i) => i.id === externalId);
-    if (!item) throw new FinanceFailure("not-found");
-    return item;
   }
   /** `next` is a query string to append as it is; it must still point to the same parent. */
   private async cursorPage<T>(
@@ -519,23 +512,8 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     if (page.next) check(page.next);
     return { data: page.results, nextCursor: page.next || null };
   }
-  async institutions(): Promise<FinancePage<FinanceInstitution>> {
-    return {
-      data: this.settings.items.map(({ id, name }) => ({
-        id,
-        name,
-        type: "personal",
-        products: ["accounts", "cards", "investments"],
-      })),
-      nextCursor: null,
-    };
-  }
-  async createConsent(input: { institutionId: string }) {
-    return this.consent(input.institutionId);
-  }
   async consent(externalId: string): Promise<FinanceConsent> {
-    this.item(externalId);
-    const base = { externalId, institutionId: externalId };
+    if (!itemIdPattern.test(externalId)) throw new FinanceFailure("not-found");
     let value: unknown;
     try {
       value = await this.get(`/items/${externalId}`);
@@ -545,10 +523,12 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
         error.code !== "plan-restricted"
       )
         throw error;
+      // Without the item there is no telling a test bank from a real one.
+      if (this.options.testOnly) throw new FinanceFailure("test-only");
       // The personal guide documents reading accounts, not the item: being readable is the state.
       await this.accounts(externalId, "accounts");
       return {
-        ...base,
+        externalId,
         status: "authorised",
         partial: false,
         awaitingResources: false,
@@ -556,8 +536,10 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     }
     const v = this.parse(itemSchema, value);
     if (v.id !== externalId) throw new FinanceFailure("invalid-response");
+    if (this.options.testOnly && !v.connector?.isSandbox)
+      throw new FinanceFailure("test-only");
     return {
-      ...base,
+      externalId,
       // OUTDATED keeps the last good data readable; only a refused login needs the person.
       status:
         v.status === "LOGIN_ERROR"
@@ -569,10 +551,6 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
         v.status === "OUTDATED" || v.executionStatus === "PARTIAL_SUCCESS",
       awaitingResources: v.status === "UPDATING" && !v.lastUpdatedAt,
     };
-  }
-  /** Linking creates nothing at the provider, so there is nothing to recover. */
-  async findConsent() {
-    return null;
   }
   private async accounts(
     externalId: string,
@@ -637,7 +615,6 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
     product: FinanceProduct,
     cursor?: string | null,
   ): Promise<FinancePage<FinanceResource>> {
-    this.item(externalId);
     if (product !== "investments") {
       const { path, kind } = kinds[product];
       const page = await this.accounts(externalId, product, cursor);
@@ -845,6 +822,4 @@ export class PluggyOpenFinanceConnector implements OpenFinanceConnector {
       }),
     };
   }
-  /** Stops reading here. The bank authorization belongs to the person's Pluggy account. */
-  async revoke() {}
 }

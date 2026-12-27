@@ -290,6 +290,28 @@ export const mainOnDarkColors = (
   ...(contrast === "standard" && mainOnDark),
 });
 
+/** The entrance of the app: the brand's violet under the night block, in both themes. */
+export const entranceColors = (
+  contrast: Contrast = "standard",
+): Record<ColorToken, string> => ({
+  ...nightColors("light", contrast),
+  background: light.primary,
+  card: "#4d1c83",
+  subtle: "#6d35ab",
+  divider: "#6d35ab",
+  "muted-foreground": "#e2d3f6",
+  // The violet of the night's action is close to this one; white stands out more.
+  primary: "#ffffff",
+  "action-pressed": "#e2d3f6",
+  "primary-foreground": light.primary,
+  input: "#b497da",
+  ring: "#ffffff",
+  trail: dark.primary,
+  today: "#ffffff",
+  // The red of the night turns brown on violet: a notice takes the night itself.
+  "danger-soft": night.light.card!,
+});
+
 /**
  * Pixels. Names match the utility classes: badges and bars use `sm`; menu items and small boxes,
  * `md`; fields, menus, notices and icon tiles, `lg`; cards, `xl`; dialogs, `2xl`. What is inside has

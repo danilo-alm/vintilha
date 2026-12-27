@@ -10,13 +10,8 @@ export async function POST(
     const { id } = await context.params;
     if (!z.string().uuid().safeParse(id).success)
       throw new ApplicationFailure("invalid");
-    if (
-      !z
-        .object({})
-        .strict()
-        .safeParse(await readJson(request)).success
-    )
-      throw new ApplicationFailure("invalid");
-    return json(await app.openFinance.refresh(cookie, id));
+    return json(
+      await app.openFinance.relink(cookie, id, await readJson(request)),
+    );
   });
 }

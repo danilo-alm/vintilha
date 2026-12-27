@@ -214,7 +214,7 @@ describe("the public landing", () => {
 
       // Native disclosure remains usable by keyboard and exposes honest answers.
       const doubts = page.locator("details summary");
-      await browserExpect(doubts).toHaveCount(6);
+      await browserExpect(doubts).toHaveCount(5);
       await doubts.first().focus();
       for (const [key, open] of [
         ["Enter", true],

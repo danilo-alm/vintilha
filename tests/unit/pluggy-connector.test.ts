@@ -23,15 +23,10 @@ const transport = vi.fn(async (input: unknown, init: RequestInit = {}) => {
         headers: reply.retryAfter ? { "Retry-After": reply.retryAfter } : {},
       });
 });
-const create = (extra = {}) =>
+const create = (testOnly = false) =>
   new PluggyOpenFinanceConnector(
-    {
-      clientId: "synthetic-id",
-      clientSecret: "synthetic-secret",
-      ownerEmail: "dona@example.test",
-      items: [{ id: item, name: "Banco Sintético" }],
-      ...extra,
-    },
+    { clientId: "synthetic-id", clientSecret: "synthetic-secret" },
+    { testOnly },
     transport as unknown as typeof fetch,
   );
 const resource = (externalId: string) =>
@@ -48,30 +43,47 @@ beforeEach(() => {
 });
 
 describe("Pluggy personal connector", () => {
-  it("lists the configured banks without calling the provider", async () => {
-    expect((await create().institutions()).data).toEqual([
-      {
-        id: item,
-        name: "Banco Sintético",
-        type: "personal",
-        products: ["accounts", "cards", "investments"],
-      },
-    ]);
-    expect(transport).not.toHaveBeenCalled();
+  it("checks the pair by signing in with it, and reads nothing else", async () => {
+    await create().verify();
+    expect(calls.map(({ path }) => path)).toEqual(["/auth"]);
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
+      clientId: "synthetic-id",
+      clientSecret: "synthetic-secret",
+    });
+  });
+  it.each([400, 401, 403, 404])(
+    "takes a sign-in answered with %i as a pair that is not good",
+    async (status) => {
+      replies["/auth"] = [{ status }];
+      await expect(create().verify()).rejects.toMatchObject({
+        code: "authentication",
+      });
+    },
+  );
+  it("does not blame the keys when Pluggy is out", async () => {
+    replies["/auth"] = [{ status: 500 }];
+    await expect(create().verify()).rejects.toMatchObject({
+      code: "provider-unavailable",
+    });
   });
   it.each([
-    { clientId: null },
-    { clientSecret: null },
-    { ownerEmail: null },
-    { items: [] },
-  ])("stays unconfigured and silent with %j", async (missing) => {
-    const connector = create(missing);
-    expect(await connector.status()).toEqual({
-      available: false,
-      reason: "not-configured",
+    ['"connector":{"isSandbox":true}', null],
+    ['"connector":{"isSandbox":false}', "test-only"],
+    ['"connector":null', "test-only"],
+  ])("where only test banks come in, %s gives %s", async (fields, code) => {
+    replies[`/items/${item}`] = [
+      `{"id":"${item}","status":"UPDATED",${fields}}`,
+    ];
+    const read = create(true).consent(item);
+    if (code) await expect(read).rejects.toMatchObject({ code });
+    else expect(await read).toMatchObject({ status: "authorised" });
+  });
+  it("refuses a bank it cannot tell from a real one, where only test banks come in", async () => {
+    replies[`/items/${item}`] = [{ status: 403 }];
+    await expect(create(true).consent(item)).rejects.toMatchObject({
+      code: "test-only",
     });
-    await expect(connector.consent(item)).rejects.toBeDefined();
-    expect(transport).not.toHaveBeenCalled();
+    expect(calls.some(({ path }) => path.startsWith("/accounts"))).toBe(false);
   });
   it("reuses one access key, renews a refused one once and never loops", async () => {
     const connector = create();
@@ -89,12 +101,8 @@ describe("Pluggy personal connector", () => {
     });
     expect(auths()).toBe(2);
   });
-  it("never asks for an item outside the configuration", async () => {
-    const other = "a1000000-0000-4000-a000-000000000009";
-    await expect(create().consent(other)).rejects.toMatchObject({
-      code: "not-found",
-    });
-    await expect(create().resources(other, "accounts")).rejects.toMatchObject({
+  it("sends nothing for what is not an identifier", async () => {
+    await expect(create().consent("../items")).rejects.toMatchObject({
       code: "not-found",
     });
     expect(transport).not.toHaveBeenCalled();
@@ -113,7 +121,6 @@ describe("Pluggy personal connector", () => {
     replies[`/items/${item}`] = [`{"id":"${item}",${fields}}`];
     expect(await create().consent(item)).toEqual({
       externalId: item,
-      institutionId: item,
       status,
       partial,
       awaitingResources: false,
@@ -444,9 +451,5 @@ describe("Pluggy personal connector", () => {
       retryAfterSeconds: 60,
     });
     expect(String(failure)).not.toContain("secret");
-  });
-  it("disconnects locally without touching the provider", async () => {
-    await create().revoke();
-    expect(transport).not.toHaveBeenCalled();
   });
 });

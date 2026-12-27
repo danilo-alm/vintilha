@@ -44,4 +44,4 @@ Como funciona: [sincronização por entidades](sincronizacao-por-entidades.md).
 
 ## Fornecedores
 
-Cada um recebe o mínimo: brapi, só identificadores públicos de ativos; Polp, só dados fictícios do sandbox, sem CPF persistido. Nenhum fluxo envia e-mail. Estado atual em [conectores](conectores-externos.md).
+Cada um recebe o mínimo: brapi, só identificadores públicos de ativos; Pluggy, só as chaves da própria pessoa e o ID do banco, para ler. Nenhum fluxo envia e-mail. Estado atual em [conectores](conectores-externos.md).

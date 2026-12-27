@@ -120,14 +120,14 @@ describe("signing in and signing up", () => {
     const { container } = await show(login());
     expect(container).not.toHaveTextContent(/esqueci/iu);
   });
-  it("tells who arrives what comes next, and that it will be paid", async () => {
+  it("tells who arrives what comes next, with nothing about paying", async () => {
     await show(RegisterPage());
     const context = screen.getByRole("complementary", {
       name: "O que acontece depois",
     });
     expect(within(context).getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByRole("main")).toHaveTextContent(
-      "O Vintilha será um serviço por assinatura. O preço ainda não foi definido.",
+    expect(screen.getByRole("main")).not.toHaveTextContent(
+      /assinatura|preço/iu,
     );
   });
 });

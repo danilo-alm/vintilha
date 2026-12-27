@@ -304,15 +304,6 @@ export class EncryptedIdentityStore {
       return { actorId: userId, tenantId: user.row.tenant_id };
     });
   }
-  /** Server-side configuration names a person by e-mail; everything else uses the identifier. */
-  async isUser(userId: string, email: string) {
-    return this.reading(async (client) => {
-      const [user] = await this.read(client, "user", [
-        { field: "email", value: email },
-      ]);
-      return user?.data.id === userId;
-    });
-  }
   async createUser(
     client: PoolClient,
     email: string,

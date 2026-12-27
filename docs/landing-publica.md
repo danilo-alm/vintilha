@@ -1,6 +1,6 @@
 # Landing, cadastro e login
 
-As três telas públicas: `/` apresenta o produto, `/register` cria a conta e `/login` abre o espaço. Nenhuma consulta nem revela dados financeiros de quem visita. O serviço será pago, por assinatura, e o preço ainda não foi definido (D-58); a página continua fora de indexação.
+As três telas públicas: `/` apresenta o produto, `/register` cria a conta e `/login` abre o espaço. Nenhuma consulta nem revela dados financeiros de quem visita. A página fica fora de indexação.
 
 ## A ideia
 
@@ -12,7 +12,7 @@ A página é a trilha do aplicativo (D-80, D-82): a mesma linha atravessa a aber
 | O que já aconteceu (`#telas`) | Cheia | Limites do mês anterior, evolução da carteira e a revisão de repetidos |
 | Hoje | Ponto violeta, sobre `data-soft` | O Início inteiro no computador; abaixo de 1024 px, “O que vem agora” no celular |
 | O que vem | Pontilhada | Calendário, faturas, meta da viagem e projeção |
-| Dúvidas (`#duvidas`) | A linha continua, sem marca | Seis blocos que abrem, com uma linha sobre segurança ao lado; incluem a importação e “É pago?” |
+| Dúvidas (`#duvidas`) | A linha continua, sem marca | Cinco blocos que abrem, com uma linha sobre segurança ao lado; incluem a importação |
 | Fechamento | Anel violeta | A chamada de novo |
 
 `HeroTrail` desenha os dois lados da abertura. A altura em que a linha encontra a tela vem da captura (`captures.json`, terceiro e quarto números de `home`), por idioma e tema: não a escreva à mão. Os nomes sobre a linha (Mercado, Salário, Fatura paga, Aluguel) não têm valor nem data, e só aparecem a partir de 1280 px. `Stop` desenha cada parada. No celular, os títulos ficam ao lado da linha e as telas passam por cima dela, na largura toda.
@@ -29,10 +29,9 @@ O desenho de celular em volta das telas tem cantos próprios (`landing.module.cs
 - Frase de divulgação passa por alguém que não a escreveu, com atenção à naturalidade em cada idioma, antes de ser publicada. Vale também para a frase que muda só para caber.
 - Escreva como a pessoa fala: “registros que formam o total” e “é livre” são língua de sistema. Em inglês, não use “free” sozinho no sentido de disponível.
 - Nada na página é marcado como inventado ou de exemplo.
-- Não há oferta: nada de “grátis”, preço, período de teste, garantia, desconto, número de usuários, depoimento, certificação ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
-- A seção de preço não existe na página enquanto não houver preço, nem como “em breve”. Quando houver, entra antes de Dúvidas, com a âncora `#preco`.
+- Nada de “grátis”, preço, assinatura, período de teste, garantia, desconto, número de usuários, depoimento, certificação ou logo de instituição. `tests/unit/landing-copy.test.ts` recusa essas palavras nos dois idiomas.
 - Termos de uso, política de privacidade, contato e recuperação de senha só ganham link quando existirem.
-- Segurança é um detalhe da landing, do cadastro e do login: a landing diz o que é feito, em uma linha e em uma resposta, sem limite técnico nem promessa (D-68). Os limites precisam estar na política de privacidade antes de dados reais ([critérios](entrega-e-aceite.md#antes-de-publicar-e-vender)). O cadastro e o login só levam a essa resposta, em “Como protegemos seus dados”.
+- Segurança é um detalhe da landing, do cadastro e do login: a landing diz o que é feito, em uma linha e em uma resposta, sem limite técnico nem promessa (D-68). Os limites precisam estar na política de privacidade antes de dados reais ([critérios](entrega-e-aceite.md#antes-de-publicar)). O cadastro e o login só levam a essa resposta, em “Como protegemos seus dados”.
 
 ## O que é oferecido a cada visitante
 
@@ -48,7 +47,7 @@ Sessão inválida ou ambiente privado indisponível conta como visitante sem ses
 
 ## Cadastro e login
 
-`AccessScreen` une as duas. O formulário manda e o contexto só aparece a partir de 1024 px: a soma no login, os três próximos passos no cadastro. A logo fica no mesmo lugar nas três telas, com as margens de `src/components/layout/public-edges.ts`, e o formulário no mesmo lugar nas duas. A barra e o contexto são em azul-noite; abaixo de 1024 px a barra cresce e recebe o título (`night-narrow`), sem empurrar o formulário. Sob o botão do cadastro, a pessoa lê que o serviço será pago antes de criar a conta.
+`AccessScreen` une as duas. O formulário manda e o contexto só aparece a partir de 1024 px: a soma no login, os três próximos passos no cadastro. A logo fica no mesmo lugar nas três telas, com as margens de `src/components/layout/public-edges.ts`, e o formulário no mesmo lugar nas duas. A barra e o contexto são em azul-noite; abaixo de 1024 px a barra cresce e recebe o título (`night-narrow`), sem empurrar o formulário.
 
 ## Telas do produto
 

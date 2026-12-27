@@ -29,7 +29,6 @@ describe.each([
   const all = [
     ...strings(landing),
     ...strings({
-      note: access.registerNote,
       account: access.next_account,
       history: access.next_history,
       sum: access.next_sum,
@@ -76,11 +75,13 @@ describe.each([
       expect(text.length, text).toBeLessThanOrEqual(150);
     }
   });
-  it("says it will be paid, and that the price is not set, before and at sign-up", () => {
-    for (const text of [landing.doubts.price.answer, access.registerNote]) {
-      expect(text).toMatch(/assinatura|subscription/iu);
-      expect(text).toMatch(/ainda não foi definido|has not been set/iu);
-    }
+  // D-93: it is a program each person runs. The screens may show a category of that name.
+  it("never speaks of it as something to pay for", () => {
+    for (const [path, text] of all)
+      if (!path.startsWith("screens."))
+        expect(text, path).not.toMatch(
+          /assinatura|assinante|subscri|preço|\bprice\b/iu,
+        );
   });
   // D-68: safety is a detail of the page, and what it says has to be what the product does.
   it("keeps safety to what is done, without the technical limits", () => {

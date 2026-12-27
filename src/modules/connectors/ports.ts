@@ -1,11 +1,12 @@
 /**
  * Ports for external providers. Domain and use cases depend only on these interfaces: provider SDKs
- * and types stay in the adapters, wired by the bootstrap. Open Finance has a sandbox Polp adapter;
- * AI remains unavailable. Unconfigured adapters report a closed status. Market data has a brapi adapter, read through
+ * and types stay in the adapters, wired by the bootstrap. Unconfigured adapters report a closed status.
+ * Open Finance is not here: each person brings their own keys, so it has no state of the installation
+ * (`@/modules/open-finance/ports`). Market data has a brapi adapter, read through
  * the shared cache in `@/modules/market-data`. E-mail has a Brevo adapter, reachable only through
  * `EmailConnector`.
  */
-export type ConnectorId = "open-finance" | "market-data" | "email";
+export type ConnectorId = "market-data" | "email";
 /** Providers a participant's feature depends on. E-mail is composed only in the worker. */
 export type ProductConnectorId = Exclude<ConnectorId, "email">;
 export type ConnectorStatus =
@@ -19,9 +20,6 @@ export interface Connector {
   readonly id: ConnectorId;
   status(): Promise<ConnectorStatus>;
 }
-
-export type { OpenFinanceConnector } from "@/modules/open-finance/ports";
-import type { OpenFinanceConnector } from "@/modules/open-finance/ports";
 
 // ---- Market data (RF-11): brapi ----
 /**
@@ -170,6 +168,5 @@ export interface EmailConnector extends Connector {
 }
 
 export interface Connectors {
-  openFinance: OpenFinanceConnector;
   marketData: MarketDataConnector;
 }

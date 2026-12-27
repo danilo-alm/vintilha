@@ -1,6 +1,6 @@
 # Vintilha
 
-Serviço web de gestão financeira pessoal para o Brasil, por assinatura, hospedado e operado pelo dono. Está em beta em `vintilha.com`, só para o dono. Agentes de IA começam por [AGENTS.md](AGENTS.md), que tem as regras e o índice da documentação; o que o produto é e faz está no [contrato do produto](docs/contrato-produto.md).
+Programa self-hosted de gestão financeira pessoal para o Brasil. Está em beta em `vintilha.com`, só para o dono. Agentes de IA começam por [AGENTS.md](AGENTS.md), que tem as regras e o índice da documentação; o que o produto é e faz está no [contrato do produto](docs/contrato-produto.md).
 
 ## Desenvolvimento
 

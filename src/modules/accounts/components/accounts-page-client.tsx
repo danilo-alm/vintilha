@@ -43,7 +43,6 @@ import { cn } from "@/lib/utils";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { accountsPage } from "@/modules/accounts/read-models/accounts-page";
-import { useServiceOffered } from "@/lib/service-availability";
 
 export function AccountsPageClient() {
   const searchParams = useSearchParams();
@@ -51,7 +50,6 @@ export function AccountsPageClient() {
   const balancesQuery = useBalances();
   const t = useTranslations("PersistentAccounts");
   const extras = useTranslations("AccountsExtras");
-  const canConnect = useServiceOffered("open-finance");
   const kept = useGoalAllocations();
   const archived = searchParams.get("archived") === "true";
   const accounts = accountsQuery.data;
@@ -130,14 +128,12 @@ export function AccountsPageClient() {
               >
                 {() => (
                   <>
-                    {canConnect && (
-                      <MenuLink
-                        href="/app/connections"
-                        icon={<ConnectionsIcon className="size-4" />}
-                      >
-                        {extras("connectBank")}
-                      </MenuLink>
-                    )}
+                    <MenuLink
+                      href="/app/connections"
+                      icon={<ConnectionsIcon className="size-4" />}
+                    >
+                      {extras("connectBank")}
+                    </MenuLink>
                     <MenuLink
                       href="/app/reconciliation"
                       icon={<ReconciliationIcon className="size-4" />}

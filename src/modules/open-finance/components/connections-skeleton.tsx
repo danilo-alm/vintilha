@@ -14,7 +14,12 @@ export function ConnectionsSkeleton({ detail = false }: { detail?: boolean }) {
     <PageSkeleton>
       <SkeletonHeader
         back={detail}
-        actions={<SkeletonButton className="w-40" />}
+        actions={
+          <>
+            {!detail && <SkeletonButton className="w-40" />}
+            <SkeletonButton className="w-40" />
+          </>
+        }
       />
       <div className="grid gap-3">
         <SkeletonAnchor lines={detail ? 0 : 3} />

@@ -13,20 +13,28 @@ import type { Investments } from "@/modules/investments/application/investments"
 import { OpenFinance } from "@/modules/open-finance/application";
 import {
   FinanceFailure,
+  type FinanceKeys,
+  type FinanceKeyStore,
   type FinanceRepository,
   type FinanceResource,
   type FinanceState,
   type FinanceTransaction,
   type OpenFinanceConnector,
+  type StoredFinanceKeys,
 } from "@/modules/open-finance/ports";
-import { openFinanceConfiguration } from "@/bootstrap/open-finance-config";
-import { financeReferenceId } from "@/bootstrap/open-finance";
+import { financeReferenceId, financeTestOnly } from "@/bootstrap/open-finance";
 import {
   splitFinanceConnection,
   joinFinanceConnection,
 } from "@/adapters/postgres/open-finance";
 import { MemoryState, memoryRepository } from "./memory-state";
 const now = "2026-11-07T12:00:00.000Z";
+const itemId = "a1000000-0000-4000-a000-000000000001";
+const otherItem = "a1000000-0000-4000-a000-000000000002";
+const pair: FinanceKeys = {
+  clientId: "synthetic-client-3f2a",
+  clientSecret: "synthetic-secret",
+};
 const resource = (): FinanceResource => ({
   externalId: "accounts:synthetic-account",
   kind: "account",
@@ -106,45 +114,36 @@ async function setup() {
       ),
   };
   let resources = [resource()];
-  let status: "authorised" | "pending" | "revoked" = "authorised";
-  const externalId = randomUUID();
+  let status: "authorised" | "pending" | "expired" = "authorised";
+  const keyRows = new Map<string, StoredFinanceKeys>();
+  const keys: FinanceKeyStore = {
+    status: async ({ tenantId }) => {
+      const row = keyRows.get(tenantId);
+      if (!row) return null;
+      const { hint, savedAt, refusedAt } = row;
+      return { hint, savedAt, refusedAt };
+    },
+    read: async ({ tenantId }) =>
+      structuredClone(keyRows.get(tenantId) ?? null),
+    save: async ({ tenantId }, row) => void keyRows.set(tenantId, row),
+    refuse: async ({ tenantId }, savedAt, at) => {
+      const row = keyRows.get(tenantId);
+      if (row?.savedAt === savedAt) row.refusedAt = at;
+    },
+    remove: async ({ tenantId }) => void keyRows.delete(tenantId),
+  };
   const connector: OpenFinanceConnector = {
-    id: "open-finance",
-    provider: "polp",
-    linkage: "consent",
-    mode: "sandbox",
-    configured: true,
-    status: async () => ({ available: true }),
-    institutions: vi.fn(async () => ({
-      data: [
-        {
-          id: "synthetic-bank",
-          name: "Banco Sintético",
-          type: "personal" as const,
-          products: ["accounts", "cards", "investments"] as (
-            "accounts" | "cards" | "investments"
-          )[],
-        },
-      ],
-      nextCursor: null,
-    })),
-    createConsent: vi.fn(async () => ({
+    verify: vi.fn(async () => {}),
+    consent: vi.fn(async (externalId) => ({
       externalId,
-      institutionId: "synthetic-bank",
       status,
       partial: false,
       awaitingResources: false,
     })),
-    findConsent: vi.fn(async () => null),
-    consent: vi.fn(async () => ({
-      externalId,
-      institutionId: "synthetic-bank",
-      status,
-      partial: false,
-      awaitingResources: false,
-    })),
-    resources: vi.fn(async () => ({
-      data: structuredClone(resources).map((r) => ({ ...r, transactions: [] })),
+    resources: vi.fn(async (_id, product) => ({
+      data: structuredClone(resources)
+        .filter(({ kind }) => `${kind}s` === product)
+        .map((r) => ({ ...r, transactions: [] })),
       nextCursor: null,
     })),
     transactions: vi.fn(async (r) => ({
@@ -153,9 +152,6 @@ async function setup() {
       ),
       nextCursor: null,
     })),
-    revoke: vi.fn(async () => {
-      status = "revoked";
-    }),
   };
   const investments = {
     assets: vi.fn(async () => []),
@@ -163,20 +159,31 @@ async function setup() {
     importConnectedPosition: vi.fn(async () => "created"),
     importConnectedQuote: vi.fn(async () => "created"),
   } as unknown as Investments;
+  const connect = vi.fn<(own: FinanceKeys) => typeof connector>(
+    () => connector,
+  );
   const service = new OpenFinance(
     workspace,
     repository,
-    connector,
+    keys,
+    connect,
     { accounts, ledger, cards, investments, balances },
-    { id: randomUUID, now: () => now, referenceId: financeReferenceId },
+    {
+      id: randomUUID,
+      now: () => now,
+      referenceId: financeReferenceId,
+      testOnly: false,
+    },
   );
-  const create = () =>
-    service.create(session, {
-      institutionId: "synthetic-bank",
-      products: ["accounts"],
-      cpf: "12345678900",
-      acceptedTerms: true,
+  await service.saveKeys(session, pair);
+  const create = async (name = "Banco Sintético", item = itemId) => {
+    const linked = await service.link(session, {
+      bank: { name },
+      itemId: item,
     });
+    if (linked.outcome !== "linked") throw new Error(linked.outcome);
+    return linked;
+  };
   const confirm = async (localId: string | null = null) => {
     const { id } = await create();
     const preview = (await service.preview(session, id)) as {
@@ -200,11 +207,11 @@ async function setup() {
     ledger,
     cards,
     connector,
+    connect,
     investments,
     balances,
     states,
-    workspace,
-    repository,
+    keyRows,
     setResources: (value: FinanceResource[]) => {
       resources = value;
     },
@@ -214,124 +221,176 @@ async function setup() {
   };
 }
 const failure = (code: string) => expect.objectContaining({ code });
-describe("Open Finance configuration", () => {
-  it("uses sandbox independently of NODE_ENV and never borrows production credentials", () => {
-    expect(
-      openFinanceConfiguration({
-        NODE_ENV: "production",
-        VINTILHA_HOMOLOGATION: "true",
-        POLP_PRODUCTION_CLIENT_ID: "real-unused",
-        POLP_PRODUCTION_CLIENT_SECRET: "real-unused",
-        OPEN_FINANCE_PROVIDER: "polp",
-      }),
-    ).toEqual({
-      provider: "polp",
-      mode: "sandbox",
-      clientId: null,
-      clientSecret: null,
-      returnUrl: null,
-    });
-    expect(
-      openFinanceConfiguration({
-        OPEN_FINANCE_PROVIDER: "polp",
-        POLP_MODE: "sandbox",
-        POLP_SANDBOX_CLIENT_ID: "synthetic",
-      }),
-    ).toMatchObject({
-      mode: "sandbox",
-      clientId: "synthetic",
-      clientSecret: null,
-    });
+describe("the person's own keys", () => {
+  it("opens the bank with the keys of who asked, and tells only how they end", async () => {
+    const s = await setup();
+    expect(s.connect).toHaveBeenLastCalledWith(pair);
+    const view = await s.service.overview(s.session);
+    expect(view.keys).toEqual({ hint: "3f2a", refusedAt: null });
+    expect(JSON.stringify(view)).not.toMatch(/synthetic-(client|secret)/u);
+    // Another person of the same installation starts without any, and cannot borrow them.
+    expect((await s.service.overview(s.other)).keys).toBeNull();
+    s.connect.mockClear();
+    await expect(
+      s.service.link(s.other, { bank: { name: "Banco" }, itemId }),
+    ).rejects.toEqual(failure("conflict"));
+    expect(s.connect).not.toHaveBeenCalled();
   });
-  it("reads only the production credentials in production", () => {
+  it("keeps the pair that works when the new one is refused or could not be checked", async () => {
+    const s = await setup();
+    const wrong = { clientId: "wrong", clientSecret: "wrong" };
+    vi.mocked(s.connector.verify)
+      .mockRejectedValueOnce(new FinanceFailure("authentication"))
+      .mockRejectedValueOnce(new FinanceFailure("network"));
+    expect(await s.service.saveKeys(s.session, wrong)).toEqual({
+      outcome: "refused",
+    });
+    await expect(s.service.saveKeys(s.session, wrong)).rejects.toEqual(
+      failure("serviceUnavailable"),
+    );
+    expect([...s.keyRows.values()]).toMatchObject([pair]);
+    for (const input of [{}, { ...pair, clientSecret: " " }, { ...pair, x: 1 }])
+      await expect(s.service.saveKeys(s.session, input)).rejects.toEqual(
+        failure("invalid"),
+      );
+  });
+  it("stops every reading once Pluggy refuses them, and reads again with another pair", async () => {
+    const s = await setup(),
+      { id } = await s.confirm();
+    vi.mocked(s.connector.consent).mockRejectedValueOnce(
+      new FinanceFailure("authentication"),
+    );
+    await expect(s.service.sync(s.session, id)).rejects.toEqual(
+      failure("serviceUnavailable"),
+    );
+    expect((await s.service.overview(s.session)).keys!.refusedAt).toBe(now);
+    s.connect.mockClear();
+    await s.service.runDue(s.session);
+    await expect(s.service.sync(s.session, id)).rejects.toEqual(
+      failure("conflict"),
+    );
+    expect(s.connect).not.toHaveBeenCalled();
+    await s.service.saveKeys(s.session, { ...pair, clientSecret: "another" });
+    const view = await s.service.overview(s.session);
+    expect(view.keys!.refusedAt).toBeNull();
+    // Due at once, instead of three hours from now.
+    expect(view.connections[0]!.nextSyncAt).toBeNull();
+    vi.mocked(s.connector.consent).mockClear();
+    await s.service.runDue(s.session);
+    expect(s.connector.consent).toHaveBeenCalledTimes(1);
+  });
+  it("removes them and keeps the banks with all they brought", async () => {
+    const s = await setup(),
+      { id } = await s.confirm();
+    await s.service.removeKeys(s.session);
+    expect(s.keyRows.size).toBe(0);
+    const view = await s.service.overview(s.session);
+    expect(view.keys).toBeNull();
+    expect(view.connections.map((c) => c.id)).toEqual([id]);
+    expect((await s.ledger.query(s.session, {})).entries).toHaveLength(1);
+    vi.mocked(s.connector.consent).mockClear();
+    await s.service.runDue(s.session);
+    expect(s.connector.consent).not.toHaveBeenCalled();
+  });
+  it.each([
+    [{ NODE_ENV: "development" }, true],
+    [{ NODE_ENV: "test" }, true],
+    [{}, true],
+    [{ NODE_ENV: "production" }, false],
+  ])("takes only test banks in %j: %s", (env, expected) => {
+    expect(financeTestOnly(env)).toBe(expected);
+  });
+});
+describe("the identifier of a bank", () => {
+  const nubank = { institutionId: "nubank" };
+  it("records the bank the person chose, by the catalog or by the name typed", async () => {
+    const s = await setup();
+    await s.service.link(s.session, { bank: nubank, itemId });
+    await s.create("Cooperativa Sintética", otherItem);
+    const { connections } = await s.service.overview(s.session);
     expect(
-      openFinanceConfiguration({
-        OPEN_FINANCE_PROVIDER: "polp",
-        APP_URL: "https://vintilha.example",
-        POLP_MODE: "production",
-        POLP_SANDBOX_CLIENT_ID: "sandbox-unused",
-        POLP_SANDBOX_CLIENT_SECRET: "sandbox-unused",
-        POLP_PRODUCTION_CLIENT_ID: "synthetic",
-      }),
-    ).toEqual({
-      provider: "polp",
-      mode: "production",
-      clientId: "synthetic",
-      clientSecret: null,
-      returnUrl: "https://vintilha.example/app/connections",
-    });
+      connections.map((c) => [c.institutionName, c.catalogId, c.itemHint]),
+    ).toEqual([
+      [expect.any(String), "nubank", "0001"],
+      ["Cooperativa Sintética", null, "0002"],
+    ]);
+    expect(JSON.stringify(connections)).not.toContain(itemId);
   });
-  it("stays off, without credentials, until a provider is chosen", () => {
-    expect(
-      openFinanceConfiguration({
-        OPEN_FINANCE_PROVIDER: "",
-        POLP_MODE: "production",
-        POLP_PRODUCTION_CLIENT_ID: "unused",
-        POLP_PRODUCTION_CLIENT_SECRET: "unused",
-      }),
-    ).toEqual({
-      provider: null,
-      mode: "production",
-      clientId: null,
-      clientSecret: null,
-    });
-    expect(() =>
-      openFinanceConfiguration({ OPEN_FINANCE_PROVIDER: "other" }),
-    ).toThrow("Invalid configuration: OPEN_FINANCE_PROVIDER");
-  });
-  const itemA = "a1000000-0000-4000-a000-000000000001",
-    itemB = "a1000000-0000-4000-a000-000000000002";
-  const pluggy = {
-    NODE_ENV: "production",
-    OPEN_FINANCE_PROVIDER: "pluggy",
-    PLUGGY_CLIENT_ID: "synthetic-id",
-    PLUGGY_CLIENT_SECRET: "synthetic-secret",
-    PLUGGY_OWNER_EMAIL: " Dona@Example.test ",
-    PLUGGY_ITEMS: `Banco Azul:${itemA}, Itaú: Conta:${itemB}`,
-  };
-  it("reads the named Pluggy items and the owner", () => {
-    expect(openFinanceConfiguration(pluggy)).toEqual({
-      provider: "pluggy",
-      mode: "production",
-      clientId: "synthetic-id",
-      clientSecret: "synthetic-secret",
-      ownerEmail: "dona@example.test",
-      items: [
-        { id: itemA, name: "Banco Azul" },
-        { id: itemB, name: "Itaú: Conta" },
-      ],
-    });
-  });
-  it.each([itemA, "Banco:not-an-id", `A:${itemA},B:${itemA}`])(
-    "rejects the malformed item list %s without echoing it",
-    (PLUGGY_ITEMS) => {
-      expect(() =>
-        openFinanceConfiguration({ ...pluggy, PLUGGY_ITEMS }),
-      ).toThrow("Invalid configuration: PLUGGY_ITEMS");
+  it.each([
+    ["not-found", "not-found"],
+    ["test-only", "test-only"],
+    ["authentication", "refused"],
+  ] as const)(
+    "records nothing when the bank answers %s",
+    async (code, outcome) => {
+      const s = await setup();
+      vi.mocked(s.connector.consent).mockRejectedValueOnce(
+        new FinanceFailure(code),
+      );
+      expect(await s.service.link(s.session, { bank: nubank, itemId })).toEqual(
+        {
+          outcome,
+        },
+      );
+      const view = await s.service.overview(s.session);
+      expect(view.connections).toEqual([]);
+      expect(!!view.keys!.refusedAt).toBe(outcome === "refused");
     },
   );
+  it("records nothing when the bank could not be asked", async () => {
+    const s = await setup();
+    vi.mocked(s.connector.consent).mockRejectedValueOnce(
+      new FinanceFailure("network"),
+    );
+    await expect(s.create()).rejects.toEqual(failure("serviceUnavailable"));
+    expect((await s.service.overview(s.session)).connections).toEqual([]);
+  });
+  it("goes on from a bank left halfway, and never gives one identifier to two banks", async () => {
+    const s = await setup();
+    const { id } = await s.create();
+    expect(await s.create()).toEqual({ outcome: "linked", id });
+    const other = { bank: { name: "Outro Banco" }, itemId };
+    const taken = { outcome: "taken", bank: "Banco Sintético" };
+    expect(await s.service.link(s.session, other)).toEqual(taken);
+    const { id: second } = await s.create("Outro Banco", otherItem);
+    expect(await s.service.relink(s.session, second, { itemId })).toEqual(
+      taken,
+    );
+    // It is taken only in the space of who has it.
+    await s.service.saveKeys(s.other, pair);
+    expect(await s.service.link(s.other, other)).toMatchObject({
+      outcome: "linked",
+    });
+  });
+  it("changes the identifier of a bank and brings it in again without duplicating its history", async () => {
+    const s = await setup(),
+      { id, body } = await s.confirm();
+    const before = (await s.ledger.query(s.session, {})).entries;
+    expect(
+      await s.service.relink(s.session, id, { itemId: otherItem }),
+    ).toEqual({ outcome: "linked", id });
+    expect((await s.service.overview(s.session)).connections).toMatchObject([
+      { id, itemHint: "0002", confirmedAt: null },
+    ]);
+    const { revision } = await s.service.preview(s.session, id);
+    await s.service.confirm(s.session, id, { ...body, revision });
+    expect((await s.ledger.query(s.session, {})).entries).toEqual(before);
+    expect(await s.accounts.list(s.session)).toHaveLength(1);
+  });
   it.each([
-    { NODE_ENV: "development" },
-    { VINTILHA_HOMOLOGATION: "true", VINTILHA_SYNTHETIC_DATABASE: "true" },
-  ])("refuses Pluggy, which has real data only, in %j", (extra) => {
-    expect(() => openFinanceConfiguration({ ...pluggy, ...extra })).toThrow(
-      "Invalid configuration: OPEN_FINANCE_PROVIDER",
+    { itemId },
+    { bank: { institutionId: "unknown" }, itemId },
+    { bank: { name: " " }, itemId },
+    { bank: nubank, itemId: "a1000000" },
+    { bank: nubank, itemId, cpf: "12345678900" },
+  ])("refuses %j", async (input) => {
+    const s = await setup();
+    await expect(s.service.link(s.session, input)).rejects.toEqual(
+      failure("invalid"),
     );
   });
-  it.each(["other", "", "SANDBOX", "https://evil.invalid"])(
-    "rejects %s with a sanitized configuration error",
-    (mode) => {
-      expect(() =>
-        openFinanceConfiguration({
-          OPEN_FINANCE_PROVIDER: "polp",
-          POLP_MODE: mode,
-          POLP_PRODUCTION_CLIENT_SECRET: "secret-do-not-leak",
-        }),
-      ).toThrow("Invalid configuration: POLP_MODE");
-    },
-  );
 });
-describe("consent, preview and application import", () => {
+describe("preview and application import", () => {
   it("writes no local financial record before explicit confirmation, then creates through use cases", async () => {
     const s = await setup(),
       { id } = await s.create();
@@ -342,7 +401,6 @@ describe("consent, preview and application import", () => {
     expect(preview.resources).toHaveLength(1);
     expect(await s.accounts.list(s.session)).toHaveLength(0);
     expect((await s.ledger.query(s.session, {})).entries).toHaveLength(0);
-    expect(JSON.stringify([...s.states.values()])).not.toContain("12345678900");
     const result = await s.service.confirm(s.session, id, {
       revision: preview.revision,
       selections: [
@@ -440,10 +498,11 @@ describe("consent, preview and application import", () => {
     });
     expect((await s.ledger.query(s.session, {})).entries).toHaveLength(0);
   });
-  it("rejects another tenant's consent and another tenant's local account before any import", async () => {
+  it("rejects another tenant's connection and another tenant's local account before any import", async () => {
     const s = await setup(),
       { id } = await s.create();
-    for (const method of ["preview", "refresh", "sync", "revoke"] as const)
+    await s.service.saveKeys(s.other, pair);
+    for (const method of ["preview", "sync", "revoke"] as const)
       await expect(s.service[method](s.other, id)).rejects.toEqual(
         failure("notFound"),
       );
@@ -471,7 +530,7 @@ describe("consent, preview and application import", () => {
     ).rejects.toEqual(failure("notFound"));
     expect((await s.ledger.query(s.session, {})).entries).toHaveLength(0);
   });
-  it("requires initial confirmation, a current revision, explicit terms, and valid selections", async () => {
+  it("requires initial confirmation, a current revision, and valid selections", async () => {
     const s = await setup(),
       { id } = await s.create();
     await expect(s.service.sync(s.session, id)).rejects.toEqual(
@@ -483,39 +542,23 @@ describe("consent, preview and application import", () => {
         selections: [],
       }),
     ).rejects.toEqual(failure("invalid"));
-    await expect(
-      s.service.create(s.session, {
-        institutionId: "synthetic-bank",
-        products: ["accounts"],
-        cpf: "12345678900",
-        acceptedTerms: false,
-      }),
-    ).rejects.toEqual(failure("invalid"));
     s.setStatus("pending");
     await expect(s.service.preview(s.session, id)).rejects.toEqual(
       failure("conflict"),
     );
   });
-  it("revocation failures retain operational retry state, history and block sync", async () => {
+  it("disconnects here alone: reading stops, history stays and the bank is not called", async () => {
     const s = await setup(),
       { id } = await s.confirm();
-    vi.mocked(s.connector.revoke).mockRejectedValueOnce(
-      new FinanceFailure("network"),
-    );
-    await expect(s.service.revoke(s.session, id)).rejects.toEqual(
-      failure("serviceUnavailable"),
-    );
-    expect((await s.service.overview(s.session)).connections[0]).toMatchObject({
-      revokePending: true,
-      status: "authorised",
-    });
-    await expect(s.service.sync(s.session, id)).rejects.toEqual(
-      failure("conflict"),
-    );
+    vi.mocked(s.connector.consent).mockClear();
     await s.service.revoke(s.session, id);
     expect((await s.service.overview(s.session)).connections[0]!.status).toBe(
       "revoked",
     );
+    await expect(s.service.sync(s.session, id)).rejects.toEqual(
+      failure("conflict"),
+    );
+    expect(s.connector.consent).not.toHaveBeenCalled();
     expect((await s.ledger.query(s.session, {})).entries).toHaveLength(1);
   });
   it("splits monetary preview fields from readable metadata without losing precision", async () => {
@@ -570,79 +613,12 @@ describe("consent, preview and application import", () => {
       vi.mocked(s.connector.transactions).mock.calls.map((c) => c[1]),
     ).toEqual([null, "page-two", "page-two"]);
   });
-  it("retains an ambiguous consent creation and recovers by local reference without repeating POST", async () => {
-    const s = await setup();
-    vi.mocked(s.connector.createConsent).mockRejectedValueOnce(
-      new FinanceFailure("network"),
-    );
-    await expect(s.create()).rejects.toEqual(failure("serviceUnavailable"));
-    const pending = (await s.service.overview(s.session)).connections[0]!;
-    expect(pending.status).toBe("pending");
-    vi.mocked(s.connector.findConsent).mockResolvedValue({
-      externalId: "recovered",
-      institutionId: "synthetic-bank",
-      status: "authorised",
-      partial: false,
-      awaitingResources: false,
-    });
-    expect(await s.service.refresh(s.session, pending.id)).toMatchObject({
-      status: "authorised",
-    });
-    expect(s.connector.findConsent).toHaveBeenCalledWith(pending.id);
-    expect(await s.create()).toEqual({
-      id: pending.id,
-      status: "authorised",
-      authorizationUrl: null,
-    });
-    expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify([...s.states.values()])).not.toContain("12345678900");
-  });
-  it("hands the bank link to the person without storing it, and renews an unused one in the same record", async () => {
-    const s = await setup();
-    const consent = {
-      externalId: "bank-consent",
-      institutionId: "synthetic-bank",
-      status: "pending" as const,
-      partial: false,
-      awaitingResources: false,
-    };
-    vi.mocked(s.connector.createConsent)
-      .mockResolvedValueOnce({
-        ...consent,
-        authorizationUrl: "https://bank.invalid/c/first",
-      })
-      .mockResolvedValueOnce({
-        ...consent,
-        authorizationUrl: "https://bank.invalid/c/second",
-      });
-    const first = await s.create();
-    expect(first.authorizationUrl).toBe("https://bank.invalid/c/first");
-    expect(JSON.stringify([...s.states.values()])).not.toContain(
-      "bank.invalid",
-    );
-    expect(await s.create()).toEqual({
-      ...first,
-      authorizationUrl: "https://bank.invalid/c/second",
-    });
-    expect((await s.service.overview(s.session)).connections).toHaveLength(1);
-  });
-  it("tells an active authorization elsewhere apart from an outage and leaves no pending record", async () => {
-    const s = await setup();
-    vi.mocked(s.connector.createConsent).mockRejectedValueOnce(
-      new FinanceFailure("consent-conflict"),
-    );
-    await expect(s.create()).rejects.toEqual(failure("conflict"));
-    expect((await s.service.overview(s.session)).connections[0]).toMatchObject({
-      status: "rejected",
-    });
-  });
   it("reconnects a revoked bank through a new preview without duplicating its history", async () => {
     const s = await setup(),
       { id, body } = await s.confirm();
     const before = (await s.ledger.query(s.session, {})).entries;
     await s.service.revoke(s.session, id);
-    s.setStatus("authorised");
-    expect(await s.create()).toMatchObject({ id, status: "authorised" });
+    expect(await s.create()).toEqual({ outcome: "linked", id });
     await expect(s.service.sync(s.session, id)).rejects.toEqual(
       failure("conflict"),
     );
@@ -677,82 +653,10 @@ describe("consent, preview and application import", () => {
       ],
     });
     await s.service.revoke(s.session, id);
-    s.setStatus("authorised");
     await s.create();
     expect((await s.service.preview(s.session, id)).resources[0]).toMatchObject(
       { localId: mine.id, candidates: [] },
     );
-  });
-  it("keeps connections of another provider out of reach until it is chosen again", async () => {
-    const s = await setup(),
-      { id } = await s.confirm();
-    Object.assign(s.connector, { provider: "pluggy" });
-    expect((await s.service.overview(s.session)).connections).toEqual([]);
-    await expect(s.service.sync(s.session, id)).rejects.toEqual(
-      failure("notFound"),
-    );
-    vi.mocked(s.connector.consent).mockClear();
-    await s.service.runDue(s.session);
-    expect(s.connector.consent).not.toHaveBeenCalled();
-    Object.assign(s.connector, { provider: "polp" });
-    expect((await s.service.overview(s.session)).connections).toHaveLength(1);
-  });
-  it("links a bank without CPF, refuses one that is sent, and shows it to its owner only", async () => {
-    const s = await setup();
-    Object.assign(s.connector, { linkage: "linked" });
-    const owner = await s.workspace.authorize(s.session, "accounts:read");
-    const service = new OpenFinance(
-      s.workspace,
-      s.repository,
-      s.connector,
-      {
-        accounts: s.accounts,
-        ledger: s.ledger,
-        cards: s.cards,
-        investments: s.investments,
-        balances: s.balances,
-      },
-      { id: randomUUID, now: () => now, referenceId: financeReferenceId },
-      async (context) => context.actorId === owner.actorId,
-    );
-    const input = {
-      institutionId: "synthetic-bank",
-      products: ["accounts"],
-      acceptedTerms: true,
-    };
-    await expect(
-      service.create(s.session, { ...input, cpf: "12345678900" }),
-    ).rejects.toEqual(failure("invalid"));
-    await expect(service.create(s.other, input)).rejects.toEqual(
-      failure("forbidden"),
-    );
-    expect(await service.overview(s.other)).toMatchObject({
-      configured: false,
-      institutions: [],
-      connections: [],
-    });
-    expect(await service.create(s.session, input)).toMatchObject({
-      status: "authorised",
-    });
-    expect(await service.overview(s.session)).toMatchObject({
-      configured: true,
-      linkage: "linked",
-    });
-  });
-  it("leaves no record when linking fails before reading the bank", async () => {
-    const s = await setup();
-    Object.assign(s.connector, { linkage: "linked" });
-    vi.mocked(s.connector.createConsent).mockRejectedValueOnce(
-      new FinanceFailure("network"),
-    );
-    await expect(
-      s.service.create(s.session, {
-        institutionId: "synthetic-bank",
-        products: ["accounts"],
-        acceptedTerms: true,
-      }),
-    ).rejects.toEqual(failure("serviceUnavailable"));
-    expect((await s.service.overview(s.session)).connections).toEqual([]);
   });
   it("tells since when there is data and what each reading brought, also after disconnecting", async () => {
     const s = await setup(),
@@ -775,19 +679,6 @@ describe("consent, preview and application import", () => {
     });
     expect(revoked.readings.map(({ entries }) => entries)).toEqual([0, 1]);
     expect((await s.service.overview(s.other)).connections).toEqual([]);
-  });
-  it("does not silently reuse a consent for a different set of requested products", async () => {
-    const s = await setup();
-    await s.create();
-    await expect(
-      s.service.create(s.session, {
-        institutionId: "synthetic-bank",
-        products: ["cards"],
-        cpf: "12345678900",
-        acceptedTerms: true,
-      }),
-    ).rejects.toEqual(failure("conflict"));
-    expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
   });
   it("names what failed to come in, and forgets it once it does", async () => {
     const s = await setup();
@@ -1000,17 +891,6 @@ describe("a whole bank, as it arrives", () => {
   async function imported(institutionName = "Banco Sintético") {
     const s = await setup();
     s.setResources(bank());
-    vi.mocked(s.connector.institutions).mockResolvedValue({
-      data: [
-        {
-          id: "synthetic-bank",
-          name: institutionName,
-          type: "personal",
-          products: ["accounts", "cards", "investments"],
-        },
-      ],
-      nextCursor: null,
-    });
     vi.mocked(s.connector.resources).mockImplementation(
       async (_id, product) => ({
         data: bank()
@@ -1019,12 +899,7 @@ describe("a whole bank, as it arrives", () => {
         nextCursor: null,
       }),
     );
-    const { id } = await s.service.create(s.session, {
-      institutionId: "synthetic-bank",
-      products: ["accounts", "cards", "investments"],
-      cpf: "12345678900",
-      acceptedTerms: true,
-    });
+    const { id } = await s.create(institutionName);
     const preview = await s.service.preview(s.session, id);
     const result = await s.service.confirm(s.session, id, {
       revision: preview.revision,
@@ -1081,17 +956,6 @@ describe("a whole bank, as it arrives", () => {
     ["keeps the missing bank of an account the person edited", true, null],
   ])("%s", async (_name, edited, institutionId) => {
     const s = await setup();
-    vi.mocked(s.connector.institutions).mockResolvedValue({
-      data: [
-        {
-          id: "synthetic-bank",
-          name: "Banco Inter S.A.",
-          type: "personal",
-          products: ["accounts", "cards"],
-        },
-      ],
-      nextCursor: null,
-    });
     const terms = { closingDay: 1, dueDay: 8 };
     s.setResources([
       resource(),
@@ -1124,7 +988,7 @@ describe("a whole bank, as it arrives", () => {
       payAccountId: null,
       currency: "BRL",
     });
-    const { id } = await s.create();
+    const { id } = await s.create("Banco Inter S.A.");
     const preview = await s.service.preview(s.session, id);
     await s.service.confirm(s.session, id, {
       revision: preview.revision,

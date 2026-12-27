@@ -1,6 +1,6 @@
 # Instruções para agentes do Vintilha
 
-O Vintilha é um serviço web de finanças pessoais para o Brasil, que será vendido por assinatura e é hospedado e operado pelo dono, Danilo. O cliente não instala nada. Ainda não está publicado e não tem usuários: mudanças incompatíveis são permitidas, e dados de desenvolvimento podem ser apagados para mudar o esquema.
+O Vintilha é um programa self-hosted de finanças pessoais para o Brasil: quem usa instala no próprio computador ou servidor, e uma instalação pode ter várias pessoas (D-93). Não é vendido nem cobrado. Ainda não está publicado e não tem usuários: mudanças incompatíveis são permitidas, e dados de desenvolvimento podem ser apagados para mudar o esquema.
 
 Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra só o que a tabela indica. Um fato mora em um lugar só; se dois textos divergirem, valem o código e a decisão mais recente do Danilo, e o texto errado é corrigido na mesma alteração.
 
@@ -73,7 +73,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 **Texto**
 
 - Todo texto existe em `src/messages/pt-BR.json` e `en.json`, com a mesma cobertura. Trocar o idioma não muda moeda, fuso nem regra brasileira.
-- D-58: não prometa preço, gratuidade, teste, desconto ou garantia, nem anuncie como pronto o que não existe.
+- D-93: não fale de preço, assinatura, plano, gratuidade ou garantia do Vintilha, nem anuncie como pronto o que não existe.
 
 ## Interface
 

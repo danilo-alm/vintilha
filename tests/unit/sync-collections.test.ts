@@ -23,6 +23,7 @@ describe("sync collection map", () => {
       "account_requests",
       "api_tokens",
       "open_finance_connections",
+      "open_finance_keys",
     ])
       expect(syncCollectionOf(table)).toBeNull();
   });

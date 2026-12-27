@@ -1,304 +1,71 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { StateDot, type DotState } from "@/components/financial/state-dot";
 import { Sum } from "@/components/financial/sum";
 import { ChoiceGrid, ChoiceSearch, DayGrid } from "@/components/forms/choices";
 import { StepFrame } from "@/components/forms/step-frame";
-import { AccountsIcon, CardsIcon, InvestmentsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Field } from "@/components/ui/field";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
-import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { PasteInput } from "@/components/ui/paste-input";
 import { useRecordDay } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import type { FinanceProduct, FinanceResult } from "../ports";
+import { bankName } from "../connection-texts";
 import {
-  arrivalOf,
-  banksShown,
-  banksToConnect,
-  candidatesFor,
-  importable,
-  importQuestions,
-  importSelections,
-  nextQuestion,
-  noAnswers,
-  productsOf,
+  banksToAdd,
   type ImportAnswers,
-  type ImportPreview,
   type ImportQuestion,
 } from "../read-models/connect-flow";
 import type {
   ConnectionsView,
   ConnectionView,
 } from "../read-models/connections";
-import { isConflict, useFinanceRequest } from "./connection-requests";
-import { bankName, BankMark } from "./connection-words";
+import {
+  issueReasons,
+  useConnectFlow,
+  type ChosenBank,
+} from "../use-connect-flow";
+import { useImportQuestion } from "../use-import-question";
+import { useFinanceRequest } from "./connection-requests";
+import { BankMark } from "./connection-words";
+import { PluggyLink } from "./pluggy-link";
 
-const legalLinks = {
-  terms:
-    "https://drive.google.com/file/d/11H_jnnBRYSJcAgh9sgUCjPhXH2-7FoNj/view",
-  privacy:
-    "https://www.celcoin.com.br/wp-content/uploads/2026/07/2026_V6.0_NORMA_DE_PRIVACIDADE_EXTERNA.pdf",
-  compliance: "https://www.celcoin.com.br/compliance-e-regulatorio/",
-} as const;
-const legalLink = (name: keyof typeof legalLinks) =>
-  function LegalLink(chunks: ReactNode) {
-    return (
-      <a
-        className="font-medium text-primary underline"
-        href={legalLinks[name]}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {chunks}
-      </a>
-    );
-  };
-const links = {
-  terms: legalLink("terms"),
-  privacy: legalLink("privacy"),
-  compliance: legalLink("compliance"),
-};
-const productIcons = {
-  accounts: AccountsIcon,
-  cards: CardsIcon,
-  investments: InvestmentsIcon,
-} as const;
+const lead = "-mt-2 mb-4 text-[15px] leading-6 text-muted-foreground";
+const facts =
+  "rounded-lg bg-subtle/60 px-3.5 py-3 text-[15px] leading-[1.35rem]";
 
-type Step =
-  "bank" | "authorise" | "read" | "question" | "done" | "leftOut" | "nothing";
-
-/**
- * Connects a bank one question at a time: which one, what it may send, and then only what the bank
- * did not tell. Everything else comes in by itself (D-74). The CPF stays in this component, is sent
- * once and is forgotten.
- */
+/** The steps of `useConnectFlow` in a dialog. */
 export function ConnectFlow({
   view,
   connection,
+  bank: chosen,
   start,
   onChanged,
-  navigate,
 }: {
   view: ConnectionsView;
-  /** The bank that is connected again or whose data is still to come in. */
   connection?: ConnectionView;
-  /** `read`: the authorization was already asked for, so it is looked at first. */
-  start: "bank" | "authorise" | "read";
-  /** Called on the way out, so the page behind does not change under the dialog. */
+  bank?: ChosenBank;
+  start: "bank" | "id" | "read";
   onChanged: () => Promise<unknown>;
-  navigate: (url: string) => void;
 }) {
   const t = useTranslations("Connections");
-  const legal = useTranslations("OpenFinance");
   const locale = useLocale();
   const recordDay = useRecordDay();
   const dialog = useFormDialog();
-  const request = useFinanceRequest();
-  const linked = view.linkage === "linked";
-  const real = view.mode === "production";
-
-  const [banks] = useState(() => banksToConnect(view));
-  // A bank that the provider no longer lists cannot be asked for again: another one is chosen.
-  const first =
-    start === "authorise" &&
-    !view.institutions.some(({ id }) => id === connection?.institutionId)
-      ? "bank"
-      : start;
-  const [step, setStep] = useState<Step>(first);
-  const [direction, setDirection] = useState(0);
-  const [bankId, setBankId] = useState(connection?.institutionId ?? "");
-  const [typed, setTyped] = useState("");
-  const [left, setLeft] = useState<readonly FinanceProduct[]>([]);
-  const [cpf, setCpf] = useState("");
-  const [accepted, setAccepted] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [id, setId] = useState(connection?.id ?? "");
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [answers, setAnswers] = useState<ImportAnswers>(noAnswers);
-  /** The questions the person went through; the last one is on the screen. */
-  const [trail, setTrail] = useState<readonly string[]>([]);
-  const [result, setResult] = useState<FinanceResult | null>(null);
-  const changed = useRef(false);
-
-  const institution = view.institutions.find((item) => item.id === bankId);
-  const bank = {
-    catalogId:
-      banks.find((item) => item.id === bankId)?.catalogId ??
-      connection?.catalogId ??
-      null,
-    name: institution?.name ?? connection?.institutionName ?? "",
-  };
-  const name = bankName(bank);
-  const offered = productsOf(institution);
-  const products = linked
-    ? offered
-    : offered.filter((product) => !left.includes(product));
-
-  const go = (next: Step, way = 1) => {
-    setDirection(way);
-    setStep(next);
-  };
-  const setPending = dialog?.setPending;
-  /** One request at a time, with the dialog held open until it answers. */
-  async function run(
-    operation: () => Promise<void>,
-    conflict: "conflict" | "createConflict" = "conflict",
-  ) {
-    setBusy(true);
-    setPending?.(true);
-    setError("");
-    try {
-      await operation();
-    } catch (failure) {
-      setError(isConflict(failure) ? legal(conflict) : t("requestError"));
-    } finally {
-      setBusy(false);
-      setPending?.(false);
-    }
-  }
-  const pathOf = (consent: string, action: string) =>
-    `/${encodeURIComponent(consent)}/${action}`;
-
-  async function send(
-    consent: string,
-    next: ImportPreview,
-    given: ImportAnswers,
-  ) {
-    go("read");
-    const imported = await request<FinanceResult>(pathOf(consent, "confirm"), {
-      revision: next.revision,
-      selections: importSelections(next, given),
-    });
-    changed.current = true;
-    setResult(imported);
-    go("done");
-  }
-  /** Reads the bank; stops only for what nobody else can answer. */
-  async function bring(consent: string, given = answers) {
-    go("read");
-    changed.current = true;
-    const next = await request<ImportPreview>(pathOf(consent, "preview"));
-    setPreview(next);
-    const question = nextQuestion(next, given);
-    if (!importable(next).length) go("nothing");
-    else if (question) {
-      setTrail([question.key]);
-      go("question");
-    } else await send(consent, next, given);
-  }
-  /** The person may have confirmed at the bank since the last look. */
-  async function resume() {
-    if (connection!.status !== "authorised") {
-      const { status } = await request<{ status: string }>(
-        pathOf(id, "refresh"),
-      );
-      changed.current = true;
-      if (status !== "authorised") {
-        if (linked) {
-          setError(legal("linkedAction"));
-          return;
-        }
-        setNotice(t("notYetAuthorised"));
-        go("authorise");
-        return;
-      }
-    }
-    await bring(id);
-  }
-  async function authorise() {
-    const document = cpf.replace(/\D/gu, "");
-    setCpf("");
-    setNotice("");
-    const created = await request<{
-      id: string;
-      status: string;
-      authorizationUrl?: string | null;
-    }>("", {
-      institutionId: bankId,
-      products,
-      ...(!linked && { cpf: document }),
-      acceptedTerms: true,
-    });
-    changed.current = true;
-    setId(created.id);
-    if (created.authorizationUrl) {
-      setNotice(legal("openingBank"));
-      navigate(created.authorizationUrl);
-    } else if (created.status === "authorised") await bring(created.id);
-    else {
-      setNotice(
-        legal(
-          linked
-            ? "linkedAction"
-            : real
-              ? "pendingNoticeReal"
-              : "pendingNotice",
-        ),
-      );
-    }
-  }
-  function answer(given: ImportAnswers) {
-    if (!preview) return;
-    setAnswers(given);
-    const question = nextQuestion(preview, given);
-    if (question) {
-      setTrail([...trail, question.key]);
-      go("question");
-    } else void run(() => send(id, preview, given));
-  }
-
-  const latest = useRef({ resume, run, onChanged });
-  useLayoutEffect(() => {
-    latest.current = { resume, run, onChanged };
+  const flow = useConnectFlow({
+    connection,
+    bank: chosen,
+    start,
+    request: useFinanceRequest(),
+    onChanged,
+    onBusy: dialog?.setPending,
   });
-  const started = useRef(false);
-  useEffect(() => {
-    if (first !== "read" || started.current) return;
-    started.current = true;
-    void latest.current.run(() => latest.current.resume());
-  }, [first]);
-  useEffect(
-    () => () => {
-      if (changed.current) void latest.current.onChanged();
-    },
-    [],
-  );
-
-  const depth =
-    step === "authorise" && first === "bank"
-      ? 1
-      : step === "question"
-        ? trail.length - 1
-        : step === "leftOut"
-          ? 1
-          : 0;
-  const back = useCallback(
-    (count = 1) => {
-      setError("");
-      setNotice("");
-      setDirection(-1);
-      if (step === "question") setTrail((before) => before.slice(0, -count));
-      else setStep(step === "leftOut" ? "done" : "bank");
-    },
-    [step],
-  );
+  const { step, direction, depth, back, busy, error, bank, name } = flow;
   const setFlow = dialog?.setFlow;
   useLayoutEffect(() => {
     setFlow?.({ depth, back });
@@ -313,198 +80,120 @@ export function ConnectFlow({
     back,
     restart: () => {},
   });
-  const messages = (
-    <>
-      {error && (
-        <Notice tone="danger" role="alert" className="mb-4">
-          {error}
-        </Notice>
-      )}
-      {notice && <Notice className="mb-4">{notice}</Notice>}
-    </>
+  const mark = <BankMark catalogId={bank.catalogId} />;
+  const messages = error && (
+    <Notice tone="danger" role="alert" className="mb-4">
+      {error}
+    </Notice>
   );
 
   if (step === "bank") {
-    const shown = banksShown(banks, typed);
-    const choose = (chosen: string) => {
-      setBankId(chosen);
-      go("authorise");
+    const shown = banksToAdd(view, flow.typed);
+    const typed = flow.typed.trim();
+    const choose = (id: string) => {
+      const known = shown.find((item) => item.id === id);
+      flow.choose({ catalogId: known?.id ?? null, name: known?.name ?? typed });
     };
-    const choices = shown.map((item) => ({
-      value: item.id,
-      label: bankName(item),
-      mark: <BankMark catalogId={item.catalogId} />,
-    }));
+    const choices = shown.length
+      ? shown.map((item) => ({
+          value: item.id,
+          label: bankName({ catalogId: item.id, name: item.name }),
+          mark: <BankMark catalogId={item.id} />,
+        }))
+      : [
+          {
+            value: "",
+            label: t("useTyped", { name: typed }),
+            note: t("useTypedNote"),
+          },
+        ];
     return (
       <StepFrame flow={frame()} title={t("whichBank")}>
-        {messages}
-        {linked && (
-          <p className="-mt-2 mb-4 text-[15px] leading-6 text-muted-foreground">
-            {t(banks.length ? "linkedBanks" : "linkedAllHere")}
-          </p>
-        )}
+        <p className={lead}>{t("whichBankNote")}</p>
         <ChoiceSearch
           label={t("searchBank")}
-          query={typed}
-          onQuery={setTyped}
+          query={flow.typed}
+          onQuery={flow.setTyped}
           only={choices.length === 1 ? choices[0] : undefined}
           onChoose={choose}
-          status={typed.trim() && !choices.length ? t("noBank") : null}
+          status={null}
         >
           <ChoiceGrid
             label={t("whichBank")}
             choices={choices}
             searchable={false}
-            paired
+            paired={shown.length > 0}
             onChoose={choose}
           />
         </ChoiceSearch>
         <p className="mt-4 text-[15px] leading-6 text-muted-foreground">
-          {t.rich("notFoundImport", {
-            link: (chunks) => (
-              <Link
-                href="/app/imports/new"
-                className="font-semibold text-primary hover:underline"
-              >
-                {chunks}
-              </Link>
-            ),
-          })}
+          {t.rich("notFoundImport", { link: importLink })}
         </p>
       </StepFrame>
     );
   }
 
-  if (step === "authorise") {
-    const ready =
-      accepted &&
-      products.length > 0 &&
-      (linked || cpf.replace(/\D/gu, "").length === 11);
+  if (step === "id")
     return (
       <StepFrame
         flow={frame()}
-        title={t("whatItSends")}
+        title={t(
+          connection && connection.status !== "revoked" ? "newId" : "pasteId",
+        )}
         note={name}
-        mark={<BankMark catalogId={bank.catalogId} />}
+        mark={mark}
         large
       >
-        {messages}
+        <p className="mb-4 text-[15px] leading-6 text-muted-foreground">
+          {t("pasteIdNote")}
+        </p>
         <form
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (ready && !busy) void run(authorise, "createConflict");
+            flow.submitItem();
           }}
         >
-          <fieldset disabled={busy} className="min-w-0">
-            <legend className="sr-only">{legal("products")}</legend>
-            <div className="divide-y divide-divider">
-              {offered.map((product) => {
-                const Icon = productIcons[product];
-                const row = (
-                  <>
-                    <Icon
-                      aria-hidden="true"
-                      className="size-5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] leading-5 font-medium">
-                        {legal(product)}
-                      </span>
-                      <span className="block text-[13px] leading-[1.125rem] text-muted-foreground">
-                        {legal(`${product}Description`)}
-                      </span>
-                    </span>
-                  </>
-                );
-                const look = "flex min-h-15 items-center gap-3 py-2.5";
-                return linked ? (
-                  <div key={product} className={look}>
-                    {row}
-                  </div>
-                ) : (
-                  <label key={product} className={cn(look, "cursor-pointer")}>
-                    {row}
-                    <Checkbox
-                      checked={!left.includes(product)}
-                      onChange={(event) =>
-                        setLeft(
-                          event.target.checked
-                            ? left.filter((item) => item !== product)
-                            : [...left, product],
-                        )
-                      }
-                    />
-                  </label>
-                );
-              })}
-            </div>
-            <p className="my-4 rounded-lg bg-subtle/60 px-3.5 py-3 text-[15px] leading-[1.35rem]">
-              {t("onlyReads")}
-            </p>
-            {!linked && (
-              <Field
-                label={legal(real ? "cpfReal" : "cpf")}
-                hint={legal("cpfHint")}
-                className="mb-3"
+          <fieldset disabled={busy} className="grid min-w-0 gap-4">
+            <Field label={t("itemId")}>
+              <PasteInput
+                label={t("itemId")}
+                value={flow.itemId}
+                onValue={flow.setItemId}
+                invalid={!!error}
+                required
+              />
+            </Field>
+            {error && (
+              <Notice tone="danger" role="alert">
+                {error}
+              </Notice>
+            )}
+            <div className="grid gap-2.5">
+              <Button
+                type="submit"
+                disabled={!flow.itemId.trim() || busy}
+                aria-busy={busy}
               >
-                <Input
-                  value={cpf}
-                  onChange={(event) => setCpf(maskCpf(event.target.value))}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  required
-                />
-              </Field>
-            )}
-            <Checkbox
-              required
-              checked={accepted}
-              onChange={(event) => setAccepted(event.target.checked)}
-              className="items-start py-2 text-[15px] leading-[1.35rem] [&>span:first-child]:mt-[0.175rem]"
-              label={
-                linked ? legal("linkedAccept") : legal.rich("accept", links)
-              }
-            />
-            {!linked && (
-              <Disclosure summary={t("learnMore")}>
-                <div className="space-y-2 text-[13px] leading-5 text-muted-foreground">
-                  <p>{legal("purpose")}</p>
-                  <p>{legal("duration")}</p>
-                  <p>{legal("newResources")}</p>
-                  <p>
-                    {legal(real ? "authoriseNoticeReal" : "authoriseNotice")}
-                  </p>
-                  <p>{legal.rich("terms", links)}</p>
-                </div>
-              </Disclosure>
-            )}
-            <Button
-              type="submit"
-              className="mt-4 w-full"
-              disabled={!ready || busy}
-              aria-busy={busy}
-            >
-              {t(linked ? "bringData" : "authoriseAtBank")}
-            </Button>
+                {t(busy ? "checking" : "bringData")}
+              </Button>
+              <PluggyLink />
+            </div>
           </fieldset>
         </form>
       </StepFrame>
     );
-  }
 
   if (step === "read")
     return (
       <StepFrame flow={frame()} title={t("bringing")}>
         {messages}
-        <p
-          role="status"
-          className="-mt-2 mb-4 text-[15px] leading-6 text-muted-foreground"
-        >
+        <p role="status" className={lead}>
           {busy ? t("fewSeconds") : ""}
         </p>
         <Progress
           items={[
-            { state: "done", title: t("stepAuthorised"), note: name },
+            { state: "done", title: t("stepChecked"), note: name },
             {
               state: error ? "late" : "today",
               title: t("stepReading"),
@@ -518,22 +207,16 @@ export function ConnectFlow({
           ]}
         />
         {error && (
-          <Button
-            className="mt-5 w-full"
-            onClick={() =>
-              void run(() => (preview || !connection ? bring(id) : resume()))
-            }
-          >
-            {t("tryAgain")}
-          </Button>
+          <div className="mt-5 grid gap-2.5">
+            <Button onClick={flow.retry}>{t("tryAgain")}</Button>
+            {flow.atPluggy && <PluggyLink />}
+          </div>
         )}
       </StepFrame>
     );
 
-  const question =
-    preview &&
-    importQuestions(preview, answers).find(({ key }) => key === trail.at(-1));
-  if (step === "question" && question)
+  const { question } = flow;
+  if (question)
     // One frame for every step: it is what moves the focus to each question.
     return (
       <StepFrame
@@ -548,43 +231,33 @@ export function ConnectFlow({
         <Question
           key={question.key}
           question={question}
-          answers={answers}
+          answers={flow.answers}
           catalogId={bank.catalogId}
-          last={
-            !nextQuestion(preview, {
-              ...answers,
-              days: {
-                ...answers.days,
-                [question.resource.externalId]: { closingDay: 1, dueDay: 1 },
-              },
-            })
-          }
-          onAnswer={answer}
+          last={flow.lastQuestion}
+          onAnswer={flow.answer}
         />
       </StepFrame>
     );
 
-  if (step === "nothing" || !preview || !result)
+  const { result, arrival, issues } = flow;
+  if (step === "nothing" || !arrival || !result)
     return (
       <StepFrame
         flow={frame()}
         title={t("nothingYet")}
         note={name}
-        mark={<BankMark catalogId={bank.catalogId} />}
+        mark={mark}
         large
       >
-        <Notice>{legal("awaitingResources")}</Notice>
+        <Notice>{t("awaitingResources")}</Notice>
         <Finish label={t("finish")} />
       </StepFrame>
     );
 
-  const issues = preview.issues ?? [];
   if (step === "leftOut")
     return (
       <StepFrame flow={frame()} title={t("leftOutTitle")}>
-        <p className="-mt-2 mb-3 text-[15px] leading-6 text-muted-foreground">
-          {legal("issuesNotice")}
-        </p>
+        <p className={lead}>{t("issuesNotice")}</p>
         <ul className="divide-y divide-divider">
           {issues.map((issue, index) => (
             <li
@@ -592,14 +265,14 @@ export function ConnectFlow({
               className="py-2.5"
             >
               <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
-                {issue.description || legal("issueDescription")}
+                {issue.description || t("issueDescription")}
               </p>
               <p className="text-[13px] leading-5 text-muted-foreground">
                 {/^\d{4}-\d{2}-\d{2}$/u.test(issue.date)
                   ? recordDay(issue.date)
-                  : legal("dateUnknown")}
+                  : t("dateUnknown")}
                 {". "}
-                {legal(issueReasons[issue.reason])}
+                {t(issueReasons[issue.reason])}
               </p>
             </li>
           ))}
@@ -607,7 +280,6 @@ export function ConnectFlow({
       </StepFrame>
     );
 
-  const arrival = arrivalOf(preview);
   const lines = arrival.lines.map(({ kind, count, value }, index) => ({
     key: kind,
     sign:
@@ -624,16 +296,16 @@ export function ConnectFlow({
       flow={frame()}
       title={t(result.failed ? "connectedInPart" : "connected")}
       note={name}
-      mark={<BankMark catalogId={bank.catalogId} />}
+      mark={mark}
       large
     >
       {result.failed > 0 && (
         <Notice tone="danger" role="alert" className="mb-4">
           {result.failedNames?.length
-            ? legal("failedNotice", {
+            ? t("failedNotice", {
                 names: new Intl.ListFormat(locale).format(result.failedNames),
               })
-            : legal("failedNoticeUnnamed")}
+            : t("failedNoticeUnnamed")}
         </Notice>
       )}
       {arrival.total === null ? (
@@ -653,7 +325,7 @@ export function ConnectFlow({
         />
       )}
       {arrival.entries > 0 && (
-        <p className="mt-4 rounded-lg bg-subtle/60 px-3.5 py-3 text-[15px] leading-[1.35rem]">
+        <p className={cn("mt-4", facts)}>
           {t("entriesSince", {
             count: arrival.entries,
             day: arrival.since ? recordDay(arrival.since) : "",
@@ -661,10 +333,15 @@ export function ConnectFlow({
           })}
         </p>
       )}
+      {issues.length > 0 && (
+        <Button variant="text" className="mt-2" onClick={flow.showLeftOut}>
+          {t("reviewLeftOut", { count: issues.length })}
+        </Button>
+      )}
       <Finish label={t("finish")}>
-        {issues.length > 0 && (
-          <Button variant="outline" onClick={() => go("leftOut")}>
-            {t("reviewLeftOut", { count: issues.length })}
+        {!connection && (
+          <Button variant="outline" onClick={flow.another}>
+            {t("addAnother")}
           </Button>
         )}
       </Finish>
@@ -672,20 +349,14 @@ export function ConnectFlow({
   );
 }
 
-const issueReasons = {
-  "missing-fields": "issueMissing",
-  "possible-duplicate": "issueDuplicate",
-  "manual-conflict": "issueConflict",
-  "unsupported-movement": "issueUnsupported",
-} as const;
-
-const maskCpf = (typed: string) =>
-  typed
-    .replace(/\D/gu, "")
-    .slice(0, 11)
-    .replace(/^(\d{3})(\d)/u, "$1.$2")
-    .replace(/^(\d{3}\.\d{3})(\d)/u, "$1.$2")
-    .replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/u, "$1-$2");
+const importLink = (chunks: ReactNode) => (
+  <Link
+    href="/app/imports/new"
+    className="font-semibold text-primary hover:underline"
+  >
+    {chunks}
+  </Link>
+);
 
 function Finish({ label, children }: { label: string; children?: ReactNode }) {
   const dialog = useFormDialog();
@@ -735,7 +406,7 @@ function Progress({
 }
 
 function Question({
-  question: { type, resource },
+  question,
   answers,
   catalogId,
   last,
@@ -749,16 +420,13 @@ function Question({
   onAnswer: (answers: ImportAnswers) => void;
 }) {
   const t = useTranslations("Connections");
-  const { externalId, kind } = resource;
-  const [days, setDays] = useState<{ closingDay?: number; dueDay?: number }>(
-    answers.days[externalId] ?? {},
+  const { type, resource } = question;
+  const { name, days, field, ...asked } = useImportQuestion(
+    question,
+    answers,
+    onAnswer,
   );
-  const [field, setField] = useState<"closingDay" | "dueDay">("closingDay");
   const other = field === "closingDay" ? "dueDay" : "closingDay";
-  const name =
-    kind === "investment"
-      ? t("count_investment", { count: resource.count ?? 1 })
-      : resource.name;
   const what = (
     <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-subtle/60 px-3.5 py-3">
       <BankMark catalogId={catalogId} />
@@ -775,38 +443,18 @@ function Question({
     </div>
   );
 
-  if (type === "known") {
-    const another = "";
-    const given = answers.known[externalId];
+  if (type === "known")
     return (
       <>
         {what}
         <ChoiceGrid
-          label={t(`alreadyHere_${kind}`)}
-          value={given === undefined ? undefined : (given ?? another)}
-          choices={[
-            ...candidatesFor(resource, answers).map(({ id, nickname }) => ({
-              value: id,
-              label: t("yesItIs", { name: nickname }),
-              note: t("yesItIsNote"),
-            })),
-            {
-              value: another,
-              label: t(`noAnother_${kind}`),
-              note: t(`noAnotherNote_${kind}`),
-            },
-          ]}
-          onChoose={(value) =>
-            onAnswer({
-              ...answers,
-              known: { ...answers.known, [externalId]: value || null },
-            })
-          }
+          label={t(`alreadyHere_${resource.kind}`)}
+          value={asked.chosen}
+          choices={asked.choices}
+          onChoose={asked.choose}
         />
       </>
     );
-  }
-  const { closingDay, dueDay } = days;
   return (
     <>
       <p className="-mt-2 mb-4 text-[15px] leading-6 text-muted-foreground [overflow-wrap:anywhere]">
@@ -818,7 +466,7 @@ function Question({
             key={item}
             type="button"
             aria-pressed={field === item}
-            onClick={() => setField(item)}
+            onClick={() => asked.setField(item)}
             className="min-w-0 rounded-lg border-2 border-divider bg-card px-3 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary"
           >
             <span className="block text-[13px] leading-[1.125rem] text-muted-foreground">
@@ -838,22 +486,12 @@ function Question({
             ? { day: days[other], label: t(`${other}Short`) }
             : undefined
         }
-        onChoose={(day) => {
-          setDays({ ...days, [field]: day });
-          if (field === "closingDay" && !dueDay) setField("dueDay");
-        }}
+        onChoose={asked.chooseDay}
       />
       <Button
         className="mt-5 w-full"
-        disabled={!closingDay || !dueDay}
-        onClick={() =>
-          closingDay &&
-          dueDay &&
-          onAnswer({
-            ...answers,
-            days: { ...answers.days, [externalId]: { closingDay, dueDay } },
-          })
-        }
+        disabled={!asked.submitDays}
+        onClick={() => asked.submitDays?.()}
       >
         {t(last ? "bringAll" : "next")}
       </Button>

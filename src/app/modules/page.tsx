@@ -38,22 +38,8 @@ export default async function ModulesPage() {
                   <h2 className="text-sm leading-5 font-semibold">
                     {t(module.key)}
                   </h2>
-                  <Badge
-                    tone={
-                      badge === "partial"
-                        ? "primary"
-                        : badge === "connector"
-                          ? "warning"
-                          : "neutral"
-                    }
-                  >
-                    {t(
-                      badge === "partial"
-                        ? "badgePartial"
-                        : badge === "connector"
-                          ? "badgeConnector"
-                          : "badgePlanned",
-                    )}
+                  <Badge tone={badge === "partial" ? "primary" : "neutral"}>
+                    {t(badge === "partial" ? "badgePartial" : "badgePlanned")}
                   </Badge>
                 </div>
                 <p className="mt-1 text-xs leading-4 text-muted-foreground">

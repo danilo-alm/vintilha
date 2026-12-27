@@ -16,6 +16,7 @@ export const syncTables: Readonly<Record<string, SyncCollection | null>> = {
   accounts: "accounts.accounts",
   report_files: "reports.files",
   account_requests: null,
+  open_finance_keys: null,
   ...Object.fromEntries(
     Object.values(internalSpecs).map((spec) => [spec.table, null]),
   ),

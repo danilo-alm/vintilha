@@ -4,7 +4,7 @@ Este documento detalha o catálogo RF-01 a RF-30 do [contrato do produto](contra
 
 ## Apresentação pública — RF-23, RF-24 e RF-25
 
-A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por assinatura, sem preço nem oferta enquanto não forem definidos. Mostra telas reais do aplicativo com dados inventados (D-68), com temas e idiomas equivalentes, e não lê dados privados do visitante. O servidor escolhe a chamada: Criar conta (`/register`), Entrar (`/login`) quando o cadastro está fechado, ou Abrir meu espaço para quem tem sessão, preservando destinos administrativos (D-39) e a troca obrigatória de senha. Recursos futuros não são anunciados como disponíveis.
+A [landing](landing-publica.md) em `/` apresenta o Vintilha e mostra telas reais do aplicativo com dados inventados (D-68), com temas e idiomas equivalentes, e não lê dados privados do visitante. O servidor escolhe a chamada: Criar conta (`/register`), Entrar (`/login`) quando o cadastro está fechado, ou Abrir meu espaço para quem tem sessão, preservando destinos administrativos (D-39) e a troca obrigatória de senha. Recursos futuros não são anunciados como disponíveis.
 
 ## RF-01 — Contas e consolidação
 
@@ -269,8 +269,8 @@ Disponível como infraestrutura de desenvolvimento, sem fluxo do produto autoriz
 
 Administrador único, com e-mail e conta separados, navegação exclusiva em `/admin` e nenhum acesso a finanças. Cria, consulta, edita, bloqueia, reativa e exclui participantes, define senha temporária, encerra sessões, verifica integrações e consulta a auditoria. Senha inicial ou temporária exige troca, verificada no servidor antes de qualquer página ou API. MFA é opcional. Regras, procedimentos e pendências: [administração](administracao-e-manutencao.md).
 
-### Aceite RF-16/RF-17 — sandbox Polp v2
+### Aceite RF-16/RF-17 — Pluggy com as chaves da pessoa
 
-A implementação sandbox oferece consentimento explícito, consulta de instituições/produtos, acompanhamento, prévia, associação/criação de destinos, confirmação, resultado, sync e revogação. Nenhuma entidade financeira é criada antes da confirmação. Idempotência, isolamento, proteção da persistência e preservação de correções se aplicam à primeira importação e ao worker. A janela e a cobertura efetiva aparecem na prévia; campos e produtos ausentes não equivalem a zero.
+A pessoa guarda as próprias chaves, conferidas antes de salvar, e adiciona cada banco pelo ID. Há prévia, associação ou criação de destinos, confirmação, resultado, sincronização, troca de ID e desconexão. Nenhuma entidade financeira é criada antes da confirmação. Idempotência, isolamento, proteção da persistência e preservação de correções se aplicam à primeira importação e ao worker. A janela e a cobertura efetiva aparecem na prévia; campos e produtos ausentes não equivalem a zero.
 
-Cobertura parcial permanece explícita: BRL/pessoa física, termos de cartão informados, posições datadas e operações de investimentos com campos completos; eventos incompatíveis e reconciliação ambígua exigem revisão. A jornada de autorização real, webhooks públicos e produção não são declarados concluídos. Ver [cobertura e gates](open-finance.md#cobertura-conservadora-e-pendências-de-produção).
+Cobertura parcial permanece explícita: BRL/pessoa física, termos de cartão informados, posições datadas e operações de investimentos com campos completos; eventos incompatíveis e reconciliação ambígua exigem revisão. Ver [cobertura](open-finance.md#cobertura-conservadora).

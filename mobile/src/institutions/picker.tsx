@@ -24,6 +24,13 @@ export const institutionOptions = (): Option[] =>
     mark: <InstitutionMark institutionId={id} size={28} />,
   }));
 
+interface Outside {
+  value: string;
+  label: string;
+  note?: string;
+  icon?: IconComponent;
+}
+
 /**
  * The first step of what belongs to a bank: the likely ones on top, then all of them, and a search
  * by name. What is not in the catalog comes right after the likely ones and is never lost.
@@ -31,35 +38,44 @@ export const institutionOptions = (): Option[] =>
 export function InstitutionPicker({
   title,
   question,
-  suggested,
+  suggested = [],
   other,
+  only,
   onChoose,
 }: {
   title: string;
   question: string;
-  suggested: readonly Institution[];
-  other: { value: string; label: string; icon?: IconComponent };
+  suggested?: readonly Institution[];
+  other: Outside | ((typed: string) => Outside);
+  /** In place of the whole catalog: what may be chosen, before and after a name is typed. */
+  only?: (typed: string) => readonly Institution[];
   onChoose: (value: string) => void;
 }) {
   const t = useTranslations("BankChoice");
   const [typed, setTyped] = useState("");
   const searching = typed.trim() !== "";
-  const first = suggested.map(({ id }) => id);
-  const found = searching ? searchInstitutions(typed) : [];
-  const rest = institutions.filter(({ id }) => !first.includes(id));
+  const likely = only ? only("") : suggested;
+  const first = likely.map(({ id }) => id);
+  const found = searching ? (only ?? searchInstitutions)(typed) : [];
+  const rest = only ? [] : institutions.filter(({ id }) => !first.includes(id));
   const line = (institution: Institution) => ({
     value: institution.id,
     label: everydayName(institution),
+    note: undefined,
     mark: <InstitutionMark institutionId={institution.id} />,
   });
+  const beside = typeof other === "function" ? other(typed.trim()) : other;
   const outside = {
-    value: other.value,
-    label: other.label,
-    mark: <IconTile icon={other.icon ?? BankIcon} />,
+    value: beside.value,
+    label: beside.label,
+    note: beside.note,
+    mark: <IconTile icon={beside.icon ?? BankIcon} />,
   };
-  const top = searching
-    ? [...found.map(line), outside]
-    : [...suggested.map(line), outside];
+  // With a list of its own, what is outside it is the name typed, when nothing else has it.
+  const top = [
+    ...(searching ? found : likely).map(line),
+    ...(!only || (searching && !found.length) ? [outside] : []),
+  ];
   const rows = searching ? top : [...top, ...rest.map(line)];
   return (
     <>
@@ -104,6 +120,7 @@ export function InstitutionPicker({
                 <Row
                   lead={item.mark}
                   title={item.label}
+                  note={item.note}
                   last={ends}
                   onPress={() => onChoose(item.value)}
                 />

@@ -8,13 +8,13 @@ import { Notice } from "./notice";
  * Expected state of actions that depend on external services that are unconfigured or not implemented.
  * Never use it for values (see D-37). No "use client": both work in Server and Client Components.
  *
- * - `<ServiceUnavailableNotice service="open-finance" className? />` is a quiet note for a section
+ * - `<ServiceUnavailableNotice service="market-data" className? />` is a quiet note for a section
  *   whose whole content depends on the service.
  * - `<ServiceUnavailableAction service="market-data" label="Atualizar" icon={<RefreshCw aria-hidden="true" />}
  *   size?="default"|"sm" className? />` is the visible button: it stays focusable, does nothing and
  *   explains itself with a visible caption, so touch users do not depend on hover.
  */
-export type ExternalService = "market-data" | "open-finance";
+export type ExternalService = "market-data";
 
 export function ServiceUnavailableNotice({
   service,

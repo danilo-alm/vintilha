@@ -1049,8 +1049,8 @@ describe("administration console", () => {
     await ui(card("Armazenamento de arquivos").last()).toContainText(
       "Operacional",
     );
-    // The harness configures the Polp sandbox against a loopback double.
-    await ui(card("Open Finance").last()).toContainText("Operacional");
+    // The keys of Pluggy belong to each person: the administrator sees nothing of them.
+    await ui(card("Open Finance")).toHaveCount(0);
     // The harness configures brapi against a loopback double; its status spends no request.
     await ui(card("Preços de mercado").last()).toContainText("Operacional");
     await page.getByRole("button", { name: "Verificar agora" }).click();
