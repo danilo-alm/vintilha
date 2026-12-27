@@ -9,7 +9,7 @@ O worker é uma entrada Node.js do monólito, com os mesmos casos de uso finance
 | `reports.refresh` | Executa agendas ativas sem visita à página. Processa uma ocorrência atrasada por agenda a cada rodada; avança `nextRun` junto da gravação, sob o lock do repositório. | Versão persistida de resumo, categorias, fluxo de caixa, bases de cartões, orçamento ou patrimônio, conforme a agenda. |
 | `notifications.refresh` | Recalcula alertas de vencimentos, orçamento, projeção negativa e pendências. A central e o contador consultam apenas o persistido; leitura, silêncio e preferências são preservados. Só recalcula se algo mudou ([avisos sem mudança](#avisos-sem-mudança)). | Notificações internas; não envia e-mail/push. |
 | `reports.pdf` | Renderiza uma versão salva no Chromium, cifra e publica o arquivo no storage privado. | PDF por versão, idioma e versão do template; nunca recalcula os números no download. |
-| `finance.sync` | Consulta o espelho do sandbox e aplica a importação dos vínculos confirmados. | Ver [Open Finance](open-finance.md). |
+| `finance.sync` | Consulta no Pluggy, com as chaves da pessoa, os vínculos confirmados e aplica a importação. | Ver [Open Finance](open-finance.md). |
 | `email.send` | Entrega mensagens do outbox. Nenhum fluxo pede e-mail hoje. | Ver [e-mail](email-transacional.md). |
 | Catálogo de tickers (`dispatch`) | Em cada rodada de despacho, tenta assumir um lease; só consulta a brapi se o snapshot diário estiver vencido. | Snapshot completo de tickers ativos em BRL e sua classe, compartilhado e sem tenant. |
 
