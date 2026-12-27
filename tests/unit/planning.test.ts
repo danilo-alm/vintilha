@@ -184,63 +184,7 @@ describe("planning use cases", () => {
       await expect(page()).rejects.toMatchObject({ code: "unauthenticated" });
   });
 
-  it("returns only the planning home summary after authorizing the session", async () => {
-    const { session, planning, account } = await setup();
-    const budget = await planning.createBudget(session, {
-      name: "Limite sintético",
-      categoryId: null,
-      limit: "500.00",
-      startMonth: "2026-11",
-      carryOver: "reset",
-      cardBase: "commitments",
-      alertPercent: 80,
-    });
-    const recurrence = await planning.createRecurrence(
-      session,
-      recurrenceInput(account.id, { name: "Despesa sintética" }),
-    );
-
-    const summary = await planning.summary(session);
-    expect(Object.keys(summary)).toEqual([
-      "today",
-      "free",
-      "goals",
-      "limits",
-      "icons",
-      "agenda",
-      "trail",
-    ]);
-    expect(summary.goals).toEqual([]);
-    expect(summary.limits).toEqual([
-      {
-        id: budget.id,
-        name: "Limite sintético",
-        categoryId: null,
-        realized: "0.00",
-        projected: "1000.00",
-        available: "-500.00",
-        cap: "500.00",
-        exceeded: "500.00",
-        percent: 200,
-        state: "over",
-        shares: { realized: 0, committed: 100, limit: 50 },
-      },
-    ]);
-    expect(summary.agenda[0]).toMatchObject({
-      type: "occurrence",
-      refId: recurrence.id,
-      date: "2026-11-14",
-      effectiveDate: "2026-11-16",
-      title: "Despesa sintética",
-      amount: "1000.00",
-      kind: "expense",
-    });
-    await expect(planning.summary(undefined)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
-  });
-
-  it("keeps the planning summary inside the authorized tenant", async () => {
+  it("keeps the planning pages inside the authorized tenant", async () => {
     const { workspace, session, account, cards, balances } = await setup();
     const otherSession = workspace.start().token;
     const states = new Map<string, MemoryState<PlanningState>>();
@@ -296,13 +240,23 @@ describe("planning use cases", () => {
       recurrenceInput(account.id, { name: "Recorrência somente A" }),
     );
 
-    const a = await planning.summary(session);
-    const b = await planning.summary(otherSession);
-    expect(a.limits[0]?.name).toBe("Orçamento somente A");
-    expect(a.agenda[0]?.title).toBe("Recorrência somente A");
-    expect(b.limits).toEqual([]);
-    expect(b.agenda).toEqual([]);
-    expect(b.goals).toEqual([]);
+    const names = async (token: string) => ({
+      limits: (await planning.budgetsPage(token)).items.map(
+        ({ budget }) => budget.name,
+      ),
+      agenda: (await planning.agendaPage(token)).agenda.items.map(
+        ({ title }) => title,
+      ),
+      goals: (await planning.goalsPage(token)).view.items,
+    });
+    const a = await names(session);
+    expect(a.limits).toEqual(["Orçamento somente A"]);
+    expect(new Set(a.agenda)).toEqual(new Set(["Recorrência somente A"]));
+    expect(await names(otherSession)).toEqual({
+      limits: [],
+      agenda: [],
+      goals: [],
+    });
     expect(
       (await planning.agendaPage(session)).accounts.some(
         (item) => item.id === account.id,
@@ -312,13 +266,13 @@ describe("planning use cases", () => {
     expect((await planning.goalsPage(otherSession)).accounts).toEqual([]);
   });
 
-  it("propagates authorization loss during the projection instead of caching a partial summary", async () => {
+  it("propagates authorization loss during the projection instead of answering with a partial one", async () => {
     const { planning, session, balances } = await setup();
-    // The balances feed the projection; losing access there must not become an empty summary.
+    // The balances feed the projection; losing access there must not become an empty page.
     vi.spyOn(balances, "summaries").mockRejectedValueOnce(
       new ApplicationFailure("forbidden"),
     );
-    await expect(planning.summary(session)).rejects.toMatchObject({
+    await expect(planning.projectionPage(session)).rejects.toMatchObject({
       code: "forbidden",
     });
   });

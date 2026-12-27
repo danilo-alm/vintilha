@@ -110,3 +110,18 @@ export function purchaseToday(
     due: dueDate(terms, cycle),
   };
 }
+
+const validDay = (value: string) =>
+  /^\d{1,2}$/u.test(value) && Number(value) >= 1 && Number(value) <= 31;
+
+/** The same from the days as typed; null until both are days. */
+export const statementOfToday = (
+  { closingDay, dueDay }: Pick<CardAnswers, "closingDay" | "dueDay">,
+  today: string,
+) =>
+  validDay(closingDay) && validDay(dueDay)
+    ? purchaseToday(
+        { closingDay: Number(closingDay), dueDay: Number(dueDay) },
+        today,
+      )
+    : null;

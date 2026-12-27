@@ -166,8 +166,9 @@ describe("operation form", () => {
       page.getByText(`Operação salva. Cotação manual de ${today} registrada.`),
     ).toBeVisible();
     const quotes = page.getByRole("region", { name: "Cotações" });
-    await ui(quotes).toContainText("Manual");
     await ui(quotes).toContainText("33,333333");
+    await quotes.getByRole("button", { name: /^Cotações/u }).click();
+    await ui(quotes.getByRole("listitem")).toContainText("Manual");
   });
 
   it("preserves the exact traded total when editing a recorded operation", async () => {
@@ -196,7 +197,7 @@ describe("operation form", () => {
     );
     await page.goto(`${e2e().origin}/app/investments/assets/${asset.id}`);
     const row = page.getByRole("listitem").filter({ hasText: /4,95/u });
-    await row.getByRole("button", { name: "Editar", exact: true }).click();
+    await row.getByRole("button", { name: /^Compra/u }).click();
     const dialog = page.getByRole("dialog", { name: /^Editar operação/u });
     await dialog.getByRole("button", { name: /^Preço/u }).click();
     await ui(
@@ -215,7 +216,10 @@ describe("operation form", () => {
     ).toContainText("Nota sintética");
     await go(dialog, "Fechar");
     await ui(dialog).toBeHidden();
-    await ui(row).toContainText("Nota sintética");
+    // The note is part of the details, which open from the line.
+    await row.getByRole("button", { name: /^Compra/u }).click();
+    await ui(dialog).toContainText("Nota sintética");
+    await go(dialog, "Fechar");
     await ui(
       page.getByRole("region", { name: "Cotações" }).getByRole("listitem"),
     ).toHaveCount(0);
@@ -298,7 +302,8 @@ describe("manual quotes", () => {
     await expectAccessible(page, "Manual quote form");
     await dialog.getByRole("button", { name: "Add quote" }).click();
     await ui(quotes).toContainText("27.40");
-    await ui(quotes).toContainText("Close");
+    await quotes.getByRole("button", { name: /^Quotes/u }).click();
+    await ui(quotes.getByRole("listitem")).toContainText("Close");
   });
 });
 

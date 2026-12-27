@@ -13,11 +13,13 @@ import { addDays, previousPeriod } from "@/modules/planning/domain/calendar";
 import {
   addMonths,
   daysInMonth,
+  groupPurchases,
   withCardPart,
   withCardSpending,
 } from "@/modules/cards/domain/card";
 import { hasPosition } from "@/modules/investments/read-models/investments";
 import type { Ledger } from "@/modules/transactions/application/ledger";
+import { categoryGroups } from "@/modules/transactions/domain/categories";
 import { Money } from "@/modules/transactions/domain/ledger";
 import { day } from "@/modules/transactions/contracts/validation";
 
@@ -140,19 +142,19 @@ export class Reports {
     // including those bought only on a card. Cards belong to no account: a selection leaves them out.
     const categorySection = async (): Promise<ReportSection> => {
       const spent = query.charts.categories;
+      const labels = await ledger.labels(session);
       const purchases = limitations.includes("accountsExcluded")
         ? []
-        : (await cards.purchasesBetween(session, { from, to })).categories;
+        : groupPurchases(
+            (await cards.purchasesBetween(session, { from, to })).categories,
+            categoryGroups(labels),
+          );
       const seen = new Set(spent.map((item) => item.categoryId));
       const cardOnly = purchases.filter(
         ({ categoryId, amount }) =>
           !seen.has(categoryId) && !/^-?0+(\.0+)?$/.test(amount),
       );
-      const names = new Map(
-        cardOnly.length
-          ? (await ledger.labels(session)).map(({ id, name }) => [id, name])
-          : [],
-      );
+      const names = new Map(labels.map(({ id, name }) => [id, name]));
       const items = withCardPart(
         [
           ...spent.map(({ categoryId, name, amount }) => ({

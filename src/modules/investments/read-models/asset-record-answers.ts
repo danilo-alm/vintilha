@@ -1,5 +1,8 @@
 import { contractProblems } from "@/modules/flows/contracts/problems";
-import { sameDecimal } from "@/modules/transactions/read-models/amounts";
+import {
+  isPositive,
+  sameDecimal,
+} from "@/modules/transactions/read-models/amounts";
 import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
 import {
   assetDetailsSchema,
@@ -10,9 +13,10 @@ import {
   operationDetailsSchema,
   quoteDetailsSchema,
 } from "../contracts/validation";
-import type {
-  CorporateEventDetails,
-  OperationDetails,
+import {
+  unitPriceOf,
+  type CorporateEventDetails,
+  type OperationDetails,
 } from "../domain/performance";
 import {
   normalizeAssetClass,
@@ -96,6 +100,72 @@ export const operationDetailsOf = (
 export const operationProblems = (
   details: ReturnType<typeof operationDetailsOf>,
 ) => contractProblems(operationDetailsSchema, details);
+
+/** A unit price the contract can keep: six places at most, never zero. */
+export const isUnitPrice = (value: string) =>
+  /^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(value) && isPositive(value);
+/** The unit price of a buy typed by its total; null until both numbers are there. */
+export const derivedUnitPrice = ({
+  grossTotal,
+  quantity,
+}: {
+  grossTotal: string | null;
+  quantity: string;
+}) =>
+  grossTotal !== null &&
+  /^\d+(\.\d{1,2})?$/.test(grossTotal) &&
+  /^\d+(\.\d{1,8})?$/.test(quantity) &&
+  isPositive(quantity)
+    ? unitPriceOf(grossTotal, quantity)
+    : null;
+/**
+ * What the server receives for an operation, new or changed. `suggested` is the market price
+ * offered: accepting it is not a statement of the person, so it does not become their quote.
+ */
+export const operationRequestOf = (
+  answers: Answers,
+  assetId: string,
+  suggested: string | null,
+  record?: OperationDetails,
+) => {
+  const typed = operationDetailsOf(answers, assetId, false);
+  if (byTotal(answers))
+    return {
+      ...typed,
+      recordQuote:
+        !record?.grossTotal ||
+        !sameDecimal(typed.grossTotal!, record.grossTotal) ||
+        !sameDecimal(typed.quantity, record.quantity),
+    };
+  if (!typed.unitPrice && suggested && !record)
+    return { ...typed, unitPrice: suggested };
+  return {
+    ...typed,
+    recordQuote:
+      !record ||
+      !!record.grossTotal ||
+      !sameDecimal(typed.unitPrice!, record.unitPrice!),
+  };
+};
+/** The refusals of the contract and a derived price that would not fit what a price can be. */
+export const operationRequestProblems = (
+  details: ReturnType<typeof operationRequestOf>,
+) => {
+  const found = operationProblems(details);
+  const derived = derivedUnitPrice(details);
+  return derived !== null && !isUnitPrice(derived)
+    ? [...found, "grossTotal"]
+    : found;
+};
+/** The price of the quote that saving would also write for the day; null when it writes none. */
+export const quoteOfOperation = (
+  details: ReturnType<typeof operationRequestOf>,
+) => {
+  const price = derivedUnitPrice(details) ?? details.unitPrice;
+  return details.recordQuote && details.date && price && isUnitPrice(price)
+    ? price
+    : null;
+};
 
 // ---- event ----
 

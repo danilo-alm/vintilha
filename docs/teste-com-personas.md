@@ -34,7 +34,7 @@ npm run dev:up      # constrói e espera ficar saudável; não acompanha mudanç
 npm run dev:check
 ```
 
-Se as portas 9000/9001 ou 3000 estiverem ocupadas por outro projeto, não pare o que não é seu. Repita o mesmo prefixo em todos os comandos `dev:*`, por exemplo `RUSTFS_API_PORT=9100 RUSTFS_CONSOLE_PORT=9101 npm run dev:up`. Mudar `WEB_PORT` exige mudar também `APP_URL` e `$SITE`. Se faltar dependência, siga `docs/ambiente-desenvolvimento.md`. Nunca apague volumes nem `.secrets/`.
+Se a porta 3000 estiver ocupada por outro projeto, não pare o que não é seu. Repita o mesmo prefixo em todos os comandos `dev:*`, por exemplo `WEB_PORT=3100 npm run dev:up`. Mudar `WEB_PORT` exige mudar também `APP_URL` e `$SITE`. Se faltar dependência, siga `docs/ambiente-desenvolvimento.md`. Nunca apague volumes nem `.secrets/`.
 
 O app roda em modo de desenvolvimento: a primeira visita a cada página compila e demora, e um erro pode abrir a sobreposição do Next.js. Por isso aqueça as rotas (fase 2) e não aceite achado de lentidão sem ressalva. Durante uma rodada de testes, não edite código nem reinicie serviços.
 

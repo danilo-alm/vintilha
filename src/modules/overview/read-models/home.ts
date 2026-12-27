@@ -1,3 +1,4 @@
+import { categoryGroups } from "@/modules/transactions/domain/categories";
 import {
   balancesOn,
   type BalanceSources,
@@ -16,6 +17,7 @@ import {
   type AgendaItem,
   type budgetsView,
   type freeToSpendView,
+  type goalsView,
 } from "@/modules/planning/read-models/planning";
 import { toPresentation, type FxRate } from "@/modules/currencies/domain/fx";
 import type { ReviewItem } from "@/modules/review/domain/review";
@@ -93,7 +95,12 @@ export function homeView(sources: {
   balances: BalanceSources;
   entries: readonly Entry[];
   rates: readonly FxRate[];
-  labels: readonly { id: string; name: string; icon: string }[];
+  labels: readonly {
+    id: string;
+    name: string;
+    icon: string;
+    parentId: string | null;
+  }[];
   cards: readonly {
     id: string;
     nickname: string;
@@ -108,6 +115,7 @@ export function homeView(sources: {
   free: ReturnType<typeof freeToSpendView>;
   agenda: readonly AgendaItem[];
   budgets: ReturnType<typeof budgetsView>;
+  goals: Pick<ReturnType<typeof goalsView>, "items" | "totalReserved">;
   totals: { income: string; expense: string; result: string };
   /** The accounts in the period of comparison; null when it has no records. */
   totalsBefore: { income: string; expense: string } | null;
@@ -200,6 +208,7 @@ export function homeView(sources: {
           ];
     });
   });
+  const groupOf = categoryGroups(sources.labels);
   const names = new Map<string, string>();
   const nameKey = (name: string) => {
     const key = normalized(name);
@@ -244,7 +253,7 @@ export function homeView(sources: {
       inProgress && free ? { ...free, lines: freeLines(free, cards) } : null,
     trail:
       inProgress && free
-        ? freeTrail(past, free, { from: period.from, today })
+        ? freeTrail(past, free, { from: period.from, today, cards })
         : past,
     closing: past.at(-1) ?? null,
     income: income ? { date: income.date, name: income.name } : null,
@@ -293,16 +302,20 @@ export function homeView(sources: {
       result: sources.totals.result,
       shares: {
         income: flow(sources.totals.income),
+        spent: flow(spent),
         accounts: flow(sources.totals.expense),
         cards: flow(onCards),
       },
     },
     categories: spentBy(
       accountPart.map(({ categoryId, amount }) => ({
-        key: categoryId,
+        key: groupOf(categoryId),
         amount,
       })),
-      cardPart.map(({ categoryId, amount }) => ({ key: categoryId, amount })),
+      cardPart.map(({ categoryId, amount }) => ({
+        key: groupOf(categoryId),
+        amount,
+      })),
     )
       .slice(0, shown)
       .map((item) => {
@@ -322,6 +335,11 @@ export function homeView(sources: {
     )
       .slice(0, shown)
       .map((item) => ({ ...item, name: names.get(item.key ?? "") ?? "" })),
+    /** All goals in one line, for a phone. */
+    goals: {
+      reserved: sources.goals.totalReserved,
+      count: sources.goals.items.length,
+    },
     /** Category limits that ask for a look, beside the overall one. */
     limits: byAttention(sources.budgets)
       .filter(

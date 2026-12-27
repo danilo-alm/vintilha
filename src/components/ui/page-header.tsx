@@ -12,9 +12,12 @@ export function PageHeader({
   after,
   back,
   meta,
+  mark,
   id,
 }: {
   title: string;
+  /** Logo of what the page is about, before its name. */
+  mark?: ReactNode;
   description?: string;
   actions?: ReactNode;
   /** What the whole page answers for, such as its month: beside the title, or under it on a phone. */
@@ -43,7 +46,13 @@ export function PageHeader({
               : "flex-[9999_1_auto] sm:flex-1 sm:basis-72",
           )}
         >
-          <div className="min-w-0 leading-8">
+          <div
+            className={cn(
+              "min-w-0 leading-8",
+              mark && "flex items-center gap-3",
+            )}
+          >
+            {mark}
             {/* Inline, so that the help follows the last word of a title of two lines. The room of
                 the icon belongs to the title: the icon itself adds no width, and never wraps alone. */}
             <h1

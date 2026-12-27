@@ -115,7 +115,6 @@ import {
   budgetsPage,
   envelopesPage,
   goalsPage,
-  planningSummaryPage,
   freeToSpendOf,
   projectionPage,
   type PlanningSources,
@@ -356,6 +355,7 @@ export function overviewPageOf(
     );
     const free = freeToSpendOf(planningSourcesOf(state, today));
     const queue = reviewQueue(ledger, summaries, planning);
+    const goals = goalsView({ state: planning, ledger, summaries, today });
     const month = overviewMonth({
       ...plan,
       today,
@@ -364,7 +364,7 @@ export function overviewPageOf(
       cardOverview: overview,
       agenda,
       budgets,
-      goals: goalsView({ state: planning, ledger, summaries, today }),
+      goals,
       series: netWorthSeriesView({
         state: investmentsStateOf(state),
         accounts,
@@ -377,6 +377,7 @@ export function overviewPageOf(
       purchases: parsed.data.accountIds
         ? null
         : monthPurchases(cards.charges, plan.month),
+      labels: ledger.labels,
     });
     const page = overviewPage({
       accounts: support.accounts,
@@ -414,6 +415,7 @@ export function overviewPageOf(
         free,
         agenda: agenda.items,
         budgets,
+        goals,
         // A month without records in the accounts can still have card purchases.
         totals: month.totals ?? {
           income: "0.00",
@@ -940,11 +942,6 @@ export function ledgerResultOf(
     if (isApplicationFailure(error)) return { invalid: true };
     throw error;
   }
-}
-
-/** The planning home, as the planning use case computes it on the server. */
-export function planningSummaryOf(state: EntityState, today: string) {
-  return planningSummaryPage(planningSourcesOf(state, today));
 }
 
 /** A planning screen for a query string, as the planning use case computes it on the server. */

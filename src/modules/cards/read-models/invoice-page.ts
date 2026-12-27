@@ -1,4 +1,4 @@
-import { Money } from "@/modules/transactions/domain/ledger";
+import { Money, type Label } from "@/modules/transactions/domain/ledger";
 import {
   schedule,
   type Charge,
@@ -114,6 +114,7 @@ export function invoicePage<I extends PageInvoice>(
     current: string | null;
   },
   asked: { cycle?: string; categoryId?: string },
+  categories: readonly Pick<Label, "id" | "parentId">[] = [],
 ) {
   const ordered = [...invoices].sort((a, b) => a.cycle.localeCompare(b.cycle));
   const invoice =
@@ -132,7 +133,9 @@ export function invoicePage<I extends PageInvoice>(
   const inCategory = (lines: InvoiceLine[]) => {
     if (!asked.categoryId) return lines;
     const ids = new Set(
-      chargesInCategory(charges, asked.categoryId).map(({ id }) => id),
+      chargesInCategory(charges, asked.categoryId, categories).map(
+        ({ id }) => id,
+      ),
     );
     return lines.filter(({ chargeId }) => ids.has(chargeId));
   };
@@ -193,7 +196,8 @@ function chargeLine(charge: WholeCharge): InvoiceLine {
 export const categoryLines = (
   charges: readonly WholeCharge[],
   categoryId: string,
-) => chargesInCategory(charges, categoryId).map(chargeLine);
+  categories: readonly Pick<Label, "id" | "parentId">[],
+) => chargesInCategory(charges, categoryId, categories).map(chargeLine);
 
 const found = (lines: InvoiceLine[]) => ({
   lines: lines.sort(newestFirst),

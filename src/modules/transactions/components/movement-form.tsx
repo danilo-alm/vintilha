@@ -45,11 +45,11 @@ import {
   type ChargeKind,
 } from "@/modules/cards/domain/card";
 import { RefundPurchaseInput } from "@/modules/cards/components/refund-purchase-input";
+import { correctableKinds } from "@/modules/cards/read-models/card-page";
 import type { RefundablePurchase } from "@/modules/cards/read-models/cards";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { addDays } from "@/modules/planning/domain/calendar";
 import {
-  normalized,
   statuses,
   type EntryKind,
   type EntryView,
@@ -64,7 +64,6 @@ import {
   entryAnswers,
   installmentGroups,
   maxInstallments,
-  movementDetails,
   movementProblems,
   movementView,
   newMovement,
@@ -77,6 +76,17 @@ import {
   type MovementContext,
   type UsualPlaces,
 } from "../read-models/movement-answers";
+import { categoryOptions } from "./category-options";
+import {
+  endsBeforeOpening,
+  extrasOf,
+  movementCategories,
+  movementWrite,
+  withExtra,
+  withInstallments,
+  withKind,
+  type MovementExtra,
+} from "../read-models/movement-form";
 import { LabelIcon } from "./label-icon";
 import { MoneyValue } from "./money-value";
 import {
@@ -89,7 +99,6 @@ import { MutationError, useMutation } from "./mutation";
 import { PurchaseFlow } from "./purchase-flow";
 import { KnownNameInput, PayeeInput } from "./payee-input";
 import { SplitEditor } from "./split-editor";
-import { incomeLabelIcons } from "../domain/starter-labels";
 import { StarterCategories } from "./starter-categories";
 
 type FormAccount = Pick<AccountView, "id" | "nickname" | "currency"> &
@@ -120,12 +129,9 @@ export type RecordedEntry = Omit<
   never
 > & { reconciliationId?: EntryView["reconciliationId"] | boolean };
 
-/** Details that wait in a menu until the person wants them. */
-type Extra =
-  "split" | "arrival" | "record" | "payee" | "tags" | "notes" | "status";
 type Draft = {
   answers: MovementAnswers;
-  opened: Extra[];
+  opened: MovementExtra[];
   requestId: string;
   /** Saving goes on to who shares this expense. */
   shares?: boolean;
@@ -249,6 +255,8 @@ export function MovementForm({
   const [confirming, setConfirming] = useState<unknown>(null);
 
   const { answers, opened } = draft;
+  const { categories, categoryIds, incomeCategoryIds } =
+    movementCategories(labels);
   const context: MovementContext = {
     accounts,
     cards: card ? [card] : entry || fixedAccountId ? [] : support.cards,
@@ -256,15 +264,8 @@ export function MovementForm({
     usual,
     suggestions: support.suggestions,
     rules: support.rules,
-    categoryIds: labels
-      .filter(({ type }) => type === "category")
-      .map((label) => label.id),
-    incomeCategoryIds: labels
-      .filter(
-        ({ type, icon }) =>
-          type === "category" && !!icon && incomeLabelIcons.has(icon),
-      )
-      .map((label) => label.id),
+    categoryIds,
+    incomeCategoryIds,
     purchases,
     refunded: isPositive(refunded) ? refunded : null,
     nameTransfer: (account) =>
@@ -314,19 +315,14 @@ export function MovementForm({
   };
   useEffect(goTo);
 
-  const categories = labels.filter(({ type }) => type === "category");
   const tags = labels.filter(({ type }) => type === "tag");
-  const categoryOptions: SelectOption[] = [
+  const categoryChoices: SelectOption[] = [
     {
       value: "",
       label: l("uncategorized"),
       icon: <LabelIcon icon="uncategorized" />,
     },
-    ...categories.map((label) => ({
-      value: label.id,
-      label: `${label.parentId ? `${labels.find(({ id }) => id === label.parentId)?.name} / ` : ""}${label.name}`,
-      icon: <LabelIcon icon={label.icon ?? defaultLabelIcon(label.type)} />,
-    })),
+    ...categoryOptions(categories),
   ];
   const accountOptions = accounts.map((account) =>
     placeOption(
@@ -340,32 +336,20 @@ export function MovementForm({
       ? context.cards.map((item) => placeOption(item, t("card"), CardsIcon))
       : [];
 
-  const splitting = view.categorized && !view.card && !!answers.parts;
   const planned = view.planned && view.installments > 1;
   const alone = view.installmentNumber !== null;
   // A new movement answers with a tap; a purchase on a card and a correction show what is settled.
   const pills = !editing && !card && !view.card && !view.directed;
-  const shows = {
-    split: splitting,
-    arrival: view.transfer && answers.destinationDate !== null,
-    record: alone,
-    payee:
-      !view.refund &&
-      (opened.includes("payee") ||
-        (!!view.payee &&
-          normalized(view.payee) !== normalized(view.description))),
-    tags: !view.card && (opened.includes("tags") || answers.tagIds.length > 0),
-    notes: !view.card && (opened.includes("notes") || !!answers.notes),
-    status: !view.card && (!!entry || answers.status === "pending"),
-  } satisfies Record<Extra, boolean>;
-  const offered: Record<Extra, string | false> = {
-    status: !view.card && l("pending"),
-    split: view.categorized && !view.card && t("split"),
-    arrival: view.transfer && t("addArrival"),
-    record: planned && t("oneInstallment"),
-    payee: !view.refund && (view.card ? c("merchant") : l("payee")),
-    tags: !view.card && l("tags"),
-    notes: !view.card && l("notes"),
+  const { shows, waiting } = extrasOf(answers, view, opened, !!entry);
+  const splitting = shows.split;
+  const offered: Record<MovementExtra, string> = {
+    status: l("pending"),
+    split: t("split"),
+    arrival: t("addArrival"),
+    record: t("oneInstallment"),
+    payee: view.card ? c("merchant") : l("payee"),
+    tags: l("tags"),
+    notes: l("notes"),
   };
   // Splits with people are in reais and start from one whole expense.
   const shareable = view.card
@@ -373,19 +357,16 @@ export function MovementForm({
     : answers.kind === "expense" && view.currency === "BRL";
   const sharing = shareable && !!draft.shares;
   const splitChoices = [
-    ...(offered.split && !splitting
+    ...(waiting.includes("split")
       ? [{ value: "categories", label: t("splitCategories") }]
       : []),
     ...(shareable && !sharing
       ? [{ value: "people", label: t("splitPeople") }]
       : []),
   ];
-  const waiting = (Object.keys(offered) as Extra[]).filter(
-    (extra) => offered[extra] && !shows[extra],
-  );
   // What describes the movement opens together; the rest waits in the menu.
   const about = waiting.filter((extra) =>
-    (["payee", "tags", "notes"] as Extra[]).includes(extra),
+    (["payee", "tags", "notes"] as MovementExtra[]).includes(extra),
   );
   const rare = waiting.filter(
     (extra) => extra !== "split" && !about.includes(extra),
@@ -395,26 +376,12 @@ export function MovementForm({
     setTried(false);
     update(answers, [...opened, ...about]);
   };
-  const openExtra = (extra: Extra) => {
+  const openExtra = (extra: MovementExtra) => {
     wanted.current = extra;
     // What was just opened is not wrong yet.
     setTried(false);
-    const part = (categoryId: string) => ({
-      key: crypto.randomUUID(),
-      categoryId,
-      amount: "",
-      note: "",
-    });
     update(
-      extra === "status"
-        ? { ...answers, status: "pending" }
-        : extra === "record"
-          ? { ...answers, installmentNumber: 1 }
-          : extra === "arrival"
-            ? { ...answers, destinationDate: answers.date }
-            : extra === "split"
-              ? { ...answers, parts: [part(view.categoryId), part("")] }
-              : answers,
+      withExtra(answers, view, extra, () => crypto.randomUUID()),
       [...opened, extra],
     );
   };
@@ -469,21 +436,12 @@ export function MovementForm({
     errorOf("amount")
   );
 
-  // A movement before the opening balance enters the history but never the balance (D-28).
-  const beforeOpening = view.card
-    ? []
-    : [
-        [view.placeId, answers.date] as const,
-        ...(view.destination
-          ? [[view.destination.id, view.destinationDate] as const]
-          : []),
-      ].flatMap(([account, date]) => {
-        const opening = openingDates.get(account);
-        const nickname = accounts.find(({ id }) => id === account)?.nickname;
-        return date && opening && nickname && date < opening
-          ? [{ account, nickname, opening }]
-          : [];
-      });
+  const beforeOpening = endsBeforeOpening(
+    answers,
+    view,
+    accounts,
+    openingDates,
+  );
 
   function finish(result: { entry?: { id: string }; charge?: { id: string } }) {
     dropDraft(store, draftName);
@@ -519,25 +477,17 @@ export function MovementForm({
       focusFirstInvalid(event.currentTarget);
       return;
     }
-    const { details, ...target } = movementDetails(answers, context);
+    const write = movementWrite(
+      answers,
+      context,
+      draft.requestId,
+      entry ?? charge,
+    );
     if (entry?.reconciliationId) {
-      setConfirming(details);
+      setConfirming(write.body.details);
       return;
     }
-    const url =
-      target.target === "charge"
-        ? `/api/cards/${target.cardId}/charges`
-        : "/api/ledger/entries";
-    const record = entry ?? charge;
-    const result = record
-      ? await mutation.send(`${url}/${record.id}`, "PATCH", {
-          version: record.version,
-          details,
-        })
-      : await mutation.send(url, "POST", {
-          requestId: draft.requestId,
-          details,
-        });
+    const result = await mutation.send(write.url, write.method, write.body);
     if (result) finish(result);
   }
 
@@ -572,13 +522,8 @@ export function MovementForm({
   const otherCharges = chargeKinds.filter(
     (kind) => !(quickCharges as readonly ChargeKind[]).includes(kind),
   );
-  // The kind stays on its side of the refund boundary, and a refunded purchase stays a purchase.
   const chargeChoices = charge
-    ? isPositive(refunded)
-      ? [charge.kind]
-      : chargeKinds.filter(
-          (kind) => (kind === "refund") === (charge.kind === "refund"),
-        )
+    ? correctableKinds(charge, refunded)
     : otherCharges;
   const chargeOptions = chargeChoices.map((kind) => ({
     value: kind,
@@ -586,11 +531,7 @@ export function MovementForm({
   }));
   const setKind = (kind: EntryKind) => {
     setTried(false);
-    change({
-      kind,
-      categoryId: answers.categoryId || null,
-      parts: kind === "expense" || kind === "income" ? answers.parts : null,
-    });
+    update(withKind(answers, kind));
   };
   const describing = {
     enterKeyHint: "done" as const,
@@ -804,7 +745,7 @@ export function MovementForm({
                 context,
                 answers.kind === "income" ? "income" : "expense",
               )}
-              options={categoryOptions}
+              options={categoryChoices}
               value={view.categoryId}
               more={t("allCategories")}
               onChoose={(categoryId) => change({ categoryId })}
@@ -910,7 +851,7 @@ export function MovementForm({
                   name="categoryId"
                   label={l("categoryId")}
                   error={errorOf("categoryId")}
-                  options={categoryOptions}
+                  options={categoryChoices}
                   value={view.categoryId}
                   onChoose={(categoryId) => change({ categoryId })}
                 />
@@ -943,14 +884,7 @@ export function MovementForm({
                 )}
                 value={String(view.installments)}
                 onChoose={(value) => {
-                  const count = Number(value);
-                  change({
-                    installments: count,
-                    installmentNumber:
-                      alone && count > 1
-                        ? Math.min(view.installmentNumber!, count)
-                        : null,
-                  });
+                  update(withInstallments(answers, view, Number(value)));
                 }}
               >
                 {planned ? (
@@ -1087,7 +1021,7 @@ export function MovementForm({
                 total={answers.amount}
                 currency={view.currency}
                 parts={answers.parts!}
-                categories={categoryOptions}
+                categories={categoryChoices}
                 showError={problems.includes("splits")}
                 onChange={(parts) => change({ parts })}
                 onRemove={() => change({ parts: null })}
@@ -1226,10 +1160,10 @@ export function MovementForm({
                   className={extraButton}
                   options={rare.map((extra) => ({
                     value: extra,
-                    label: offered[extra] as string,
+                    label: offered[extra],
                   }))}
                   value=""
-                  onValueChange={(extra) => openExtra(extra as Extra)}
+                  onValueChange={(extra) => openExtra(extra as MovementExtra)}
                   onFocus={goTo}
                   trigger={
                     <>

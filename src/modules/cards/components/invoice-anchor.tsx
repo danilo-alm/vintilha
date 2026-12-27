@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { Card, Invoice } from "../domain/card";
 import { invoiceFigures, type CardsCollectionItem } from "../read-models/cards";
+import { invoiceMoment, usualColumns } from "../read-models/card-page";
 import { invoiceTone } from "./invoice-status";
 import { LimitBar } from "./limit-bar";
 import { ObligationForm } from "./obligation-form";
@@ -57,24 +58,14 @@ export function InvoiceAnchor({
   const day = useDayMonth();
   const monthName = useMonthName();
   const month = monthName(invoice.cycle);
-  const { owed, financed, returning, financedTotal, returningTotal } =
+  const { financed, returning, financedTotal, returningTotal } =
     invoiceFigures(invoice);
   const paid = invoice.status === "paid";
-  const canPay = invoice.status !== "future" && owed;
-  const canFinance =
-    !card.archived &&
-    owed &&
-    ["closed", "overdue", "partial"].includes(invoice.status);
-  const late = owed && invoice.due < today;
-  const dueToday = invoice.due === today && owed && invoice.status !== "open";
-  // The short legend is only written while it is true for every column.
-  const usual =
-    invoice.status === "open" &&
-    columns.every(
-      ({ cycle, status }) =>
-        cycle === invoice.cycle ||
-        status === (cycle < invoice.cycle ? "paid" : "future"),
-    );
+  const { owed, late, dueToday, canPay, canFinance } = invoiceMoment(invoice, {
+    today,
+    archived: card.archived,
+  });
+  const usual = usualColumns(invoice, columns);
   return (
     <div id={`invoice-${invoice.cycle}`} className="scroll-mt-20">
       <Anchor bodyClassName="grid gap-x-8 lg:grid-cols-[minmax(0,1fr)_25rem]">

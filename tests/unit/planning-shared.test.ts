@@ -21,7 +21,6 @@ import {
   budgetsOf,
   budgetsPage,
   envelopesPage,
-  planningSummaryPage,
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
 
@@ -227,7 +226,7 @@ describe("planning read models", () => {
       ({ carry: "0.00", assigned, spent, available }) as never;
     expect(
       envelopesTotals({
-        toAssign: "-0.01",
+        unassigned: { amount: "-0.01" } as never,
         items: [
           { result: result("0.10", "0.05", "0.05") },
           { result: result("0.20", "0.30", "-0.10") },
@@ -349,16 +348,6 @@ describe("planning screens", () => {
     ]);
     expect(Object.keys(list.recurrences[0]!.recurrence)).not.toContain("links");
     expect(list.recurrences[0]!.recurrence.amount).toBe("1500.00");
-  });
-
-  it("keeps the summary when the projection cannot run and counts the agenda exactly", () => {
-    const summary = planningSummaryPage(sources());
-    expect(summary).toMatchObject({ today: "2026-11-10", trail: null });
-    expect(summary.agenda.map((item) => [item.date, item.amount])).toEqual([
-      ["2026-11-30", "1500.00"],
-      ["2026-12-30", "1500.00"],
-    ]);
-    expect(summary.goals).toEqual([]);
   });
 
   it("sizes a budget by its limit with the carry-over, and an exceeded one by its use", () => {

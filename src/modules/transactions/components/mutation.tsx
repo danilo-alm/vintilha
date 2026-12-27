@@ -5,18 +5,16 @@ import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { confirmWrite } from "@/lib/confirmed-write";
-import { dropDraft, keepDraft, readDraft } from "@/lib/flow-draft";
 import {
   handlePrivateSessionFailure,
   useEntityStore,
 } from "@/lib/private-query-client";
-export type MutationFailure =
-  | "invalid"
-  | "conflict"
-  | "unauthenticated"
-  | "notFound"
-  | "capacity"
-  | "unavailable";
+import {
+  createOnce,
+  failureOf,
+  type MutationFailure,
+} from "@/lib/private-write";
+export type { MutationFailure };
 export function useMutation() {
   const dialog = useFormDialog();
   const queryClient = useQueryClient();
@@ -61,17 +59,7 @@ export function useMutation() {
           response.status,
           failureBody?.error,
         );
-        setError(
-          (
-            {
-              400: "invalid",
-              401: "unauthenticated",
-              404: "notFound",
-              409: "conflict",
-              429: "capacity",
-            } as const
-          )[response.status as 400] ?? "unavailable",
-        );
+        setError(failureOf(response.status));
         return null;
       }
       const result = await response.json();
@@ -86,33 +74,8 @@ export function useMutation() {
       dialog?.setPending(false);
     }
   }
-  /**
-   * Creates an item that takes `id` as its own. When an answer is lost on the way, sending the same
-   * content again finds the item already there and answers `{}` instead of creating a second one.
-   * If the content changed meanwhile, the conflict is shown: the saved item is not the one typed.
-   */
-  async function create(url: string, body: unknown, id: string) {
-    const draft = `sent:${id}`;
-    const content = JSON.stringify(body);
-    const unanswered = readDraft<string>(entities, draft);
-    if (unanswered === undefined) keepDraft(entities, draft, content);
-    const result = await send(
-      url,
-      "POST",
-      body,
-      { "X-Entity-Ids": id },
-      async (response) => {
-        // Refused for good: this attempt left nothing behind.
-        if (response.status < 500 && unanswered === undefined)
-          dropDraft(entities, draft);
-        if (response.status !== 409 || unanswered !== content) return null;
-        const failure = await response.json().catch(() => null);
-        return failure?.current?.id === id ? {} : null;
-      },
-    );
-    if (result) dropDraft(entities, draft);
-    return result;
-  }
+  const create = (url: string, body: unknown, id: string) =>
+    createOnce(entities, send, url, body, id);
   return { pending, error, send, create };
 }
 export function MutationError({

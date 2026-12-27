@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
   applyDisplay,
   e2e,
@@ -79,7 +79,7 @@ describe("first steps", () => {
       .click();
     await ui(page.getByRole("dialog")).toHaveCount(0);
     await ui(page.getByText(/R\$\s*1\.500,00/u).first()).toBeVisible();
-    await page.goto(`${e2e().origin}/app/planning`);
+    await page.goto(`${e2e().origin}/app`);
     const free = page
       .locator("article, section, a, div")
       .filter({ hasText: /^Livre para gastar/u })
@@ -111,6 +111,17 @@ describe("first steps", () => {
     await ui(
       page.getByRole("option", { name: "Mercado", exact: true }),
     ).toBeVisible();
-    expect(await page.getByRole("option").count()).toBe(15);
+    await page
+      .getByRole("combobox", { name: "Buscar categoria" })
+      .fill("eletro");
+    await page
+      .getByRole("option", { name: "Compras / Eletrônicos", exact: true })
+      .click();
+    await ui(
+      page.getByRole("button", {
+        name: "Compras / Eletrônicos",
+        pressed: true,
+      }),
+    ).toBeVisible();
   });
 });

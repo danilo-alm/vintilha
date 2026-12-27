@@ -32,9 +32,12 @@ import { filterChip } from "@/components/ui/field-styles";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/modules/transactions/components/modal";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
 import { cardCategoryHref } from "../presentation/category-href";
-import { chargesInCategory, refundablePurchases } from "../read-models/cards";
+import {
+  categoryChoices,
+  statementsWithContent,
+} from "../read-models/card-page";
+import { refundablePurchases } from "../read-models/cards";
 import {
   categoryLines,
   invoicePage,
@@ -189,34 +192,28 @@ export function CardDetailClient({ id }: { id: string }) {
   const wholeCard = !!chosen && !asked;
   const page = invoicePage(
     {
-      invoices: invoices.filter(
-        (item) =>
-          item.items.length > 0 ||
-          item.payments.length > 0 ||
-          item.cycle === current,
-      ),
+      invoices: statementsWithContent(invoices, current),
       charges,
       current,
     },
     { cycle: asked, categoryId: wholeCard ? undefined : chosen || undefined },
+    categories,
   );
   const { invoice, installments } = page;
   const { institution, place } = placeOf(card, { whole: true });
-  const named = [
-    { id: uncategorizedCategory, name: ledger("uncategorized") },
-    ...categories,
-  ];
-  const choices = named.filter(
-    ({ id: category }) =>
-      category === chosen ||
-      (wholeCard
-        ? chargesInCategory(charges, category).length > 0
-        : page.categoryIds.includes(
-            category === uncategorizedCategory ? null : category,
-          )),
+  const choices = categoryChoices(
+    {
+      charges,
+      categories,
+      inStatement: wholeCard ? null : page.categoryIds,
+    },
+    chosen,
+    ledger("uncategorized"),
   );
   const picked = choices.find(({ id: category }) => category === chosen);
-  const lines = wholeCard ? categoryLines(charges, chosen) : page.purchases;
+  const lines = wholeCard
+    ? categoryLines(charges, chosen, categories)
+    : page.purchases;
   const importHref = `/app/imports/new?target=card&id=${card.id}`;
   const both =
     !wholeCard &&

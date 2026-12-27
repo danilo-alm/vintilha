@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { ChevronDown } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
 import { IncomeIcon } from "@/components/icons";
 import { Card } from "@/components/ui/card";
@@ -98,6 +99,8 @@ export function RecurrenceList({
   const p = useTranslations("Plans");
   const day = useDayMonth();
   const [opened, setOpened] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState(false);
+  const content = useId();
   const button = useRef<HTMLElement | null>(null);
   const all = [...monthly, ...others];
   const current = all.find(({ recurrence }) => recurrence.id === opened);
@@ -157,32 +160,76 @@ export function RecurrenceList({
   return (
     <Card className="min-w-0 px-4 py-4.5 sm:px-5.5 sm:py-5">
       <section>
-        <BlockTitle
-          title={p("everyMonth")}
-          note={all.length > 0 ? p("everyMonthNote") : undefined}
-        />
+        {all.length > 0 && (
+          // On a phone the list is one line until it is asked for.
+          <h2 className="sm:hidden">
+            <button
+              type="button"
+              aria-expanded={unfolded}
+              aria-controls={content}
+              onClick={() => setUnfolded(!unfolded)}
+              className="-mx-2 -my-1.5 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="min-w-0">
+                <span className="block text-[17px] leading-[1.35rem] font-semibold">
+                  {p("everyMonth")}
+                </span>{" "}
+                <span className="mt-0.5 block text-[13px] leading-[1.125rem] font-normal text-muted-foreground">
+                  {bills ? (
+                    <>
+                      {p("fixedBills")} <MoneyValue value={bills} />
+                    </>
+                  ) : (
+                    p("everyMonthNote")
+                  )}
+                </span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 shrink-0 text-primary transition-transform",
+                  unfolded && "rotate-180",
+                )}
+              />
+            </button>
+          </h2>
+        )}
+        <div className={cn(all.length > 0 && "max-sm:hidden")}>
+          <BlockTitle
+            title={p("everyMonth")}
+            note={all.length > 0 ? p("everyMonthNote") : undefined}
+          />
+        </div>
         {all.length === 0 && (
           <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
             {t("noRecurrences")}
           </p>
         )}
-        <ul className="mt-1">{monthly.map((item) => row(item, true))}</ul>
-        {bills && (
-          <p className="flex items-baseline justify-between gap-3 border-t border-divider pt-3 text-[15px] leading-6 font-semibold">
-            {p("fixedBills")}
-            <MoneyValue value={bills} className="text-[17px]" />
-          </p>
-        )}
-        {others.length > 0 && (
-          <>
-            {monthly.length > 0 && (
-              <h3 className="mt-4 text-sm leading-5 font-semibold">
-                {p("otherSeries")}
-              </h3>
-            )}
-            <ul>{others.map((item) => row(item, false))}</ul>
-          </>
-        )}
+        <div
+          id={content}
+          className={cn(
+            !unfolded && "max-sm:hidden",
+            unfolded && "max-sm:mt-3",
+          )}
+        >
+          <ul className="mt-1">{monthly.map((item) => row(item, true))}</ul>
+          {bills && (
+            <p className="flex items-baseline justify-between gap-3 border-t border-divider pt-3 text-[15px] leading-6 font-semibold">
+              {p("fixedBills")}
+              <MoneyValue value={bills} className="text-[17px]" />
+            </p>
+          )}
+          {others.length > 0 && (
+            <>
+              {monthly.length > 0 && (
+                <h3 className="mt-4 text-sm leading-5 font-semibold">
+                  {p("otherSeries")}
+                </h3>
+              )}
+              <ul>{others.map((item) => row(item, false))}</ul>
+            </>
+          )}
+        </div>
       </section>
       {current && (
         <MenuDialog

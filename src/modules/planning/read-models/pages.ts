@@ -5,6 +5,7 @@ import {
 import type { AccountType } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { allCardInvoices } from "@/modules/cards/read-models/cards";
+import { categoriesInOrder } from "@/modules/transactions/domain/categories";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import {
   monthQuerySchema,
@@ -40,7 +41,6 @@ import {
   goalsPageView,
   goalsView,
   liveState,
-  planningSummary,
   projectionView,
   recurrenceInsightsView,
   recurrencesView,
@@ -94,9 +94,9 @@ function orDefault<T>(view: (input: unknown) => T, input: unknown): T {
 }
 
 const categoriesOf = (ledger: PlanningSources["ledger"]) =>
-  ledger.labels
-    .filter((label) => label.type === "category")
-    .map(({ id, name, icon }) => ({ id, name, icon }));
+  categoriesInOrder(
+    ledger.labels.filter((label) => label.type === "category"),
+  ).map(({ id, name, icon, parentId }) => ({ id, name, icon, parentId }));
 
 export function budgetsOf(
   sources: Needs<"state" | "ledger" | "invoices" | "today">,
@@ -109,11 +109,12 @@ export function budgetsOf(
   );
 }
 
-export function envelopesOf(
-  sources: Needs<"state" | "ledger" | "today">,
-  input: unknown = {},
-) {
-  return envelopesView(sources, parse(monthQuerySchema, input));
+export function envelopesOf(sources: PlanningSources, input: unknown = {}) {
+  const { invoices, ...rest } = sources;
+  return envelopesView(
+    { ...rest, charges: invoices.charges, cards: invoices.cards },
+    parse(monthQuerySchema, input),
+  );
 }
 
 /** Calendar of expected income and bills, card closings/dues and goal deadlines. */
@@ -176,29 +177,16 @@ export function freeToSpendOf(
   });
 }
 
-/** Days that the planning home looks ahead. */
+/** Days of the balance ahead, whatever the period of the projection. */
 const ahead = 60;
 
-/** Only the values and rows shown on the planning home; detail remains in each area. */
-export function planningSummaryPage(sources: PlanningSources) {
-  const { state, ledger, invoices, today } = sources;
-  const free = freeToSpendOf(sources);
-  const agenda = agendaOf(sources);
-  return {
-    today,
-    ...planningSummary({
-      goals: goalsOf(sources),
-      budgets: budgetsOf(sources),
-      free,
-    }),
-    icons: categoriesOf(ledger).map(({ id, icon }) => ({ id, icon })),
-    agenda: agendaLines(
-      [...overdueInvoices(invoices.cards, today), ...agenda.items].filter(
-        (item) => item.type !== "invoice-closing" && item.status !== "realized",
-      ),
-      { accounts: sources.accounts, cards: invoices.cards },
-    ).slice(0, 5),
-    trail: free && {
+/** The accounts of daily use in the next days; null without a known balance. */
+function aheadOf(
+  { state, ledger, invoices, today }: PlanningSources,
+  free: ReturnType<typeof freeToSpendOf>,
+) {
+  return (
+    free && {
       until: addDays(today, ahead),
       steps: trailAhead(
         free,
@@ -209,11 +197,12 @@ export function planningSummaryPage(sources: PlanningSources) {
             addDays(today, ahead),
           ),
           ...dueMovements({ ledger, cards: invoices.cards, today }),
+          cards: invoices.cards.map(({ card }) => card),
         },
         { today, days: ahead },
       ),
-    },
-  };
+    }
+  );
 }
 
 /** The limits screen needs category names and editable budgets, not full label records. */
@@ -241,10 +230,7 @@ export function budgetsPage(
   };
 }
 
-export function envelopesPage(
-  sources: Needs<"state" | "ledger" | "today">,
-  input: unknown = {},
-) {
+export function envelopesPage(sources: PlanningSources, input: unknown = {}) {
   return {
     ...envelopesPageView(
       orDefault((query) => envelopesOf(sources, query), input),
@@ -285,6 +271,8 @@ export function goalsPage(
 export function projectionPage(sources: PlanningSources, input: unknown = {}) {
   return {
     view: orDefault((query) => projectionOf(sources, query), input),
+    /** The next 60 days of the accounts of daily use; it does not follow the period chosen. */
+    ahead: aheadOf(sources, freeToSpendOf(sources)),
     scenarios: { active: scenariosView(sources.state).active },
     categories: categoriesOf(sources.ledger),
     accounts: sources.accounts.map(({ id, institutionId, type }) => ({

@@ -11,22 +11,21 @@ import {
   type PayAccount,
 } from "@/modules/cards/components/pay-accounts";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
-import {
-  isZeroAmount,
-  sameDecimal,
-} from "@/modules/transactions/read-models/amounts";
+import { isZeroAmount } from "@/modules/transactions/read-models/amounts";
 import {
   operationTotal,
   operationTypes,
-  unitPriceOf,
   type Operation,
 } from "../domain/performance";
 import type { Quote } from "../domain/portfolio";
 import {
   byTotal,
+  derivedUnitPrice,
+  isUnitPrice,
   operationAnswers,
-  operationDetailsOf,
-  operationProblems,
+  operationRequestOf,
+  operationRequestProblems,
+  quoteOfOperation,
 } from "../read-models/asset-record-answers";
 import { marketReferencePrice } from "../read-models/investments";
 
@@ -45,9 +44,6 @@ type SavedOperation = {
       | { outcome: "kept"; date: string };
   };
 };
-
-const validPrice = (value: string) =>
-  /^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(value) && isPositiveText(value);
 
 /** The market figure as a storable unit price: six places at most, never zero. */
 function useMarketReference(assetId: string, suggest: boolean) {
@@ -69,7 +65,7 @@ function useMarketReference(assetId: string, suggest: boolean) {
         const quote = view?.eligible ? view.quote : null;
         const price =
           quote?.status === "found" && quote.quote?.currency === "BRL"
-            ? marketReferencePrice(quote.quote.price, validPrice)
+            ? marketReferencePrice(quote.quote.price, isUnitPrice)
             : null;
         const marketTime = quote?.quote?.marketTime;
         if (
@@ -129,45 +125,10 @@ export function OperationForm({
   const day = useRecordDay();
   const reference = useMarketReference(assetId, !operation && marketEnabled);
   const suggested = reference.status === "found" ? reference.price : null;
-  const details = (values: Values, record?: Operation) => {
-    const typed = operationDetailsOf(values, assetId, false);
-    if (byTotal(values))
-      return {
-        ...typed,
-        recordQuote:
-          !record?.grossTotal ||
-          !sameDecimal(typed.grossTotal!, record.grossTotal) ||
-          !sameDecimal(typed.quantity, record.quantity),
-      };
-    // The suggestion alone is not the statement of the person.
-    if (!typed.unitPrice && suggested && !record)
-      return { ...typed, unitPrice: suggested };
-    return {
-      ...typed,
-      recordQuote:
-        !record ||
-        !!record.grossTotal ||
-        !sameDecimal(typed.unitPrice!, record.unitPrice),
-    };
-  };
-  const problems = (values: Values, record?: Operation) => {
-    const found = operationProblems(details(values, record));
-    // The derived price has to fit what a price can be.
-    const derived = derivedPrice(details(values, record));
-    return derived !== null && !validPrice(derived)
-      ? [...found, "grossTotal"]
-      : found;
-  };
-  const derivedPrice = ({
-    grossTotal,
-    quantity,
-  }: Pick<ReturnType<typeof details>, "grossTotal" | "quantity">) =>
-    grossTotal !== null &&
-    /^\d+(\.\d{1,2})?$/.test(grossTotal) &&
-    /^\d+(\.\d{1,8})?$/.test(quantity) &&
-    isPositiveText(quantity)
-      ? unitPriceOf(grossTotal, quantity)
-      : null;
+  const details = (values: Values, record?: Operation) =>
+    operationRequestOf(values, assetId, suggested, record);
+  const problems = (values: Values, record?: Operation) =>
+    operationRequestProblems(details(values, record));
   const momentLabel = (instant: string) =>
     new Intl.DateTimeFormat(locale, {
       day: "2-digit",
@@ -202,13 +163,13 @@ export function OperationForm({
       : (referenceNote(!values.unitPrice) ??
         (operation ? undefined : extras("priceFromNote")));
   const totalNote = (values: Values) => {
-    const derived = derivedPrice(details(values));
+    const derived = derivedUnitPrice(details(values));
     return (
       <>
         <span className="block">
           {derived === null ? (
             extras("derivedNeedsInputs")
-          ) : validPrice(derived) ? (
+          ) : isUnitPrice(derived) ? (
             extras.rich("derivedUnitPrice", {
               price: () => <MoneyValue value={derived} />,
             })
@@ -227,9 +188,8 @@ export function OperationForm({
   /** Whether saving also writes the person's quote of the day, said before they save. */
   const quotePreview = (values: Values) => {
     const next = details(values, operation);
-    const price = derivedPrice(next) ?? next.unitPrice;
-    if (!next.recordQuote || !next.date || !price || !validPrice(price))
-      return null;
+    const price = quoteOfOperation(next);
+    if (!price) return null;
     const existing = quotes.find((quote) => quote.date === next.date);
     return existing ? (
       <Notice tone="warning" role="note">

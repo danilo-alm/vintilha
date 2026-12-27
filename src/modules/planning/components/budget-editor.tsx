@@ -21,10 +21,12 @@ import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { useSpendingFacts } from "@/lib/entity-selectors";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify } from "@/lib/notify";
+import { categoryOptions } from "@/modules/transactions/components/category-options";
 import { LabelIcon } from "@/modules/transactions/components/label-icon";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { useMutation } from "@/modules/transactions/components/mutation";
 import { StarterCategories } from "@/modules/transactions/components/starter-categories";
+import { groupsFirst } from "@/modules/transactions/domain/categories";
 import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import type { Budget } from "../domain/budget";
 import {
@@ -39,6 +41,7 @@ export interface PlanCategory {
   id: string;
   name: string;
   icon: LabelIconKey;
+  parentId: string | null;
 }
 const review = "/app/planning/budgets";
 /** The answer that means everything: the empty text is a limit still without a subject. */
@@ -156,7 +159,9 @@ function BudgetForm({
     ...(values.categoryId ? [] : ["categoryId"]),
   ];
   const wrong = (field: string) => refused && problems.includes(field);
-  const free = categories.filter(({ id }) => !limited.includes(id));
+  const free = groupsFirst(categories).filter(
+    ({ id }) => !limited.includes(id),
+  );
   const taken = categories.filter(({ id }) => limited.includes(id));
   const options = [
     ...(limited.includes(null)
@@ -316,11 +321,7 @@ function BudgetForm({
             label={t("budgetCategory")}
             options={[
               { value: everything, label: t("overall") },
-              ...categories.map(({ id, name, icon }) => ({
-                value: id,
-                label: name,
-                icon: <LabelIcon icon={icon} />,
-              })),
+              ...categoryOptions(categories),
             ]}
             value={values.categoryId}
             onChoose={(categoryId) => change({ categoryId })}

@@ -14,10 +14,10 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 | Isolamento | Autorização por tenant e PostgreSQL RLS | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md). |
 | Criptografia | AES-256-GCM e envelope; chave em arquivo ou Google Cloud KMS | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
 | Fila e processamento | pg-boss no PostgreSQL | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md). |
-| Arquivos | S3 compatível; RustFS local | Anexos e PDFs são cifrados antes de persistir no storage. |
+| Arquivos | S3 compatível; Garage local | Anexos e PDFs são cifrados antes de persistir no storage. |
 | Precisão financeira | decimal.js e strings decimais nos contratos | Não usar ponto flutuante binário para valores financeiros. |
 | Autenticação | Better Auth | Sessões e MFA; cadastro público pelo caso de uso próprio (D-59). |
-| Testes | Vitest, PostgreSQL/RustFS descartáveis e Playwright | Seguir a [estratégia de testes](estrategia-de-testes.md). |
+| Testes | Vitest, PostgreSQL/Garage descartáveis e Playwright | Seguir a [estratégia de testes](estrategia-de-testes.md). |
 
 As versões concretas estão em `package.json` e `package-lock.json`; os arquivos de Compose e o `.env.example` descrevem os ambientes. Dependências externas não autorizam alterar a arquitetura sem decisão registrada.
 
@@ -28,6 +28,7 @@ As versões concretas estão em `package.json` e `package-lock.json`; os arquivo
 - `src/modules/<módulo>/application`: casos de uso e portas internas; cada operação privada recebe autorização explícita.
 - `src/adapters/`: PostgreSQL/Drizzle, armazenamento, criptografia, filas e APIs externas.
 - `src/bootstrap/`: composição de adaptadores e serviços para web e worker.
+- `mobile/`: aplicativo Expo, que importa o código compartilhado de `src/` ([aplicativo para celular](app-mobile.md)).
 - `src/entrypoints/` e `src/app/`: tradução entre HTTP/interface e casos de uso autorizados.
 
 Adaptadores falsos ficam restritos aos testes. Não reintroduzir rotas, APIs ou fixtures da antiga demo/sandbox.

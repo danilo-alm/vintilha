@@ -326,6 +326,53 @@ it("opens with what is free and an account that closes on the same number", asyn
   ).toBeVisible();
 });
 
+it("says the date, the balance and what is paid at each point of the trail", async () => {
+  serve({
+    ...base,
+    "cards.cards": [card],
+    "cards.charges": [charge("2026-11", "2026-11-05", "42.00")],
+  });
+  show();
+  const chart = await screen.findByRole("slider", {
+    name: /^Percorrer o gráfico: Saldo das contas do dia a dia/u,
+  });
+  const detail = () =>
+    document
+      .querySelector("[data-trail-detail]")
+      ?.textContent!.replace(/\s/gu, " ");
+  expect(detail()).toBeUndefined();
+  // The keyboard starts on today and walks to what comes next.
+  fireEvent.focus(chart);
+  expect(detail()).toMatch(/Hoje, 10 de nov.*Saldo agora.*R\$ 1\.000,00/u);
+  fireEvent.keyDown(chart, { key: "ArrowRight" });
+  expect(detail()).toMatch(
+    /^25 de nov.*Saldo previsto.*R\$ 958,00.*Fatura do cartão.*\u2212R\$ 42,00/u,
+  );
+  expect(chart.getAttribute("aria-valuetext")!.replace(/\s/gu, " ")).toMatch(
+    /25 de nov.*Saldo previsto: R\$ 958,00.*Fatura do cartão \u2212R\$ 42,00/u,
+  );
+  fireEvent.keyDown(chart, { key: "Escape" });
+  expect(detail()).toBeUndefined();
+  // The mouse shows the closest day and leaves nothing behind.
+  fireEvent.pointerMove(chart, {
+    clientX: 0,
+    clientY: 0,
+    pointerType: "mouse",
+  });
+  expect(detail()).toMatch(/^1 de nov.*Saldo no fim do dia/u);
+  fireEvent.pointerLeave(chart, { pointerType: "mouse" });
+  expect(detail()).toBeUndefined();
+});
+
+it("has nothing to explore in the trail while values are hidden", async () => {
+  serve(base);
+  show({}, { hidden: true });
+  await screen.findAllByRole("img", {
+    name: "Gráfico oculto no modo privado",
+  });
+  expect(screen.queryByRole("slider")).toBeNull();
+});
+
 const twoMonths = {
   ...base,
   "ledger.entries": syntheticEntries(
@@ -454,4 +501,144 @@ it("shows card purchases beside what left the accounts, on a line of their own",
       name: "Ver o que entrou em: Resultado de receitas e despesas",
     }),
   ).toHaveTextContent(/0,00/u);
+});
+
+/** The page as a phone shows it: the hook asks the browser for the width. */
+const onPhone = () =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("40rem"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+const manyDates = {
+  ...twoMonths,
+  "cards.cards": [
+    { ...card, dueDay: 25 },
+    { ...card, id: "second-card", nickname: "Cartão das viagens", dueDay: 26 },
+  ],
+  "cards.charges": [
+    charge("2026-10", "2026-10-05", "31.00"),
+    charge("2026-11", "2026-11-05", "42.00"),
+    {
+      ...charge("2026-10", "2026-10-06", "53.00"),
+      id: "charge-second-10",
+      cardId: "second-card",
+    },
+    {
+      ...charge("2026-11", "2026-11-06", "64.00"),
+      id: "charge-second-11",
+      cardId: "second-card",
+    },
+  ],
+};
+const said = (node: Element) => node.textContent!.replace(/\s/gu, " ");
+
+it("keeps the account of what is free behind a touch on a phone", async () => {
+  onPhone();
+  serve(manyDates);
+  show();
+  const fold = await screen.findByRole("button", {
+    name: "Como chega nesse valor",
+  });
+  expect(fold).toHaveAttribute("aria-expanded", "false");
+  expect(
+    screen.queryByRole("link", { name: "Nas contas do dia a dia" }),
+  ).toBeNull();
+  fireEvent.click(fold);
+  expect(fold).toHaveAttribute("aria-expanded", "true");
+  expect(
+    screen.getByRole("link", { name: "Nas contas do dia a dia" }),
+  ).toBeVisible();
+});
+
+it("starts with three dates on a phone, with the card in the name, and opens the rest in place", async () => {
+  onPhone();
+  vi.setSystemTime(new Date("2026-11-20T15:00:00Z"));
+  serve(manyDates);
+  show();
+  const fold = await screen.findByRole("button", {
+    name: "Ver mais 1: O que vem agora",
+  });
+  const next = panel(/O que vem agora/u);
+  const rows = next.getAllByRole("listitem").map(said);
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toMatch(/^25 out.*Cartão sintético.*Vencida.*31,00/u);
+  expect(rows[1]).toMatch(/^26 out.*Cartão das viagens.*Vencida.*53,00/u);
+  fireEvent.click(fold);
+  expect(fold).toBeInTheDocument();
+  expect(fold).toHaveAccessibleName("Ver menos: O que vem agora");
+  expect(next.getAllByRole("listitem")).toHaveLength(4);
+  expect(next.getByRole("link", { name: "Ver a agenda" })).toHaveAttribute(
+    "href",
+    "/app/planning/agenda",
+  );
+});
+
+it("leads to the agenda on a phone when there is nothing more to open", async () => {
+  onPhone();
+  serve({
+    ...base,
+    "cards.cards": [card],
+    "cards.charges": [charge("2026-11", "2026-11-05", "42.00")],
+  });
+  vi.setSystemTime(new Date("2026-11-20T15:00:00Z"));
+  show();
+  expect(
+    await screen.findByRole("link", { name: "Abrir agenda" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Ver mais/u })).toBeNull();
+});
+
+it("says the month in three values on a phone and keeps the comparison one touch away", async () => {
+  onPhone();
+  serve({ ...manyDates });
+  show();
+  const fold = await screen.findByRole("button", {
+    name: "Abrir: Novembro até hoje",
+  });
+  const month = panel(/Novembro até hoje/u);
+  expect(month.getAllByRole("term").map(said)).toEqual([
+    "Entrou",
+    "Gastou",
+    "Sobra do que entrou",
+  ]);
+  expect(month.queryByRole("link")).toBeNull();
+  fireEvent.click(fold);
+  expect(fold).toHaveAccessibleName("Fechar: Novembro até hoje");
+  expect(month.getByRole("link", { name: /300,00 a mais que/u })).toBeVisible();
+  expect(
+    month.getByRole("link", { name: /no cartão, sai na fatura/u }),
+  ).toBeVisible();
+});
+
+it("orders the phone by what is needed first and sums the goals in one card", async () => {
+  onPhone();
+  serve(manyDates);
+  show();
+  await screen.findByRole("heading", { name: "Patrimônio" });
+  expect(
+    screen.getAllByRole("heading", { level: 2 }).map((item) => said(item)),
+  ).toEqual([
+    "Livre para gastar até 10 de dezembro",
+    "O que vem agora",
+    "Onde gastou",
+    "Limites do mês",
+    "Metas",
+    "Patrimônio",
+    "Novembro até hoje",
+    "Mês a mês, nas contas",
+  ]);
+  const goals = screen.getByRole("link", { name: /^Metas/u });
+  expect(goals).toHaveAttribute("href", "/app/planning/goals");
+  expect(said(goals)).toMatch(/R\$ 0,00.*Nova meta/u);
+});
+
+it("draws no size on a phone while values are hidden", async () => {
+  onPhone();
+  serve(manyDates);
+  show({}, { hidden: true });
+  await screen.findByRole("heading", { name: "Patrimônio" });
+  expect(document.querySelectorAll("[data-part]")).toHaveLength(0);
+  expect(document.querySelector("[data-sparkline] .stroke-trail")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/\d+,\d{2}/u);
 });

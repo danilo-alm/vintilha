@@ -22,7 +22,7 @@ A [landing](landing-publica.md) em `/` apresenta o Vintilha como serviço por as
 
 - Registrar receitas, despesas, transferências, ajustes e reembolsos, preservando sua natureza.
 - Guardar valor, moeda, descrição original, nome legível do favorecido, datas relevantes, conta/cartão, categoria, tags, notas, status e origem.
-- Categorias e subcategorias editáveis, com possibilidade de reorganizar sem apagar o histórico. Tags atendem recortes como viagem, casa e trabalho.
+- Categorias e subcategorias editáveis, com possibilidade de reorganizar sem apagar o histórico. Filtrar por uma categoria inclui as subcategorias; os resumos somam no grupo e, dentro de um grupo, mostram cada subcategoria. Tags atendem recortes como viagem, casa e trabalho.
 - Cada categoria, subcategoria e tag tem um ícone do catálogo local (família própria e Tabler Icons), selecionável na organização; o identificador é validado e a interface preserva o nome textual junto ao símbolo.
 - Organização apresenta categorias e tags em abas com busca por nome e cadastro sob demanda, adaptado a celular e desktop. Tags pedem nome e ícone; categorias também oferecem categoria superior opcional. O catálogo de ícones, em grupos e com busca em português e inglês, abre ao acionar o ícone padrão e preenche o nome somente quando vazio. Ver [design da interface](redesign-interface.md).
 - Dividir um lançamento entre categorias, pessoas ou projetos sem alterar o total original. Evitar erro no ajuste dos centavos.
@@ -105,6 +105,8 @@ Relatórios não devem misturar essas bases em um mesmo total sem explicação. 
 - Acompanhar realizado, comprometido, disponível e projeção; distinguir esses conceitos.
 - Configurar alertas e tratamento do saldo não utilizado: carregar ou reiniciar no período seguinte.
 - Oferecer orçamento por limites de gastos e, em evolução, alocação de recursos por envelopes, sem obrigar um único método.
+- "Sem destino", nos envelopes, é dinheiro que existe: saldo das contas correntes, de pagamento e em dinheiro, menos reservas em metas, faturas a pagar e o que ainda resta nos envelopes. Receita acumulada não entra na conta. Envelope que passou do que tinha conta como zero, porque o gasto já saiu do saldo ou está na fatura.
+- Compra no cartão sai do envelope no dia dela e entra na fatura a pagar ao mesmo tempo; pagar a fatura não muda "Sem destino". Compra parcelada sai uma parcela por mês, e a parcela só conta como fatura a pagar quando também já saiu do envelope. Gasto anterior ao primeiro mês com valor distribuído não sai do envelope.
 - Provisionar despesas anuais como IPVA, IPTU, seguro e matrícula com meta, vencimento e contribuição periódica.
 - Reservar dinheiro para uma provisão ou meta não constitui nova despesa de consumo. Evitar contar a reserva e a despesa final duas vezes.
 - Indicar a base escolhida para gastos de cartão e parcelas, alinhada às visões do RF-05.
@@ -155,7 +157,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - Diferenciar evolução do valor da carteira, variação de preço desde uma referência e ganho/rentabilidade. Mudança de quantidade sem operação/valor informado permanece não explicada para os cálculos afetados, sem inventar compra, venda, aporte ou lucro.
 - Permitir dividendos e outros proventos manuais por valor unitário ou total, com ativo de origem, moeda, data de recebimento e escopo de conta(s). Converter pela quantidade elegível na data de direito confirmada, preservando dado digitado, base, bruto/líquido e arredondamentos; base desconhecida não impede guardar o valor conhecido.
 - Mostrar o preço de mercado com destaque principal, junto à identidade do ativo, com instante do preço, hora da consulta e aviso de atraso. Manter a proveniência nos dados internos e usar rótulos genéricos na interface. O gráfico oferece só os períodos sustentados pelos dados reais, sem interpolar pontos. Os fechamentos diários podem compor recortes de 5 dias, 1 mês e 3 meses. Um recorte de 1 dia exige dados intradiários. Preço de mercado entra na carteira quando a pessoa o registra como cotação e a data está livre.
-- Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial e manter a ausência nos cálculos. Aplicar o zero neutro com o próximo passo aos indicadores de carteira (D-37, [redesign](redesign-interface.md)). Para preço de mercado ausente, mostrar um traço com orientação de preenchimento manual.
+- Separar atualização de cotações de atualização das quantidades. Sem preço ou custo, indicar cobertura parcial e manter a ausência nos cálculos. Aplicar o zero neutro com o próximo passo aos indicadores de carteira (D-37, [redesign](redesign-interface.md)). Para preço de mercado ausente, mostrar a orientação do próximo passo, sem valor.
 - Registrar operações, proventos e eventos com proveniência; reconciliar histórico com posição inicial, ajustes manuais e registros externos antes de atualizar a carteira.
 - Separar aportes/resgates de valorização e rendimentos; transferência para investimento não é automaticamente despesa de consumo.
 - Mostrar evolução do patrimônio, alocação e obrigações futuras, sem duplicar ativos registrados também em contas. Preservar os dados dos gráficos e sua leitura por tecnologia assistiva, sem a ação “Ver valores e registros”.
@@ -176,7 +178,7 @@ Detalhamento em [investimentos](investimentos.md). brapi é o provedor inicial d
 - O CSV do recorte usa a mesma consulta autorizada da interface, com granularidade declarada de operação ou ponta, sinais exatos, status e contexto de filtros. Escapar delimitadores/aspas e neutralizar fórmulas textuais sem alterar valores numéricos. Confirmar o conteúdo sensível mesmo com privacidade visual; CSV parcial não é backup integral.
 - Exportação completa inclui categorias, regras, relações entre transferências, parcelas, metas e referências a anexos; segredos não integram exportações comuns.
 - Relatórios devem ser exportáveis em PDF e em dados tabulares; um documento exportado preserva período, filtros, moeda, base de cálculo e data de geração.
-- O resumo do período traz totais com o período anterior equivalente, categorias, maiores estabelecimentos, orçamentos e cartões. Com seleção de contas, orçamentos e cartões ficam fora, porque não são separados por conta.
+- O resumo do período traz totais com o período anterior equivalente, categorias, maiores estabelecimentos, orçamentos e cartões. Na tela, orçamentos e cartões são links para as próprias áreas (D-89); a versão salva, o PDF e o CSV trazem as tabelas. Com seleção de contas, orçamentos e cartões ficam fora, porque não são separados por conta.
 - PDF de extrato e outros formatos de entrada são extensões a avaliar; CSV/OFX são os compromissos iniciais de importação.
 
 ## RF-13 — Espaço pessoal exclusivo, isolamento e acertos

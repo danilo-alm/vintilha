@@ -188,7 +188,10 @@ export interface FinanceConnection extends FinanceConsent {
     transactionCursor: string | null;
     seen: string[];
   } | null;
-  runs: { at: string; result: FinanceResult }[];
+  /** First day the bank has told about, kept after the snapshot is gone. */
+  since?: string | null;
+  /** `entries`: movements that came in, without the accounts and positions `created` also counts. */
+  runs: { at: string; result: FinanceResult; entries?: number }[];
 }
 export interface FinanceState {
   connections: FinanceConnection[];

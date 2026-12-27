@@ -1,4 +1,8 @@
 import type { z } from "zod";
+import {
+  categoriesInOrder,
+  parentsOf as parentsOfLabels,
+} from "@/modules/transactions/domain/categories";
 import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import {
@@ -28,7 +32,7 @@ import type {
 import {
   budgetMonth,
   envelopeMonth,
-  toAssign,
+  unassignedMoney,
   type BudgetFacts,
 } from "../domain/budget";
 import {
@@ -65,12 +69,7 @@ import {
   type Occurrence,
 } from "../domain/recurrence";
 import type { PlanningState } from "../domain/state";
-import {
-  byDeadline,
-  projectionAccounts,
-  projectionLines,
-  projectionSplit,
-} from "./areas";
+import { projectionAccounts, projectionLines, projectionSplit } from "./areas";
 
 type Ledger = Pick<LedgerState, "entries" | "labels" | "rates">;
 type CardInvoices = { card: Card; invoices: Invoice[] }[];
@@ -164,9 +163,9 @@ export function allOccurrences(state: PlanningState, from: string, to: string) {
 }
 
 const categoriesOf = (ledger: Ledger) =>
-  ledger.labels.filter((l) => l.type === "category");
+  categoriesInOrder(ledger.labels.filter((l) => l.type === "category"));
 export const parentsOf = (ledger: Ledger) =>
-  new Map(categoriesOf(ledger).map((l) => [l.id, l.parentId]));
+  parentsOfLabels(categoriesOf(ledger));
 
 // ---- budgets and envelopes ----
 
@@ -218,21 +217,39 @@ export function budgetsView(
 }
 
 export function envelopesView(
-  sources: { state: PlanningState; ledger: Ledger; today: string },
+  sources: {
+    state: PlanningState;
+    ledger: Ledger;
+    charges: Charge[];
+    cards: CardInvoices;
+    accounts: readonly DailyAccount[];
+    summaries: ProjectionSources["summaries"];
+    today: string;
+  },
   query: z.infer<typeof monthQuerySchema>,
 ) {
-  const { state, ledger, today } = sources;
+  const { state, ledger, charges, today } = sources;
   const month = query.month ?? today.slice(0, 7);
-  const entries = budgetEntries(ledger.entries, ledger.rates);
-  const parents = parentsOf(ledger);
+  const facts = {
+    entries: budgetEntries(ledger.entries, ledger.rates),
+    charges,
+    parents: parentsOf(ledger),
+    today,
+  };
   const active = state.envelopes.filter((item) => !item.archived);
   return {
     month,
     categories: categoriesOf(ledger),
-    toAssign: toAssign(active, month, entries),
+    unassigned: unassignedMoney({
+      accounts: dailyBalances(sources),
+      reservations: reservationsOf(state),
+      invoices: sources.cards.flatMap(({ invoices }) => invoices),
+      envelopes: active,
+      facts,
+    }),
     items: active.map((envelope) => ({
       envelope,
-      result: envelopeMonth(envelope, month, { entries, parents }),
+      result: envelopeMonth(envelope, month, facts),
     })),
     archived: state.envelopes.filter((item) => item.archived),
   };
@@ -474,20 +491,38 @@ const reservationsOf = (state: PlanningState) =>
     amount: reserved(g).toFixed(2),
   }));
 
+interface DailyAccount {
+  id: string;
+  nickname: string;
+  type: AccountType;
+  archived: boolean;
+}
+/** The accounts of everyday money, with what each one has. */
+const dailyBalances = ({
+  accounts,
+  summaries,
+}: {
+  accounts: readonly DailyAccount[];
+  summaries: ProjectionSources["summaries"];
+}) =>
+  accounts
+    .filter((a) => !a.archived && dailyAccounts.has(a.type))
+    .map((a) => ({
+      id: a.id,
+      name: a.nickname,
+      balance:
+        summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
+    }));
+
 /** An income further than this is no reference for the days ahead. */
 const incomeHorizon = 45;
 
 export function freeToSpendView(
   sources: Omit<ProjectionSources, "accounts"> & {
-    accounts: readonly {
-      id: string;
-      nickname: string;
-      type: AccountType;
-      archived: boolean;
-    }[];
+    accounts: readonly DailyAccount[];
   },
 ) {
-  const { live, summaries, today } = sources;
+  const { live, today } = sources;
   const horizon = addDays(today, incomeHorizon);
   const occurrences = allOccurrences(live, today, horizon);
   const due = dueMovements(sources);
@@ -501,14 +536,7 @@ export function freeToSpendView(
   const free = freeToSpend({
     today,
     withoutIncome: hasIncome ? horizon : addDays(today, 30),
-    accounts: sources.accounts
-      .filter((a) => !a.archived && dailyAccounts.has(a.type))
-      .map((a) => ({
-        id: a.id,
-        name: a.nickname,
-        balance:
-          summaries.find((s) => s.accountId === a.id)?.presentation ?? null,
-      })),
+    accounts: dailyBalances(sources),
     occurrences,
     ...due,
     reservations: reservationsOf(live),
@@ -751,45 +779,6 @@ export function scenarioRun(
   };
 }
 
-/** Only the values and rows shown on the planning home; detail remains in each area. */
-export function planningSummary(views: {
-  goals: ReturnType<typeof goalsView>;
-  budgets: ReturnType<typeof budgetsView>;
-  free: ReturnType<typeof freeToSpendView>;
-}) {
-  const { goals, budgets, free } = views;
-  // The limit of everything is on its own page; here it only stands in when there is no other.
-  const limits = byAttention(budgets);
-  const categories = limits.filter(({ budget }) => budget.categoryId !== null);
-  return {
-    free,
-    goals: byDeadline(
-      goals.items.filter(({ goal }) => goal.status === "active"),
-    )
-      .slice(0, 5)
-      .map(({ goal, progress }) => ({
-        id: goal.id,
-        name: goal.name,
-        percent: progress.percent,
-      })),
-    limits: (categories.length ? categories : limits)
-      .slice(0, 5)
-      .map(({ budget, result }) => ({
-        id: budget.id,
-        name: budget.name,
-        categoryId: budget.categoryId,
-        realized: result.realized,
-        projected: result.projected,
-        available: result.available,
-        cap: result.cap,
-        exceeded: result.exceeded,
-        percent: result.percent,
-        state: result.state,
-        shares: budgetShares(result),
-      })),
-  };
-}
-
 /** The limits screen needs category names and editable budgets, not full label records. */
 export function budgetsPageView(view: ReturnType<typeof budgetsView>) {
   return {
@@ -906,9 +895,9 @@ export const byAttention = (
       b.result.percent - a.result.percent,
   );
 
-/** Totals of the envelopes of a month, and whether more was assigned than there was to assign. */
+/** Totals of the envelopes of a month, and whether more was assigned than there is. */
 export function envelopesTotals(
-  view: Pick<ReturnType<typeof envelopesView>, "toAssign"> & {
+  view: Pick<ReturnType<typeof envelopesView>, "unassigned"> & {
     items: { result: ReturnType<typeof envelopeMonth> }[];
   },
 ) {
@@ -920,7 +909,7 @@ export function envelopesTotals(
     assigned: sum((r) => r.assigned),
     spent: sum((r) => r.spent),
     available: sum((r) => r.available),
-    overAssigned: new Money(view.toAssign).isNegative(),
+    overAssigned: new Money(view.unassigned?.amount ?? 0).isNegative(),
   };
 }
 

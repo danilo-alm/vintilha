@@ -86,7 +86,7 @@ describe("production store healthchecks", () => {
       .split("    healthcheck:\n")
       .slice(1)
       .filter((block) =>
-        /pg_isready|rustfs|9000\/health|redis-cli/u.test(block.split("\n")[0]!),
+        /pg_isready|\/garage|redis-cli/u.test(block.split("\n")[0]!),
       );
     expect(checks).toHaveLength(3);
     for (const check of checks) {
@@ -197,6 +197,7 @@ describe("production deploy", () => {
     ...settings,
     COMPOSE_PROFILES: "bundled",
     POSTGRES_PASSWORD: password("d"),
+    OBJECT_STORAGE_SECRET_ACCESS_KEY: password("e"),
     DATABASE_URL: `postgresql://vintilha_web:${password("a")}@postgres:5432/vintilha`,
     DATABASE_WORKER_URL: `postgresql://vintilha_worker:${password("b")}@postgres:5432/vintilha`,
     DATABASE_MIGRATIONS_URL: `postgresql://vintilha_migrator:${password("c")}@postgres:5432/vintilha`,
@@ -224,6 +225,19 @@ process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
   const pinned = () => parseEnv(readFileSync(file, "utf8")).VINTILHA_IMAGE_TAG;
   const dumps = () => readdirSync(join(dirname(file), "backups"));
 
+  it("refuses a storage secret that Garage cannot use, before calling Docker", () => {
+    configure(file, {
+      ...bundled,
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: "synthetic-secret",
+    });
+    run("keys");
+    recorder();
+    const result = run("deploy", {}, "0.1.0-beta");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("OBJECT_STORAGE_SECRET_ACCESS_KEY must");
+    expect(result.output).not.toContain("synthetic-secret");
+    expect(() => statSync(capture)).toThrow();
+  });
   it("dumps, migrates and only then starts the version it pins", () => {
     configure(file, bundled);
     run("keys");
@@ -235,7 +249,7 @@ process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
       "pull --quiet",
       "up --detach --wait postgres",
       "exec -T postgres pg_dump -U postgres -Fc vintilha",
-      "up --detach --wait postgres rustfs redis",
+      "up --detach --wait postgres garage redis",
       "run --rm --no-deps -T database-bootstrap",
       "run --rm --no-deps -T storage-bootstrap",
       "run --rm --no-deps -T migrate",

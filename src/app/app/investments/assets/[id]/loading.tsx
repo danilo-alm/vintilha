@@ -9,6 +9,7 @@ import {
   SkeletonPanel,
   SkeletonRows,
 } from "@/components/ui/page-skeleton";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {
@@ -58,26 +59,27 @@ export default function Loading() {
       </SkeletonPanel>
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
-          <SkeletonAnchor lines={5} />
+          <SkeletonAnchor lines={4} />
           <SkeletonPanel flush actions={add}>
-            <SkeletonRows count={5} />
-          </SkeletonPanel>
-          <SkeletonPanel flush actions={add}>
-            <SkeletonRows count={2} />
+            <SkeletonRows count={3} />
           </SkeletonPanel>
         </div>
         <div className="min-w-0 space-y-3">
           <SkeletonPanel flush actions={add}>
-            <SkeletonRows count={2} />
+            <SkeletonRows count={3} />
           </SkeletonPanel>
-          <SkeletonPanel flush actions={add}>
-            <SkeletonRows dense count={3} />
-          </SkeletonPanel>
-          <SkeletonPanel flush actions={add}>
-            <SkeletonRows count={2} />
-          </SkeletonPanel>
+          <Card className="py-1.5">
+            <SkeletonRows count={1} value={add} />
+          </Card>
+          <Card className="py-1.5">
+            <SkeletonRows count={3} value={add} />
+          </Card>
         </div>
       </div>
+      <Card className="mt-3 flex min-h-16 items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        <SkeletonLine className="w-48" />
+        <SkeletonLine className="w-16" />
+      </Card>
     </PageSkeleton>
   );
 }

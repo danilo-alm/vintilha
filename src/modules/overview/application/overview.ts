@@ -108,6 +108,7 @@ export class Overview {
       free,
       queue,
       purchases,
+      labels: await ledger.labels(session),
     });
   }
 }

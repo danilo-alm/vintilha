@@ -1,5 +1,6 @@
 import {
   SkeletonButton,
+  SkeletonLine,
   SkeletonPanel,
   SkeletonRows,
   SkeletonSegmented,
@@ -27,8 +28,11 @@ export default function Loading() {
         <SkeletonPanel title="w-40">
           <SkeletonRows count={8} lead="sm" />
         </SkeletonPanel>
-        <SkeletonPanel title="w-24">
+        <SkeletonPanel title="w-24" className="max-sm:hidden">
           <SkeletonRows count={6} lead="sm" />
+        </SkeletonPanel>
+        <SkeletonPanel title="w-24" className="sm:hidden">
+          <SkeletonLine size="xs" className="w-48" />
         </SkeletonPanel>
       </div>
     </PlanningSkeleton>

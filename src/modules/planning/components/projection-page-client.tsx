@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { InstitutionMark } from "@/components/financial/institution-identity";
-import { ShareBar, ShareMark } from "@/components/financial/share-bar";
+import { TrailChart } from "@/components/financial/trail-chart";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,17 +16,19 @@ import { Dropdown, MenuItem } from "@/components/ui/dropdown";
 import { Field } from "@/components/ui/field";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Notice } from "@/components/ui/notice";
+import { SwitchMotion } from "@/components/ui/switch-motion";
 import { usePlanningPage } from "@/lib/entity-selectors";
 import { useDayMonth } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
-import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { BlockTitle } from "@/modules/overview/components/home-blocks";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { addDays } from "../domain/calendar";
 import type { projectionPage } from "../read-models/pages";
+import { useAheadAxis, useAheadMarks } from "./ahead-marks";
 import { PlanningFailure } from "./planning-head";
+import { useProjectionWords } from "./projection-words";
 import { SavedScenario } from "./saved-scenario";
 import { ScenarioBuilder } from "./scenario-builder";
 
@@ -85,6 +87,29 @@ function SumLine({
         {children}
       </dd>
     </div>
+  );
+}
+
+/** The one night block of the page: where the accounts of daily use go in the next 60 days. */
+function Ahead({ steps, until }: NonNullable<View["ahead"]>) {
+  const p = useTranslations("Plans");
+  const axis = useAheadAxis();
+  const marks = useAheadMarks();
+  const day = useDayMonth();
+  return (
+    <Anchor>
+      <section>
+        <BlockTitle title={p("aheadTitle")} note={p("aheadNote")} />
+        <TrailChart
+          height={250}
+          phoneHeight={190}
+          className="mt-3.5"
+          label={p("aheadLabel", { date: day(until) })}
+          points={marks(steps)}
+          axis={axis(steps[0]!.date, until)}
+        />
+      </section>
+    </Anchor>
   );
 }
 
@@ -234,7 +259,7 @@ export function ProjectionPageClient({
   const format = useFormatter();
   const router = useRouter();
   const day = useDayMonth();
-  const invoice = useInvoiceTitle();
+  const words = useProjectionWords();
   const [picking, setPicking] = useState(false);
   const filters = new URLSearchParams();
   if (typeof input.until === "string") filters.set("until", input.until);
@@ -242,7 +267,7 @@ export function ProjectionPageClient({
   const query = usePlanningPage("projection", filters.toString());
   if (query.error) return <PlanningFailure onRetry={() => query.retry()} />;
   if (!query.data) return skeleton;
-  const { view, scenarios, categories, accounts, cards } = query.data;
+  const { view, ahead, scenarios, categories, accounts } = query.data;
   const { projection, split, lines, deductReservations } = view;
   const { consolidated } = projection;
   const { until } = projection;
@@ -256,38 +281,8 @@ export function ProjectionPageClient({
       scroll: false,
     });
   };
-  const longDay = format.dateTime(new Date(`${until}T12:00:00Z`), {
-    day: "numeric",
-    month: "long",
-    ...(until.startsWith(view.today.slice(0, 4)) ||
-    until <= addDays(view.today, 60)
-      ? {}
-      : { year: "numeric" }),
-    timeZone: "UTC",
-  });
-  const lineName = (line: (typeof lines)[number]) => {
-    if (line.refId === null || (line.name === null && line.kind !== "invoice"))
-      return p(`many_${line.kind}`, { count: line.count });
-    const name =
-      line.kind === "invoice"
-        ? invoice(
-            cards.find(({ id }) => id === line.refId)?.institutionId ?? null,
-          )
-        : (line.name ?? "");
-    return line.date
-      ? p("lineOn", { name, date: day(line.date) })
-      : p("lineTimes", { name, count: line.count });
-  };
-  const salary = String(
-    lines.some(
-      ({ kind, name }) =>
-        kind === "income" && /^(sal[áa]rio|salary)\b/iu.test(name ?? ""),
-    ),
-  );
-  const untilName =
-    view.automaticUntil && view.nextIncome
-      ? p("untilIncome", { salary })
-      : p("untilShort", { date: day(until) });
+  const names = words(query.data);
+  const { longDay } = names;
   const reserving = deductReservations && !isZero(consolidated.reserved);
   const freeLabel = p(deductReservations ? "freeOn" : "inAccountsOn", {
     date: longDay,
@@ -300,197 +295,169 @@ export function ProjectionPageClient({
   };
   const arrow = <ChevronDown aria-hidden="true" className="size-3.5" />;
   const still = view.accounts.still;
-  return (
+  const month = until.slice(0, 7);
+  const grid = "grid items-start gap-x-14 gap-y-4 lg:grid-cols-2";
+  const figures = (
     <>
-      <Anchor
-        moment={until.slice(0, 7)}
-        bodyClassName="grid items-center gap-x-14 gap-y-4 lg:grid-cols-2"
-      >
-        <div className="min-w-0">
-          <AnchorFigure
-            label={freeLabel}
-            value={<MoneyValue value={consolidated.projected} tone="auto" />}
-            help={t("projectionNote")}
-          />
-          <div className="mt-4 flex flex-wrap gap-2 lg:mt-5">
-            <Dropdown
-              label={`${p("untilWhenMenu")}: ${untilName}`}
-              align="start"
-              triggerClassName={chip}
-              trigger={
+      <div className="min-w-0">
+        <AnchorFigure
+          label={freeLabel}
+          value={<MoneyValue value={consolidated.projected} tone="auto" />}
+          help={t("projectionNote")}
+        />
+        <div className="mt-4 flex flex-wrap gap-2 lg:mt-5">
+          <Dropdown
+            label={`${p("untilWhenMenu")}: ${names.until}`}
+            align="start"
+            triggerClassName={chip}
+            trigger={
+              <>
+                {names.until}
+                {arrow}
+              </>
+            }
+          >
+            {(close) => {
+              const item = (value: string | null, label: string) => (
+                <MenuItem
+                  key={label}
+                  checked={
+                    !picking &&
+                    (value === null ? view.automaticUntil : until === value) &&
+                    (value === null || !view.automaticUntil)
+                  }
+                  onSelect={() => {
+                    setPicking(false);
+                    go({ until: value });
+                    close();
+                  }}
+                >
+                  {label}
+                </MenuItem>
+              );
+              return (
                 <>
-                  {untilName}
-                  {arrow}
-                </>
-              }
-            >
-              {(close) => {
-                const item = (value: string | null, label: string) => (
+                  {item(null, names.usual)}
+                  {[60, 90, 180, 365].map((days) =>
+                    item(addDays(view.today, days), p("inDays", { days })),
+                  )}
                   <MenuItem
-                    key={label}
-                    checked={
-                      !picking &&
-                      (value === null
-                        ? view.automaticUntil
-                        : until === value) &&
-                      (value === null || !view.automaticUntil)
-                    }
+                    checked={picking}
                     onSelect={() => {
-                      setPicking(false);
-                      go({ until: value });
+                      setPicking(true);
                       close();
                     }}
                   >
-                    {label}
+                    {p("otherDate")}
                   </MenuItem>
-                );
-                return (
-                  <>
-                    {item(
-                      null,
-                      view.nextIncome
-                        ? p("untilIncome", { salary })
-                        : p("inDays", { days: 30 }),
-                    )}
-                    {[60, 90, 180, 365].map((days) =>
-                      item(addDays(view.today, days), p("inDays", { days })),
-                    )}
-                    <MenuItem
-                      checked={picking}
-                      onSelect={() => {
-                        setPicking(true);
-                        close();
-                      }}
-                    >
-                      {p("otherDate")}
-                    </MenuItem>
-                  </>
-                );
-              }}
-            </Dropdown>
-            <Dropdown
-              label={`${p("goalsMenu")}: ${p(deductReservations ? "deductGoals" : "keepGoals")}`}
-              align="start"
-              triggerClassName={chip}
-              trigger={
-                <>
-                  {p(deductReservations ? "deductGoals" : "keepGoals")}
-                  {arrow}
                 </>
-              }
-            >
-              {(close) =>
-                ([true, false] as const).map((deduct) => (
-                  <MenuItem
-                    key={String(deduct)}
-                    checked={deduct === deductReservations}
-                    onSelect={() => {
-                      go({ reserve: deduct ? null : "no" });
-                      close();
-                    }}
-                  >
-                    {p(deduct ? "deductGoals" : "keepGoals")}
-                  </MenuItem>
-                ))
-              }
-            </Dropdown>
-          </div>
-          {picking && (
-            <form
-              method="get"
-              onSubmit={onDate}
-              className="mt-3 flex items-end gap-2"
-            >
-              <Field id="until" label={t("until")} className="min-w-0 flex-1">
-                <DateField
-                  key={until}
-                  name="until"
-                  autoFocus
-                  defaultValue={until}
-                />
-              </Field>
-              <Button type="submit" variant="soft">
-                {t("apply")}
-              </Button>
-            </form>
-          )}
-          {split && (
-            <>
-              <ShareBar
-                className="mt-4 lg:mt-5"
-                size="xl"
-                parts={[
-                  { key: "free", share: split.shares.free, fill: "trail" },
-                  {
-                    key: "reserved",
-                    share: split.shares.reserved,
-                    fill: "today",
-                  },
-                ]}
+              );
+            }}
+          </Dropdown>
+          <Dropdown
+            label={`${p("goalsMenu")}: ${p(deductReservations ? "deductGoals" : "keepGoals")}`}
+            align="start"
+            triggerClassName={chip}
+            trigger={
+              <>
+                {p(deductReservations ? "deductGoals" : "keepGoals")}
+                {arrow}
+              </>
+            }
+          >
+            {(close) =>
+              ([true, false] as const).map((deduct) => (
+                <MenuItem
+                  key={String(deduct)}
+                  checked={deduct === deductReservations}
+                  onSelect={() => {
+                    go({ reserve: deduct ? null : "no" });
+                    close();
+                  }}
+                >
+                  {p(deduct ? "deductGoals" : "keepGoals")}
+                </MenuItem>
+              ))
+            }
+          </Dropdown>
+        </div>
+        {picking && (
+          <form
+            method="get"
+            onSubmit={onDate}
+            className="mt-3 flex items-end gap-2"
+          >
+            <Field id="until" label={t("until")} className="min-w-0 flex-1">
+              <DateField
+                key={until}
+                name="until"
+                autoFocus
+                defaultValue={until}
               />
-              <ul className="mt-3 space-y-1.5 text-[15px] leading-5">
-                <li className="flex items-center gap-2.5">
-                  <ShareMark fill="trail" />
-                  <span className="min-w-0 flex-1">
-                    {p(deductReservations ? "free" : "inTheAccounts")}
-                  </span>
-                  <MoneyValue
-                    value={consolidated.projected}
-                    className="font-semibold"
-                  />
-                </li>
-                {reserving && (
-                  <li className="flex items-center gap-2.5">
-                    <ShareMark fill="today" />
-                    <span className="min-w-0 flex-1">{p("savedForGoals")}</span>
-                    <MoneyValue
-                      value={consolidated.reserved}
-                      className="font-semibold"
-                    />
-                  </li>
-                )}
-              </ul>
+            </Field>
+            <Button type="submit" variant="soft">
+              {t("apply")}
+            </Button>
+          </form>
+        )}
+      </div>
+      <div className="min-w-0 max-lg:border-t max-lg:border-divider max-lg:pt-3.5">
+        <h2 className="mb-1.5 text-[15px] leading-5 font-semibold">
+          {p("howItGets")}
+        </h2>
+        <dl>
+          <SumLine label={p("accountsToday")}>
+            <MoneyValue value={consolidated.balance} tone="auto" />
+          </SumLine>
+          {lines.map((line) => (
+            <SumLine key={line.key} label={names.line(line)}>
+              <Signed value={line.amount} />
+            </SumLine>
+          ))}
+          {reserving && split && (
+            <>
+              <SumLine
+                line="subtotal"
+                label={p("inAccountsOn", { date: day(until) })}
+              >
+                <MoneyValue value={split.subtotal} tone="auto" />
+              </SumLine>
+              <SumLine label={p("savedForGoals")}>
+                <span className="whitespace-nowrap text-today">
+                  {"\u2212"}
+                  <MoneyValue value={consolidated.reserved} />
+                </span>
+              </SumLine>
             </>
           )}
-        </div>
-        <div className="min-w-0 max-lg:border-t max-lg:border-divider max-lg:pt-3.5">
-          <h2 className="mb-1.5 text-[15px] leading-5 font-semibold">
-            {p("howItGets")}
-          </h2>
-          <dl>
-            <SumLine label={p("accountsToday")}>
-              <MoneyValue value={consolidated.balance} tone="auto" />
-            </SumLine>
-            {lines.map((line) => (
-              <SumLine key={line.key} label={lineName(line)}>
-                <Signed value={line.amount} />
-              </SumLine>
-            ))}
-            {reserving && split && (
-              <>
-                <SumLine
-                  line="subtotal"
-                  label={p("inAccountsOn", { date: day(until) })}
-                >
-                  <MoneyValue value={split.subtotal} tone="auto" />
-                </SumLine>
-                <SumLine label={p("savedForGoals")}>
-                  <span className="whitespace-nowrap text-today">
-                    {"\u2212"}
-                    <MoneyValue value={consolidated.reserved} />
-                  </span>
-                </SumLine>
-              </>
-            )}
-            <SumLine
-              line="total"
-              label={p(deductReservations ? "free" : "inTheAccounts")}
-            >
-              <MoneyValue value={consolidated.projected} tone="auto" />
-            </SumLine>
-          </dl>
-        </div>
-      </Anchor>
+          <SumLine
+            line="total"
+            label={p(deductReservations ? "free" : "inTheAccounts")}
+          >
+            <MoneyValue value={consolidated.projected} tone="auto" />
+          </SumLine>
+        </dl>
+      </div>
+    </>
+  );
+  return (
+    <>
+      {ahead ? (
+        <>
+          <Ahead {...ahead} />
+          <Card className="mt-3 min-w-0 px-4 py-4.5 sm:mt-4 sm:px-6 sm:py-5.5">
+            <div className={grid}>
+              {figures}
+              <SwitchMotion value={month} />
+            </div>
+          </Card>
+        </>
+      ) : (
+        // Without the chart, the answer of the page is the night block.
+        <Anchor moment={month} bodyClassName={grid}>
+          {figures}
+        </Anchor>
+      )}
       {projection.limitations.map((code) => (
         <Notice key={code} tone="warning" className="mt-3">
           {t(`limit_${code}`)}

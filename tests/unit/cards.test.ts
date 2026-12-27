@@ -451,6 +451,46 @@ describe("connected card imports", () => {
     installmentNumber: null,
     ...extra,
   });
+  it("follows the bank's subject until the person chooses a category", async () => {
+    const { cards, session } = await setup();
+    const card = await cards.create(session, cardInput);
+    const home = randomUUID();
+    const laptop = randomUUID();
+    const mine = randomUUID();
+    const read = async () => cards.getCharges(session, card.id);
+    const sent = (categoryId: string, bankCategory?: string) =>
+      send(
+        cards,
+        session,
+        card.id,
+        connected("a", { categoryId, bankCategory }),
+      );
+    await sent(home);
+    // Imported before the code was kept: the first answer with it sorts the purchase again.
+    expect(await sent(laptop, "08020000")).toEqual(["updated"]);
+    expect((await read())[0]!.categoryId).toBe(laptop);
+    // The same subject never moves it back, even if its category here changed.
+    expect(await sent(home, "08020000")).toEqual(["duplicates"]);
+    expect((await read())[0]!.categoryId).toBe(laptop);
+    const [charge] = await read();
+    await cards.updateCharge(session, card.id, charge!.id, {
+      version: charge!.version,
+      details: {
+        kind: "purchase",
+        date: charge!.date,
+        description: charge!.description,
+        merchant: "",
+        amount: charge!.amount,
+        installments: 1,
+        installmentNumber: null,
+        firstCycle: charge!.firstCycle,
+        categoryId: mine,
+        refundOf: null,
+      },
+    });
+    expect(await sent(home, "17000000")).toEqual(["duplicates"]);
+    expect((await read())[0]!.categoryId).toBe(mine);
+  });
   it("keeps two equal purchases that the bank lists apart", async () => {
     const { cards, session } = await setup();
     const card = await cards.create(session, cardInput);

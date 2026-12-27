@@ -6,7 +6,6 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { usePlanningPage } from "@/lib/entity-selectors";
-import { ActionButton } from "@/components/forms/action-button";
 import { StateDot } from "@/components/financial/state-dot";
 import { Timeline } from "@/components/financial/timeline";
 import { AgendaIcon } from "@/components/icons";
@@ -26,25 +25,29 @@ import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { addDays, isBusinessDay, weekday } from "../domain/calendar";
 import {
   agendaTotals,
+  joinClosings,
   type AgendaLine,
-  type AgendaSection,
 } from "../read-models/agenda";
+import { holdsSeries } from "../read-models/recurrence-answers";
 import { calendarWeeks } from "../read-models/pages";
-import {
-  AgendaActions,
-  agendaHref,
-  type AgendaContext,
-} from "./agenda-actions";
+import { AgendaActions, type AgendaContext } from "./agenda-actions";
 import { AgendaCalendar, type CalendarDay } from "./agenda-calendar";
+import { AgendaFold } from "./agenda-fold";
 import { AgendaAmount, useAgendaText } from "./agenda-item";
+import {
+  agendaHref,
+  agendaKey as keyOf,
+  flowKey,
+  useAgendaTitles,
+} from "./agenda-words";
 import { PlanningFailure, PlanningTools } from "./planning-head";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { RecurrenceInsights } from "./recurrence-insights";
 import { RecurrenceList } from "./recurrence-list";
 
 const validDay = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-/** On a phone the last piece of the list starts with these; the rest comes on demand. */
-const firstLines = 5;
+/** Until the next income and the month it arrives in; the months after them are one line each. */
+const openSections = 2;
 
 type Search = {
   view?: string;
@@ -65,14 +68,7 @@ function queryOf(input: Search, change: Search) {
 /** "Entram R$ 7.860,00 e saem R$ 9.230,98", or only the side that exists. */
 function Flow({ totals }: { totals: { in: string; out: string } }) {
   const t = useTranslations("Plans");
-  const zero = (value: string) => /^0+(\.0+)?$/.test(value);
-  const key = zero(totals.in)
-    ? zero(totals.out)
-      ? null
-      : "flowOut"
-    : zero(totals.out)
-      ? "flowIn"
-      : "flowBoth";
+  const key = flowKey(totals);
   return (
     key && (
       <>
@@ -84,8 +80,6 @@ function Flow({ totals }: { totals: { in: string; out: string } }) {
     )
   );
 }
-
-const keyOf = (item: AgendaLine) => `${item.type}-${item.refId}-${item.date}`;
 
 export function AgendaPageClient({
   input,
@@ -102,25 +96,14 @@ export function AgendaPageClient({
   const dayMonth = useDayMonth();
   const monthName = useMonthName();
   const [opened, setOpened] = useState<string | null>(null);
-  const [whole, setWhole] = useState(false);
   const [ranging, setRanging] = useState(false);
-  const full = (value: string) => {
-    const text = format.dateTime(new Date(`${value}T12:00:00Z`), {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    });
-    return (text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1)).replace(
-      "-feira",
-      "",
-    );
-  };
   const filters = new URLSearchParams();
   for (const key of ["view", "month", "start", "from", "to"] as const)
     if (typeof input[key] === "string") filters.set(key, input[key]);
   const query = usePlanningPage("agenda", filters.toString());
   const text = useAgendaText(query.data?.today ?? "");
+  const titles = useAgendaTitles(query.data?.today ?? "");
+  const full = titles.day;
   if (query.error) return <PlanningFailure onRetry={() => query.retry()} />;
   if (!query.data) return skeleton;
   const {
@@ -131,16 +114,18 @@ export function AgendaPageClient({
     chosen,
     recurrences,
     series,
-    suggestions,
     insights,
     accounts: accountList,
     categories,
   } = query.data;
+  // Only the list joins them: in the calendar each date stays on its own day.
+  const shown = joinClosings(sections, today);
+  const later = shown.slice(openSections);
   const calendarView = input.view === "calendar";
   const active = accountList.filter((account) => !account.archived);
   const context: AgendaContext = {
     today,
-    accounts: active.filter((account) => account.currency === "BRL"),
+    accounts: active.filter(holdsSeries),
     versionOf: (id) =>
       recurrences.find(({ recurrence }) => recurrence.id === id)?.recurrence
         .version ?? 0,
@@ -148,33 +133,6 @@ export function AgendaPageClient({
       categories.find((category) => category.id === id)?.icon ??
       (kind === "income" ? "cash" : "uncategorized"),
   };
-  const monthTitle = (month: string) => {
-    // The agenda looks at the next months: the year only matters when it is far.
-    const near =
-      month <= addDays(today, 330).slice(0, 7) && month >= today.slice(0, 7);
-    const name = monthName(month, near ? "bare" : "long");
-    return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
-  };
-  const longDay = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    });
-  const sectionTitle = (section: AgendaSection) =>
-    section.until
-      ? p("sectionUntil", { date: longDay(section.until) })
-      : section.through
-        ? p("sectionThrough", {
-            month: monthTitle(section.month),
-            day: Number(section.through.slice(8)),
-          })
-        : p("sectionMonth", {
-            month: monthTitle(section.month),
-            salary: String(
-              /^(sal[áa]rio|salary)\b/iu.test(section.income ?? ""),
-            ),
-          });
   const line = (item: AgendaLine, inSight: boolean) => {
     const key = keyOf(item);
     const base = text.line(item);
@@ -312,82 +270,6 @@ export function AgendaPageClient({
       today={today}
     />
   );
-  const suggestionsPanel = suggestions.length > 0 && (
-    <Card className="min-w-0 px-4 py-4.5 sm:px-5.5 sm:py-5">
-      <section>
-        <BlockTitle title={p("suggestions")} />
-        <MotionList className="mt-0.5">
-          {suggestions.map((s) => {
-            const currency =
-              accountList.find(({ id }) => id === s.accountId)?.currency ??
-              "BRL";
-            return (
-              <li
-                key={s.key}
-                className="border-b border-divider py-3 last:border-b-0 last:pb-0"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
-                      {s.name}
-                    </p>
-                    <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
-                      {p("suggestionDetail", {
-                        count: s.count,
-                        day: s.dayOfMonth,
-                      })}
-                    </p>
-                  </div>
-                  <MoneyValue
-                    value={s.amount}
-                    currency={currency}
-                    className="shrink-0 text-[15px] leading-5 font-semibold"
-                  />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <FormDialog
-                    title={t("newRecurrence")}
-                    triggerLabel={p("suggestionCreate")}
-                    triggerVariant="soft"
-                    triggerSize="sm"
-                    triggerIcon="none"
-                  >
-                    <RecurrenceEditor
-                      id={`suggestion-${s.key.length}-${s.dayOfMonth}-${s.amount}`}
-                      mode="create"
-                      prefill={{
-                        name: s.name,
-                        kind: s.kind,
-                        amount: s.amount,
-                        amountType: "estimated",
-                        unit: "month",
-                        interval: 1,
-                        startDate: s.lastDate,
-                        accountId: s.accountId,
-                        endDate: null,
-                        categoryId: null,
-                      }}
-                      accounts={active}
-                      categories={categories}
-                      today={today}
-                    />
-                  </FormDialog>
-                  <ActionButton
-                    endpoint="/api/planning/suggestions"
-                    method="POST"
-                    body={{ key: s.key, signature: s.signature }}
-                    label={x("insightDismiss")}
-                    variant="text"
-                    reviewHref="/app/planning/agenda"
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </MotionList>
-      </section>
-    </Card>
-  );
   const seriesPanel = (
     <RecurrenceList
       monthly={series.monthly}
@@ -408,7 +290,12 @@ export function AgendaPageClient({
     router.push(`/app/planning/agenda?${next}`, { scroll: false });
   };
   const range = (
-    <div className="mt-3 border-t border-divider pt-2">
+    <div
+      className={cn(
+        "border-t border-divider pt-2",
+        later.length === 0 && "mt-3",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <Button
           variant="text"
@@ -456,7 +343,7 @@ export function AgendaPageClient({
           })}
         </p>
       )}
-      {sections.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState
           className="border-none p-4"
           icon={AgendaIcon}
@@ -464,37 +351,36 @@ export function AgendaPageClient({
           description={t("agendaEmptyNote")}
         />
       ) : (
-        sections.map((section, index) => {
-          const last = index === sections.length - 1;
-          const short =
-            last &&
-            index > 0 &&
-            !whole &&
-            section.items.length > firstLines + 1;
-          return (
+        <>
+          {shown.slice(0, openSections).map((section, index) => (
             <section key={section.key} className={cn(index > 0 && "mt-5.5")}>
               <BlockTitle
-                title={sectionTitle(section)}
+                title={titles.section(section)}
                 note={<Flow totals={section} />}
               />
               <Timeline
                 items={section.items.map((item) =>
                   line(item, section.until !== null || index === 0),
                 )}
-                phoneLimit={short ? firstLines : undefined}
               />
-              {short && (
-                <Button
-                  variant="soft"
-                  className="mt-1 w-full sm:hidden"
-                  onClick={() => setWhole(true)}
-                >
-                  {p("restOf", { month: monthName(section.month, "bare") })}
-                </Button>
-              )}
             </section>
-          );
-        })
+          ))}
+          {later.length > 0 && (
+            <div className="mt-4">
+              {later.map((section) => (
+                <AgendaFold
+                  key={section.key}
+                  title={titles.section(section)}
+                  note={<Flow totals={section} />}
+                >
+                  <Timeline
+                    items={section.items.map((item) => line(item, false))}
+                  />
+                </AgendaFold>
+              ))}
+            </div>
+          )}
+        </>
       )}
       {range}
     </Card>
@@ -631,7 +517,6 @@ export function AgendaPageClient({
           {list}
           <div className="min-w-0 space-y-3 sm:space-y-4">
             {insightsPanel}
-            {suggestionsPanel}
             {seriesPanel}
           </div>
         </div>

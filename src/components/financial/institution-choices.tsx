@@ -2,13 +2,12 @@ import type { Choice } from "@/components/forms/choices";
 import type { SelectOption } from "@/components/ui/select";
 import type { IconComponent } from "@/components/icons";
 import { institutions } from "@/modules/institutions/catalog";
+import { everydayName } from "@/modules/institutions/everyday-name";
 import { InstitutionMark } from "./institution-identity";
 
-type Institution = (typeof institutions)[number];
+export { everydayName };
 
-/** The name people say; the full one is written wherever there is room for it. */
-export const everydayName = (institution: Institution) =>
-  institution.shortName ?? institution.name;
+type Institution = (typeof institutions)[number];
 
 /** A bank to be chosen by its logo and name in one tap. */
 export const institutionChoice = (institution: Institution): Choice => ({

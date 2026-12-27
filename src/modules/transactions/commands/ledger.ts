@@ -1,4 +1,5 @@
 import {
+  formerShopping,
   starterLabels,
   starterLocales,
   type StarterLocale,
@@ -42,6 +43,8 @@ import {
 
 /** Entries a tenant can hold while every read still loads them; imports need real history. */
 export const entryCapacity = 20000;
+
+const labelCapacity = 200;
 
 /** Refuses one more entry past the limit, also when only some entries were loaded. */
 export function checkEntryRoom(state: LedgerState) {
@@ -142,7 +145,7 @@ export function saveLabel(
     if (!label) throw new ApplicationFailure("notFound");
     parent = label.parentId;
   }
-  if (!id && state.labels.length >= 200)
+  if (!id && state.labels.length >= labelCapacity)
     throw new ApplicationFailure("capacity");
   const label: Label = {
     ...data,
@@ -171,20 +174,73 @@ export function addStarterLabels(
       .filter((label) => label.type === "category")
       .map((label) => label.name.toLowerCase()),
   );
-  return starterLabels(locale)
+  const set = starterLabels(locale);
+  const groupOf = (icon: LabelIconKey | null) => {
+    const name = set.find((item) => item.icon === icon)?.name.toLowerCase();
+    return (
+      state.labels.find(
+        (label) =>
+          label.type === "category" && label.name.toLowerCase() === name,
+      )?.id ?? null
+    );
+  };
+  return set
     .filter(({ name }) => !taken.has(name.toLowerCase()))
-    .map(({ name, icon }) =>
+    .map(({ name, icon, parent }) =>
       saveLabel(
         state,
-        { data: { name, icon, type: "category", parentId: null } },
+        {
+          data: { name, icon, type: "category", parentId: groupOf(parent) },
+        },
         context,
       ),
     );
 }
 
 /**
+ * Someone who got the ready-made set when it had no subcategories gets them once: the old group of
+ * purchases takes its new name, which is also what tells that this was already done.
+ */
+function completeStarterLabels(state: LedgerState, context: Context) {
+  const categories = state.labels.filter(({ type }) => type === "category");
+  for (const locale of starterLocales) {
+    const former = categories.find(
+      ({ name }) => name === formerShopping[locale],
+    );
+    const shopping = starterLabels(locale).find(
+      ({ icon }) => icon === "shopping",
+    )!;
+    if (
+      !former ||
+      categories.some(
+        ({ name }) => normalized(name) === normalized(shopping.name),
+      ) ||
+      state.labels.length + starterLabels(locale).length > labelCapacity
+    )
+      continue;
+    saveLabel(
+      state,
+      {
+        id: former.id,
+        version: former.version,
+        data: {
+          name: shopping.name,
+          type: "category",
+          parentId: former.parentId,
+          // Clothes are now inside it, with this icon.
+          icon: former.icon === "clothing" ? shopping.icon : former.icon,
+        },
+      },
+      context,
+    );
+    addStarterLabels(state, locale, context);
+  }
+}
+
+/**
  * Category of each ready-made subject, by the name it was created with. Someone with no category yet
- * gets the ready-made set, so what a bank sends arrives already sorted.
+ * gets the ready-made set, so what a bank sends arrives already sorted. A subject whose category the
+ * person removed or renamed goes to its group.
  */
 export function categoriesForImport(
   state: LedgerState,
@@ -192,6 +248,7 @@ export function categoriesForImport(
 ): Partial<Record<LabelIconKey, string>> {
   if (!state.labels.some((label) => label.type === "category"))
     addStarterLabels(state, "pt-BR", context);
+  else completeStarterLabels(state, context);
   const byName = new Map(
     state.labels
       .filter((label) => label.type === "category")
@@ -203,6 +260,10 @@ export function categoriesForImport(
       const id = byName.get(normalized(name));
       if (id) out[icon] ??= id;
     }
+  for (const { icon, parent } of starterLabels("pt-BR")) {
+    const group = parent && out[parent];
+    if (group) out[icon] ??= group;
+  }
   return out;
 }
 
@@ -274,6 +335,8 @@ export function importConnectedEntry(
     details: EntryDetails;
     /** From the bank's own classification: used only where the person's rules say nothing. */
     suggestedCategoryId?: string | null;
+    /** The code behind that suggestion, kept to tell who chose the category. */
+    bankCategory?: string | null;
     /** The bank's own text, when `details` carries a clearer description. */
     statement?: string;
     method?: PaymentMethod | null;
@@ -312,6 +375,24 @@ export function importConnectedEntry(
         existing[key] !== input.details[key]
       ) {
         Object.assign(existing, { [key]: input.details[key] });
+        changed = true;
+      }
+    }
+    // The bank classified it anew, or for the first time here: only what nobody touched follows.
+    const { bankCategory, suggestedCategoryId } = input;
+    if (bankCategory && existing.origin.bankCategory !== bankCategory) {
+      existing.origin.bankCategory = bankCategory;
+      if (
+        suggestedCategoryId &&
+        suggestedCategoryId !== existing.categoryId &&
+        !existing.ruleId &&
+        !existing.splits?.length &&
+        existing.kind === input.details.kind &&
+        existing.history.every(
+          ({ details }) => details.categoryId === existing.categoryId,
+        )
+      ) {
+        existing.categoryId = suggestedCategoryId;
         changed = true;
       }
     }
@@ -362,6 +443,7 @@ export function importConnectedEntry(
       recordedAt,
       original,
       ...(input.method ? { method: input.method } : {}),
+      ...(input.bankCategory ? { bankCategory: input.bankCategory } : {}),
       externalId: input.externalId,
       connectionId: input.connectionId,
       resourceId: input.resourceId,

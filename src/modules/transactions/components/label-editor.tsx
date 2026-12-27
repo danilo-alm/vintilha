@@ -10,17 +10,22 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import type { Label } from "../domain/ledger";
 import {
-  categoryIconsInUse,
   defaultLabelIcon,
-  suggestedLabelIcon,
   type LabelIconKey,
   type LabelType,
 } from "../domain/label-icon";
 import { MutationError, useMutation } from "./mutation";
+import { categoryOptions } from "./category-options";
 import { LabelIcon } from "./label-icon";
 import { LabelIconPicker } from "./label-icon-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  editorIcon,
+  labelDetailsOf,
+  labelWithIcon,
+  parentChoices,
+} from "../read-models/label-editor";
 
 export function LabelEditor({
   labels,
@@ -55,22 +60,8 @@ export function LabelEditor({
   const [chosenIcon, setIcon] = useState<LabelIconKey | null>(
     label ? (label.icon ?? defaultLabelIcon(type)) : null,
   );
-  // Until the person picks one, a new category follows its name.
-  const icon =
-    chosenIcon ??
-    (type === "category"
-      ? suggestedLabelIcon(name, categoryIconsInUse(labels))
-      : null) ??
-    defaultLabelIcon(type);
-  const sameIcon =
-    type === "category" && icon !== defaultLabelIcon(type)
-      ? labels.find(
-          (item) =>
-            item.type === "category" &&
-            item.id !== label?.id &&
-            item.icon === icon,
-        )
-      : undefined;
+  const icon = editorIcon(labels, type, name, chosenIcon);
+  const sameIcon = labelWithIcon(labels, type, icon, label?.id);
   const [parentId, setParentId] = useState(label?.parentId ?? "");
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const title = t(
@@ -82,19 +73,7 @@ export function LabelEditor({
         ? "newTag"
         : "newCategory",
   );
-  const byId = new Map(labels.map((item) => [item.id, item]));
-  // Do not offer the edited category or its descendants as a parent.
-  const parents = labels.filter((item) => {
-    if (item.type !== "category") return false;
-    const seen = new Set<string>();
-    let current: Label | undefined = item;
-    while (current) {
-      if (current.id === label?.id || seen.has(current.id)) return false;
-      seen.add(current.id);
-      current = byId.get(current.parentId ?? "");
-    }
-    return true;
-  });
+  const parents = parentChoices(labels, label?.id);
 
   useEffect(() => {
     if (!dialog) return;
@@ -130,12 +109,7 @@ export function LabelEditor({
         onSubmit={async (event) => {
           event.preventDefault();
           if (iconPickerOpen) return;
-          const details = {
-            name: name.trim(),
-            type,
-            icon,
-            parentId: type === "category" ? parentId || null : null,
-          };
+          const details = labelDetailsOf(type, { name, icon, parentId });
           const result = await mutation.send(
             `/api/ledger/labels${label ? `/${label.id}` : ""}`,
             label ? "PATCH" : "POST",
@@ -219,15 +193,7 @@ export function LabelEditor({
                   portalContainer={dialog}
                   options={[
                     { value: "", label: t("noParentCategory") },
-                    ...parents.map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                      icon: (
-                        <LabelIcon
-                          icon={item.icon ?? defaultLabelIcon(item.type)}
-                        />
-                      ),
-                    })),
+                    ...categoryOptions(parents),
                   ]}
                 />
               </Field>
@@ -310,20 +276,9 @@ export function LabelEditor({
                               : "labelNoReplacementCategory",
                           ),
                         },
-                        ...labels
-                          .filter(
-                            (item) =>
-                              item.type === type && item.id !== label.id,
-                          )
-                          .map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                            icon: (
-                              <LabelIcon
-                                icon={item.icon ?? defaultLabelIcon(item.type)}
-                              />
-                            ),
-                          })),
+                        ...categoryOptions(
+                          labels.filter((item) => item.type === type),
+                        ).filter(({ value }) => value !== label.id),
                       ]}
                     />
                   </Field>

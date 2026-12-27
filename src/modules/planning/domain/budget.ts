@@ -1,6 +1,11 @@
+import { subtree } from "@/modules/transactions/domain/categories";
 import { Money } from "@/modules/transactions/domain/ledger";
-import { schedule, type Charge } from "@/modules/cards/domain/card";
-import { addMonths } from "@/modules/cards/domain/card";
+import {
+  addMonths,
+  schedule,
+  type Charge,
+  type ScheduledItem,
+} from "@/modules/cards/domain/card";
 import type { Occurrence } from "./recurrence";
 
 export interface BudgetDetails {
@@ -55,23 +60,11 @@ export interface BudgetMonth {
   state: BudgetState;
 }
 
-/** The category itself plus every descendant. */
-export function subtree(
-  categoryId: string,
-  parents: Map<string, string | null>,
-) {
-  const result = new Set([categoryId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [id, parent] of parents)
-      if (parent && result.has(parent) && !result.has(id)) {
-        result.add(id);
-        changed = true;
-      }
-  }
-  return result;
-}
+/** A refund returns to the category of what it refunds. */
+const chargeCategory = (charge: Charge, charges: readonly Charge[]) =>
+  charge.kind === "refund"
+    ? (charges.find((c) => c.id === charge.refundOf)?.categoryId ?? null)
+    : charge.categoryId;
 function spend(
   budget: Pick<Budget, "categoryId" | "cardBase">,
   month: string,
@@ -103,13 +96,8 @@ function spend(
       inScope(occurrence.categoryId)
     )
       committed = committed.plus(occurrence.amount);
-  const categoryOf = (charge: Charge) =>
-    charge.kind === "refund"
-      ? (facts.charges.find((c) => c.id === charge.refundOf)?.categoryId ??
-        null)
-      : charge.categoryId;
   for (const charge of facts.charges) {
-    if (!inScope(categoryOf(charge))) continue;
+    if (!inScope(chargeCategory(charge, facts.charges))) continue;
     if (budget.cardBase === "consumption") {
       // Isolated installments have no known total, so they cannot enter this base.
       if (
@@ -198,8 +186,8 @@ export function budgetMonth(
 }
 
 /**
- * Envelopes: the optional allocation method (RF-07). Money received in the month is distributed;
- * what remains to assign is explicit, and an envelope carries its unspent balance forward.
+ * Envelopes: the optional allocation method (RF-07). The money there is gets distributed; what
+ * remains to assign is explicit, and an envelope carries its unspent balance forward.
  */
 export interface EnvelopeDetails {
   name: string;
@@ -212,35 +200,78 @@ export interface Envelope extends EnvelopeDetails {
   version: number;
   archived: boolean;
 }
-export function envelopeMonth(
-  envelope: Envelope,
-  month: string,
-  facts: Pick<BudgetFacts, "entries" | "parents">,
-) {
+export type EnvelopeFacts = Pick<
+  BudgetFacts,
+  "entries" | "charges" | "parents" | "today"
+>;
+
+/**
+ * Month in which a card item leaves its envelope: the one of the purchase, and one more for each
+ * later installment, never after the invoice that brings it. An isolated later installment and a
+ * financed balance have no such day and follow their invoice.
+ */
+function cardMonth(item: ScheduledItem) {
+  if (!item.date || (!item.planned && item.number > 1)) return item.cycle;
+  const month = addMonths(item.date.slice(0, 7), item.number - 1);
+  return month < item.cycle ? month : item.cycle;
+}
+/** Whether a card item has already left its envelope. */
+const cardCounted = (item: ScheduledItem, today: string) =>
+  (!item.date || item.date <= today) && cardMonth(item) <= today.slice(0, 7);
+
+/**
+ * What left the envelope by month, up to today: account expenses and card purchases, never the
+ * payment of an invoice. What was spent before the envelope first received money is not its own.
+ */
+function envelopeSpending(envelope: Envelope, facts: EnvelopeFacts) {
   const categories = new Set(
     envelope.categoryIds.flatMap((id) => [...subtree(id, facts.parents)]),
   );
-  const spentUntil = (predicate: (day: string) => boolean) =>
-    facts.entries
+  const mine = (id: string | null) => id !== null && categories.has(id);
+  return [
+    ...facts.entries
       .filter(
         (entry) =>
           entry.kind === "expense" &&
           entry.status === "posted" &&
           !entry.cardPayment &&
-          entry.categoryId !== null &&
-          categories.has(entry.categoryId) &&
-          predicate(entry.date),
+          entry.date <= facts.today &&
+          mine(entry.categoryId),
       )
-      .reduce((sum, entry) => sum.plus(entry.amount), new Money(0));
-  const assignedUntil = (predicate: (key: string) => boolean) =>
+      .map(({ date, amount }) => ({ month: date.slice(0, 7), amount })),
+    ...facts.charges
+      .filter((charge) => mine(chargeCategory(charge, facts.charges)))
+      .flatMap(schedule)
+      .filter((item) => cardCounted(item, facts.today))
+      .map((item) => ({ month: cardMonth(item), amount: item.amount })),
+  ];
+}
+const firstAssigned = (envelope: Envelope) =>
+  Object.entries(envelope.allocations)
+    .filter(([, value]) => !new Money(value).isZero())
+    .map(([key]) => key)
+    .sort()[0];
+const total = (items: readonly { amount: string }[]) =>
+  items.reduce((sum, { amount }) => sum.plus(amount), new Money(0));
+const assignedIn = (envelope: Envelope, predicate: (key: string) => boolean) =>
+  total(
     Object.entries(envelope.allocations)
       .filter(([key]) => predicate(key))
-      .reduce((sum, [, value]) => sum.plus(value), new Money(0));
-  const carry = assignedUntil((key) => key < month).minus(
-    spentUntil((day) => day.slice(0, 7) < month),
+      .map(([, amount]) => ({ amount })),
+  );
+
+export function envelopeMonth(
+  envelope: Envelope,
+  month: string,
+  facts: EnvelopeFacts,
+) {
+  const spending = envelopeSpending(envelope, facts);
+  const start = firstAssigned(envelope) ?? month;
+  const carry = assignedIn(envelope, (key) => key < month).minus(
+    total(spending.filter((s) => s.month >= start && s.month < month)),
   );
   const assigned = new Money(envelope.allocations[month] ?? "0");
-  const spent = spentUntil((day) => day.startsWith(month));
+  const spent = total(spending.filter((s) => s.month === month));
   return {
     month,
     carry: carry.toFixed(2),
@@ -249,23 +280,78 @@ export function envelopeMonth(
     available: carry.plus(assigned).minus(spent).toFixed(2),
   };
 }
-/** Income received until the month, minus everything assigned until then. Can be negative. */
-export function toAssign(
-  envelopes: readonly Envelope[],
-  month: string,
-  entries: readonly BudgetEntry[],
-) {
-  const income = entries
-    .filter(
-      (entry) =>
-        entry.kind === "income" &&
-        entry.status === "posted" &&
-        entry.date.slice(0, 7) <= month,
-    )
-    .reduce((sum, entry) => sum.plus(entry.amount), new Money(0));
-  const assigned = envelopes
-    .flatMap((envelope) => Object.entries(envelope.allocations))
-    .filter(([key]) => key <= month)
-    .reduce((sum, [, value]) => sum.plus(value), new Money(0));
-  return income.minus(assigned).toFixed(2);
+
+/** What an envelope still holds today, with later months already assigned; never negative. */
+function envelopeHeld(envelope: Envelope, facts: EnvelopeFacts) {
+  const start = firstAssigned(envelope);
+  if (!start) return new Money(0);
+  const left = assignedIn(envelope, () => true).minus(
+    total(envelopeSpending(envelope, facts).filter((s) => s.month >= start)),
+  );
+  return Money.max(left, 0);
+}
+
+export interface UnassignedMoney {
+  balance: string;
+  reserved: string;
+  invoices: string;
+  envelopes: string;
+  /** balance - reserved - invoices - envelopes. Can be negative. */
+  amount: string;
+}
+/**
+ * Money there is today without a destination, with every part shown. It is always today's money,
+ * whatever the month on screen. A card purchase leaves its envelope and enters the invoice owed at
+ * the same time, so neither buying nor paying the invoice changes this figure. Null while no
+ * balance is known.
+ */
+export function unassignedMoney({
+  accounts,
+  reservations,
+  invoices,
+  envelopes,
+  facts,
+}: {
+  accounts: readonly { id: string; balance: string | null }[];
+  reservations: readonly { accountId: string | null; amount: string }[];
+  invoices: readonly { items: ScheduledItem[]; outstanding: string }[];
+  envelopes: readonly Envelope[];
+  facts: EnvelopeFacts;
+}): UnassignedMoney | null {
+  const known = accounts.flatMap(({ id, balance }) =>
+    balance === null ? [] : [{ id, amount: balance }],
+  );
+  if (!known.length) return null;
+  const ids = new Set(known.map(({ id }) => id));
+  const balance = total(known);
+  // A reserve kept in an account left out of this sum is already out of it.
+  const reserved = total(
+    reservations.filter((r) => r.accountId === null || ids.has(r.accountId)),
+  );
+  // Installments of later months are not owed yet here, as they have not left the envelope either.
+  const owed = invoices.reduce(
+    (sum, invoice) =>
+      sum.plus(
+        Money.max(
+          new Money(invoice.outstanding).minus(
+            total(
+              invoice.items.filter((item) => !cardCounted(item, facts.today)),
+            ),
+          ),
+          0,
+        ),
+      ),
+    new Money(0),
+  );
+  const held = envelopes.reduce(
+    (sum, envelope) => sum.plus(envelopeHeld(envelope, facts)),
+    new Money(0),
+  );
+  return {
+    balance: balance.toFixed(2),
+    reserved: reserved.toFixed(2),
+    invoices: owed.toFixed(2),
+    envelopes: held.toFixed(2),
+    amount: balance.minus(reserved).minus(owed).minus(held).toFixed(2),
+  };
 }

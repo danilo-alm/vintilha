@@ -93,7 +93,7 @@ Todos são escopo desejado (D-09). Uma fase de entrega não exclui requisito, e 
 - Não há recursos de IA (D-73): contas, orçamento e relatórios são cálculo do próprio aplicativo.
 - Projeção depende das premissas e nunca aparece como valor confirmado pelo banco.
 - A proteção cobre exposição isolada do banco de dados e do storage. Não impede leitura por quem controla o backend autorizado.
-- Aplicativo nativo depende de nova autorização (D-55). PWA, voz, leitura de notificações, ingestão de e-mail e canais de mensagem são possibilidades sem decisão.
+- O aplicativo para iPhone e Android está em construção (D-55, D-87) e ainda não foi publicado em loja. PWA, voz, leitura de notificações, ingestão de e-mail e canais de mensagem são possibilidades sem decisão.
 
 ## Vocabulário
 

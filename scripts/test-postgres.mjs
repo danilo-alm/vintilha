@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { S3Client, CreateBucketCommand } from "@aws-sdk/client-s3";
+import { resolve } from "node:path";
 
 // Creates only a disposable, loopback-bound, synthetic database. No mounted volume
 // or .env. Never discovers or connects to an operator's existing databases.
@@ -70,7 +70,7 @@ try {
   }
   if (!ready || !/^\d+$/u.test(port ?? ""))
     throw new Error("Temporary PostgreSQL not ready");
-  const storageId = randomBytes(16).toString("hex"),
+  const storageId = `GK${randomBytes(16).toString("hex")}`,
     storageSecret = randomBytes(32).toString("hex");
   storageContainer = docker(
     [
@@ -78,43 +78,49 @@ try {
       "--rm",
       "--detach",
       "--tmpfs",
-      "/data:uid=10001,gid=10001,mode=0700",
-      "--tmpfs",
-      "/var/log/rustfs:uid=10001,gid=10001,mode=0700",
+      "/var/lib/garage",
+      "--volume",
+      `${resolve("docker/garage")}:/etc/garage:ro`,
       "--publish",
-      "127.0.0.1::9000",
+      "127.0.0.1::3900",
       "--env",
-      "RUSTFS_ACCESS_KEY",
+      "GARAGE_CONFIG_FILE=/etc/garage/garage.toml",
       "--env",
-      "RUSTFS_SECRET_KEY",
+      "GARAGE_DEFAULT_BUCKET=vintilha-synthetic",
       "--env",
-      "RUSTFS_OBS_LOGGER_LEVEL=error",
-      "rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2",
+      "GARAGE_DEFAULT_ACCESS_KEY",
+      "--env",
+      "GARAGE_DEFAULT_SECRET_KEY",
+      "--env",
+      "GARAGE_RPC_SECRET",
+      "dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013",
+      "/garage",
+      "server",
+      "--single-node",
+      "--default-bucket",
     ],
     {
       ...process.env,
-      RUSTFS_ACCESS_KEY: storageId,
-      RUSTFS_SECRET_KEY: storageSecret,
+      GARAGE_DEFAULT_ACCESS_KEY: storageId,
+      GARAGE_DEFAULT_SECRET_KEY: storageSecret,
+      GARAGE_RPC_SECRET: storageSecret,
     },
   );
-  const storagePort = docker(["port", storageContainer, "9000/tcp"])
+  const storagePort = docker(["port", storageContainer, "3900/tcp"])
     .split(":")
     .at(-1);
   const storageEndpoint = `http://127.0.0.1:${storagePort}`;
   let storageReady = false;
   for (let attempt = 0; attempt < 60; attempt++) {
-    try {
-      if (
-        (
-          await fetch(`${storageEndpoint}/health`, {
-            signal: AbortSignal.timeout(1000),
-          })
-        ).ok
-      ) {
-        storageReady = true;
-        break;
-      }
-    } catch {}
+    const probe = spawnSync(
+      "docker",
+      ["exec", storageContainer, "/garage", "health"],
+      { stdio: "ignore" },
+    );
+    if (probe.status === 0) {
+      storageReady = true;
+      break;
+    }
     await new Promise((done) => setTimeout(done, 500));
   }
   if (!storageReady) throw new Error("Temporary storage not ready");
@@ -157,19 +163,6 @@ try {
   }
   if (!cacheReady || !/^\d+$/u.test(cachePort ?? ""))
     throw new Error("Temporary Redis not ready");
-  const client = new S3Client({
-    endpoint: storageEndpoint,
-    region: "us-east-1",
-    forcePathStyle: true,
-    credentials: { accessKeyId: storageId, secretAccessKey: storageSecret },
-  });
-  try {
-    await client.send(
-      new CreateBucketCommand({ Bucket: "vintilha-synthetic" }),
-    );
-  } finally {
-    client.destroy();
-  }
   const testEnv = Object.fromEntries(
     [
       "PATH",

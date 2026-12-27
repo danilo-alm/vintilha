@@ -219,6 +219,7 @@ export class Ledger {
       consultedAt: string;
       details: EntryDetails;
       suggestedCategoryId?: string | null;
+      bankCategory?: string | null;
       statement?: string;
       method?: PaymentMethod | null;
     }[],

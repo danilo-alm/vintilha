@@ -8,7 +8,6 @@ import { AreaHead } from "@/components/ui/area-nav";
 import { Notice } from "@/components/ui/notice";
 
 const tabs = [
-  ["", "tab_overview"],
   ["agenda", "nav_agenda"],
   ["budgets", "tab_budgets"],
   ["goals", "nav_goals"],
@@ -33,7 +32,7 @@ export function PlanningArea({ children }: { children: ReactNode }) {
         title={t("title")}
         label={t("sections")}
         items={tabs.map(([tab, name]) => ({
-          href: `/app/planning${tab ? `/${tab}` : ""}`,
+          href: `/app/planning/${tab}`,
           label: t(name),
           current: current === tab,
         }))}

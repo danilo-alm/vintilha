@@ -20,8 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { notify } from "@/lib/notify";
-import { useRecordDay } from "@/lib/use-day-month";
-import { useFormatter } from "next-intl";
 import {
   accountOptions,
   type PayAccount,
@@ -37,18 +35,18 @@ import {
   type RecurrenceUnit,
 } from "../domain/recurrence";
 import {
-  firstOccurrence,
   openParts,
   recurrenceAnswers,
   recurrenceDetailsOf,
   recurrenceProblems,
+  usualCadences,
   type RecurrencePart,
 } from "../read-models/recurrence-answers";
+import { useFirstDate } from "./first-date";
 import { RecurrenceSentence } from "./recurrence-sentence";
 
 type Series = Omit<Recurrence, "exceptions" | "links">;
 const review = "/app/planning/agenda";
-const usualCadences = ["1-month", "1-week", "2-week", "1-year"];
 
 /**
  * A bill or income that repeats, written as a sentence: the part one taps is answered right below
@@ -323,35 +321,15 @@ function FirstDate({
   /** It already exists: the date is the next one, not the first. */
   past: boolean;
 }) {
-  const p = useTranslations("Plans");
-  const day = useRecordDay();
-  const format = useFormatter();
-  const first = firstOccurrence(details, since);
-  if (!first) return null;
-  const date = day(first.effective);
-  const which = past ? "next" : "first";
+  const text = useFirstDate()(details, since, past);
+  if (!text) return null;
   return (
     <p
       role="status"
       className="flex items-center gap-2.5 rounded-[10px] bg-subtle/60 px-3.5 py-3 text-sm leading-5"
     >
       <StateDot state="plan" />
-      <span>
-        {first.movedBy === null
-          ? p("appears", { which, date })
-          : p("appearsMoved", {
-              which,
-              date,
-              day: Number(first.date.slice(8)),
-              reason:
-                first.movedBy === "weekend"
-                  ? format.dateTime(new Date(`${first.date}T12:00:00Z`), {
-                      weekday: "long",
-                      timeZone: "UTC",
-                    })
-                  : p("holidayName", { holiday: first.movedBy }),
-            })}
-      </span>
+      <span>{text}</span>
     </p>
   );
 }

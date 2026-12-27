@@ -209,6 +209,37 @@ describe("RF-06 chart use cases and tenant isolation", () => {
       categories: [],
     });
   });
+  it("adds subcategories to their group, and opens the group when it is the one chosen", async () => {
+    const { ledger, a, create } = await setup();
+    const save = (name: string, parentId: string | null) =>
+      ledger.saveLabel(a, { name, type: "category", parentId });
+    const group = await save("Grupo Sintético", null);
+    const one = await save("Parte Um", group.id);
+    const two = await save("Parte Dois", group.id);
+    await create({ categoryId: one.id });
+    await create({ categoryId: two.id });
+    await create({ categoryId: group.id });
+    await create({ categoryId: null });
+    const totals = async (filters = {}) =>
+      Object.fromEntries(
+        (await ledger.query(a, filters)).charts.categories.map((item) => [
+          item.name,
+          item.amount,
+        ]),
+      );
+    expect(await totals()).toEqual({
+      "Grupo Sintético": "30.60",
+      null: "10.20",
+    });
+    expect(await totals({ categoryId: group.id })).toEqual({
+      "Grupo Sintético": "10.20",
+      "Parte Um": "10.20",
+      "Parte Dois": "10.20",
+    });
+    expect(await totals({ categoryId: one.id })).toEqual({
+      "Parte Um": "10.20",
+    });
+  });
   it("recomputes after corrections, category renames and pending posting without stale or duplicated evidence", async () => {
     const { ledger, a, create, entry } = await setup();
     const category = await ledger.saveLabel(a, {

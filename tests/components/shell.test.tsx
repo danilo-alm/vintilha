@@ -79,6 +79,29 @@ describe("AppShell", () => {
       links.some((link) => link.getAttribute("aria-current") === "page"),
     ).toBe(true);
   });
+  it.each(["/app/planning", "/app/planning/agenda", "/app/planning/goals"])(
+    "marks at %s an area whose link opens its first page",
+    (pathname) => {
+      navigation.pathname = pathname;
+      shell({
+        navigation: [
+          {
+            href: "/app/planning/agenda",
+            area: "/app/planning",
+            label: "Planejamento",
+            icon: Wallet,
+            matchPrefix: true,
+          },
+        ],
+      });
+      const link = screen.getAllByRole("link", {
+        name: "Planejamento",
+        hidden: true,
+      })[0]!;
+      expect(link).toHaveAttribute("href", "/app/planning/agenda");
+      expect(link).toHaveAttribute("aria-current", "page");
+    },
+  );
   it("does not mark an area without prefix matching on its sub-pages", () => {
     navigation.pathname = "/app/accounts";
     shell();

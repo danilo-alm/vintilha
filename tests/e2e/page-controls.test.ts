@@ -107,7 +107,6 @@ const pages: [
   ["/app/accounts", "[data-anchor-value]"],
   [() => `/app/accounts/${space.account.id}`, "[data-anchor-value]"],
   ["/app/cards", "[data-anchor-value]"],
-  ["/app/planning", "[data-anchor-value]"],
   ["/app/planning/budgets", "[data-anchor-value], h2", 2],
   ["/app/planning/budgets/envelopes", "[data-anchor-value]", 2],
   ["/app/planning/agenda", "ol > li"],
@@ -179,9 +178,12 @@ it.each([
 it.each(widths)(
   "fills the line with the page actions at %i (D-75)",
   async (width) => {
-    const page = await visit("/app/investments", width);
+    const page = await visit(
+      `/app/investments/assets/${space.asset.id}`,
+      width,
+    );
     const row = page.locator("main .page-actions").first();
-    await ui(row.getByRole("link").first()).toBeVisible();
+    await ui(row.getByRole("button").nth(1)).toBeVisible();
     // The blank at the right of the last button of each line, in pixels.
     const blanks = await row.evaluate((element) => {
       const end = element.getBoundingClientRect().right;
@@ -229,10 +231,10 @@ const strip = (page: Page) =>
   });
 
 it.each([
-  ["/app/planning", 390, "pt-BR"],
-  ["/app/planning", 390, "en"],
-  ["/app/planning", 320, "pt-BR"],
-  ["/app/planning", 320, "en"],
+  ["/app/planning/projection", 390, "pt-BR"],
+  ["/app/planning/projection", 390, "en"],
+  ["/app/planning/projection", 320, "pt-BR"],
+  ["/app/planning/projection", 320, "en"],
   ["/app/settings", 390, "pt-BR"],
   ["/app/notifications", 390, "pt-BR"],
   ["/app/reports", 390, "pt-BR"],
@@ -251,7 +253,7 @@ it.each([
 );
 
 it("keeps each tab as wide as its name on a computer", async () => {
-  const page = await visit("/app/planning", 1440);
+  const page = await visit("/app/planning/agenda", 1440);
   const measured = await strip(page);
   expect(measured.widths).toBeGreaterThan(1);
   expect(measured.filled).toBeLessThan(700);

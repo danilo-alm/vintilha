@@ -5,10 +5,10 @@ import { Accounts } from "@/modules/accounts/application/accounts";
 import { Ledger } from "@/modules/transactions/application/ledger";
 import {
   Attachments,
-  attachmentLimit,
   type ObjectCipher,
   type ObjectStorage,
 } from "@/modules/attachments/application/attachments";
+import { attachmentLimit } from "@/modules/attachments/contracts/files";
 import {
   ApiTokens,
   type ApiToken,
@@ -901,7 +901,7 @@ describe("month overview", () => {
       unconverted: [{}, {}],
     }));
     const services = {
-      ledger: { query },
+      ledger: { query, labels: async () => [] },
       balances: {},
       cards: {
         overview: async () => [],

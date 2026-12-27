@@ -29,24 +29,24 @@ services:
       retries: 20
       start_period: 10s
 
-  rustfs:
-    image: rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+  garage:
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
     restart: unless-stopped
+    command: [/garage, server, --single-node, --default-bucket]
     env_file:
-      - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/rustfs.env
+      - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/garage.env
     environment:
-      RUSTFS_ADDRESS: :9000
-      RUSTFS_CONSOLE_ADDRESS: :9001
-      RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_VOLUMES: /data
-      RUSTFS_OBS_LOGGER_LEVEL: error
-      RUSTFS_OBS_LOG_DIRECTORY: /var/log/rustfs
+      GARAGE_CONFIG_FILE: /etc/garage/garage.toml
     volumes:
-      - homolog_rustfs_data:/data
-    tmpfs:
-      - /var/log/rustfs:uid=10001,gid=10001,mode=0700
+      # The folder, not the file: a checkout replaces the file, and a file mount keeps the old one.
+      - ./docker/garage:/etc/garage:ro
+      - homolog_garage_data:/var/lib/garage
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
-      test: [CMD, curl, --fail, --silent, http://127.0.0.1:9000/health]
+      test: [CMD, /garage, health]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -124,7 +124,7 @@ services:
       - ${VINTILHA_HOMOLOG_CONFIG_DIR:-./.secrets/homolog}/storage.env
     command: [node, dist/homolog-tools/bootstrap-development.mjs, storage]
     depends_on:
-      rustfs:
+      garage:
         condition: service_healthy
 
   web:
@@ -154,7 +154,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      rustfs:
+      garage:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -203,7 +203,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      rustfs:
+      garage:
         condition: service_healthy
       prepare-keys:
         condition: service_completed_successfully
@@ -262,6 +262,6 @@ secrets:
 
 volumes:
   homolog_postgres_data:
-  homolog_rustfs_data:
+  homolog_garage_data:
   homolog_web_keys:
   homolog_worker_keys:

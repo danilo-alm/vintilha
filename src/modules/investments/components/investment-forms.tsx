@@ -10,7 +10,6 @@ import {
   causes,
   incomeKinds,
   manualQuoteNatures,
-  quoteSources,
   type Declaration,
   type Income,
   type Quote,
@@ -33,7 +32,7 @@ import {
   quoteProblems,
 } from "../read-models/asset-record-answers";
 import { eventEffectKey, formatDecimal } from "./format-decimal";
-import { isMarketQuoteSource } from "./market-windows";
+import { reservedQuoteSource } from "./market-windows";
 
 export { AssetForm } from "./asset-form";
 export { OperationForm, type QuoteDay } from "./operation-form";
@@ -179,24 +178,6 @@ export function DeclarationForm({
       reviewHref={page(assetId)}
     />
   );
-}
-
-/**
- * The quote's source in words when the application wrote it: a reserved id is never shown raw.
- * `marketSource` is the market reader's id; a delayed quote always came from the market.
- */
-export function reservedQuoteSource(
-  quote: Pick<Quote, "source" | "nature">,
-  marketSource?: string,
-): "market" | "operation" | "connection" | null {
-  if (quote.source === quoteSources.operation) return "operation";
-  if (quote.source === quoteSources.connection) return "connection";
-  if (
-    quote.nature === "delayed" ||
-    isMarketQuoteSource(quote.source, marketSource)
-  )
-    return "market";
-  return null;
 }
 
 export function QuoteForm({

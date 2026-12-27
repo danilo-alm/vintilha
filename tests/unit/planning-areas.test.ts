@@ -273,6 +273,19 @@ describe("the balance ahead", () => {
       ["2027-02-23", "1489.00", "end"],
     ]);
     expect(steps[3]!.income).toBe("Salário");
+    expect(
+      steps.map(({ events }) =>
+        events.map(({ kind, name, amount }) => [kind, name, amount]),
+      ),
+    ).toEqual([
+      [],
+      [["pending", null, "-1.00"]],
+      [["bill", "Salário", "-600.00"]],
+      [["income", "Salário", "2000.00"]],
+      [["bill", "Salário", "-10.00"]],
+      [["invoice", null, "-900.00"]],
+      [],
+    ]);
     expect(steps.at(-1)!.at).toBe(1);
   });
 });

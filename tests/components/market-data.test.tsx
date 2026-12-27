@@ -595,7 +595,6 @@ describe("MarketIneligibleNote", () => {
       expect(
         screen.getByRole("region", { name: "Preço de mercado" }),
       ).not.toHaveTextContent(/brapi|Indisponível|Sem dados/iu);
-      expect(screen.getByText("—")).toBeVisible();
       expect(screen.queryByText(/R\$/u)).toBeNull();
     },
   );

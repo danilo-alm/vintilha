@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ChevronRight } from "lucide-react";
 import { ReviewIcon } from "@/components/icons";
@@ -8,6 +8,8 @@ import { ColumnsChart } from "@/components/financial/columns-chart";
 import { GoalTrail } from "@/components/financial/goal-trail";
 import { InstitutionMark } from "@/components/financial/institution-identity";
 import { ShareBar, ShareMark } from "@/components/financial/share-bar";
+import { Sparkline } from "@/components/financial/sparkline";
+import { StateDot } from "@/components/financial/state-dot";
 import { Timeline } from "@/components/financial/timeline";
 import { TrailChart } from "@/components/financial/trail-chart";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +18,10 @@ import { Masked } from "@/components/ui/meter";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { formatMoney } from "@/lib/format-money";
+import { useRecordDay } from "@/lib/use-day-month";
+import { usePhone } from "@/lib/use-phone";
 import { cn } from "@/lib/utils";
+import { useReadingDetail } from "@/modules/balances/components/trail-detail";
 import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
 import { findInstitution } from "@/modules/institutions/catalog";
 import {
@@ -42,6 +47,8 @@ export function BlockTitle({
   href,
   action,
   label,
+  tight = false,
+  stack = false,
   children,
 }: {
   title: string;
@@ -51,10 +58,20 @@ export function BlockTitle({
   action?: string;
   /** What the link says to a screen reader. */
   label?: string;
+  /** One line of text high on a phone; the link still answers to a whole finger. */
+  tight?: boolean;
+  /** What is beside the title is wide: on the narrowest phones it goes under it. */
+  stack?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-7 items-center justify-between gap-3">
+    <div
+      className={cn(
+        "flex min-h-7 items-center justify-between gap-3",
+        tight && "max-sm:min-h-6",
+        stack && "max-[22.4rem]:flex-wrap",
+      )}
+    >
       <div className="min-w-0">
         <h2 className="text-[17px] leading-[1.35rem] font-semibold">{title}</h2>
         {note && (
@@ -67,7 +84,10 @@ export function BlockTitle({
         <Link
           href={href}
           aria-label={label}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline pointer-fine:min-h-7"
+          className={cn(
+            "inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline pointer-fine:min-h-7",
+            tight && tightAction,
+          )}
         >
           {action}
           <ChevronRight aria-hidden="true" className="size-3.5" />
@@ -75,6 +95,47 @@ export function BlockTitle({
       )}
       {children}
     </div>
+  );
+}
+
+const tightAction =
+  "max-sm:relative max-sm:min-h-6 max-sm:after:absolute max-sm:after:-inset-x-3 max-sm:after:-inset-y-2.5";
+
+/** Opens the rest of a block where it is. */
+function Fold({
+  open,
+  onToggle,
+  controls,
+  name,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  controls: string;
+  /** The block, for who does not see which one the button is in. */
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-sm text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        tightAction,
+      )}
+    >
+      <span>
+        {children}
+        <span className="sr-only">: {name}</span>
+      </span>
+      <ChevronRight
+        aria-hidden="true"
+        className={cn("size-3.5 transition-transform", open && "rotate-90")}
+      />
+    </button>
   );
 }
 
@@ -88,12 +149,21 @@ export function ReviewStrip({ review }: { review: HomeView["review"] }) {
       href="/app/review"
       className="flex items-center gap-3 rounded-xl bg-warning-soft px-4 py-3 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5"
     >
-      <ReviewIcon aria-hidden="true" className="size-6 shrink-0 text-warning" />
+      <ReviewIcon
+        aria-hidden="true"
+        className="size-6 shrink-0 text-warning max-sm:hidden"
+      />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] leading-5 font-semibold">
           {t("reviewCount", { count: review.total })}
         </span>
-        <span className="block text-sm leading-5">
+        {/* On a phone only what is specific takes a second line. */}
+        <span
+          className={cn(
+            "block text-sm leading-5",
+            !review.difference && "max-sm:hidden",
+          )}
+        >
           {review.difference
             ? t.rich(
                 review.difference.below ? "balanceBelow" : "balanceAbove",
@@ -116,7 +186,10 @@ export function ReviewStrip({ review }: { review: HomeView["review"] }) {
   );
 }
 
-/** Invoices and agenda in one line of dates. */
+/** Rows of the next dates before the rest is asked for, on a phone. */
+const firstNext = 3;
+
+/** Invoices and agenda in one line of dates. A phone starts with the first ones, a line each. */
 export function NextBlock({
   items,
   today,
@@ -134,86 +207,153 @@ export function NextBlock({
       weekday: "long",
       timeZone: "UTC",
     });
+  const phone = usePhone();
+  const listId = useId();
+  const [all, setAll] = useState(false);
+  const rows = items.map((item, index) => {
+    const isInvoice = item.type === "invoice-due";
+    const bank = findInstitution(item.institutionId);
+    const late = item.status === "overdue";
+    const badge = late ? (
+      <Badge tone="danger" className="me-1.5">
+        {cards("status_overdue")}
+      </Badge>
+    ) : (
+      item.date === today && (
+        <Badge tone="warning" className="me-1.5">
+          {extras("dueToday")}
+        </Badge>
+      )
+    );
+    return {
+      key: `${item.type}-${item.refId}-${item.date}-${index}`,
+      date: item.date,
+      state: late ? ("late" as const) : ("plan" as const),
+      href: isInvoice
+        ? `/app/cards/${item.refId}`
+        : item.type === "goal-deadline"
+          ? "/app/planning/goals"
+          : "/app/planning/agenda",
+      lead: isInvoice && bank && (
+        <InstitutionMark
+          size="xs"
+          accent={bank.accent}
+          secondaryAccent={bank.secondaryAccent}
+          logo={bank.logo}
+        />
+      ),
+      title: isInvoice ? invoice(item.institutionId) : item.name,
+      // One line has no room for both: the name of the card tells two invoices apart.
+      short: isInvoice ? item.name : null,
+      badge,
+      note: (
+        <>
+          {badge}
+          {isInvoice
+            ? item.status === "open"
+              ? t("stillOpen", { name: item.name })
+              : item.name
+            : item.type === "goal-deadline"
+              ? t("goalDeadline")
+              : item.date !== item.planned
+                ? t("movedFrom", {
+                    day: Number(item.planned.slice(8)),
+                    weekday: weekday(item.planned),
+                  })
+                : (item.account ?? undefined)}
+        </>
+      ),
+      value: item.amount !== null && item.type !== "goal-deadline" && (
+        <span className={item.kind === "income" ? "text-success" : undefined}>
+          {item.kind === "income"
+            ? "+"
+            : item.kind === "expense"
+              ? "\u2212"
+              : ""}
+          <MoneyValue value={item.amount} />
+        </span>
+      ),
+    };
+  });
+  const rest = phone ? Math.max(0, rows.length - firstNext) : 0;
+  const part = (date: string, options: Record<string, string>) =>
+    format.dateTime(new Date(`${date}T12:00:00Z`), {
+      ...options,
+      timeZone: "UTC",
+    });
+  const agenda = {
+    href: "/app/planning/agenda",
+    action: t("agenda"),
+    label: extras("agendaOpen"),
+  };
   return (
     <section>
       <BlockTitle
         title={t("nextTitle")}
-        href="/app/planning/agenda"
-        action={t("agenda")}
-        label={extras("agendaOpen")}
-      />
+        tight={phone}
+        {...(rest ? {} : agenda)}
+      >
+        {rest > 0 && (
+          <Fold
+            open={all}
+            onToggle={() => setAll((now) => !now)}
+            controls={listId}
+            name={t("nextTitle")}
+          >
+            {all ? t("seeLess") : t("seeMore", { count: rest })}
+          </Fold>
+        )}
+      </BlockTitle>
       {items.length === 0 ? (
         <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
           {t("nextEmpty")}
         </p>
-      ) : (
-        <Timeline
-          className="mt-1"
-          items={items.map((item, index) => {
-            const isInvoice = item.type === "invoice-due";
-            const bank = findInstitution(item.institutionId);
-            const late = item.status === "overdue";
-            return {
-              key: `${item.type}-${item.refId}-${item.date}-${index}`,
-              date: item.date,
-              state: late ? ("late" as const) : ("plan" as const),
-              href: isInvoice
-                ? `/app/cards/${item.refId}`
-                : item.type === "goal-deadline"
-                  ? "/app/planning/goals"
-                  : "/app/planning/agenda",
-              lead: isInvoice && bank && (
-                <InstitutionMark
-                  size="xs"
-                  accent={bank.accent}
-                  secondaryAccent={bank.secondaryAccent}
-                  logo={bank.logo}
-                />
-              ),
-              title: isInvoice ? invoice(item.institutionId) : item.name,
-              note: (
-                <>
-                  {late && (
-                    <Badge tone="danger" className="me-1.5">
-                      {cards("status_overdue")}
-                    </Badge>
-                  )}
-                  {!late && item.date === today && (
-                    <Badge tone="warning" className="me-1.5">
-                      {extras("dueToday")}
-                    </Badge>
-                  )}
-                  {isInvoice
-                    ? item.status === "open"
-                      ? t("stillOpen", { name: item.name })
-                      : item.name
-                    : item.type === "goal-deadline"
-                      ? t("goalDeadline")
-                      : item.date !== item.planned
-                        ? t("movedFrom", {
-                            day: Number(item.planned.slice(8)),
-                            weekday: weekday(item.planned),
-                          })
-                        : (item.account ?? undefined)}
-                </>
-              ),
-              value: item.amount !== null && item.type !== "goal-deadline" && (
-                <span
-                  className={
-                    item.kind === "income" ? "text-success" : undefined
-                  }
+      ) : phone && !all ? (
+        <ol id={listId} className="mt-1.5 -mb-1">
+          {rows.slice(0, firstNext).map((row) => (
+            <li key={row.key}>
+              <Link
+                href={row.href}
+                className="-mx-2 flex min-h-10 flex-wrap items-center gap-x-3 rounded-lg px-2 py-1 text-[15px] leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                <time
+                  dateTime={row.date}
+                  className="w-12 shrink-0 text-sm whitespace-nowrap text-muted-foreground"
                 >
-                  {item.kind === "income"
-                    ? "+"
-                    : item.kind === "expense"
-                      ? "\u2212"
-                      : ""}
-                  <MoneyValue value={item.amount} />
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {part(row.date, { day: "numeric" })}
+                  </span>{" "}
+                  {part(row.date, { month: "short" }).replace(".", "")}
+                </time>
+                <StateDot state={row.state} size={8} />
+                <span className="min-w-0 flex-1 font-medium">
+                  <span className="line-clamp-2 break-words">
+                    {row.short ?? row.title}
+                  </span>
+                  {row.badge}
                 </span>
-              ),
-            };
-          })}
-        />
+                {row.value && (
+                  <span className="shrink-0 font-semibold max-[22.4rem]:basis-full max-[22.4rem]:ps-20">
+                    {row.value}
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div id={listId}>
+          <Timeline className="mt-1" items={rows} />
+          {rest > 0 && (
+            <Link
+              href={agenda.href}
+              className="-mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline"
+            >
+              {t("seeAgenda")}
+              <ChevronRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          )}
+        </div>
       )}
     </section>
   );
@@ -239,32 +379,33 @@ export function BudgetBlock({
     <section>
       <BlockTitle
         title={home("budgetTitle")}
+        tight
         {...(some ? { href, action: t("open"), label: t("budgetOpen") } : {})}
       />
       {budget ? (
         <>
-          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[15px] leading-6 text-muted-foreground">
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[15px] leading-6 text-muted-foreground max-sm:gap-x-1 max-sm:text-sm max-sm:leading-6">
             <BudgetLeft
               result={budget}
-              className="text-[25px] leading-8 font-semibold tracking-[-0.01em] text-foreground"
+              className="text-xl leading-6 font-semibold tracking-[-0.01em] text-foreground sm:text-[25px] sm:leading-8"
             />
             <span>
               <BudgetLeftOf result={budget} />
             </span>
           </p>
           <BudgetBar
-            className="mt-2.5"
+            className="mt-2.5 max-sm:[&_[data-share-bar]]:h-2"
             size="lg"
             name={t("budgetOverall")}
             {...budget}
           />
-          <BudgetParts className="mt-3" result={budget} />
+          <BudgetParts className="mt-2.5 sm:mt-3" result={budget} />
           {limits.length > 0 && (
-            <ul className="mt-3 border-t border-divider pt-2">
+            <ul className="mt-1.5 max-sm:-mb-1.5 sm:mt-3 sm:border-t sm:border-divider sm:pt-2">
               {limits.map((item) => (
                 <li
                   key={item.id}
-                  className="flex min-h-9 items-center gap-2 text-[15px] leading-5"
+                  className="flex min-h-9 items-center gap-2 text-[15px] leading-5 max-sm:text-sm"
                 >
                   <Badge tone={item.state === "over" ? "danger" : "warning"}>
                     {home(item.state === "over" ? "over" : "near")}
@@ -368,10 +509,59 @@ export function MonthBlock({
   const t = useTranslations("Home");
   const flow = useTranslations("LedgerFlow");
   const onCards = !zero.test(month.cards);
+  const phone = usePhone();
+  const bodyId = useId();
+  const [open, setOpen] = useState(false);
+  const brief = phone && !open;
   return (
     <section>
-      <BlockTitle title={title} note={t("purchaseDay")} />
-      <div className="mt-3.5 space-y-3.5">
+      <BlockTitle
+        title={title}
+        note={brief ? undefined : t("purchaseDay")}
+        tight
+      >
+        {phone && (
+          <Fold
+            open={open}
+            onToggle={() => setOpen((now) => !now)}
+            controls={bodyId}
+            name={title}
+          >
+            {t(open ? "closeBlock" : "openBlock")}
+          </Fold>
+        )}
+      </BlockTitle>
+      {brief && (
+        <dl id={bodyId} className="mt-2.5 space-y-2.5 text-[15px] leading-5">
+          {(
+            [
+              ["cameIn", month.income, month.shares.income, "income"],
+              ["spent", month.spent, month.shares.spent, "expense"],
+            ] as const
+          ).map(([key, value, share, fill]) => (
+            <div key={key} className="flex flex-wrap justify-between gap-x-3">
+              <dt>{t(key)}</dt>
+              <dd className="font-semibold">
+                <MoneyValue value={value} />
+              </dd>
+              <dd className="mt-1.5 basis-full">
+                <ShareBar size="sm" parts={[{ key, share, fill }]} />
+              </dd>
+            </div>
+          ))}
+          <div className="flex flex-wrap justify-between gap-x-3 border-t border-divider pt-2.5 font-semibold">
+            <dt>{t("leftOver")}</dt>
+            <dd>
+              <MoneyValue value={month.left} tone="auto" />
+            </dd>
+          </div>
+        </dl>
+      )}
+      <div
+        id={brief ? undefined : bodyId}
+        hidden={brief}
+        className="mt-3.5 space-y-3.5"
+      >
         <div>
           <dl className="flex items-baseline justify-between gap-3">
             <dt className="text-[15px] leading-5">
@@ -512,7 +702,7 @@ export function SpentBlock({
   const cards = rows.some((row) => row.shares.cards > 0);
   return (
     <section>
-      <BlockTitle title={t("spentTitle")}>
+      <BlockTitle title={t("spentTitle")} stack>
         <SegmentedControl
           name="spent-by"
           aria-label={t("spentBy")}
@@ -638,6 +828,8 @@ export function WorthBlock({
 }) {
   const t = useTranslations("OverviewExtras");
   const format = useFormatter();
+  const detail = useReadingDetail();
+  const recordDay = useRecordDay();
   const locale = useLocale();
   const money = (value: string) => formatMoney(value, locale, "BRL");
   const month = (date: string) =>
@@ -678,6 +870,11 @@ export function WorthBlock({
           points={series.map((point, index) => ({
             x: index / last,
             value: point.total,
+            detail: detail(
+              recordDay(point.date),
+              t("netWorth"),
+              money(point.total),
+            ),
             mark: index === last ? "today" : point.limited ? "plan" : "done",
             ...(index === last || index === 0
               ? { label: money(point.total) }
@@ -714,37 +911,136 @@ export function HistoryBlock({
         timeZone: "UTC",
       })
       .replace(".", "");
+  const phone = usePhone();
+  const chartId = useId();
+  const [open, setOpen] = useState(false);
+  const brief = phone && !open;
+  const legend = (
+    <ul className="mt-2 flex gap-4 text-[13px] leading-[1.125rem] text-muted-foreground">
+      <li className="flex items-center gap-1.5">
+        <ShareMark fill="income" />
+        {t("cameIn")}
+      </li>
+      <li className="flex items-center gap-1.5">
+        <ShareMark fill="expense" />
+        {t("wentOut")}
+      </li>
+    </ul>
+  );
   return (
     <section>
-      <BlockTitle title={t("historyTitle")} />
-      <ul className="mt-2 flex gap-4 text-[13px] leading-[1.125rem] text-muted-foreground">
-        <li className="flex items-center gap-1.5">
-          <ShareMark fill="income" />
-          {t("cameIn")}
-        </li>
-        <li className="flex items-center gap-1.5">
-          <ShareMark fill="expense" />
-          {t("wentOut")}
-        </li>
-      </ul>
-      <ColumnsChart
-        className={cn("mt-3")}
-        height={220}
-        fills={["income", "expense"]}
-        label={t("historyLabel")}
-        columns={points.map((point, index) => ({
-          key: point.month,
-          label: name(point.month, "short"),
-          values: [point.income, point.expense],
-          href: point.href,
-          current: index === points.length - 1,
-          name: t("historyPoint", {
-            month: name(point.month, "long"),
-            income: formatMoney(point.income, locale, "BRL"),
-            expense: formatMoney(point.expense, locale, "BRL"),
-          }),
-        }))}
-      />
+      <BlockTitle title={t("historyTitle")} tight>
+        {phone && (
+          <Fold
+            open={open}
+            onToggle={() => setOpen((now) => !now)}
+            controls={chartId}
+            name={t("historyTitle")}
+          >
+            {t(open ? "closeBlock" : "openBlock")}
+          </Fold>
+        )}
+      </BlockTitle>
+      {!brief && legend}
+      <div id={chartId}>
+        <ColumnsChart
+          className={brief ? "mt-1" : "mt-3"}
+          height={brief ? 88 : 220}
+          scale={!brief}
+          barWidth={brief ? 10 : 14}
+          fills={["income", "expense"]}
+          label={t("historyLabel")}
+          columns={points.map((point, index) => ({
+            key: point.month,
+            label: name(point.month, "short"),
+            values: [point.income, point.expense],
+            href: point.href,
+            current: index === points.length - 1,
+            name: t("historyPoint", {
+              month: name(point.month, "long"),
+              income: formatMoney(point.income, locale, "BRL"),
+              expense: formatMoney(point.expense, locale, "BRL"),
+            }),
+          }))}
+        />
+      </div>
+      {brief && legend}
     </section>
+  );
+}
+
+/** A phone keeps one value of an area beside another; the whole card opens the area. */
+function HalfCard({
+  title,
+  href,
+  children,
+}: {
+  title: string;
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    // A long amount takes the width it needs, and the other card goes to the next line.
+    <Link
+      href={href}
+      className="flex flex-[1_1_140px] flex-col gap-1.5 rounded-xl border border-outline bg-card p-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] leading-5 font-semibold">{title}</h2>
+        <ChevronRight aria-hidden="true" className="size-4 text-primary" />
+      </span>
+      {children}
+    </Link>
+  );
+}
+
+const halfValue = "text-[17px] leading-6 font-semibold whitespace-nowrap";
+const halfNote = "text-sm leading-5 text-muted-foreground";
+
+export function GoalsAndWorth({
+  goals,
+  position,
+  series,
+  known,
+}: {
+  goals: HomeView["goals"];
+  position: MonthData["position"];
+  series: MonthData["netWorth"];
+  known: boolean;
+}) {
+  const t = useTranslations("Home");
+  const extras = useTranslations("OverviewExtras");
+  const total = position?.total ?? null;
+  return (
+    <div className="flex flex-wrap gap-3">
+      <HalfCard title={extras("goalsTitle")} href="/app/planning/goals">
+        <span className={halfValue}>
+          <MoneyValue value={goals.reserved} />
+        </span>
+        <span className={halfNote}>
+          {goals.count
+            ? t("inGoals", { count: goals.count })
+            : extras("goalsFirst")}
+        </span>
+      </HalfCard>
+      <HalfCard title={extras("netWorth")} href="/app/investments/net-worth">
+        <span className={halfValue}>
+          <MoneyValue
+            value={
+              total !== null && (known || !zero.test(total)) ? total : null
+            }
+            tone="auto"
+          />
+        </span>
+        {known && series.length > 1 && (
+          <Sparkline values={series.map((point) => point.total)} />
+        )}
+        {position?.limited && (
+          <span className="w-0 min-w-full text-[13px] leading-[1.125rem] text-muted-foreground">
+            {extras("positionLimited")}
+          </span>
+        )}
+      </HalfCard>
+    </div>
   );
 }

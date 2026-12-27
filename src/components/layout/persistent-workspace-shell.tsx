@@ -84,7 +84,8 @@ export function PersistentWorkspaceShell({
           section: daily,
         },
         {
-          href: "/app/planning",
+          href: "/app/planning/agenda",
+          area: "/app/planning",
           label: a("planning"),
           tab: a("planning"),
           icon: PlanningIcon,

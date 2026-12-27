@@ -1,6 +1,6 @@
-import { PlanningHomeClient } from "@/modules/planning/components/planning-home-client";
-import Loading from "./loading";
+import { redirect } from "next/navigation";
 
-export default function PlanningHome() {
-  return <PlanningHomeClient skeleton={<Loading />} />;
+/** The area opens on its first page; links to the area itself keep working. */
+export default function Planning() {
+  redirect("/app/planning/agenda");
 }

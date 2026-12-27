@@ -77,7 +77,7 @@ Um rótulo de valor traz o mesmo número em toda tela. Se o critério muda, muda
 
 Início e Relatórios escrevem “+ R$ 1.064,50 no cartão” ao lado de cada categoria, com `withCardPart` sobre `periodPurchases`. No relatório entram também as categorias compradas só no cartão; no PDF e no CSV a parte é a última coluna, “Compras no cartão”. Com seleção de contas ela não aparece, porque cartão não pertence a conta.
 
-Meta mostra “R$ 500,00 de R$ 2.000,00” em Metas e Início (`GoalAmount`); sem alvo, só o guardado. No resumo do planejamento, só o percentual e a trilha.
+Meta mostra “R$ 500,00 de R$ 2.000,00” em Metas e Início (`GoalAmount`); sem alvo, só o guardado.
 
 Opção vazia concorda com o rótulo do campo: “Nenhuma” para conta, categoria e bandeira; “Todas” ou “Todos” nos filtros.
 
@@ -107,6 +107,7 @@ A logo oficial do Vintilha é usada sem distorção; instituições mantêm nome
 `Select` (`src/components/ui/select.tsx`, sobre Radix) é o único seletor do produto; `LabeledSelect` associa o rótulo. Recebe `id`, `options` (`value`, `label`, `disabled`), `value`/`onValueChange` ou `defaultValue`, `name`, `form`, `ref` e atributos ARIA.
 
 - Opção com `value: ""` representa "Todos" ou "Sem categoria".
+- Lista de categorias com mais de 8 opções abre em um painel com busca (`OptionSheet`): sobe do rodapé no celular e fica no centro em telas maiores. Cada grupo vem antes das suas subcategorias, e a busca ignora acento e acha pelo nome da categoria ou do grupo. Monte as opções com `categoryOptions` (`src/modules/transactions/components/category-options.tsx`), que preenche `tree`; as outras listas continuam em menu.
 - `ref` aponta para o campo visível, para focar erros. Use estado controlado ou uma `key` se o valor inicial mudar após navegação.
 - Não manipule o input nativo oculto. O formulário envia o valor original.
 - Dentro de `FormDialog`, o menu respeita a camada modal.

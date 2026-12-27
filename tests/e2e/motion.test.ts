@@ -80,7 +80,7 @@ describe("the selection slides", () => {
   });
 
   it("along the pages of an area, whose strip stays on the page", async () => {
-    await open("/app/planning", 390);
+    await open("/app/planning/agenda", 390);
     const strip = page.locator("[data-control=area]");
     await strip.evaluate((element) => element.setAttribute("data-same", ""));
     await follow("[data-area-mark]");

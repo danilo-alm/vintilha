@@ -3,6 +3,7 @@
 import {
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useFieldControl } from "./field";
 import { fieldControl, fieldPanel } from "./field-styles";
 import { LeaveBehind } from "./leave-behind";
+import { OptionSheet, opensInSheet } from "./option-sheet";
 import { useFormDialog } from "./form-dialog-context";
 
 export interface SelectOption {
@@ -23,6 +25,8 @@ export interface SelectOption {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Place in a tree, such as a subcategory; a long list of these opens in a sheet with a search. */
+  tree?: { name: string; depth: number; within: string };
 }
 
 export interface SelectProps extends Omit<
@@ -78,6 +82,8 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
     const [menu, setMenu] = useState<HTMLDivElement | null>(null);
     const restoreOutside = useRef<(() => void) | null>(null);
     const restoreWhenEnabled = useRef(false);
+    const sheetId = useId();
+    const [sheet, setSheet] = useState(false);
     const ready = useHydrated();
     const selectedValue = value ?? localValue;
     const selected = options.find((option) => option.value === selectedValue);
@@ -127,6 +133,44 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
       return undo;
     }, [menu, open]);
 
+    const choose = (next: string) => {
+      if (value === undefined) setLocalValue(next);
+      onValueChange?.(next);
+    };
+    const look = trigger
+      ? className
+      : cn(
+          fieldControl,
+          "group flex items-center justify-between gap-2 px-3 py-1.5 text-start data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/20",
+          className,
+        );
+    const face = trigger ?? (
+      <>
+        <span className="pointer-events-none min-w-0 flex-1 truncate">
+          {selected ? (
+            <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
+              {selected.icon && (
+                <span aria-hidden="true" className="shrink-0">
+                  {selected.icon}
+                </span>
+              )}
+              <span className="truncate">{selected.label}</span>
+            </span>
+          ) : (
+            placeholder
+          )}
+        </span>
+        <AlertCircle
+          aria-hidden="true"
+          className="hidden size-4 shrink-0 text-danger group-aria-invalid:block"
+        />
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+        />
+      </>
+    );
+
     return (
       <>
         {name && (
@@ -139,126 +183,127 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             readOnly
           />
         )}
-        <SelectPrimitive.Root
-          open={open}
-          onOpenChange={(next) => {
-            // Release the background in the same event as dismissal, before
-            // subsequent input can reach a field that is still inert.
-            if (!next) restoreOutside.current?.();
-            setOpen(next);
-          }}
-          value={encode(selectedValue)}
-          disabled={unavailable}
-          onValueChange={(next) => {
-            const decoded = next.slice("option:".length);
-            if (value === undefined) setLocalValue(decoded);
-            onValueChange?.(decoded);
-          }}
-        >
-          <SelectPrimitive.Trigger
-            {...props}
-            {...field}
-            ref={button}
-            form={form}
-            className={
-              trigger
-                ? className
-                : cn(
-                    fieldControl,
-                    "group flex items-center justify-between gap-2 px-3 py-1.5 text-start data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/20",
-                    className,
-                  )
-            }
-          >
-            {trigger ?? (
-              <>
-                <span className="min-w-0 flex-1 truncate">
-                  <SelectPrimitive.Value>
-                    {selected ? (
-                      <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
-                        {selected.icon && (
-                          <span aria-hidden="true" className="shrink-0">
-                            {selected.icon}
-                          </span>
-                        )}
-                        <span className="truncate">{selected.label}</span>
-                      </span>
-                    ) : (
-                      placeholder
-                    )}
-                  </SelectPrimitive.Value>
-                </span>
-                <AlertCircle
-                  aria-hidden="true"
-                  className="hidden size-4 shrink-0 text-danger group-aria-invalid:block"
-                />
-                <SelectPrimitive.Icon asChild>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-                  />
-                </SelectPrimitive.Icon>
-              </>
-            )}
-          </SelectPrimitive.Trigger>
-          <SelectPrimitive.Portal
-            container={portalContainer ?? dialog?.container}
-          >
-            <SelectPrimitive.Content
-              ref={setMenu}
-              position="popper"
-              sideOffset={4}
-              collisionPadding={12}
-              aria-labelledby={id}
-              onCloseAutoFocus={(event) => {
-                restoreOutside.current?.();
-                if (button.current?.matches(":disabled")) {
-                  restoreWhenEnabled.current = true;
-                  event.preventDefault();
-                }
+        {opensInSheet(options) ? (
+          <>
+            <button
+              {...props}
+              {...field}
+              ref={button}
+              type="button"
+              role="combobox"
+              form={form}
+              disabled={unavailable}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-controls={open ? sheetId : undefined}
+              data-state={open ? "open" : "closed"}
+              className={look}
+              onClick={() => {
+                setSheet(true);
+                setOpen(true);
               }}
-              className={cn(
-                "motion-panel z-50 max-h-[min(22rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden",
-                // Such a button may be narrower than its options.
-                trigger && "min-w-56",
-                fieldPanel,
-              )}
             >
-              <SelectPrimitive.ScrollUpButton className="flex h-8 items-center justify-center bg-card text-muted-foreground">
-                <ChevronUp aria-hidden="true" className="size-4" />
-              </SelectPrimitive.ScrollUpButton>
-              <SelectPrimitive.Viewport className="p-1">
-                {options.map((option) => (
-                  <SelectPrimitive.Item
-                    key={option.value}
-                    value={encode(option.value)}
-                    disabled={option.disabled}
-                    textValue={option.label}
-                    className="relative flex min-h-11 cursor-default items-center gap-2.5 rounded-md py-1.5 ps-2.5 pe-9 pointer-fine:min-h-8 text-sm leading-5 [overflow-wrap:anywhere] outline-none [&>span]:min-w-0 select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:font-medium data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground"
-                  >
-                    <SelectPrimitive.ItemText>
-                      <span className="inline-flex min-w-0 items-center gap-3">
-                        {option.icon && (
-                          <span aria-hidden="true" className="shrink-0">
-                            {option.icon}
-                          </span>
-                        )}
-                        <span className="min-w-0">{option.label}</span>
-                      </span>
-                    </SelectPrimitive.ItemText>
-                    <SelectPrimitive.ItemIndicator className="absolute end-3 flex items-center">
-                      <Check aria-hidden="true" className="size-4" />
-                    </SelectPrimitive.ItemIndicator>
-                  </SelectPrimitive.Item>
-                ))}
-              </SelectPrimitive.Viewport>
-              <LeaveBehind />
-              <SelectPrimitive.ScrollDownButton className="flex h-8 items-center justify-center bg-card text-muted-foreground">
-                <ChevronDown aria-hidden="true" className="size-4" />
-              </SelectPrimitive.ScrollDownButton>
-            </SelectPrimitive.Content>
-          </SelectPrimitive.Portal>
-        </SelectPrimitive.Root>
+              {face}
+            </button>
+            {sheet && (
+              <OptionSheet
+                id={sheetId}
+                options={options}
+                value={selectedValue}
+                open={open}
+                onExited={() => setSheet(false)}
+                onChoose={(next) => {
+                  setOpen(false);
+                  if (next !== selectedValue) choose(next);
+                }}
+                onClose={() => setOpen(false)}
+                returnFocus={button}
+              />
+            )}
+          </>
+        ) : (
+          <SelectPrimitive.Root
+            open={open}
+            onOpenChange={(next) => {
+              // Release the background in the same event as dismissal, before
+              // subsequent input can reach a field that is still inert.
+              if (!next) restoreOutside.current?.();
+              setOpen(next);
+            }}
+            value={encode(selectedValue)}
+            disabled={unavailable}
+            onValueChange={(next) => {
+              choose(next.slice("option:".length));
+            }}
+          >
+            <SelectPrimitive.Trigger
+              {...props}
+              {...field}
+              ref={button}
+              form={form}
+              className={look}
+            >
+              {face}
+            </SelectPrimitive.Trigger>
+            <SelectPrimitive.Portal
+              container={portalContainer ?? dialog?.container}
+            >
+              <SelectPrimitive.Content
+                ref={setMenu}
+                position="popper"
+                sideOffset={4}
+                collisionPadding={12}
+                aria-labelledby={id}
+                onCloseAutoFocus={(event) => {
+                  restoreOutside.current?.();
+                  if (button.current?.matches(":disabled")) {
+                    restoreWhenEnabled.current = true;
+                    event.preventDefault();
+                  }
+                }}
+                className={cn(
+                  "motion-panel z-50 max-h-[min(22rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden",
+                  // Such a button may be narrower than its options.
+                  trigger && "min-w-56",
+                  fieldPanel,
+                )}
+              >
+                <SelectPrimitive.ScrollUpButton className="flex h-8 items-center justify-center bg-card text-muted-foreground">
+                  <ChevronUp aria-hidden="true" className="size-4" />
+                </SelectPrimitive.ScrollUpButton>
+                <SelectPrimitive.Viewport className="p-1">
+                  {options.map((option) => (
+                    <SelectPrimitive.Item
+                      key={option.value}
+                      value={encode(option.value)}
+                      disabled={option.disabled}
+                      textValue={option.label}
+                      className="relative flex min-h-11 cursor-default items-center gap-2.5 rounded-md py-1.5 ps-2.5 pe-9 pointer-fine:min-h-8 text-sm leading-5 [overflow-wrap:anywhere] outline-none [&>span]:min-w-0 select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:font-medium data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground"
+                    >
+                      <SelectPrimitive.ItemText>
+                        <span className="inline-flex min-w-0 items-center gap-3">
+                          {option.icon && (
+                            <span aria-hidden="true" className="shrink-0">
+                              {option.icon}
+                            </span>
+                          )}
+                          <span className="min-w-0">{option.label}</span>
+                        </span>
+                      </SelectPrimitive.ItemText>
+                      <SelectPrimitive.ItemIndicator className="absolute end-3 flex items-center">
+                        <Check aria-hidden="true" className="size-4" />
+                      </SelectPrimitive.ItemIndicator>
+                    </SelectPrimitive.Item>
+                  ))}
+                </SelectPrimitive.Viewport>
+                <LeaveBehind />
+                <SelectPrimitive.ScrollDownButton className="flex h-8 items-center justify-center bg-card text-muted-foreground">
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                </SelectPrimitive.ScrollDownButton>
+              </SelectPrimitive.Content>
+            </SelectPrimitive.Portal>
+          </SelectPrimitive.Root>
+        )}
       </>
     );
   },

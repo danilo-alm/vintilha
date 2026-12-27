@@ -1,73 +1,12 @@
 "use client";
 import { HelpPopover } from "@/components/ui/help-popover";
-import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Notice } from "@/components/ui/notice";
 import { Select } from "@/components/ui/select";
-import { addMonths } from "../domain/card";
 import { Field } from "@/components/ui/field";
-
-export interface TermsImpactRow {
-  cycle: string;
-  closing: string;
-  due: string;
-  newClosing: string;
-  newDue: string;
-  changes: boolean;
-  preserved: boolean;
-}
-type Preview = { key: string; invoices?: TermsImpactRow[]; failed?: boolean };
-
-/** Re-reads the impact whenever the days or the starting invoice change; stale answers are dropped. */
-export function useTermsPreview(
-  cardId: string,
-  next: { closingDay: number; dueDay: number; fromCycle: string } | null,
-) {
-  const key = next
-    ? `${next.closingDay}|${next.dueDay}|${next.fromCycle}`
-    : null;
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<Preview | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    const [closingDay, dueDay, fromCycle] = key.split("|");
-    const abort = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/cards/${cardId}/terms-preview`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: abort.signal,
-          body: JSON.stringify({
-            closingDay: Number(closingDay),
-            dueDay: Number(dueDay),
-            fromCycle,
-          }),
-        });
-        if (!response.ok) throw new Error("preview");
-        const body = (await response.json()) as { invoices: TermsImpactRow[] };
-        setResult({ key, invoices: body.invoices });
-      } catch {
-        if (!abort.signal.aborted) setResult({ key, failed: true });
-      }
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [cardId, key, attempt]);
-  const current = result?.key === key ? result : null;
-  return {
-    invoices: current?.invoices ?? null,
-    failed: current?.failed ?? false,
-    retry: () => {
-      setResult(null);
-      setAttempt((value) => value + 1);
-    },
-  };
-}
+import { termsCycles, type TermsImpactRow } from "./terms-preview";
 
 /** Before/after of each known invoice, shown only while the closing or due day differs. */
 export function TermsReview({
@@ -99,16 +38,7 @@ export function TermsReview({
       year: "numeric",
       timeZone: "UTC",
     });
-  const options = [
-    ...new Set([
-      ...cycles,
-      current,
-      addMonths(current, 1),
-      addMonths(current, 2),
-      addMonths(current, 3),
-      fromCycle,
-    ]),
-  ].sort((a, b) => b.localeCompare(a));
+  const options = termsCycles(cycles, current, fromCycle);
   const changed =
     invoices?.filter((row) => row.changes && !row.preserved) ?? [];
   const preserved = invoices?.filter((row) => row.preserved) ?? [];

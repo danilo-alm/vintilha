@@ -28,7 +28,6 @@ import {
   envelopesPage,
   goalsOf,
   goalsPage,
-  planningSummaryPage,
   freeToSpendOf,
   projectionOf,
   projectionPage,
@@ -98,12 +97,6 @@ export class Planning {
     return { now: this.runtime.now(), newId: () => this.runtime.id() };
   }
 
-  /** Only the values and rows shown on the planning home; detail remains in each area. */
-  async summary(session: string | undefined) {
-    await this.access.authorize(session, "planning:read");
-    return planningSummaryPage(await this.sources(session));
-  }
-
   /** The limits screen needs category names and editable budgets, not full label records. */
   async budgetsPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
@@ -120,14 +113,7 @@ export class Planning {
 
   async envelopesPage(session: string | undefined, input: unknown = {}) {
     await this.access.authorize(session, "planning:read");
-    return envelopesPage(
-      {
-        state: await this.state(session),
-        ledger: await this.ledgerState(session),
-        today: this.runtime.today(),
-      },
-      input,
-    );
+    return envelopesPage(await this.sources(session), input);
   }
 
   async goalsPage(session: string | undefined) {
@@ -465,14 +451,7 @@ export class Planning {
 
   // ---- envelopes ----
   async envelopes(session: string | undefined, input: unknown = {}) {
-    return envelopesOf(
-      {
-        state: await this.state(session),
-        ledger: await this.ledgerState(session),
-        today: this.runtime.today(),
-      },
-      input,
-    );
+    return envelopesOf(await this.sources(session), input);
   }
   async createEnvelope(session: string | undefined, input: unknown) {
     const context = await this.access.authorize(session, "planning:write");

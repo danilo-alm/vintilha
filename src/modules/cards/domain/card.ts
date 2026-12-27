@@ -45,6 +45,8 @@ export interface ConnectedChargeMark {
   chargeId: string;
   cycle?: string;
   categoryId?: string | null;
+  /** Code the bank connection gave to the subject, before it became a category here. */
+  bankCategory?: string;
   /** The invoice was still open: the bank may correct the charge or withdraw it. */
   provisional?: boolean;
 }
@@ -525,6 +527,21 @@ export const monthPurchases = (charges: readonly Charge[], month: string) =>
     from: `${month}-01`,
     to: `${month}-${daysInMonth(month)}`,
   });
+/** The same purchases with every category standing in its group. */
+export function groupPurchases(
+  purchases: readonly { categoryId: string | null; amount: string }[],
+  groupOf: (categoryId: string | null) => string | null,
+) {
+  const totals = new Map<string | null, InstanceType<typeof Money>>();
+  for (const { categoryId, amount } of purchases) {
+    const group = groupOf(categoryId);
+    totals.set(group, (totals.get(group) ?? new Money(0)).plus(amount));
+  }
+  return [...totals].map(([categoryId, amount]) => ({
+    categoryId,
+    amount: amount.toFixed(2),
+  }));
+}
 /**
  * Expenses by category count only what left the accounts: what the cards add goes beside each one,
  * and is null when there is nothing to add.
@@ -532,7 +549,7 @@ export const monthPurchases = (charges: readonly Charge[], month: string) =>
 export const withCardPart = <T extends { categoryId: string | null }>(
   categories: readonly T[],
   purchases:
-    readonly { categoryId: string | null; amount: string }[] | undefined,
+    readonly { categoryId: string | null; amount: string }[] | null | undefined,
 ): (T & { onCards: string | null })[] =>
   categories.map((item) => {
     const amount = purchases?.find(

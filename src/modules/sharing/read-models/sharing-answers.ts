@@ -1,5 +1,8 @@
 import { contractProblems } from "@/modules/flows/contracts/problems";
-import { isPositive } from "@/modules/transactions/read-models/amounts";
+import {
+  exceeds,
+  isPositive,
+} from "@/modules/transactions/read-models/amounts";
 import { normalizeAmount } from "@/modules/transactions/read-models/split-balance";
 import { createSchema, obligationSchema } from "../contracts/validation";
 import { computeShares, me, type SharedExpense } from "../domain/sharing";
@@ -141,4 +144,15 @@ export function sharingProblems(answers: Answers) {
   return wrongNames(rowsOf(answers)).length || !splitReading(answers).shares
     ? [...refused, "people"]
     : refused;
+}
+
+/**
+ * The amount of one reimbursement as it goes to the server, or null when it is not a positive
+ * amount up to what is open. The server decides again.
+ */
+export function settlementAmount(typed: string, open: string) {
+  const value = money(typed);
+  return moneyPattern.test(value) && isPositive(value) && !exceeds(value, open)
+    ? value
+    : null;
 }

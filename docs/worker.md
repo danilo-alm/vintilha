@@ -99,7 +99,7 @@ Targets Docker `worker-development` e `worker` incluem Chromium/fontes; a imagem
 
 ## Cobertura dos testes
 
-Testes incluem autorização emitida/revogada, capacidades por tipo, RLS, privilégios reais, concorrência de agenda, pausa durante cálculo, commit versus bloqueio, deduplicação/lease/tentativa antiga de PDF, chaves separadas, RustFS privado com conteúdo cifrado, Chromium real, reinício e notificações sem abertura da central. APIs/componente cobrem solicitação, consulta, download, idioma, pendência, erro e retry. E2E executa worker separado no mesmo ambiente descartável, com dados criados pela API, cobrindo celular/tablet/desktop e pt-BR/en.
+Testes incluem autorização emitida/revogada, capacidades por tipo, RLS, privilégios reais, concorrência de agenda, pausa durante cálculo, commit versus bloqueio, deduplicação/lease/tentativa antiga de PDF, chaves separadas, Garage privado com conteúdo cifrado, Chromium real, reinício e notificações sem abertura da central. APIs/componente cobrem solicitação, consulta, download, idioma, pendência, erro e retry. E2E executa worker separado no mesmo ambiente descartável, com dados criados pela API, cobrindo celular/tablet/desktop e pt-BR/en.
 
 O CI de integração instala Chromium para os testes do adaptador e carrega um perfil AppArmor restrito ao executável `headless_shell` baixado pelo Playwright, permitindo somente `userns` para manter o sandbox ativo em Ubuntu 24.04+; o CI continua sem testes E2E de navegador. O PDF sintético de inspeção fica em `test-results/worker-report.pdf`, fora do Git.
 

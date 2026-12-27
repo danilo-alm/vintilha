@@ -754,6 +754,28 @@ describe("consent, preview and application import", () => {
     ).rejects.toEqual(failure("serviceUnavailable"));
     expect((await s.service.overview(s.session)).connections).toEqual([]);
   });
+  it("tells since when there is data and what each reading brought, also after disconnecting", async () => {
+    const s = await setup(),
+      { id } = await s.confirm();
+    const [account] = await s.accounts.list(s.session);
+    const connected = (await s.service.overview(s.session)).connections[0]!;
+    expect(connected).toMatchObject({
+      since: resource().transactions[0]!.date,
+      links: [{ kind: "account", localId: account!.id, count: 1 }],
+      // The account it created is not a movement.
+      readings: [{ at: now, entries: 1, failed: 0 }],
+    });
+    s.setResources([{ ...resource(), transactions: [] }]);
+    await s.service.sync(s.session, id);
+    await s.service.revoke(s.session, id);
+    const revoked = (await s.service.overview(s.session)).connections[0]!;
+    expect(revoked).toMatchObject({
+      since: connected.since,
+      links: connected.links,
+    });
+    expect(revoked.readings.map(({ entries }) => entries)).toEqual([0, 1]);
+    expect((await s.service.overview(s.other)).connections).toEqual([]);
+  });
   it("does not silently reuse a consent for a different set of requested products", async () => {
     const s = await setup();
     await s.create();
@@ -1309,6 +1331,141 @@ describe("a whole bank, as it arrives", () => {
     expect((await s.ledger.query(s.session, {})).entries[0]!.categoryId).toBe(
       own.id,
     );
+  });
+  it("gives the subcategories once to who has the former set, and falls back to the group", async () => {
+    const s = await setup();
+    const save = (name: string, icon: string) =>
+      s.ledger.saveLabel(s.session, {
+        name,
+        icon,
+        type: "category",
+        parentId: null,
+      });
+    const former = await save("Roupas e compras", "clothing");
+    await save("Moradia", "home");
+    const first = await s.ledger.categoriesForImport(s.session);
+    const labels = await s.ledger.labels(s.session);
+    const laptop = labels.find(({ name }) => name === "Eletrônicos")!;
+    expect(labels.find(({ id }) => id === former.id)).toMatchObject({
+      name: "Compras",
+      icon: "shopping",
+    });
+    expect(laptop.parentId).toBe(former.id);
+    expect(first).toMatchObject({
+      shopping: former.id,
+      "device-laptop": laptop.id,
+    });
+    await s.ledger.removeLabel(s.session, laptop.id, {
+      version: laptop.version,
+      replacementId: null,
+    });
+    expect(await s.ledger.categoriesForImport(s.session)).toMatchObject({
+      "device-laptop": former.id,
+    });
+    expect(await s.ledger.labels(s.session)).toHaveLength(labels.length - 1);
+  });
+  it("sorts card purchases by the person's rule before the bank's subject", async () => {
+    const s = await imported();
+    const own = await s.ledger.saveLabel(s.session, {
+      name: "Oficina caseira",
+      type: "category",
+      parentId: null,
+    });
+    await s.ledger.saveRule(s.session, {
+      name: "Oficina",
+      matchField: "description",
+      matchType: "contains",
+      matchValue: "parafuso",
+      accountId: null,
+      setCategoryId: own.id,
+      addTagIds: [],
+      renameTo: null,
+      active: true,
+      priority: 1,
+    });
+    s.setResources(
+      bank().map((item) => ({
+        ...item,
+        transactions: [
+          ...item.transactions,
+          ...(item.kind === "card"
+            ? ["Parafuso sintético", "Sofá sintético"].map((description, at) =>
+                movement(`new-${at}`, "2026-11-04", "10.00", {
+                  description,
+                  dueMonth: "2026-12",
+                  category: "sofa",
+                  categoryHint: "17030000",
+                }),
+              )
+            : []),
+        ],
+      })),
+    );
+    await s.service.sync(s.session, s.id);
+    const [card] = await s.cards.list(s.session);
+    const charges = await s.cards.getCharges(s.session, card!.id);
+    const categoryOf = (text: string) =>
+      charges.find(({ description }) => description === text)!.categoryId;
+    const labels = await s.ledger.labels(s.session);
+    expect(categoryOf("Parafuso sintético")).toBe(own.id);
+    expect(categoryOf("Sofá sintético")).toBe(
+      labels.find(({ name }) => name === "Artigos para casa")!.id,
+    );
+  });
+  it("moves what nobody touched when the bank's subject changes, and only then", async () => {
+    const s = await setup();
+    const line = resource();
+    const [untouched] = line.transactions;
+    Object.assign(untouched!, { categoryHint: "17000000", category: "home" });
+    line.transactions.push({
+      ...untouched!,
+      externalId: "chosen-tx",
+      description: "Outra compra sintética",
+    });
+    s.setResources([line]);
+    const { id } = await s.confirm();
+    const byName = async (name: string) =>
+      (await s.ledger.labels(s.session)).find((item) => item.name === name)!.id;
+    const read = async () =>
+      Object.fromEntries(
+        (await s.ledger.query(s.session, {})).entries.map((entry) => [
+          entry.description,
+          entry,
+        ]),
+      );
+    const chosen = (await read())["Outra compra sintética"]!;
+    const pets = await byName("Pets");
+    await s.ledger.update(s.session, chosen.id, {
+      version: chosen.version,
+      details: {
+        kind: chosen.kind,
+        amount: chosen.amount,
+        currency: chosen.currency,
+        accountId: chosen.accountId,
+        destinationAccountId: null,
+        date: chosen.date,
+        destinationDate: null,
+        description: chosen.description,
+        payee: "",
+        notes: "",
+        categoryId: pets,
+        tagIds: [],
+        status: chosen.status,
+      },
+    });
+    for (const item of line.transactions)
+      Object.assign(item, {
+        categoryHint: "08020000",
+        category: "device-laptop",
+      });
+    s.setResources([line]);
+    await s.service.sync(s.session, id);
+    const after = await read();
+    expect(after["Compra sintética"]).toMatchObject({
+      categoryId: await byName("Eletrônicos"),
+      origin: { bankCategory: "08020000" },
+    });
+    expect(after["Outra compra sintética"]!.categoryId).toBe(pets);
   });
   it("keeps the name, the method and the bank's text, and knows the line from a file", async () => {
     const s = await setup();

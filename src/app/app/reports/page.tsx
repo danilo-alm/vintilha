@@ -32,11 +32,16 @@ import {
   ScheduleToggle,
 } from "@/modules/reports/components/report-actions";
 import { ReportDocumentView } from "@/modules/reports/components/report-document";
+import { ReportShortcuts } from "@/modules/reports/components/report-shortcuts";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
 import { reportTab } from "@/modules/reports/components/report-tab";
 import { closingDrift } from "@/modules/reports/read-models/closings";
+import {
+  limitsAnswer,
+  reportScreen,
+} from "@/modules/reports/read-models/report-screen";
 
 const asList = (value: string | string[] | undefined) =>
   value === undefined ? [] : typeof value === "string" ? [value] : value;
@@ -46,7 +51,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { reports, accounts, cookie } = await privatePage();
+  const { reports, accounts, planning, cookie } = await privatePage();
   const t = await getTranslations("ReportsUI");
   const r = await getTranslations("Reports");
   const flow = await getTranslations("LedgerFlow");
@@ -99,6 +104,10 @@ export default async function ReportsPage({
       )
         throw error;
     }
+    const screen = document && reportScreen(document);
+    const answer =
+      screen?.limits &&
+      limitsAnswer(await planning.budgetsPage(cookie, screen.limits));
     const form = (
       <form
         method="get"
@@ -141,16 +150,23 @@ export default async function ReportsPage({
     );
     body = (
       <>
-        {document ? (
+        {screen ? (
           <>
             <ReportDocumentView
-              document={document}
+              document={screen.document}
+              folded
               headerActions={<SaveVersion input={request} />}
               controls={
                 <Disclosure className="mt-1" summary={t("changeReport")}>
                   {form}
                 </Disclosure>
               }
+            />
+            <ReportShortcuts
+              limits={
+                screen.limits && answer ? { ...screen.limits, answer } : null
+              }
+              cards={screen.cards}
             />
             <p className="mt-2 text-xs leading-4 text-muted-foreground">
               {t("saveHint")}

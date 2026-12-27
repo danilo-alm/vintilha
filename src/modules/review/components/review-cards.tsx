@@ -15,6 +15,7 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import { findInstitution } from "@/modules/institutions/catalog";
+import { RecurrenceSuggestionActions } from "@/modules/planning/components/recurrence-suggestion";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { ReviewItem } from "../application/review";
 import { DuplicateActions, TransferActions } from "./review-actions";
@@ -337,24 +338,46 @@ export function ImportCard({ item }: { item: ReviewItem }) {
   );
 }
 
-export function RecurrenceCard({ item }: { item: ReviewItem }) {
-  const t = useTranslations("Review");
+export function RecurrenceCard({
+  item,
+  accounts,
+}: {
+  item: ReviewItem;
+  accounts: Accounts;
+}) {
+  const p = useTranslations("Plans");
   return (
     <li className="min-w-0">
-      <CollectionCard
-        id={`review-${encodeURIComponent(item.key)}`}
-        href="/app/planning/agenda"
-        title={String(item.detail.name)}
-        subtitle={t("recurrenceCount", {
-          count: Number(item.detail.count ?? 0),
-        })}
-        mark={<IconTile icon={Repeat} />}
-        primary={
-          <p className="text-base leading-6 font-semibold tracking-tight">
-            <MoneyValue value={String(item.detail.amount)} />
+      <Card className="flex h-full min-w-0 flex-col gap-3 p-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <IconTile icon={Repeat} />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">
+              {String(item.detail.name)}
+            </h3>
+            <p className="text-xs leading-4 text-muted-foreground">
+              {p("suggestionDetail", {
+                count: Number(item.detail.count ?? 0),
+                day: Number(item.detail.dayOfMonth ?? 0),
+              })}
+            </p>
+          </div>
+          <p className="shrink-0 text-base leading-6 font-semibold tracking-tight">
+            <MoneyValue
+              value={String(item.detail.amount)}
+              currency={accounts.get(String(item.detail.accountId))?.currency}
+            />
           </p>
-        }
-      />
+        </div>
+        <div className="mt-auto">
+          <RecurrenceSuggestionActions
+            suggestion={String(item.detail.suggestion)}
+            signature={item.signature}
+            account={accounts.get(String(item.detail.accountId))}
+            reviewHref="/app/review"
+          />
+        </div>
+      </Card>
     </li>
   );
 }

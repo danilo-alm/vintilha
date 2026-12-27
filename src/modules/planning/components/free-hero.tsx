@@ -1,16 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ChevronRight } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { StateDot } from "@/components/financial/state-dot";
-import { TrailChart, type TrailMark } from "@/components/financial/trail-chart";
+import { TrailChart } from "@/components/financial/trail-chart";
 import { formatMoney } from "@/lib/format-money";
 import { useDayMonth } from "@/lib/use-day-month";
+import { usePhone } from "@/lib/use-phone";
+import { cn } from "@/lib/utils";
+import { useTrailDetail } from "@/modules/balances/components/trail-detail";
 import type { TrailStep } from "@/modules/balances/read-models/trail";
 import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { FreeLine } from "../read-models/planning";
+import { trailMarks, useTrailAxis } from "./trail-marks";
 
 const areas = {
   invoice: "/app/cards",
@@ -30,66 +35,6 @@ export interface FreeHeroView {
   lines: readonly FreeLine[];
 }
 
-/** Marks of the time axis: the first day, round days, and the end. */
-export function useTrailAxis() {
-  const day = useDayMonth();
-  /** `due` is a date worth reading on the axis, such as the first one to be paid. */
-  return (from: string, to: string, due?: string) => {
-    const at = (date: string) =>
-      (Date.parse(`${date}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
-      Math.max(
-        1,
-        Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`),
-      );
-    const month = from.slice(0, 7);
-    return [
-      { x: 0, text: day(from) },
-      ...[5, 10, 15, 20, 25]
-        .map((number) => {
-          const x = at(`${month}-${String(number).padStart(2, "0")}`);
-          return {
-            x,
-            text: String(number),
-            // On a phone the names of the two ends take a fifth of the axis each.
-            wide: number % 10 !== 0 || x < 0.2 || x > 0.8,
-          };
-        })
-        .filter(({ x }) => x > 0.12 && x < (due ? at(due) - 0.05 : 0.88)),
-      ...(due && at(due) < 0.88
-        ? [{ x: at(due), text: String(Number(due.slice(8))), wide: true }]
-        : []),
-      { x: 1, text: day(to) },
-    ];
-  };
-}
-
-/** Steps of the balance as marks of the drawing: today, what is expected and one income. */
-export function trailMarks(
-  steps: readonly TrailStep[],
-  labels: {
-    today?: { label: string; note?: string };
-    income?: { date: string; label: string } | null;
-  },
-): TrailMark[] {
-  const today = steps.find((step) => step.kind === "today");
-  const income = labels.income;
-  return steps.map((step) => ({
-    x: step.at,
-    value: step.value,
-    ...(step.kind === "today"
-      ? { mark: "today" as const, ...labels.today }
-      : step.kind === "expected"
-        ? { mark: "plan" as const }
-        : step.kind === "past" &&
-            income &&
-            step.date === income.date &&
-            // Too close to today, the two names would run over each other.
-            (!today || today.at - step.at > 0.25)
-          ? { label: income.label }
-          : {}),
-  }));
-}
-
 /** What is free until the next income, the trail that leads there and the account that closes. */
 export function FreeHero({
   free,
@@ -104,11 +49,16 @@ export function FreeHero({
 }) {
   const t = useTranslations("Home");
   const planning = useTranslations("Planning");
+  const plans = useTranslations("Plans");
   const common = useTranslations("Common");
   const invoice = useInvoiceTitle();
   const day = useDayMonth();
   const axis = useTrailAxis();
+  const detail = useTrailDetail();
   const locale = useLocale();
+  const phone = usePhone();
+  const sumId = useId();
+  const [opened, setOpened] = useState(false);
   const money = (value: string) => formatMoney(value, locale, "BRL");
   const format = useFormatter();
   const longDay = format.dateTime(new Date(`${free.until}T12:00:00Z`), {
@@ -201,6 +151,7 @@ export function FreeHero({
           points={trailMarks(trail, {
             today: { label: t("today"), note: money(free.balance) },
             income: income && { date: income.date, label: short },
+            detail: (step) => detail(step),
           })}
           axis={axis(
             from,
@@ -209,8 +160,30 @@ export function FreeHero({
           )}
         />
       </div>
-      {/* The same sum: one line each on a phone, one line in all where it fits. */}
-      <dl className="mt-3 sm:mt-4.5 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3 lg:border-t lg:border-divider lg:pt-4">
+      {phone && (
+        <button
+          type="button"
+          aria-expanded={opened}
+          aria-controls={sumId}
+          onClick={() => setOpened((now) => !now)}
+          className="-mx-2 mt-1 -mb-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {plans("howItGets")}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 transition-transform",
+              opened && "rotate-180",
+            )}
+          />
+        </button>
+      )}
+      {/* The same sum: on a phone, one line each and after a touch; one line in all where it fits. */}
+      <dl
+        id={sumId}
+        hidden={phone && !opened}
+        className="mt-3 sm:mt-4.5 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3 lg:border-t lg:border-divider lg:pt-4"
+      >
         {parts.map((part) => (
           <div
             key={part.key}

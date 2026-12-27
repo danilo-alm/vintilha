@@ -1,10 +1,10 @@
+import { groupDigits } from "@/lib/format-money";
+
 /** Exact decimal string, for display, in the viewer's locale, without converting it to Number. */
 export function formatDecimal(value: string, locale: string) {
   const negative = value.startsWith("-");
   const [integer = "0", fraction = ""] = value.replace(/^-/, "").split(".");
-  const grouped = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 0,
-  }).format(BigInt(integer));
+  const grouped = groupDigits(integer, locale);
   const separator =
     new Intl.NumberFormat(locale)
       .formatToParts(1.5)

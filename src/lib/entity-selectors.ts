@@ -36,7 +36,6 @@ import {
   payeeSuggestionsOf,
   planningCollections,
   planningPageOf,
-  planningSummaryOf,
   rateEffectOf,
   ratesOf,
   reconciliationDetailOf,
@@ -138,9 +137,15 @@ export function useLedgerResult(query: string) {
 /** Cards with purchases in the category being looked at, from what this tab holds; reads nothing. */
 export function useCardPurchasesIn(categoryId: string | null) {
   return useLoaded(
-    ["cards.cards", "cards.charges"],
+    ["cards.cards", "cards.charges", "ledger.labels"],
     (state) =>
-      categoryId ? cardsWithCategory(cardsStateOf(state), categoryId) : [],
+      categoryId
+        ? cardsWithCategory(
+            cardsStateOf(state),
+            categoryId,
+            ledgerSupportOf(state).labels,
+          )
+        : [],
     categoryId ?? "",
   );
 }
@@ -182,12 +187,6 @@ export function useOverviewPage(query: string) {
     overviewCollections,
     (state) => overviewPageOf(state, query, todayInBrazil()),
     query,
-  );
-}
-
-export function usePlanningSummary() {
-  return useSelected(planningCollections, (state) =>
-    planningSummaryOf(state, todayInBrazil()),
   );
 }
 
