@@ -12,11 +12,7 @@ import {
   Minus,
   Settings2,
 } from "lucide-react";
-import {
-  AccountsIcon,
-  InvestmentsIcon,
-  type IconComponent,
-} from "@/components/icons";
+import { InvestmentsIcon, type IconComponent } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { IconTile, type Tone } from "@/components/ui/icon-tile";
@@ -39,7 +35,6 @@ const serviceIcons: Record<ServiceId, IconComponent> = {
   "object-storage": HardDrive,
   "key-provider": KeyRound,
   "job-queue": ListChecks,
-  "open-finance": AccountsIcon,
   "market-data": InvestmentsIcon,
   email: Mail,
 };

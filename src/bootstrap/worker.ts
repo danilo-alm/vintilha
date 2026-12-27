@@ -1,4 +1,4 @@
-import { composeOpenFinance, createOpenFinanceConnector } from "./open-finance";
+import { composeOpenFinance } from "./open-finance";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -39,10 +39,6 @@ export async function startWorker(
   if (env.VINTILHA_APP_ENABLED !== "true")
     throw new Error("Private worker unavailable");
   const { connectionString } = databaseConfiguration("worker", env);
-  const financeRevoker = createOpenFinanceConnector(
-    env,
-    options.financeTransport,
-  );
   const catalogConfig = marketTickerCatalogConfiguration(env);
   const interval = z.coerce
     .number()
@@ -107,7 +103,7 @@ export async function startWorker(
         services,
         env,
         options.financeTransport,
-      ).service,
+      ),
       files: new ReportFiles(
         access,
         new PostgresReportFiles(database),
@@ -162,8 +158,8 @@ export async function startWorker(
       try {
         const targets = await eligibility.targets(cursor);
         for (const owner of targets) {
-          if (financeRevoker.configured)
-            await queue.send("finance.sync", owner);
+          // A space without Pluggy keys has nothing to read, and the task ends right away.
+          await queue.send("finance.sync", owner);
           await queue.send("reports.refresh", owner);
           await queue.send("notifications.refresh", owner);
           try {
@@ -192,42 +188,6 @@ export async function startWorker(
             );
           }
           // Keep re-erasing prefixes for a bounded period, including uploads completed after a crash.
-        }
-        // Every queued revocation is of a Polp consent: another provider must never receive its ID.
-        if (financeRevoker.configured && financeRevoker.provider === "polp") {
-          const revocations = await operationalPool.query<{
-            id: string;
-            external_id: string;
-            attempts: number;
-          }>(
-            "SELECT id,external_id,attempts FROM vintilha_jobs.finance_revocations WHERE mode=$1 AND confirmed_at IS NULL AND next_attempt_at<=now() ORDER BY next_attempt_at LIMIT 10",
-            [financeRevoker.mode],
-          );
-          for (const row of revocations.rows) {
-            try {
-              let externalId = row.external_id;
-              if (externalId.startsWith("pending:")) {
-                const recovered = await financeRevoker.findConsent(
-                  externalId.slice("pending:".length),
-                );
-                if (!recovered) throw new Error("Revocation awaits recovery");
-                externalId = recovered.externalId;
-              }
-              await financeRevoker.revoke(externalId);
-              await operationalPool.query(
-                "UPDATE vintilha_jobs.finance_revocations SET confirmed_at=now() WHERE id=$1",
-                [row.id],
-              );
-            } catch {
-              await operationalPool.query(
-                "UPDATE vintilha_jobs.finance_revocations SET attempts=attempts+1,next_attempt_at=now()+interval '1 hour' WHERE id=$1",
-                [row.id],
-              );
-            }
-          }
-          await operationalPool.query(
-            "DELETE FROM vintilha_jobs.finance_revocations WHERE confirmed_at < now()-interval '7 days'",
-          );
         }
         await email.run();
         await tickerCatalogSync?.runIfDue();

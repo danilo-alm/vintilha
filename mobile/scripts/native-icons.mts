@@ -69,6 +69,7 @@ const sets: Record<
       edit: await lucide("pencil"),
       settings: await lucide("sliders-horizontal"),
       close: await lucide("x"),
+      back: await lucide("chevron-left"),
       check: await lucide("check"),
     },
   },

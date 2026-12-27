@@ -7,6 +7,6 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   return privateHttp(request, true, async (app, cookie) =>
-    json(await app.openFinance.create(cookie, await readJson(request))),
+    json(await app.openFinance.link(cookie, await readJson(request))),
   );
 }

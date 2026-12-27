@@ -47,10 +47,13 @@ export type InputRef = ComponentRef<typeof TextInput>;
 export function FieldGroup({
   title,
   note,
+  outlined = false,
   children,
 }: {
   title?: string;
   note?: string;
+  /** On a card, where its own background does not tell it apart. */
+  outlined?: boolean;
   children: ReactNode;
 }) {
   const colors = useColors();
@@ -66,7 +69,13 @@ export function FieldGroup({
           {title}
         </Text>
       )}
-      <View style={[styles.group, { backgroundColor: colors.card }]}>
+      <View
+        style={[
+          styles.group,
+          { backgroundColor: colors.card },
+          outlined && { borderWidth: 1, borderColor: colors.input },
+        ]}
+      >
         {children}
       </View>
       {note && (
@@ -147,16 +156,19 @@ export function TextField({
   label,
   error,
   multiline,
+  stacked = multiline,
   inputRef,
   ...props
 }: Omit<TextInputProps, "style"> & {
   label: string;
   error?: string | null;
+  /** The text under the name, for a long one in a single line. */
+  stacked?: boolean;
   inputRef?: Ref<InputRef>;
 }) {
   const colors = useColors();
   return (
-    <FieldRow label={label} error={error} stacked={multiline}>
+    <FieldRow label={label} error={error} stacked={stacked}>
       <TextInput
         ref={inputRef}
         accessibilityLabel={label}
@@ -164,12 +176,16 @@ export function TextField({
         selectionColor={colors.primary}
         multiline={multiline}
         // Otherwise a long address would break at its hyphen.
-        lineBreakModeIOS={multiline ? undefined : "clip"}
+        lineBreakModeIOS={multiline ? undefined : stacked ? "tail" : "clip"}
         {...props}
         style={[
           styles.input,
           { color: colors.foreground },
-          multiline ? { minHeight: 72, textAlign: "left" } : styles.right,
+          multiline
+            ? { minHeight: 72, textAlign: "left" }
+            : stacked
+              ? styles.under
+              : styles.right,
         ]}
       />
     </FieldRow>
@@ -572,6 +588,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   right: { textAlign: "right" },
+  under: { flex: 0, minHeight: 32, paddingVertical: 4, textAlign: "left" },
   money: { flexDirection: "row", alignItems: "center", gap: 6 },
   moneyText: {
     fontFamily: face("regular"),

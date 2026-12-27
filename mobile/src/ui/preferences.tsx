@@ -14,6 +14,7 @@ import { isLocale, type Locale } from "@/i18n/config";
 import { getMessagesForLocale } from "@/i18n/messages";
 import {
   mainOnDarkColors,
+  entranceColors,
   nightColors,
   pageColors,
   type ColorToken,
@@ -59,6 +60,7 @@ const PreferencesContext = createContext<
       page: Palette;
       night: Palette;
       anchor: Palette;
+      entrance: Palette;
     })
   | null
 >(null);
@@ -101,6 +103,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       scheme: scheme as "light" | "dark",
       page: pageColors(scheme, contrast),
       night: nightColors(scheme, contrast),
+      entrance: entranceColors(contrast),
       anchor:
         scheme === "dark"
           ? mainOnDarkColors(contrast)

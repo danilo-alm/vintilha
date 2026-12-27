@@ -10,11 +10,11 @@ import {
 } from "@/modules/open-finance/read-models/connections";
 import {
   arrivalOf,
-  banksShown,
-  banksToConnect,
+  banksToAdd,
   candidatesFor,
   importQuestions,
   importSelections,
+  itemIdIn,
   nextQuestion,
   noAnswers,
   type ImportPreview,
@@ -23,7 +23,6 @@ import {
 import { todayInBrazil } from "@/lib/brazil-date";
 import type {
   FinanceConnection,
-  FinanceInstitution,
   FinanceResource,
 } from "@/modules/open-finance/ports";
 
@@ -42,14 +41,12 @@ const result = {
 };
 const bank = (patch: Partial<ConnectionView> = {}): ConnectionView => ({
   id: "synthetic",
-  institutionId: "bank",
+  itemHint: "9b41",
   institutionName: "Banco Sintético",
   catalogId: null,
   status: "authorised",
-  products: ["accounts"],
   partial: false,
   awaitingResources: false,
-  revokePending: false,
   acceptedAt: "2026-06-01T12:00:00.000Z",
   confirmedAt: "2026-06-01T12:00:00.000Z",
   lastConsultedAt: "2026-12-26T17:10:00.000Z",
@@ -60,16 +57,15 @@ const bank = (patch: Partial<ConnectionView> = {}): ConnectionView => ({
   readings: [],
   ...patch,
 });
+const keys = { hint: "3f2a", refusedAt: null };
 const page = (...connections: ConnectionView[]) =>
-  connectionsPage({ connections, linkage: "consent" }, calendar);
+  connectionsPage({ connections, keys }, calendar);
 
 describe("state of a connected bank", () => {
   it.each([
     ["current", {}],
-    ["disconnecting", { revokePending: true, status: "expired" }],
     ["disconnected", { status: "revoked" }],
     ["authorise", { status: "pending", confirmedAt: null }],
-    ["refused", { status: "rejected", confirmedAt: null }],
     ["stopped", { status: "expired" }],
     ["import", { confirmedAt: null }],
     ["reading", { confirmedAt: null, awaitingResources: true }],
@@ -87,18 +83,32 @@ describe("state of a connected bank", () => {
     expect(page(late).items[0]!.behind).toBe(1);
   });
   it.each([
-    [{}, "consent", "update"],
-    [{ confirmedAt: null }, "consent", "resume"],
-    [{ status: "pending", confirmedAt: null }, "consent", "resume"],
-    [{ status: "expired" }, "consent", "connect"],
-    // At the provider the person resolves it there, and here it is only read again.
-    [{ status: "expired" }, "linked", "update"],
-    [{ status: "revoked" }, "linked", "connect"],
-    [{ status: "rejected" }, "consent", "connect"],
-    [{ revokePending: true }, "consent", null],
-  ] as const)("offers the next step of %o when %s", (patch, linkage, step) => {
-    expect(nextStep(bank(patch), linkage)).toBe(step);
+    [{}, "update"],
+    [{ confirmedAt: null }, "resume"],
+    [{ status: "pending", confirmedAt: null }, "resume"],
+    // The person resolves it at Pluggy, and here it is only read again.
+    [{ status: "expired" }, "update"],
+    [{ status: "revoked" }, "connect"],
+  ] as const)("offers the next step of %o", (patch, step) => {
+    expect(nextStep(bank(patch))).toBe(step);
   });
+  it.each([null, { hint: "3f2a", refusedAt: "2026-12-26T12:00:00.000Z" }])(
+    "stops every bank and offers nothing on each one with the keys %o",
+    (none) => {
+      const view = connectionsPage(
+        {
+          connections: [bank(), bank({ id: "gone", status: "revoked" })],
+          keys: none,
+        },
+        calendar,
+      );
+      expect(view.current).toBe(0);
+      expect(view.items.map(({ state, step }) => [state, step])).toEqual([
+        ["stopped", null],
+        ["disconnected", null],
+      ]);
+    },
+  );
 });
 
 describe("banks on one axis", () => {
@@ -154,7 +164,7 @@ describe("banks on one axis", () => {
     expect(item!.entriesToday).toBe(4);
   });
   it("draws one bank over its own history, and nothing for one that does not exist", () => {
-    const view = { connections: [bank()], linkage: "consent" as const };
+    const view = { connections: [bank()], keys };
     expect(connectionDetail(view, "synthetic", calendar)).toMatchObject({
       since: "2026-06-26",
       coverage: { from: 0, to: 100, stopped: false },
@@ -175,11 +185,10 @@ describe("what the server tells about a connection", () => {
     }) as unknown as FinanceResource;
   const connection = {
     id: "synthetic",
-    externalId: "consent-reference",
-    institutionId: "bank",
-    institutionName: "Banco Sintético",
+    externalId: "item-reference-9b41",
+    institutionId: "nubank",
+    institutionName: "Nubank",
     status: "authorised",
-    products: ["accounts"],
     since: null,
     selections: [
       { externalId: "a", localId: "broker", kind: "investment" },
@@ -194,9 +203,10 @@ describe("what the server tells about a connection", () => {
   } as unknown as FinanceConnection;
 
   it("groups the records, puts the newest reading first and carries no value nor reference", () => {
-    const view = connectionView(connection, "nubank");
+    const view = connectionView(connection);
     expect(view).toMatchObject({
       catalogId: "nubank",
+      itemHint: "9b41",
       since: "2026-09-01",
       links: [
         { kind: "investment", localId: "broker", count: 2 },
@@ -209,7 +219,7 @@ describe("what the server tells about a connection", () => {
   it("keeps the records of before while the bank is authorized again", () => {
     const earlier = connection.selections;
     expect(
-      connectionView({ ...connection, selections: [], earlier }, null).links,
+      connectionView({ ...connection, selections: [], earlier }).links,
     ).toHaveLength(2);
   });
   it("never moves the first day forward", () => {
@@ -220,17 +230,6 @@ describe("what the server tells about a connection", () => {
   });
 });
 
-const institution = (
-  id: string,
-  name: string,
-  patch: Partial<FinanceInstitution> = {},
-): FinanceInstitution => ({
-  id,
-  name,
-  type: "personal",
-  products: ["accounts"],
-  ...patch,
-});
 const account: PreviewResource = {
   externalId: "account",
   kind: "account",
@@ -255,32 +254,40 @@ const preview = (...resources: PreviewResource[]): ImportPreview => ({
 const mine = [{ id: "mine", nickname: "Minha conta" }];
 
 describe("choosing a bank", () => {
-  const banks = banksToConnect({
-    institutions: [
-      institution("z", "Zeta Sintético", {
-        organizationName: "Organização Sintética",
-      }),
-      institution("company", "Empresa", { type: "business" }),
-      institution("nu", "Nu Pagamentos - Nubank"),
-      institution("here", "Já conectado"),
-      institution("gone", "Desconectado"),
-    ],
+  const view = {
     connections: [
-      bank({ institutionId: "here" }),
-      bank({ institutionId: "gone", status: "revoked" }),
+      bank({ catalogId: "nubank" }),
+      bank({ catalogId: "itau", status: "revoked" }),
     ],
+  };
+  const ids = (typed: string) => banksToAdd(view, typed).map(({ id }) => id);
+  it("offers a few likely ones, without what is already here", () => {
+    expect(ids("")).toHaveLength(6);
+    expect(ids("")).toContain("itau");
+    expect(ids("")).not.toContain("nubank");
   });
-  it("offers the likely ones first, without companies and without what is here", () => {
-    expect(banksShown(banks, "").map(({ id }) => id)).toEqual([
-      "nu",
-      "z",
-      "gone",
-    ]);
+  it("finds any other by its name, without accents", () => {
+    expect(ids("itaú")[0]).toBe("itau");
+    expect(ids("ITAU")[0]).toBe("itau");
+    expect(ids("nubank")).not.toContain("nubank");
+    expect(ids("banco inexistente")).toEqual([]);
   });
-  it("finds by the name of the organization, without accents", () => {
-    expect(banksShown(banks, "organizacao").map(({ id }) => id)).toEqual(["z"]);
-    expect(banksShown(banks, "inexistente")).toEqual([]);
-  });
+});
+
+describe("the identifier in what was pasted", () => {
+  const id = "c3a8e2d4-61b7-4f05-8e9a-0d52f7c49b41";
+  it.each([id, ` ${id}\n`, `ID: ${id.toUpperCase()}`, `"${id}"`])(
+    "finds it in %j",
+    (typed) => {
+      expect(itemIdIn(typed)).toBe(id);
+    },
+  );
+  it.each(["", id.slice(0, -1), `${id}0`, `a${id}`, `${id} ${id}`])(
+    "takes nothing from %j",
+    (typed) => {
+      expect(itemIdIn(typed)).toBeNull();
+    },
+  );
 });
 
 describe("what only the person knows", () => {

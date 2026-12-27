@@ -7,7 +7,7 @@ import type { Connectors, ProductConnectorId } from "./ports";
 
 /**
  * Entry point of every feature that depends on a provider. Each action checks authorization, then
- * asks the port. Open Finance consent/import operations use the dedicated application service;
+ * asks the port. Bank connections have their own application service, with the keys of each person;
  * these legacy token endpoints remain closed. Screens read `status()` to identify configuration.
  */
 export class ExternalServices {
@@ -23,14 +23,8 @@ export class ExternalServices {
     session: string | undefined,
   ): Promise<Record<ProductConnectorId, boolean>> {
     await this.guard(session);
-    const [openFinance, marketData] = await Promise.all([
-      this.connectors.openFinance.status(),
-      this.connectors.marketData.status(),
-    ]);
-    return {
-      "open-finance": openFinance.available,
-      "market-data": marketData.available,
-    };
+    const marketData = await this.connectors.marketData.status();
+    return { "market-data": marketData.available };
   }
   /** Legacy endpoint stays closed; consent creation requires the explicit v2 journey. */
   async connectAccount(session: string | undefined) {

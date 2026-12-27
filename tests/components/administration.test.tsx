@@ -601,28 +601,28 @@ describe("ActivityChart", () => {
 
 describe("ServiceCard", () => {
   const service = (changes: Partial<ServiceCheck>): ServiceCheck => ({
-    id: "open-finance",
+    id: "market-data",
     group: "external",
     state: "notImplemented",
-    provider: "Polp / Celcoin v2",
+    provider: "brapi",
     latencyMs: null,
     failure: null,
     configuration: [
-      { name: "POLP_SANDBOX_CLIENT_ID", present: true },
-      { name: "POLP_SANDBOX_CLIENT_SECRET", present: false },
+      { name: "MARKET_DATA_PROVIDER", present: true },
+      { name: "BRAPI_API_TOKEN", present: false },
     ],
     ...changes,
   });
   it("names variables and their presence, with nothing that could be a value", () => {
     const { container } = renderUi(<ServiceCard service={service({})} />);
     const list = within(
-      screen.getByRole("list", { name: "Configuração de Open Finance" }),
+      screen.getByRole("list", { name: "Configuração de Preços de mercado" }),
     );
     expect(list.getAllByRole("listitem")[0]).toHaveTextContent(
-      "POLP_SANDBOX_CLIENT_IDdefinida",
+      "MARKET_DATA_PROVIDERdefinida",
     );
     expect(list.getAllByRole("listitem")[1]).toHaveTextContent(
-      "POLP_SANDBOX_CLIENT_SECRETausente",
+      "BRAPI_API_TOKENausente",
     );
     expect(container.textContent).not.toMatch(/https?:|postgres|password/iu);
   });

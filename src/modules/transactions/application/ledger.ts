@@ -239,17 +239,22 @@ export class Ledger {
       return { ...input, details };
     });
     const context = await this.access.authorize(session, "ledger:write");
-    return this.repository.changeLedger(context, (state) => {
-      const out = lines.map((line) =>
+    const outcomes = await this.repository.changeLedger(context, (state) =>
+      lines.map((line) =>
         importConnectedEntry(
           state,
           { ...line, tenantId: context.tenantId },
           this.context(),
         ),
+      ),
+    );
+    // Only stored movements are joined: the end that leaves the list keeps its row and its request,
+    // so it never comes back. If this step fails, the next import joins them.
+    if (lines.some((line) => line.details.kind === "adjustment"))
+      await this.repository.changeLedger(context, (state) =>
+        pairConnectedTransfers(state, this.context()),
       );
-      pairConnectedTransfers(state, this.context());
-      return out;
-    });
+    return outcomes;
   }
   /** Which payments of a card statement an account here already shows, now marked as such. */
   async settleConnectedPayments(

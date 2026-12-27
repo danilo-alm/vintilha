@@ -25,14 +25,12 @@ const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString();
 const connection = (patch: Partial<ConnectionView> = {}): ConnectionView => ({
   id: "consent-synthetic",
-  institutionId: "institution-synthetic",
+  itemHint: "9b41",
   institutionName: name,
   catalogId: null,
   status: "authorised",
-  products: ["accounts"],
   partial: false,
   awaitingResources: false,
-  revokePending: false,
   acceptedAt: daysAgo(90),
   confirmedAt: null,
   lastConsultedAt: null,
@@ -54,18 +52,8 @@ const confirmed = (patch: Partial<ConnectionView> = {}) =>
     ...patch,
   });
 const view = (patch: Partial<ConnectionsView> = {}): ConnectionsView => ({
-  configured: true,
-  mode: "sandbox",
-  linkage: "consent",
-  institutions: [
-    {
-      id: "institution-synthetic",
-      name,
-      type: "personal",
-      products: ["accounts", "cards", "investments"],
-      organizationName: "Organização sintética",
-    },
-  ],
+  keys: { hint: "3f2a", refusedAt: null },
+  testOnly: false,
   connections: [],
   ...patch,
 });
@@ -113,9 +101,18 @@ function serve(routes: Record<string, Answer>) {
         /^\/api\/open-finance\/?(?:consent-synthetic\/)?/u,
         "",
       );
-      const key = init?.method === "POST" ? path || "create" : "view";
+      const method = init?.method ?? "GET";
+      const key =
+        method === "GET"
+          ? "view"
+          : method === "DELETE"
+            ? "remove-keys"
+            : path || "link";
       if (key !== "view")
-        calls.push({ path: key, body: JSON.parse(String(init!.body)) });
+        calls.push({
+          path: key,
+          body: init!.body ? JSON.parse(String(init!.body)) : {},
+        });
       const route = routes[key];
       const answer = typeof route === "function" ? route() : route;
       return answer instanceof Response ? answer.clone() : jsonResponse(answer);
@@ -128,23 +125,16 @@ const sent = (calls: ReturnType<typeof serve>, path: string) =>
 const button = (label: string | RegExp) =>
   screen.findByRole("button", { name: label });
 
-/** Opens the flow, picks the bank and stops where the authorization is given. */
+const itemId = "c3a8e2d4-61b7-4f05-8e9a-0d52f7c49b41";
+const field = (label: string) => screen.findByLabelText(label);
+/** From the page of a person without banks to the place of the identifier. */
 async function chooseBank() {
   const user = userEvent.setup();
-  await user.click(await button("Conectar banco"));
-  await user.click(await button(name));
-  await screen.findByRole("heading", { name: "O que o banco envia" });
+  await user.click(await button("Nubank"));
+  await screen.findByRole("heading", { name: "Cole o ID do banco" });
   return user;
 }
-async function authorise(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(
-    screen.getByRole("textbox", { name: "CPF de teste" }),
-    "12345678909",
-  );
-  await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
-  await user.click(await button("Autorizar no banco"));
-}
-/** A bank already authorized, whose data is brought in from its page. */
+/** A bank already added, whose data is brought in from its page. */
 async function bring(routes: Record<string, Answer>, options = {}) {
   const calls = serve({
     view: view({ connections: [connection()] }),
@@ -153,7 +143,9 @@ async function bring(routes: Record<string, Answer>, options = {}) {
     ...routes,
   });
   renderUi(<ConnectionsPageClient selectedId="consent-synthetic" />, options);
-  await userEvent.click(await button(/Trazer tudo|Bring everything/u));
+  await userEvent.click(
+    await button(/Trazer tudo|Bring everything|Verificar de novo/u),
+  );
   return calls;
 }
 
@@ -168,30 +160,21 @@ describe("connected banks", () => {
     await screen.findByRole("alert");
     failing = false;
     await userEvent.click(await button("Tentar de novo"));
-    await screen.findByRole("heading", { name: "Conecte seu primeiro banco" });
+    await screen.findByRole("heading", {
+      name: "Conecte seus bancos no Pluggy",
+    });
   });
-  it.each(["sandbox", "production"] as const)(
-    "warns about made-up data only in the sandbox (%s)",
-    async (mode) => {
-      serve({ view: view({ mode }) });
+  it.each([true, false])(
+    "says that only test banks come in only where it is so (%s)",
+    async (testOnly) => {
+      serve({ view: view({ testOnly }) });
       renderUi(<ConnectionsPageClient />);
-      await button("Conectar banco");
-      expect(screen.queryAllByText(/Ambiente de teste/u)).toHaveLength(
-        mode === "sandbox" ? 1 : 0,
+      await button("Buscar outro banco");
+      expect(screen.queryAllByText(/instalação de teste/u)).toHaveLength(
+        testOnly ? 1 : 0,
       );
     },
   );
-  it("keeps the page usable without credentials", async () => {
-    serve({ view: view({ configured: false }) });
-    renderUi(<ConnectionsPageClient />, { locale: "en" });
-    await screen.findByRole("heading", {
-      name: "Connecting to banks is not working yet",
-    });
-    expect(
-      screen.getByRole("link", { name: "Import a statement" }),
-    ).toHaveAttribute("href", "/app/imports/new");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
   it("answers how many banks are up to date and puts the stopped one first", async () => {
     serve({
       view: view({
@@ -220,27 +203,23 @@ describe("connected banks", () => {
     ]);
     expect(screen.getByText("Parado")).toBeVisible();
     expect(screen.getByText("3 lançamentos novos hoje")).toBeVisible();
-    expect(screen.getAllByRole("button", { name: "Reconectar" })).toHaveLength(
-      1,
-    );
+    expect(
+      screen.getAllByRole("button", { name: "Verificar de novo" }),
+    ).toHaveLength(1);
   });
   it.each([
-    [{ status: "pending" }, "Falta autorizar", /^Pedido: hoje/u],
-    [{ status: "rejected" }, "Não autorizado", /^Pedido: hoje/u],
-    [{}, "Falta importar", /^Autorizado: hoje/u],
-  ] as const)(
-    "says when it was asked for, for %o",
-    async (patch, state, asked) => {
-      serve({
-        view: view({
-          connections: [connection({ ...patch, acceptedAt: now() })],
-        }),
-      });
-      renderUi(<ConnectionsPageClient />);
-      expect(await screen.findByText(state)).toBeVisible();
-      expect(screen.getAllByText(asked)).toHaveLength(1);
-    },
-  );
+    [{ status: "pending" }, "Falta confirmar"],
+    [{}, "Falta importar"],
+  ] as const)("says when it was added, for %o", async (patch, state) => {
+    serve({
+      view: view({
+        connections: [connection({ ...patch, acceptedAt: now() })],
+      }),
+    });
+    renderUi(<ConnectionsPageClient />);
+    expect(await screen.findByText(state)).toBeVisible();
+    expect(screen.getAllByText(/^Adicionado: hoje/u)).toHaveLength(1);
+  });
   it("says that a bank does not exist, with the way back", async () => {
     serve({ view: view() });
     renderUi(<ConnectionsPageClient selectedId="other" />);
@@ -252,102 +231,144 @@ describe("connected banks", () => {
   });
 });
 
-describe("connecting a bank", () => {
-  it("requires acceptance, sends every category unless one is removed and forgets the CPF", async () => {
+describe("the keys of the person", () => {
+  it("asks for both before anything else, and keeps none of them on the page", async () => {
+    let keys: ConnectionsView["keys"] = null;
+    let outcome = "refused";
     const calls = serve({
-      view: view(),
-      create: { id: "consent-synthetic", status: "pending" },
-    });
-    renderUi(<ConnectionsPageClient />);
-    const user = await chooseBank();
-    await user.type(
-      screen.getByRole("textbox", { name: "CPF de teste" }),
-      "12345678909",
-    );
-    expect(screen.getByRole("textbox")).toHaveValue("123.456.789-09");
-    await user.click(screen.getByRole("checkbox", { name: /Investimentos/u }));
-    const go = await button("Autorizar no banco");
-    expect(go).toBeDisabled();
-    expect(
-      screen.getByRole("checkbox", { name: /Li os termos/u }),
-    ).toBeRequired();
-    await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
-    await user.click(go);
-    await screen.findByText(/A autorização ainda está pendente/u);
-    expect(sent(calls, "create")).toEqual({
-      institutionId: "institution-synthetic",
-      products: ["accounts", "cards"],
-      cpf: "12345678909",
-      acceptedTerms: true,
-    });
-    expect(screen.getByRole("textbox")).toHaveValue("");
-    expect(sent(calls, "confirm")).toBeUndefined();
-  });
-  it("keeps the legal texts of the partner within reach", async () => {
-    serve({ view: view({ mode: "production" }) });
-    renderUi(<ConnectionsPageClient />);
-    const user = await chooseBank();
-    expect(screen.getByRole("link", { name: "termos" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("drive.google.com/file/d/"),
-    );
-    await user.click(screen.getByText("Saiba mais"));
-    expect(screen.getByText(/Finalidade no Vintilha/u)).toBeVisible();
-    expect(screen.getByText(/Prazo indeterminado/u)).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Compliance e Regulatório" }),
-    ).toHaveAttribute("href", expect.stringContaining("celcoin.com.br"));
-  });
-  it("goes straight to the bank in production and never shows its link", async () => {
-    const link = "https://api.polp.com.br/c/synthetic";
-    serve({
-      view: view({ mode: "production" }),
-      create: {
-        id: "consent-synthetic",
-        status: "pending",
-        authorizationUrl: link,
+      view: () => view({ keys }),
+      keys: () => {
+        if (outcome === "saved") keys = { hint: "3f2a", refusedAt: null };
+        return { outcome };
       },
     });
-    const navigate = vi.fn();
-    renderUi(<ConnectionsPageClient navigate={navigate} />);
-    const user = await chooseBank();
-    await user.type(
-      screen.getByRole("textbox", { name: "CPF do titular da conta" }),
-      "12345678909",
-    );
-    await user.click(screen.getByRole("checkbox", { name: /Li os termos/u }));
-    await user.click(await button("Autorizar no banco"));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith(link));
-    expect(document.body.innerHTML).not.toContain(link);
-  });
-  it("explains an authorization that already exists", async () => {
-    serve({ view: view(), create: jsonResponse({}, 409) });
     renderUi(<ConnectionsPageClient />);
-    await authorise(await chooseBank());
+    const user = userEvent.setup();
+    const secret = await field("Client Secret");
+    expect(secret).toHaveAttribute("type", "password");
+    expect(await button("Salvar chaves")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Nubank" })).toBeNull();
+    await user.type(await field("Client ID"), "synthetic-client-3f2a");
+    await user.type(secret, " synthetic-secret ");
+    await user.click(await button("Salvar chaves"));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /já tem uma autorização ativa/u,
+      "O Pluggy não aceitou estas chaves",
     );
+    expect(secret).toHaveAttribute("aria-invalid", "true");
+    outcome = "saved";
+    await user.click(await button("Salvar chaves"));
+    await screen.findByText("Client ID termina em 3f2a.");
+    expect(sent(calls, "keys")).toEqual({
+      clientId: "synthetic-client-3f2a",
+      clientSecret: "synthetic-secret",
+    });
+    expect(document.body.innerHTML).not.toContain("synthetic-secret");
+    expect(await button("Nubank")).toBeEnabled();
   });
-  it("brings in a bank connected at the provider without CPF nor another question", async () => {
+  it("does not say they are wrong when Pluggy could not be asked", async () => {
+    serve({ view: view({ keys: null }), keys: jsonResponse({}, 503) });
+    renderUi(<ConnectionsPageClient />);
+    const user = userEvent.setup();
+    await user.type(await field("Client ID"), "a");
+    await user.type(await field("Client Secret"), "b");
+    await user.click(await button("Salvar chaves"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nada foi salvo",
+    );
+    expect(await field("Client Secret")).toHaveValue("b");
+  });
+  it("pastes in one tap, and leaves the keyboard when the browser refuses", async () => {
+    serve({ view: view({ keys: null }) });
+    const user = userEvent.setup();
+    const read = vi
+      .spyOn(navigator.clipboard, "readText")
+      .mockResolvedValueOnce(" synthetic-client ")
+      .mockRejectedValueOnce(new Error("denied"));
+    renderUi(<ConnectionsPageClient />);
+    await user.click(await button("Colar: Client ID"));
+    expect(await field("Client ID")).toHaveValue("synthetic-client");
+    expect(
+      screen.queryByRole("button", { name: "Colar: Client ID" }),
+    ).toBeNull();
+    await user.click(await button("Colar: Client Secret"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Colar: Client Secret" }),
+      ).toBeNull(),
+    );
+    expect(await field("Client Secret")).toHaveFocus();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("tells how they are without the secret, and removes them only when confirmed", async () => {
+    let keys: ConnectionsView["keys"] = { hint: "3f2a", refusedAt: null };
     const calls = serve({
-      view: view({ mode: "production", linkage: "linked" }),
-      create: { id: "consent-synthetic", status: "authorised" },
+      view: () => view({ keys, connections: [confirmed()] }),
+      "remove-keys": () => {
+        keys = null;
+        return { removed: true };
+      },
+    });
+    renderUi(<ConnectionsPageClient />, { toaster: true });
+    const user = userEvent.setup();
+    await user.click(await button("Chaves do Pluggy"));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", {
+      name: "Suas chaves estão funcionando",
+    });
+    expect(dialog).toHaveTextContent("Termina em 3f2a");
+    expect(dialog).toHaveTextContent(/Bancos que usam\s*1/u);
+    await user.click(await button("Remover"));
+    expect(dialog).toHaveTextContent("O que já veio continua aqui");
+    expect(calls).toHaveLength(0);
+    await user.click(await button("Remover chaves"));
+    await screen.findByText("Chaves removidas.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Faltam suas chaves do Pluggy",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Adicionar banco" }),
+    ).toBeNull();
+  });
+  it("says that every bank stopped when Pluggy refuses them, with one way out", async () => {
+    serve({
+      view: view({
+        keys: { hint: "3f2a", refusedAt: "2026-12-23T12:00:00.000Z" },
+        connections: [confirmed()],
+      }),
+    });
+    renderUi(<ConnectionsPageClient />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("O Pluggy recusou suas chaves");
+    expect(alert).toHaveTextContent(/pararam em 23 de dez/u);
+    expect(
+      screen.getByRole("region", { name: "Bancos em dia" }),
+    ).toHaveTextContent(/0 de 1.*Nenhum banco é lido sem as chaves/u);
+    expect(screen.queryByRole("button", { name: /Verificar/u })).toBeNull();
+    await userEvent.click(await button("Trocar chaves"));
+    await screen.findByRole("heading", { name: "Novas chaves do Pluggy" });
+  });
+});
+
+describe("adding a bank", () => {
+  it("sends the bank and the identifier in what was pasted, and asks nothing else", async () => {
+    const calls = serve({
+      view: view(),
+      link: { outcome: "linked", id: "consent-synthetic" },
       preview: preview(),
       confirm: result,
     });
     renderUi(<ConnectionsPageClient />);
     const user = await chooseBank();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Celcoin/u)).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("checkbox", { name: /Os dados são meus/u }),
-    );
+    expect(await button("Trazer dados")).toBeDisabled();
+    expect(
+      screen.getAllByRole("link", { name: "Abrir o Pluggy" }).at(-1),
+    ).toHaveAttribute("href", "https://passport.pluggy.ai");
+    await user.type(await field("ID do banco no Pluggy"), `ID: ${itemId}`);
     await user.click(await button("Trazer dados"));
-    await screen.findByRole("heading", { name: "Banco conectado" });
-    expect(sent(calls, "create")).toEqual({
-      institutionId: "institution-synthetic",
-      products: ["accounts", "cards", "investments"],
-      acceptedTerms: true,
+    await screen.findByRole("heading", { name: "Banco adicionado" });
+    expect(sent(calls, "link")).toEqual({
+      bank: { institutionId: "nubank" },
+      itemId,
     });
     expect(sent(calls, "confirm")).toEqual({
       revision: "revision-synthetic",
@@ -355,56 +376,70 @@ describe("connecting a bank", () => {
         { externalId: "resource-synthetic", localId: null, create: true },
       ],
     });
-  });
-  it("connects another bank while the ones from the provider are already here", async () => {
-    serve({
-      view: view({
-        mode: "production",
-        linkage: "linked",
-        connections: [
-          confirmed({ institutionId: "other", status: "expired" }),
-          confirmed({ id: "second", institutionId: "second" }),
-        ],
-      }),
-    });
-    renderUi(<ConnectionsPageClient />);
-    await userEvent.click(await button("Conectar banco"));
+    await user.click(await button("Adicionar outro"));
     await screen.findByRole("heading", { name: "Qual banco?" });
-    expect(await button(name)).toBeVisible();
   });
-  it("searches the organization without accents, and offers the statement when nothing is found", async () => {
-    serve({ view: view() });
+  it("tells that the identifier is not whole without asking the server", async () => {
+    const calls = serve({ view: view() });
+    renderUi(<ConnectionsPageClient />);
+    const user = await chooseBank();
+    await user.type(await field("ID do banco no Pluggy"), itemId.slice(0, 20));
+    await user.click(await button("Trazer dados"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Este ID está incompleto",
+    );
+    expect(calls).toHaveLength(0);
+  });
+  it.each([
+    [{ outcome: "not-found" }, "O Pluggy não achou este ID"],
+    [{ outcome: "taken", bank: "Itaú" }, "já está em uso aqui: Itaú"],
+    [{ outcome: "test-only" }, "bancos de teste do Pluggy"],
+    [{ outcome: "refused" }, "O Pluggy recusou suas chaves"],
+  ])("explains %o beside the field", async (answer, text) => {
+    const calls = serve({ view: view(), link: answer });
+    renderUi(<ConnectionsPageClient />);
+    const user = await chooseBank();
+    await user.type(await field("ID do banco no Pluggy"), itemId);
+    await user.click(await button("Trazer dados"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(await field("ID do banco no Pluggy")).toHaveValue(itemId);
+    expect(sent(calls, "preview")).toBeUndefined();
+  });
+  it("takes a bank outside the list by the name typed, and goes back to the choice", async () => {
+    const calls = serve({ view: view(), link: { outcome: "not-found" } });
     renderUi(<ConnectionsPageClient />);
     const user = userEvent.setup();
-    await user.click(await button("Conectar banco"));
+    await user.click(await button("Buscar outro banco"));
     const search = await screen.findByRole("searchbox", {
       name: "Buscar banco",
     });
-    await user.type(search, "organizacao");
-    expect(await button(name)).toBeVisible();
-    await user.type(search, "xyz");
-    expect(screen.getByText("Nenhum banco com esse nome.")).toBeVisible();
+    await user.type(search, "Zz Sintético");
     expect(
-      screen.getByRole("link", { name: "Importe o extrato" }),
+      within(screen.getByRole("dialog")).getByRole("link", {
+        name: "Importe o extrato",
+      }),
     ).toHaveAttribute("href", "/app/imports/new");
-  });
-  it("goes back to the choice of the bank", async () => {
-    serve({ view: view() });
-    renderUi(<ConnectionsPageClient />);
-    const user = await chooseBank();
+    await user.click(await button(/Usar “Zz Sintético”/u));
     await user.click(await button("Voltar uma etapa"));
-    await screen.findByRole("heading", { name: "Qual banco?" });
+    await user.click(await button(/Usar “Zz Sintético”/u));
+    await user.type(await field("ID do banco no Pluggy"), itemId);
+    await user.click(await button("Trazer dados"));
+    await screen.findByRole("alert");
+    expect(sent(calls, "link")!.bank).toEqual({ name: "Zz Sintético" });
   });
-  it("looks at the bank again, and only then asks for a new authorization", async () => {
-    const calls = serve({
+  it("sends the person to Pluggy when the bank still waits for them", async () => {
+    const calls = await bring({
       view: view({ connections: [connection({ status: "pending" })] }),
-      refresh: { status: "pending" },
+      preview: jsonResponse({}, 409),
     });
-    renderUi(<ConnectionsPageClient selectedId="consent-synthetic" />);
-    await userEvent.click(await button("Continuar"));
-    await screen.findByText(/O banco ainda não confirmou/u);
-    expect(await button("Autorizar no banco")).toBeDisabled();
-    expect(calls.map(({ path }) => path)).toEqual(["refresh"]);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "O banco pediu nova confirmação",
+    );
+    expect(
+      within(dialog).getByRole("link", { name: "Abrir o Pluggy" }),
+    ).toBeVisible();
+    expect(calls.map(({ path }) => path)).toEqual(["preview"]);
   });
 });
 
@@ -425,7 +460,7 @@ describe("bringing the data in", () => {
       }),
     });
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByRole("heading", { name: "Banco conectado" });
+    await within(dialog).findByRole("heading", { name: "Banco adicionado" });
     expect(dialog).toHaveTextContent(/Neste banco\s*R\$\s*1\.000,00/u);
     expect(dialog).toHaveTextContent("4 lançamentos, desde 2 de jan");
   });
@@ -433,7 +468,7 @@ describe("bringing the data in", () => {
     await bring({
       preview: preview({ resources: [{ ...account, balance: null }] }),
     });
-    await screen.findByRole("heading", { name: "Banco conectado" });
+    await screen.findByRole("heading", { name: "Banco adicionado" });
     expect(screen.queryByText("Neste banco")).not.toBeInTheDocument();
     expect(screen.getByText("1 conta")).toBeVisible();
   });
@@ -453,7 +488,7 @@ describe("bringing the data in", () => {
     expect(sent(calls, "confirm")).toBeUndefined();
     expect(screen.queryByText("Outra conta")).toBeNull();
     await userEvent.click(await button(/Sim: Minha conta sintética/u));
-    await screen.findByRole("heading", { name: "Banco conectado" });
+    await screen.findByRole("heading", { name: "Banco adicionado" });
     expect(sent(calls, "confirm")!.selections).toEqual([
       {
         externalId: "resource-synthetic",
@@ -487,7 +522,7 @@ describe("bringing the data in", () => {
     await user.click(await button("Dia 15"));
     await user.click(await button("Dia 22"));
     await user.click(go);
-    await screen.findByRole("heading", { name: "Banco conectado" });
+    await screen.findByRole("heading", { name: "Banco adicionado" });
     expect(sent(calls, "confirm")!.selections).toEqual([
       { externalId: "resource-synthetic", localId: null, create: true },
       {
@@ -564,7 +599,7 @@ describe("bringing the data in", () => {
   });
   it("hides every value in privacy mode", async () => {
     await bring({ preview: preview() }, { locale: "en", hidden: true });
-    await screen.findByRole("heading", { name: "Bank connected" });
+    await screen.findByRole("heading", { name: "Bank added" });
     expect(screen.getAllByText("••••").length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent("1,234");
   });
@@ -582,7 +617,7 @@ describe("bringing the data in", () => {
     expect(document.body).not.toHaveTextContent("secret-provider-payload");
     refused = false;
     await userEvent.click(await button("Tentar de novo"));
-    await screen.findByRole("heading", { name: "Banco conectado" });
+    await screen.findByRole("heading", { name: "Banco adicionado" });
   });
   it("shows the next step when the bank sent nothing yet", async () => {
     const calls = await bring({ preview: preview({ resources: [] }) });
@@ -646,11 +681,14 @@ describe("one bank", () => {
       }),
     });
     renderUi(<ConnectionsPageClient selectedId="consent-synthetic" />);
-    await screen.findByText("O banco pediu nova confirmação");
+    expect(
+      await screen.findAllByText("O banco pediu nova confirmação"),
+    ).toHaveLength(2);
     expect(screen.getByRole("region", { name: "Dados até" })).toHaveTextContent(
       "18 de novembro",
     );
-    expect(await button("Reconectar")).toBeEnabled();
+    expect(await button("Verificar de novo")).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Abrir o Pluggy" })).toBeVisible();
   });
   it("reads it again in one tap and says what came", async () => {
     const calls = serve({
@@ -672,19 +710,28 @@ describe("one bank", () => {
     renderUi(<ConnectionsPageClient selectedId="consent-synthetic" />);
     await userEvent.click(await button("Atualizar agora"));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "O banco pediu uma nova autorização.",
+      "O banco pediu nova confirmação.",
     );
   });
-  it("offers no reading while the disconnection is pending, only to disconnect again", async () => {
-    serve({
-      view: view({ connections: [confirmed({ revokePending: true })] }),
+  it("changes the identifier of the bank, not the bank", async () => {
+    const calls = serve({
+      view: view({ connections: [confirmed()] }),
+      item: { outcome: "linked", id: "consent-synthetic" },
+      preview: preview(),
+      confirm: result,
     });
     renderUi(<ConnectionsPageClient selectedId="consent-synthetic" />);
-    await screen.findByText(/ainda não confirmou a desconexão/u);
+    const user = userEvent.setup();
+    await screen.findByText("O ID deste banco termina em 9b41.");
+    await user.click(await button("Trocar ID"));
+    await screen.findByRole("heading", { name: "Novo ID do banco" });
+    await user.type(await field("ID do banco no Pluggy"), itemId);
+    await user.click(await button("Trazer dados"));
+    await screen.findByRole("heading", { name: "Banco adicionado" });
+    expect(sent(calls, "item")).toEqual({ itemId });
     expect(
-      screen.queryByRole("button", { name: "Atualizar agora" }),
-    ).not.toBeInTheDocument();
-    expect(await button("Desconectar")).toBeEnabled();
+      screen.queryByRole("button", { name: "Adicionar outro" }),
+    ).toBeNull();
   });
   it("asks before disconnecting and confirms it only after the answer", async () => {
     let status: ConnectionView["status"] = "authorised";
@@ -700,7 +747,7 @@ describe("one bank", () => {
     });
     await userEvent.click(await button("Desconectar"));
     const dialog = screen.getByRole("dialog", { name: "Desconectar" });
-    expect(dialog).toHaveTextContent("O histórico importado permanece");
+    expect(dialog).toHaveTextContent("O que já veio continua aqui");
     expect(calls).toHaveLength(0);
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Desconectar" }),

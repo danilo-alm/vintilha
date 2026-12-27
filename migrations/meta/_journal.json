@@ -155,6 +155,13 @@
       "when": 1793577600021,
       "tag": "0022_finance_revocation_provider",
       "breakpoints": false
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793577600022,
+      "tag": "0023_own_finance_keys",
+      "breakpoints": false
     }
   ]
 }

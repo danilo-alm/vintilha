@@ -1,16 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
-import { StateDot } from "@/components/financial/state-dot";
-import { ConnectionsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { CollectionCard } from "@/components/ui/collection-card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { LoadFailure } from "@/components/ui/load-failure";
 import { Notice } from "@/components/ui/notice";
@@ -20,50 +15,61 @@ import { notify } from "@/lib/notify";
 import { useMonthName } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
 import {
+  bankName,
+  dayInBrazil,
+  stepText,
+  useContents,
+  useKeysAlarm,
+  useReadingTime,
+  useStateLine,
+} from "../connection-texts";
+import { useConnections } from "../finance-request";
+import {
+  asksPerson,
+  canRead,
   connectionDetail,
   connectionsPage,
   type Calendar,
   type ConnectionItem,
   type ConnectionsView,
+  type ConnectionView,
 } from "../read-models/connections";
+import { useBankUpdate } from "../use-bank-update";
+import type { ChosenBank } from "../use-connect-flow";
 import { ConnectFlow } from "./connect-flow";
 import { ConnectionDetail } from "./connection-detail";
-import {
-  isConflict,
-  useConnections,
-  useFinanceRequest,
-} from "./connection-requests";
-import {
-  bankName,
-  BankMark,
-  dayInBrazil,
-  StateBadge,
-  useContents,
-  useReadingTime,
-  useStateLine,
-} from "./connection-words";
+import { useFinanceRequest } from "./connection-requests";
+import { BankMark, StateBadge } from "./connection-words";
 import { ConnectionsSkeleton } from "./connections-skeleton";
 import { CoverageTrail } from "./coverage-trail";
+import { KeysDialog, type KeysStep } from "./keys-dialog";
+import { PluggyLink } from "./pluggy-link";
+import { Setup } from "./setup";
 
-/** Same tab: the bank link is single use and expires in about a minute, so nothing may block it. */
-const openBank = (url: string) => window.location.assign(url);
 const linkTo = (id: string) =>
   `/app/connections?consent=${encodeURIComponent(id)}`;
 
-export function ConnectionsPageClient({
-  selectedId,
-  navigate = openBank,
-}: {
-  selectedId?: string;
-  navigate?: (url: string) => void;
-}) {
+/** What is open over the page. It outlives the button that opened it, which may leave the page. */
+type Opened =
+  | { type: "keys"; start: KeysStep }
+  | {
+      type: "bank";
+      start: "bank" | "id" | "read";
+      bank?: ChosenBank;
+      connection?: ConnectionView;
+    };
+
+export function ConnectionsPageClient({ selectedId }: { selectedId?: string }) {
   const t = useTranslations("Connections");
-  const legal = useTranslations("OpenFinance");
-  const { view, failed, reload, retry } = useConnections();
   const request = useFinanceRequest();
-  const [updating, setUpdating] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const back = { href: "/app/connections", label: t("title") };
+  const { view, failed, reload, retry } = useConnections(request);
+  const { updating, error, update } = useBankUpdate(request, reload, (count) =>
+    notify(t("updated", { count })),
+  );
+  const [opened, setOpened] = useState<{ what: Opened; round: number } | null>(
+    null,
+  );
+  const [open, setOpen] = useState(false);
 
   if (failed)
     return (
@@ -73,59 +79,14 @@ export function ConnectionsPageClient({
       </>
     );
   if (!view) return <ConnectionsSkeleton detail={!!selectedId} />;
-  if (!view.configured)
-    return (
-      <>
-        <PageHeader title={t("title")} />
-        <EmptyState
-          icon={ConnectionsIcon}
-          title={legal("notConfiguredTitle")}
-          description={legal("notConfigured")}
-          action={
-            <>
-              <Button asChild>
-                <Link href="/app/imports/new">{t("importInstead")}</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/app/accounts">{legal("backToAccounts")}</Link>
-              </Button>
-            </>
-          }
-        />
-      </>
-    );
 
-  async function update({ connection }: ConnectionItem) {
-    if (updating !== null) return;
-    setUpdating(connection.id);
-    setError("");
-    try {
-      await request(`/${encodeURIComponent(connection.id)}/sync`);
-      const next = await reload();
-      const [latest] =
-        next?.connections.find(({ id }) => id === connection.id)?.readings ??
-        [];
-      // What did not come is written on the page, by name, instead of a success here.
-      if (latest && !latest.failed)
-        notify(t("updated", { count: latest.entries }));
-    } catch (failure) {
-      setError(
-        t(
-          !isConflict(failure)
-            ? "requestError"
-            : view?.linkage === "linked"
-              ? "linkedStopped"
-              : "askedAgain",
-        ),
-      );
-      await reload();
-    } finally {
-      setUpdating(null);
-    }
-  }
+  const show = (what: Opened) => {
+    setOpened({ what, round: (opened?.round ?? 0) + 1 });
+    setOpen(true);
+  };
   /** The one thing to do next with a bank, on its card and on its page. */
   const actionOf = (item: ConnectionItem) => {
-    const { connection, state, step } = item;
+    const { connection, step } = item;
     if (!step) return null;
     if (step === "update") {
       const busy = updating === connection.id;
@@ -133,46 +94,39 @@ export function ConnectionsPageClient({
         <Button
           disabled={updating !== null}
           aria-busy={busy}
-          onClick={() => void update(item)}
+          onClick={() => void update(connection.id)}
         >
           <RefreshCw
             aria-hidden="true"
             className={cn(busy && "animate-spin motion-reduce:animate-none")}
           />
-          {t(state === "stopped" ? "checkAgain" : "updateNow")}
+          {t(stepText(item, busy))}
         </Button>
       );
     }
     return (
-      <FormDialog
-        title={t("connect")}
-        triggerLabel={t(
-          step === "resume"
-            ? state === "authorise"
-              ? "continue"
-              : "bringAll"
-            : state === "refused"
-              ? "tryAgain"
-              : state === "disconnected"
-                ? "connectAgain"
-                : "reconnect",
-        )}
-        triggerIcon="none"
+      <Button
+        aria-haspopup="dialog"
+        onClick={() =>
+          show({
+            type: "bank",
+            connection,
+            start: step === "resume" ? "read" : "id",
+          })
+        }
       >
-        <ConnectFlow
-          view={view}
-          connection={connection}
-          start={step === "resume" ? "read" : "authorise"}
-          onChanged={reload}
-          navigate={navigate}
-        />
-      </FormDialog>
+        {t(stepText(item))}
+      </Button>
     );
   };
   const notices = (
     <>
-      {view.mode === "sandbox" && (
-        <Notice role="note">{legal("sandbox")}</Notice>
+      {view.testOnly && <Notice role="note">{t("testOnly")}</Notice>}
+      {view.connections.length > 0 && !canRead(view) && (
+        <KeysAlarm
+          keys={view.keys}
+          onChange={() => show({ type: "keys", start: "change" })}
+        />
       )}
       {error && (
         <Notice tone="danger" role="alert">
@@ -181,10 +135,47 @@ export function ConnectionsPageClient({
       )}
     </>
   );
-
   const calendar: Calendar = { today: todayInBrazil(), dayOf: dayInBrazil };
-  if (selectedId) {
-    const item = connectionDetail(view, selectedId, calendar);
+  return (
+    <>
+      {selectedId ? detail(selectedId) : list()}
+      <FormDialog
+        title={t(
+          opened?.what.type === "keys"
+            ? "keys"
+            : opened?.what.type === "bank" && opened.what.connection
+              ? "pluggyTie"
+              : "add",
+        )}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        {opened?.what.type === "keys" ? (
+          <KeysDialog
+            key={opened.round}
+            view={view}
+            start={opened.what.start}
+            onChanged={reload}
+          />
+        ) : (
+          opened?.what.type === "bank" && (
+            <ConnectFlow
+              key={opened.round}
+              view={view}
+              connection={opened.what.connection}
+              bank={opened.what.bank}
+              start={opened.what.start}
+              onChanged={reload}
+            />
+          )
+        )}
+      </FormDialog>
+    </>
+  );
+
+  function detail(id: string) {
+    const back = { href: "/app/connections", label: t("title") };
+    const item = connectionDetail(view!, id, calendar);
     if (!item)
       return (
         <>
@@ -194,24 +185,32 @@ export function ConnectionsPageClient({
           </Notice>
         </>
       );
+    const { connection } = item;
     return (
       <>
         <PageHeader
           back={back}
-          mark={<BankMark catalogId={item.connection.catalogId} />}
+          mark={<BankMark catalogId={connection.catalogId} />}
           title={bankName({
-            catalogId: item.connection.catalogId,
-            name: item.connection.institutionName,
+            catalogId: connection.catalogId,
+            name: connection.institutionName,
           })}
           actions={actionOf(item)}
         />
         <div className="grid gap-3">
           {notices}
+          {canRead(view!) && asksPerson(connection) && (
+            <Alarm
+              title={t("askedToConfirm")}
+              note={t("confirmAtPluggy")}
+              action={<PluggyLink />}
+            />
+          )}
           <ConnectionDetail
             item={item}
-            linkage={view.linkage}
-            mode={view.mode}
+            readable={canRead(view!)}
             busy={updating !== null}
+            onChangeId={() => show({ type: "bank", connection, start: "id" })}
             onChanged={reload}
           />
         </div>
@@ -219,62 +218,102 @@ export function ConnectionsPageClient({
     );
   }
 
-  const connect = (
-    <FormDialog
-      title={t("connect")}
-      triggerLabel={t("connect")}
-      triggerIcon={view.connections.length ? "plus" : "none"}
-    >
-      <ConnectFlow
-        view={view}
-        start="bank"
-        onChanged={reload}
-        navigate={navigate}
-      />
-    </FormDialog>
-  );
-  if (!view.connections.length)
+  function list() {
+    if (!view!.connections.length)
+      return (
+        <>
+          <PageHeader title={t("title")} />
+          <div className="grid gap-3">
+            {notices}
+            <Setup
+              view={view!}
+              onKeys={() => show({ type: "keys", start: "view" })}
+              onKeysSaved={reload}
+              onAdd={(bank) =>
+                show({ type: "bank", bank, start: bank ? "id" : "bank" })
+              }
+            />
+          </div>
+        </>
+      );
     return (
       <>
-        <PageHeader title={t("title")} />
+        <PageHeader
+          title={t("title")}
+          actions={
+            view!.keys && (
+              <>
+                <Button
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  onClick={() => show({ type: "keys", start: "view" })}
+                >
+                  {t("keys")}
+                </Button>
+                {canRead(view!) && (
+                  <Button
+                    aria-haspopup="dialog"
+                    onClick={() => show({ type: "bank", start: "bank" })}
+                  >
+                    <Plus aria-hidden="true" />
+                    {t("add")}
+                  </Button>
+                )}
+              </>
+            )
+          }
+        />
         <div className="grid gap-3">
           {notices}
-          <FirstBank connect={connect} />
+          <BankList view={view!} calendar={calendar} actionOf={actionOf} />
         </div>
       </>
     );
+  }
+}
+
+/** Nothing is read until the person acts: what happened, and the way out beside it. */
+function Alarm({
+  title,
+  note,
+  action,
+}: {
+  title: string;
+  note: string;
+  action: ReactNode;
+}) {
   return (
-    <>
-      <PageHeader title={t("title")} actions={connect} />
-      <div className="grid gap-3">
-        {notices}
-        <BankList view={view} calendar={calendar} actionOf={actionOf} />
+    <div
+      role="alert"
+      className="motion-fade flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl bg-danger-soft px-4 py-3.5 max-sm:[&>[data-slot=button]]:grow"
+    >
+      <div className="min-w-0 flex-[999_1_15rem] text-[15px] leading-[1.35rem]">
+        <p className="font-semibold text-danger">{title}</p>
+        <p>{note}</p>
       </div>
-    </>
+      {action}
+    </div>
   );
 }
 
-/** Nothing is connected yet: today is here, and what will come is still dots. */
-function FirstBank({ connect }: { connect: React.ReactNode }) {
-  const t = useTranslations("Connections");
+function KeysAlarm({
+  keys,
+  onChange,
+}: {
+  keys: ConnectionsView["keys"];
+  onChange: () => void;
+}) {
+  const { title, note, action } = useKeysAlarm()(keys);
   return (
-    <Card className="grid max-w-2xl gap-1.5 p-6">
-      <span aria-hidden="true" className="mb-4 flex items-center gap-1">
-        <StateDot state="today" size={12} />
-        <span className="trail-dotted h-0.5 flex-1" />
-        <StateDot state="plan" size={12} />
-      </span>
-      <h2 className="text-xl leading-7 font-semibold">{t("firstTitle")}</h2>
-      <p className="text-[15px] leading-[1.35rem] text-muted-foreground">
-        {t("firstNote")}
-      </p>
-      <div className="action-row mt-3 flex flex-wrap gap-2">
-        {connect}
-        <Button asChild variant="outline">
-          <Link href="/app/imports/new">{t("importInstead")}</Link>
+    <Alarm
+      title={title}
+      note={note}
+      action={
+        <Button aria-haspopup="dialog" onClick={onChange}>
+          {action}
         </Button>
-      </div>
-    </Card>
+      }
+    />
   );
 }
 
@@ -309,7 +348,10 @@ function BankList({
             label={t("upToDate")}
             value={t("upToDateCount", { current, total: lines.length })}
             aside={
-              late && t("late", { bank: nameOf(late), count: late.behind ?? 0 })
+              !canRead(view)
+                ? t("nothingRead")
+                : late &&
+                  t("late", { bank: nameOf(late), count: late.behind ?? 0 })
             }
             help={t("readingHelp")}
           >
@@ -390,7 +432,7 @@ function BankList({
                 mark={<BankMark catalogId={connection.catalogId} />}
                 subtitle={
                   contents(item.counts) ||
-                  t(state === "import" ? "authorisedAt" : "askedAt", {
+                  t("addedAt", {
                     moment: moment(connection.acceptedAt, true),
                   })
                 }

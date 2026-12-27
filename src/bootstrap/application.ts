@@ -28,7 +28,6 @@ import {
   TokenVerifier,
 } from "@/adapters/identity/api-tokens";
 import { ApiTokens } from "@/modules/api-tokens/application/tokens";
-import { unavailableConnectors } from "@/adapters/connectors/unavailable";
 import { ExternalServices } from "@/modules/connectors/application";
 import { InvestmentMarket } from "@/modules/investments/application/market";
 import { Overview } from "@/modules/overview/application/overview";
@@ -100,26 +99,18 @@ async function composeApplication() {
     database,
     tenantKeys,
   );
-  const finance = composeOpenFinance(
+  const openFinance = composeOpenFinance(
     access,
     database,
     tenantKeys,
     services,
-    process.env,
-    fetch,
-    (actorId, email) => store.isUser(actorId, email),
   );
-  const connectors = {
-    ...unavailableConnectors,
-    marketData,
-    openFinance: finance.connector,
-  };
   const storage = objectStorageApplication();
   const now = () => new Date().toISOString();
   const accounts = new PostgresAdministration(store);
   return {
     ...services,
-    openFinance: finance.service,
+    openFinance,
     auth,
     access,
     limits: composeLimits(config.AUTH_SECRET),
@@ -136,7 +127,6 @@ async function composeApplication() {
           process.env,
         ),
         new JobQueueProbe(identityPool),
-        new ConnectorProbe(finance.connector, process.env),
         new ConnectorProbe(marketData, process.env),
         new EmailServiceProbe(identityPool),
       ],
@@ -174,7 +164,9 @@ async function composeApplication() {
       opaqueTokens,
       { id: randomUUID, now },
     ),
-    external: new ExternalServices(access, repositories.accounts, connectors),
+    external: new ExternalServices(access, repositories.accounts, {
+      marketData,
+    }),
     investmentMarket: new InvestmentMarket(
       access,
       repositories.investments,

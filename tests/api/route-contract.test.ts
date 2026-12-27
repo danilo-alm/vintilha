@@ -60,6 +60,7 @@ const bodyless = new Set([
   "DELETE /api/ledger/rules/[id]",
   "DELETE /api/ledger/transfers/[id]",
   "DELETE /api/ledger/views/[id]",
+  "DELETE /api/open-finance/keys",
   "DELETE /api/reconciliations/[id]",
   "DELETE /api/reports/closings/[id]",
   "DELETE /api/sharing/[id]",

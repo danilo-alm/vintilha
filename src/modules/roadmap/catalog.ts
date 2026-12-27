@@ -1,10 +1,9 @@
 /**
  * Complete catalog, grouped for navigation without claiming planned screens are available.
  * `status` is the persistent application's state: "partial" has real flows and says what is
- * missing; "connector" has its screen and ports, but the external service is not available.
- * `note` is the Modules message that describes it. No module is complete yet.
+ * missing. `note` is the Modules message that describes it. No module is complete yet.
  */
-export type ModuleStatus = "partial" | "connector";
+export type ModuleStatus = "partial";
 
 export const moduleCatalog = [
   {
@@ -94,8 +93,8 @@ export const moduleCatalog = [
   {
     key: "connections",
     requirements: ["RF-16", "RF-17"],
-    status: "connector",
-    note: "connectionsConnector",
+    status: "partial",
+    note: "connectionsPersistent",
   },
   {
     key: "reports",

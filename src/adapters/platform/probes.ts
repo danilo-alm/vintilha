@@ -173,38 +173,11 @@ export class KeyProviderProbe implements ServiceProbe {
 }
 
 const connectorDetails: Record<
-  Exclude<ProductConnectorId, "open-finance">,
+  ProductConnectorId,
   { provider: string; variables: readonly string[] }
 > = {
   "market-data": { provider: "brapi", variables: ["BRAPI_API_TOKEN"] },
 };
-/** Names what the chosen provider needs; with none chosen, the choice itself is what is missing. */
-function openFinanceDetails(env: Environment) {
-  const provider = env.OPEN_FINANCE_PROVIDER?.trim();
-  if (provider === "pluggy")
-    return {
-      provider: "Pluggy",
-      variables: [
-        "OPEN_FINANCE_PROVIDER",
-        "PLUGGY_CLIENT_ID",
-        "PLUGGY_CLIENT_SECRET",
-        "PLUGGY_ITEMS",
-        "PLUGGY_OWNER_EMAIL",
-      ],
-    };
-  if (provider !== "polp")
-    return { provider: "Open Finance", variables: ["OPEN_FINANCE_PROVIDER"] };
-  const mode = env.POLP_MODE === "production" ? "PRODUCTION" : "SANDBOX";
-  return {
-    provider: "Polp / Celcoin v2",
-    variables: [
-      "OPEN_FINANCE_PROVIDER",
-      "POLP_MODE",
-      `POLP_${mode}_CLIENT_ID`,
-      `POLP_${mode}_CLIENT_SECRET`,
-    ],
-  };
-}
 /** Asks the same port the product uses, so this screen cannot disagree with the "unavailable" notices. */
 export class ConnectorProbe implements ServiceProbe {
   constructor(
@@ -212,10 +185,7 @@ export class ConnectorProbe implements ServiceProbe {
     private readonly env: Environment,
   ) {}
   async check(): Promise<ServiceCheck> {
-    const details =
-      this.connector.id === "open-finance"
-        ? openFinanceDetails(this.env)
-        : connectorDetails[this.connector.id];
+    const details = connectorDetails[this.connector.id];
     const base = {
       id: this.connector.id,
       group: "external",

@@ -12,7 +12,6 @@ import { tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { injectPolpTestTransport } from "./e2e-polp-transport.mjs";
 
 // An allowlisted snapshot avoids sharing Next's dev lock/artifacts with an open app.
 // No .env, secrets, Git metadata or user data are copied into the test server.
@@ -40,22 +39,6 @@ try {
     });
   }
   symlinkSync(resolve("node_modules"), join(directory, "node_modules"), "dir");
-  // Inject a loopback transport into the disposable source copy, never into product configuration.
-  if (process.env.VINTILHA_TEST_POLP_ORIGIN) {
-    const testOrigin = new URL(process.env.VINTILHA_TEST_POLP_ORIGIN);
-    if (
-      production ||
-      testOrigin.protocol !== "http:" ||
-      testOrigin.hostname !== "127.0.0.1"
-    )
-      throw new Error("Invalid test provider");
-    const composition = join(directory, "src/bootstrap/open-finance.ts");
-    const source = injectPolpTestTransport(
-      readFileSync(composition, "utf8"),
-      testOrigin.origin,
-    );
-    writeFileSync(composition, source);
-  }
   if (production) {
     // Only executable build output and runtime manifests. Never copy standalone
     // (which may contain .env), development artifacts, caches, traces or secrets.
@@ -131,7 +114,8 @@ export default {
       env: {
         ...process.env,
         NODE_ENV: production || compiled ? "production" : process.env.NODE_ENV,
-        NODE_OPTIONS: `--max-old-space-size=${Math.floor((totalmem() / 1048576) * 0.65)}`,
+        // The preloaded module keeps every request to Pluggy on this machine.
+        NODE_OPTIONS: `--max-old-space-size=${Math.floor((totalmem() / 1048576) * 0.65)} --import=${new URL("./e2e-pluggy-transport.mjs", import.meta.url).href}`,
       },
       stdio: "inherit",
     },

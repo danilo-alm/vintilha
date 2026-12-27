@@ -12,7 +12,7 @@ As cores são referências de reconhecimento, não paleta oficial: algumas foram
 
 ## Catálogo
 
-A tabela não é ranking nem promessa de cobertura pela Polp.
+A tabela não é ranking nem promessa de cobertura pelo Pluggy.
 
 | Instituição | Nomes e variantes | Cor de referência | Arquivo local | Origem no repositório | Site oficial |
 | --- | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Também deve ser possível usar qualquer outra instituição e contas sem instit
 
 ## Metadados e fontes
 
-A cobertura de conexão e os campos de identidade retornados pela Polp/Celcoin ainda precisam ser validados por instituição e produto. O catálogo visual local não indica que uma instituição possa ser conectada.
+A cobertura de conexão e os campos de identidade retornados pelo Pluggy ainda precisam ser validados por instituição e produto. O catálogo visual local não indica que uma instituição possa ser conectada.
 
 Cada entrada do catálogo deve permitir registrar:
 

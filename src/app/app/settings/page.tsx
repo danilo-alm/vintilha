@@ -17,8 +17,7 @@ import {
 } from "@/modules/settings/components/two-factor";
 
 export default async function SettingsPage() {
-  const { auth, cookie, external } = await privatePage();
-  const services = await external.status(cookie).catch(() => null);
+  const { auth, cookie } = await privatePage();
   const t = await getTranslations("Settings");
   const session = await auth.api.getSession({
     headers: new Headers({ cookie: cookie ?? "" }),
@@ -40,16 +39,12 @@ export default async function SettingsPage() {
       note: t("shortcutNotificationsNote"),
       icon: NotificationsIcon,
     },
-    ...(services?.["open-finance"] === false
-      ? []
-      : [
-          {
-            href: "/app/connections",
-            label: t("shortcutConnections"),
-            note: t("shortcutConnectionsNote"),
-            icon: ConnectionsIcon,
-          },
-        ]),
+    {
+      href: "/app/connections",
+      label: t("shortcutConnections"),
+      note: t("shortcutConnectionsNote"),
+      icon: ConnectionsIcon,
+    },
   ];
   return (
     <>

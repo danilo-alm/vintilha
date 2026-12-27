@@ -34,6 +34,20 @@ export function CloseButton() {
   );
 }
 
+function BackButton({ onPress }: { onPress: () => void }) {
+  const t = useTranslations("Steps");
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button
+        icon={barIcons.back}
+        iconRenderingMode="template"
+        accessibilityLabel={t("back")}
+        onPress={onPress}
+      />
+    </Stack.Toolbar>
+  );
+}
+
 /**
  * Content of a form that opens over the page: the native bar has the X on the left and the check on
  * the right, and an error of the write stays in sight above the fields.
@@ -45,9 +59,12 @@ export function Sheet({
   canSave = true,
   error,
   errorText,
+  onBack,
   children,
 }: {
   title: string;
+  /** To the step before, on the same screen, in place of the X. */
+  onBack?: () => void;
   onSave?: () => void;
   saving?: boolean;
   canSave?: boolean;
@@ -68,7 +85,7 @@ export function Sheet({
     <>
       {/* A step before this one, on the same screen, may have had a search. */}
       <Stack.Screen options={{ title, headerSearchBarOptions: undefined }} />
-      <CloseButton />
+      {onBack ? <BackButton onPress={onBack} /> : <CloseButton />}
       {onSave && (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
