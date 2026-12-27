@@ -33,6 +33,11 @@ import { cn } from "@/lib/utils";
 import { Modal } from "@/modules/transactions/components/modal";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import {
+  categoriesInOrder,
+  parentsOf,
+  subtree,
+} from "@/modules/transactions/domain/categories";
 import { cardCategoryHref } from "../presentation/category-href";
 import { chargesInCategory, refundablePurchases } from "../read-models/cards";
 import {
@@ -199,24 +204,33 @@ export function CardDetailClient({ id }: { id: string }) {
       current,
     },
     { cycle: asked, categoryId: wholeCard ? undefined : chosen || undefined },
+    categories,
   );
   const { invoice, installments } = page;
   const { institution, place } = placeOf(card, { whole: true });
   const named = [
     { id: uncategorizedCategory, name: ledger("uncategorized") },
-    ...categories,
+    ...categoriesInOrder(categories).map(({ id, path }) => ({
+      id,
+      name: path,
+    })),
   ];
+  const parents = parentsOf(categories);
   const choices = named.filter(
     ({ id: category }) =>
       category === chosen ||
       (wholeCard
-        ? chargesInCategory(charges, category).length > 0
-        : page.categoryIds.includes(
-            category === uncategorizedCategory ? null : category,
-          )),
+        ? chargesInCategory(charges, category, categories).length > 0
+        : category === uncategorizedCategory
+          ? page.categoryIds.includes(null)
+          : [...subtree(category, parents)].some((id) =>
+              page.categoryIds.includes(id),
+            )),
   );
   const picked = choices.find(({ id: category }) => category === chosen);
-  const lines = wholeCard ? categoryLines(charges, chosen) : page.purchases;
+  const lines = wholeCard
+    ? categoryLines(charges, chosen, categories)
+    : page.purchases;
   const importHref = `/app/imports/new?target=card&id=${card.id}`;
   const both =
     !wholeCard &&

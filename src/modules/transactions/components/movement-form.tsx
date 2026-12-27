@@ -77,6 +77,7 @@ import {
   type MovementContext,
   type UsualPlaces,
 } from "../read-models/movement-answers";
+import { categoryOptions } from "./category-options";
 import { LabelIcon } from "./label-icon";
 import { MoneyValue } from "./money-value";
 import {
@@ -89,6 +90,7 @@ import { MutationError, useMutation } from "./mutation";
 import { PurchaseFlow } from "./purchase-flow";
 import { KnownNameInput, PayeeInput } from "./payee-input";
 import { SplitEditor } from "./split-editor";
+import { groupsFirst } from "../domain/categories";
 import { incomeLabelIcons } from "../domain/starter-labels";
 import { StarterCategories } from "./starter-categories";
 
@@ -256,15 +258,15 @@ export function MovementForm({
     usual,
     suggestions: support.suggestions,
     rules: support.rules,
-    categoryIds: labels
-      .filter(({ type }) => type === "category")
-      .map((label) => label.id),
-    incomeCategoryIds: labels
-      .filter(
+    categoryIds: groupsFirst(
+      labels.filter(({ type }) => type === "category"),
+    ).map((label) => label.id),
+    incomeCategoryIds: groupsFirst(
+      labels.filter(
         ({ type, icon }) =>
           type === "category" && !!icon && incomeLabelIcons.has(icon),
-      )
-      .map((label) => label.id),
+      ),
+    ).map((label) => label.id),
     purchases,
     refunded: isPositive(refunded) ? refunded : null,
     nameTransfer: (account) =>
@@ -316,17 +318,13 @@ export function MovementForm({
 
   const categories = labels.filter(({ type }) => type === "category");
   const tags = labels.filter(({ type }) => type === "tag");
-  const categoryOptions: SelectOption[] = [
+  const categoryChoices: SelectOption[] = [
     {
       value: "",
       label: l("uncategorized"),
       icon: <LabelIcon icon="uncategorized" />,
     },
-    ...categories.map((label) => ({
-      value: label.id,
-      label: `${label.parentId ? `${labels.find(({ id }) => id === label.parentId)?.name} / ` : ""}${label.name}`,
-      icon: <LabelIcon icon={label.icon ?? defaultLabelIcon(label.type)} />,
-    })),
+    ...categoryOptions(categories),
   ];
   const accountOptions = accounts.map((account) =>
     placeOption(
@@ -804,7 +802,7 @@ export function MovementForm({
                 context,
                 answers.kind === "income" ? "income" : "expense",
               )}
-              options={categoryOptions}
+              options={categoryChoices}
               value={view.categoryId}
               more={t("allCategories")}
               onChoose={(categoryId) => change({ categoryId })}
@@ -910,7 +908,7 @@ export function MovementForm({
                   name="categoryId"
                   label={l("categoryId")}
                   error={errorOf("categoryId")}
-                  options={categoryOptions}
+                  options={categoryChoices}
                   value={view.categoryId}
                   onChoose={(categoryId) => change({ categoryId })}
                 />
@@ -1087,7 +1085,7 @@ export function MovementForm({
                 total={answers.amount}
                 currency={view.currency}
                 parts={answers.parts!}
-                categories={categoryOptions}
+                categories={categoryChoices}
                 showError={problems.includes("splits")}
                 onChange={(parts) => change({ parts })}
                 onRemove={() => change({ parts: null })}

@@ -13,14 +13,13 @@ import { useFormDialog } from "@/components/ui/form-dialog-context";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Label, Rule } from "../domain/ledger";
-import { defaultLabelIcon } from "../domain/label-icon";
 import {
   ruleAnswers,
   ruleDetailsOf,
   ruleEffects,
   ruleProblems,
 } from "../read-models/rule-answers";
-import { LabelIcon } from "./label-icon";
+import { categoryOptions } from "./category-options";
 import { MutationError, useMutation } from "./mutation";
 
 export type RuleAccount = { id: string; nickname: string };
@@ -167,17 +166,9 @@ export function RuleEditor({
                 type: "select",
                 options: [
                   { value: "", label: x("ruleNoCategory") },
-                  ...labels
-                    .filter((label) => label.type === "category")
-                    .map((label) => ({
-                      value: label.id,
-                      label: label.name,
-                      icon: (
-                        <LabelIcon
-                          icon={label.icon ?? defaultLabelIcon(label.type)}
-                        />
-                      ),
-                    })),
+                  ...categoryOptions(
+                    labels.filter((label) => label.type === "category"),
+                  ),
                 ],
               },
             ],

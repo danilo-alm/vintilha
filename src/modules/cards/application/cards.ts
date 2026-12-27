@@ -410,6 +410,7 @@ export class Cards {
         provisional?: boolean;
         cycle: string;
         categoryId?: string | null;
+        bankCategory?: string | null;
         installments: number;
         installmentNumber: number | null;
       }[];
@@ -443,6 +444,7 @@ export class Cards {
         credit: line.credit,
         settlement: line.settlement,
         provisional: line.provisional,
+        bankCategory: line.bankCategory,
         details: parsed.data.details,
       };
     });

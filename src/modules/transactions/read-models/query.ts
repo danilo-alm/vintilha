@@ -11,6 +11,7 @@ import {
   type Evidence,
   type LedgerState,
 } from "../domain/ledger";
+import { categoryGroups, parentsOf, subtree } from "../domain/categories";
 import { movementCharts } from "../domain/charts";
 import { toPresentation } from "@/modules/currencies/domain/fx";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
@@ -57,6 +58,19 @@ export function ledgerQuery(
       )
       .map((a) => a.id),
   );
+  // Looking at a category is looking at everything inside it.
+  const within =
+    f.categoryId && f.categoryId !== uncategorizedCategory
+      ? subtree(f.categoryId, parentsOf(state.labels))
+      : new Set<string>();
+  const groupOf = categoryGroups(state.labels, f.categoryId);
+  const grouped = (id: string | null) => {
+    const categoryId = groupOf(id);
+    return {
+      categoryId,
+      name: state.labels.find((label) => label.id === categoryId)?.name ?? null,
+    };
+  };
   const evidence: Evidence[] = [],
     pending: Evidence[] = [],
     unconverted: Evidence[] = [];
@@ -71,7 +85,7 @@ export function ledgerQuery(
               (entry.kind !== "income" && entry.kind !== "expense") ||
               !!entry.cardPayment
             : !entryParts(entry).some(
-                (part) => part.categoryId === f.categoryId,
+                (part) => !!part.categoryId && within.has(part.categoryId),
               ))) ||
         (f.origin && entry.origin.type !== f.origin) ||
         (f.tagId && !entry.tagIds.includes(f.tagId)) ||
@@ -110,27 +124,14 @@ export function ledgerQuery(
     breakdown: indicatorEvidence(evidence),
     charts: movementCharts(
       evidence,
-      new Map(
-        entries.map((entry) => [
-          entry.id,
-          {
-            categoryId: entry.categoryId,
-            name:
-              state.labels.find((label) => label.id === entry.categoryId)
-                ?.name ?? null,
-          },
-        ]),
-      ),
+      new Map(entries.map((entry) => [entry.id, grouped(entry.categoryId)])),
       new Map(
         entries
           .filter((entry) => entry.splits?.length)
           .map((entry) => [
             entry.id,
             entry.splits!.map((part) => ({
-              categoryId: part.categoryId,
-              name:
-                state.labels.find((label) => label.id === part.categoryId)
-                  ?.name ?? null,
+              ...grouped(part.categoryId),
               share: new Money(part.amount).div(entry.amount).toString(),
             })),
           ]),

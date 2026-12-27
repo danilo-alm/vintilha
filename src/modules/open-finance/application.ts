@@ -19,7 +19,11 @@ import {
 import { institutionNamed } from "@/modules/institutions/suggestions";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { day } from "@/modules/transactions/contracts/validation";
-import { Money, type EntryDetails } from "@/modules/transactions/domain/ledger";
+import {
+  matchingRule,
+  Money,
+  type EntryDetails,
+} from "@/modules/transactions/domain/ledger";
 import {
   financeProducts,
   FinanceFailure,
@@ -919,6 +923,15 @@ export class OpenFinance {
       : {};
     const categoryOf = (t: FinanceTransaction) =>
       (t.category && categories[t.category]) || null;
+    // A card purchase is an expense like any other: the person's rules come first there too.
+    const rules = await this.services.ledger.rules(session);
+    const cardCategoryOf = (t: FinanceTransaction) =>
+      matchingRule(rules, {
+        kind: "expense",
+        description: t.description,
+        payee: t.payee ?? "",
+        accountId: "",
+      })?.setCategoryId ?? categoryOf(t);
     // Accounts come first: a card looks there for the outflows that paid it.
     for (const selection of [...connection.selections].sort(
       (a, b) => order[a.kind] - order[b.kind],
@@ -1052,7 +1065,7 @@ export class OpenFinance {
                 resource,
                 lines,
                 idOf,
-                categoryOf,
+                cardCategoryOf,
               )
             : await this.services.ledger.importConnected(
                 session,
@@ -1066,6 +1079,7 @@ export class OpenFinance {
                     resourceId: resource.externalId,
                     consultedAt: preview.queriedAt,
                     suggestedCategoryId: categoryOf(transaction),
+                    bankCategory: transaction.categoryHint,
                     statement: transaction.statement,
                     method: transaction.method,
                     details: {
@@ -1246,6 +1260,7 @@ export class OpenFinance {
             provisional: t.status === "pending",
             cycle,
             categoryId: categoryOf(t),
+            bankCategory: t.categoryHint,
             installments: t.credit ? 1 : t.installments,
             installmentNumber: t.credit ? null : t.installmentNumber,
           })),

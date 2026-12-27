@@ -5,6 +5,7 @@ import {
 import type { AccountType } from "@/modules/accounts/domain/account";
 import type { BalanceSummary } from "@/modules/balances/domain/balance";
 import type { allCardInvoices } from "@/modules/cards/read-models/cards";
+import { categoriesInOrder } from "@/modules/transactions/domain/categories";
 import type { LedgerState } from "@/modules/transactions/domain/ledger";
 import {
   monthQuerySchema,
@@ -94,9 +95,9 @@ function orDefault<T>(view: (input: unknown) => T, input: unknown): T {
 }
 
 const categoriesOf = (ledger: PlanningSources["ledger"]) =>
-  ledger.labels
-    .filter((label) => label.type === "category")
-    .map(({ id, name, icon }) => ({ id, name, icon }));
+  categoriesInOrder(
+    ledger.labels.filter((label) => label.type === "category"),
+  ).map(({ id, name, icon, parentId }) => ({ id, name, icon, parentId }));
 
 export function budgetsOf(
   sources: Needs<"state" | "ledger" | "invoices" | "today">,

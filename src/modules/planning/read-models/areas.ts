@@ -1,11 +1,7 @@
 import { sharesOf } from "@/modules/transactions/domain/shares";
+import { subtree } from "@/modules/transactions/domain/categories";
 import { Money } from "@/modules/transactions/domain/ledger";
-import {
-  budgetMonth,
-  subtree,
-  type Budget,
-  type BudgetFacts,
-} from "../domain/budget";
+import { budgetMonth, type Budget, type BudgetFacts } from "../domain/budget";
 import { daysInMonthOf } from "../domain/calendar";
 import type { GoalDetails, GoalProgress } from "../domain/goal";
 import type { ProjectionMovement } from "../domain/projection";

@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  api,
   applyDisplay,
   displayName,
   e2e,
@@ -12,6 +13,7 @@ import {
   setupBrowser,
   type Display,
 } from "./support/harness";
+import { seedAccount, seedEntry } from "./support/seed";
 
 setupBrowser();
 
@@ -211,4 +213,32 @@ describe("organization", () => {
       await expectNoOverflow(page);
     },
   );
+
+  it("shows a group with everything inside it, on every screen size", async () => {
+    const { origin } = e2e();
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context);
+    const { labels } = (await api(context).post(
+      "/api/ledger/labels/starter",
+      { locale: "pt-BR" },
+      201,
+    )) as { labels: { id: string; name: string }[] };
+    const idOf = (name: string) =>
+      labels.find((label) => label.name === name)!.id;
+    await seedEntry(context, account.id, {
+      description: "Teclado sintético",
+      categoryId: idOf("Eletrônicos"),
+    });
+    for (const { width } of displays) {
+      const display: Display = { locale: "pt-BR", theme: "light", width };
+      await applyDisplay(context, page, display);
+      await page.goto(`${origin}/app/organization`);
+      await ui(page.getByText("Em Compras").first()).toBeVisible();
+      await expectNoOverflow(page);
+    }
+    await page.goto(`${origin}/app/transactions?categoryId=${idOf("Compras")}`);
+    await ui(page.getByText("Teclado sintético").first()).toBeVisible();
+    await page.goto(`${origin}/app/transactions?categoryId=${idOf("Moradia")}`);
+    await ui(page.getByText("Teclado sintético")).toHaveCount(0);
+  });
 });

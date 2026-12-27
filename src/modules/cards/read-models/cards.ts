@@ -9,6 +9,7 @@ import {
 import { daysBetween } from "@/modules/planning/domain/calendar";
 import type { AccountView } from "@/modules/accounts/domain/account";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import { parentsOf, subtree } from "@/modules/transactions/domain/categories";
 import {
   installmentCandidates,
   invoicesOf,
@@ -576,7 +577,7 @@ export function cardDetailPage(
     AccountView,
     "id" | "nickname" | "archived" | "institutionId" | "type"
   >[],
-  labels: readonly Pick<Label, "id" | "name" | "type" | "icon">[],
+  labels: readonly Pick<Label, "id" | "name" | "type" | "icon" | "parentId">[],
 ) {
   const card = { ...view.card };
   delete card.connectionReference;
@@ -633,22 +634,33 @@ export function cardDetailPage(
       })),
     categories: labels
       .filter((label) => label.type === "category")
-      .map(({ id, name, type, icon }) => ({ id, name, type, icon })),
+      .map(({ id, name, type, icon, parentId }) => ({
+        id,
+        name,
+        type,
+        icon,
+        parentId,
+      })),
   };
 }
 
 /**
- * What a card has in a category, the newest first. `uncategorizedCategory` asks for the purchases
+ * What a card has in a category and in what is inside it, the newest first. `uncategorizedCategory` asks for the purchases
  * still without one: a fee or a refund has none to miss.
  */
 export function chargesInCategory<
   T extends Pick<Charge, "categoryId" | "kind" | "date">,
->(charges: readonly T[], categoryId: string) {
+>(
+  charges: readonly T[],
+  categoryId: string,
+  categories: readonly Pick<Label, "id" | "parentId">[],
+) {
+  const within = subtree(categoryId, parentsOf(categories));
   return charges
     .filter((charge) =>
       categoryId === uncategorizedCategory
         ? !charge.categoryId && charge.kind === "purchase"
-        : charge.categoryId === categoryId,
+        : !!charge.categoryId && within.has(charge.categoryId),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -657,11 +669,13 @@ export function chargesInCategory<
 export function cardsWithCategory(
   { cards, charges }: Pick<CardsState, "cards" | "charges">,
   categoryId: string,
+  categories: readonly Pick<Label, "id" | "parentId">[],
 ) {
   return cards.flatMap(({ id, nickname }) => {
     const count = chargesInCategory(
       charges.filter((charge) => charge.cardId === id),
       categoryId,
+      categories,
     ).length;
     return count ? [{ id, nickname, count }] : [];
   });

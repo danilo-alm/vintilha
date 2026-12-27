@@ -901,7 +901,7 @@ describe("month overview", () => {
       unconverted: [{}, {}],
     }));
     const services = {
-      ledger: { query },
+      ledger: { query, labels: async () => [] },
       balances: {},
       cards: {
         overview: async () => [],

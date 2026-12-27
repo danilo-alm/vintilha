@@ -36,6 +36,8 @@ import {
   LedgerSummary,
 } from "@/modules/transactions/components/summary";
 import { uncategorizedCategory } from "@/modules/transactions/contracts/validation";
+import { categoryOptions } from "@/modules/transactions/components/category-options";
+import { categoriesInOrder } from "@/modules/transactions/domain/categories";
 import { LedgerCharts } from "@/modules/transactions/components/ledger-charts";
 import { kinds, statuses } from "@/modules/transactions/domain/ledger";
 import { findInstitution, institutions } from "@/modules/institutions/catalog";
@@ -186,10 +188,11 @@ export function TransactionsPageClient() {
                   { id: "import", name: x("originImport") },
                   { id: "reconciliation", name: x("originReconciliation") },
                 ]
-              : labels.filter(
-                  (label) =>
-                    label.type === (key === "categoryId" ? "category" : "tag"),
-                );
+              : key === "tagId"
+                ? labels.filter(({ type }) => type === "tag")
+                : categoriesInOrder(
+                    labels.filter(({ type }) => type === "category"),
+                  ).map(({ id, path }) => ({ id, name: path }));
   const filterKeys = [
     "q",
     "accountId",
@@ -291,10 +294,12 @@ export function TransactionsPageClient() {
           ...(key === "categoryId"
             ? [{ value: uncategorizedCategory, label: t("uncategorized") }]
             : []),
-          ...selectOptions(key).map(({ id, name }) => ({
-            value: id,
-            label: name,
-          })),
+          ...(key === "categoryId"
+            ? categoryOptions(labels.filter(({ type }) => type === "category"))
+            : selectOptions(key).map(({ id, name }) => ({
+                value: id,
+                label: name,
+              }))),
         ]}
       />
     );
