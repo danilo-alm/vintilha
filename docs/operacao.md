@@ -5,7 +5,7 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 ## Serviços e distribuição
 
 - O CI (`.github/workflows/ci.yml`) valida e publica no GHCR quatro imagens com a mesma tag, após push em `main`: web, `-worker`, `-tools` e `-backup`. Pull request só valida o build. Só uma release implanta ([releases](#releases-e-deploy-d-71)).
-- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, RustFS e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
+- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
 - Web e worker usam roles restritas. Migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
 ## Instalar no servidor
@@ -30,7 +30,7 @@ sudo chown 1000:1000 ~/.config/vintilha/keys/*.bin
 
 Cria `kek.bin` e `identity-index.bin` em `keys/`, ao lado do arquivo de configuração. O comando nunca substitui uma chave existente. O `chown` é necessário quando o usuário do servidor não é o UID 1000, que é o do processo nos containers. **Guarde uma cópia das chaves e de `INSTALLATION_ID` fora do servidor**: sem elas os dados não podem ser lidos ([limites](criptografia-e-chaves.md)).
 
-**3. Banco.** Com `bundled`, pule: `prod:migrate` cria as roles e o bucket. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
+**3. Banco.** Com `bundled`, pule: `prod:migrate` cria as roles, e o Garage cria o bucket e a chave ao iniciar, com os valores de `OBJECT_STORAGE_*`. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
 
 **4. Subir e criar as contas.**
 
@@ -58,6 +58,14 @@ Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](a
 | `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
 
 Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
+
+## Arquivos no Garage
+
+Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vintilha, no volume `garage_data`. É um nó só, sem réplica, então o [backup no R2](#backup-e-recuperação) é a única segunda cópia. Só a rede do Compose o alcança, em `http://garage:3900`, com `OBJECT_STORAGE_REGION=us-east-1`. A configuração está em [`docker/garage/garage.toml`](../docker/garage/garage.toml).
+
+- `OBJECT_STORAGE_SECRET_ACCESS_KEY` precisa ter 64 hexadecimais (`openssl rand -hex 32`), porque também é o segredo de RPC do Garage. O RPC só atende dentro do próprio container.
+- Para ver o estado: `docker exec vintilha-garage-1 /garage status` ou `/garage bucket info <bucket>`.
+- A versão da imagem é fixa. Leia as notas do Garage e faça um backup antes de trocá-la: algumas versões migram os metadados sem volta. O backup copia os objetos pela API S3 e não depende desse formato.
 
 ## Releases e deploy (D-71)
 
@@ -144,6 +152,14 @@ npm run prod:backup -- restore-storage
 npm run prod:migrate
 npm run prod:up
 ```
+
+### Ensaiar
+
+```sh
+npm run backup:rehearse
+```
+
+Leva menos de um minuto e não usa conta do R2: sobe o PostgreSQL e o Garage de `compose.production.yaml` em um projeto descartável, com um segundo Garage no papel do R2. Faz o backup, apaga os dois volumes, restaura e compara banco, permissões, RLS e arquivos. Rode depois de mudar a imagem do PostgreSQL, a do Garage ou o script de backup. Ele não confere o token nem as regras do bucket reais.
 
 O procedimento foi ensaiado só com dados sintéticos. O gate para dados de outras pessoas segue aberto até um ensaio com chaves e contas em ambiente limpo ([aceite](entrega-e-aceite.md)).
 

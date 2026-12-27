@@ -6705,7 +6705,7 @@ describe("persistent worker, service authorization and protected report files", 
     });
   });
 
-  it("renders real localized PDFs to private RustFS using a separate report-file key purpose", async () => {
+  it("renders real localized PDFs to private Garage using a separate report-file key purpose", async () => {
     const storage = objectStorageApplication()!;
     const native = await first.services.reports.saveVersion(first.cookie, {
       type: "summary",

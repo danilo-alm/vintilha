@@ -1,0 +1,23 @@
+# Bundled object storage for attachments and PDFs, which the application encrypts before sending.
+# One node, no replica: the daily backup is the only second copy. The secrets, the access key and
+# the bucket come from the environment (GARAGE_RPC_SECRET and GARAGE_DEFAULT_*).
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+# On disk before confirming: there is no other node to recover from.
+metadata_fsync = true
+data_fsync = true
+metadata_auto_snapshot_interval = "6h"
+
+# Ciphertext does not compress.
+compression_level = "none"
+
+# Serves only the CLI inside the container, which the healthcheck uses.
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "us-east-1"
+api_bind_addr = "[::]:3900"

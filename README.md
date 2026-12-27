@@ -8,7 +8,7 @@ Precisa de Docker com Compose v2, Node.js `22.22.3` (`.nvmrc`) e npm `10.9.8`. U
 
 ```sh
 npm ci
-npm run dev:up       # web, worker, PostgreSQL, RustFS e Redis; prepara credenciais e banco na primeira vez
+npm run dev:up       # web, worker, PostgreSQL, Garage e Redis; prepara credenciais e banco na primeira vez
 npm run dev:check    # confere banco, chaves, bucket e endpoints
 ```
 

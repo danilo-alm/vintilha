@@ -64,6 +64,13 @@ describe("persistent development configuration", () => {
       "DATABASE_ADMIN_URL" in web || "DATABASE_MIGRATIONS_URL" in web,
     ).toBe(false);
     expect(new URL(web.DATABASE_URL!).username).toBe("vintilha_web");
+    const garage = parseEnv(await readFile(join(target, "garage.env"), "utf8"));
+    expect(garage).toEqual({
+      GARAGE_DEFAULT_ACCESS_KEY: web.OBJECT_STORAGE_ACCESS_KEY_ID,
+      GARAGE_DEFAULT_SECRET_KEY: web.OBJECT_STORAGE_SECRET_ACCESS_KEY,
+      GARAGE_DEFAULT_BUCKET: web.OBJECT_STORAGE_BUCKET,
+      GARAGE_RPC_SECRET: expect.stringMatching(/^[a-f0-9]{64}$/u),
+    });
     const worker = parseEnv(await readFile(join(target, "worker.env"), "utf8"));
     expect(new URL(worker.DATABASE_WORKER_URL!).username).toBe(
       "vintilha_worker",

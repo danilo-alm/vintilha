@@ -1045,7 +1045,7 @@ describe("administration console", () => {
       });
     await ui(card("Banco de dados").last()).toContainText("Operacional");
     await ui(card("Chaves de cifragem").last()).toContainText("Operacional");
-    // The worker harness now provides a real private RustFS bucket.
+    // The worker harness now provides a real private Garage bucket.
     await ui(card("Armazenamento de arquivos").last()).toContainText(
       "Operacional",
     );

@@ -80,7 +80,7 @@ services:
     # Absent when PostgreSQL and the object storage live elsewhere.
     depends_on:
       postgres: { condition: service_healthy, required: false }
-      rustfs: { condition: service_healthy, required: false }
+      garage: { condition: service_healthy, required: false }
       redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -145,7 +145,7 @@ services:
     # Absent when PostgreSQL and the object storage live elsewhere.
     depends_on:
       postgres: { condition: service_healthy, required: false }
-      rustfs: { condition: service_healthy, required: false }
+      garage: { condition: service_healthy, required: false }
       redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -219,28 +219,30 @@ services:
       start_period: 60s
       start_interval: 1s
 
-  rustfs:
+  garage:
     profiles: [bundled]
-    image: rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
     restart: unless-stopped
+    command: [/garage, server, --single-node, --default-bucket]
     environment:
-      RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
-      RUSTFS_ADDRESS: :9000
-      RUSTFS_CONSOLE_ENABLE: "false"
-      RUSTFS_VOLUMES: /data
-      RUSTFS_OBS_LOGGER_LEVEL: error
-      RUSTFS_OBS_LOG_DIRECTORY: /var/log/rustfs
+      GARAGE_CONFIG_FILE: /etc/garage/garage.toml
+      GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      GARAGE_DEFAULT_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      # RPC listens only inside this container, so it needs no secret of its own.
+      GARAGE_RPC_SECRET: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
     volumes:
-      - rustfs_data:/data
-    tmpfs:
-      - /var/log/rustfs:uid=10001,gid=10001,mode=0700
+      # The folder, not the file: a checkout replaces the file, and a file mount keeps the old one.
+      - ./docker/garage:/etc/garage:ro
+      - garage_data:/var/lib/garage
+    read_only: true
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: [CMD, curl, --fail, --silent, http://127.0.0.1:9000/health]
+      test: [CMD, /garage, health]
       interval: 30s
-      timeout: 3s
+      timeout: 5s
       retries: 3
       start_period: 60s
       start_interval: 1s
@@ -290,7 +292,7 @@ services:
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy, required: false }
-      rustfs: { condition: service_healthy, required: false }
+      garage: { condition: service_healthy, required: false }
     environment:
       PGHOST: postgres
       PGDATABASE: vintilha
@@ -315,7 +317,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
 
-  # Restricted roles and the private bucket, created once and checked again before each migration.
+  # Restricted roles, created once, and both stores checked again before each migration.
   # The launcher takes the role passwords from the connection URLs. Same tools as homologation.
   database-bootstrap:
     profiles: [bootstrap]
@@ -356,7 +358,7 @@ services:
 
 volumes:
   postgres_data:
-  rustfs_data:
+  garage_data:
 
 # Only the opt-in migration process can read this; never inject it into web/worker.
 secrets:

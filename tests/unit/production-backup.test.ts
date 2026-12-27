@@ -16,7 +16,7 @@ const settings = {
   PGUSER: "postgres",
   PGPASSWORD: "synthetic-secret",
   PGDATABASE: "vintilha",
-  OBJECT_STORAGE_ENDPOINT: "http://rustfs:9000",
+  OBJECT_STORAGE_ENDPOINT: "http://garage:3900",
   OBJECT_STORAGE_REGION: "us-east-1",
   OBJECT_STORAGE_BUCKET: "private",
   OBJECT_STORAGE_ACCESS_KEY_ID: "synthetic",
@@ -97,6 +97,22 @@ describe("daily backup", () => {
         /postgres:(\d+\.\d+)-(?:alpine|trixie)@/u,
       )?.[1];
     expect(version("Dockerfile")).toBe(version("compose.production.yaml"));
+  });
+  it("uses one Garage version everywhere, with the region of its configuration", () => {
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const images = [
+      "compose.yaml",
+      "compose.homolog.yaml",
+      "compose.production.yaml",
+      "scripts/test-postgres.mjs",
+    ].map((file) => read(file).match(/dxflrs\/garage:[\w.@:]+/u)?.[0]);
+    expect(images[0]).toBeDefined();
+    expect(new Set(images).size).toBe(1);
+    const region = read("docker/garage/garage.toml").match(
+      /^s3_region = "(.+)"$/mu,
+    )?.[1];
+    for (const file of [".env.example", "homolog.env.example"])
+      expect(read(file)).toContain(`DEV_OBJECT_STORAGE_REGION=${region}\n`);
   });
   it("names the object only once the encrypted dump is complete, then copies the files", () => {
     const result = run(["run"]);

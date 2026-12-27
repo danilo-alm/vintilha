@@ -2,8 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   S3Client,
   HeadBucketCommand,
-  CreateBucketCommand,
-  GetBucketPolicyCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
@@ -30,11 +28,6 @@ function storageConfiguration(env: NodeJS.ProcessEnv) {
     })
     .parse(env);
 }
-function status(error: unknown) {
-  return error && typeof error === "object" && "$metadata" in error
-    ? (error.$metadata as { httpStatusCode?: number })?.httpStatusCode
-    : undefined;
-}
 function clientFor(config: ReturnType<typeof storageConfiguration>) {
   return new S3Client({
     endpoint: config.OBJECT_STORAGE_ENDPOINT,
@@ -47,35 +40,7 @@ function clientFor(config: ReturnType<typeof storageConfiguration>) {
   });
 }
 
-/** Bucket provisioning is operational; this is not an attachment or tenant-object API. */
-export async function bootstrapDevelopmentStorage(env: NodeJS.ProcessEnv) {
-  const config = storageConfiguration(env),
-    client = clientFor(config),
-    Bucket = config.OBJECT_STORAGE_BUCKET;
-  try {
-    try {
-      await client.send(new HeadBucketCommand({ Bucket }));
-    } catch (error) {
-      if (status(error) !== 404) throw error;
-      await client.send(new CreateBucketCommand({ Bucket }));
-    }
-    try {
-      const policy = await client.send(new GetBucketPolicyCommand({ Bucket }));
-      // No policy was created by this installer. Never silently replace an operator's policy.
-      if (policy.Policy) throw new Error();
-    } catch (error) {
-      if (status(error) !== 404) throw error;
-    }
-    await checkDevelopmentStorage(env);
-  } catch {
-    throw new Error(
-      "Development storage bootstrap failed; verify endpoint, credentials and private bucket policy",
-    );
-  } finally {
-    client.destroy();
-  }
-}
-
+/** Garage creates the bucket and the key when it starts; this proves both work and stay private. */
 export async function checkDevelopmentStorage(env: NodeJS.ProcessEnv) {
   const config = storageConfiguration(env),
     client = clientFor(config),

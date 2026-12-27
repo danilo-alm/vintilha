@@ -21,7 +21,7 @@ import type { TenantKeyService } from "@/modules/protection/application/encrypti
 import { PostgresDataKeys } from "@/adapters/postgres/data-keys";
 import type { TenantDatabase } from "@/adapters/postgres/tenant-database";
 
-/** S3-compatible adapter: RustFS in development, an external service in production. */
+/** S3-compatible adapter: Garage on this server or an external service. */
 export class S3ObjectStorage implements ObjectStorage, TenantObjectEraser {
   private readonly client: S3Client;
   private readonly timeoutMs: number;
