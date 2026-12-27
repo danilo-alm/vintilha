@@ -9,7 +9,6 @@ import {
   type MarketRange,
 } from "@/modules/investments/components/market-windows";
 import { windowChange } from "@/modules/investments/domain/market";
-import type { MarketIneligibility } from "@/modules/investments/domain/market";
 import { useWrite } from "~/data/use-write";
 import { Segmented } from "~/forms/fields";
 import { TrailChart } from "~/ui/charts";
@@ -27,24 +26,16 @@ import { TextButton, ValueLine } from "./parts";
 /** The public delayed price. The portfolio only uses the quotes that the person records. */
 export function MarketPanel({
   state,
-  ineligible,
   recordable,
   onRead,
 }: {
   state: MarketState;
-  ineligible: MarketIneligibility | null;
   recordable: boolean;
   onRead: () => void;
 }) {
   const t = useTranslations("InvestmentsMarket");
   const view = state.status === "ready" ? state.view : null;
-  const absent = ineligible
-    ? t(`ineligible_${ineligible}`)
-    : view && !view.configured
-      ? t("notConfigured")
-      : view && !view.eligible
-        ? t(`ineligible_${view.reason}`)
-        : null;
+  const absent = view && !view.eligible && t(`ineligible_${view.reason}`);
   return (
     <Panel title={t("title")}>
       {absent ? (

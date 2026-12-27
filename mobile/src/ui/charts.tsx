@@ -15,6 +15,7 @@ import Svg, {
   Circle,
   Defs,
   G,
+  Line,
   LinearGradient,
   Path,
   Rect,
@@ -889,15 +890,20 @@ export function Timeline({ items }: { items: readonly TimelineItem[] }) {
             </View>
             <View style={styles.rail}>
               {!last && (
-                <View
-                  style={[
-                    styles.line,
-                    {
-                      borderColor: colors.trail,
-                      borderStyle: state === "done" ? "solid" : "dotted",
-                    },
-                  ]}
-                />
+                // Drawn, not a border: iOS turns a dotted border into a solid one at some heights.
+                <View style={styles.line}>
+                  <Svg width="2" height="100%">
+                    <Line
+                      x1={1}
+                      x2={1}
+                      y1={0}
+                      y2="100%"
+                      stroke={colors.trail}
+                      strokeWidth={2}
+                      strokeDasharray={state === "done" ? undefined : "2 2"}
+                    />
+                  </Svg>
+                </View>
               )}
               <StateDot state={state} size={12} />
             </View>
@@ -969,8 +975,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 24,
     bottom: -18,
-    width: 0,
-    borderLeftWidth: 2,
+    width: 2,
   },
   momentBody: {
     flex: 1,

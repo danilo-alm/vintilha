@@ -3,7 +3,12 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslations } from "use-intl";
 import { spacing } from "@/design/tokens";
 import { useReviewPage } from "@/lib/entity-selectors";
-import { DuplicateCard, ReviewRow, TransferCard } from "~/review/items";
+import {
+  DuplicateCard,
+  RecurrenceCard,
+  ReviewRow,
+  TransferCard,
+} from "~/review/items";
 import { barIcons } from "~/ui/bar-icons";
 import { HeaderActions } from "~/ui/header-actions";
 import { TextButton } from "~/investments/parts";
@@ -80,7 +85,9 @@ export default function Review() {
         ) : (
           page.groups.map(({ kind, total, items }) => {
             const cards =
-              kind === "transfer-match" || kind === "possible-duplicate";
+              kind === "transfer-match" ||
+              kind === "possible-duplicate" ||
+              kind === "recurrence-suggestion";
             const rest = total > page.size && (
               <View
                 style={{
@@ -118,6 +125,12 @@ export default function Review() {
                 {items.map((item) =>
                   kind === "transfer-match" ? (
                     <TransferCard
+                      key={item.key}
+                      item={item}
+                      accounts={page.accounts}
+                    />
+                  ) : kind === "recurrence-suggestion" ? (
+                    <RecurrenceCard
                       key={item.key}
                       item={item}
                       accounts={page.accounts}

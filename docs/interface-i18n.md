@@ -77,7 +77,7 @@ Um rótulo de valor traz o mesmo número em toda tela. Se o critério muda, muda
 
 Início e Relatórios escrevem “+ R$ 1.064,50 no cartão” ao lado de cada categoria, com `withCardPart` sobre `periodPurchases`. No relatório entram também as categorias compradas só no cartão; no PDF e no CSV a parte é a última coluna, “Compras no cartão”. Com seleção de contas ela não aparece, porque cartão não pertence a conta.
 
-Meta mostra “R$ 500,00 de R$ 2.000,00” em Metas e Início (`GoalAmount`); sem alvo, só o guardado. No resumo do planejamento do app para celular, só o percentual e a trilha.
+Meta mostra “R$ 500,00 de R$ 2.000,00” em Metas e Início (`GoalAmount`); sem alvo, só o guardado.
 
 Opção vazia concorda com o rótulo do campo: “Nenhuma” para conta, categoria e bandeira; “Todas” ou “Todos” nos filtros.
 

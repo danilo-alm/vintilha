@@ -86,6 +86,7 @@ export function FieldRow({
   children,
   onPress,
   spoken,
+  expanded,
 }: {
   label: string;
   error?: string | null;
@@ -95,6 +96,8 @@ export function FieldRow({
   onPress?: () => void;
   /** What a screen reader says of a pressable line, without the names of its signs. */
   spoken?: string;
+  /** For a line that shows or hides others. */
+  expanded?: boolean;
 }) {
   const colors = useColors();
   const rule = { borderTopColor: colors.divider };
@@ -125,6 +128,7 @@ export function FieldRow({
       onPress={onPress}
       accessible
       accessibilityRole="button"
+      accessibilityState={{ expanded }}
       accessibilityLabel={
         spoken && [label, spoken, error].filter(Boolean).join(", ")
       }
@@ -437,6 +441,49 @@ export function SelectField({
           size={13}
         />
       </View>
+    </FieldRow>
+  );
+}
+
+/** A line that says what the fields under it hold, and shows them when asked to. */
+export function FoldRow({
+  label,
+  summary,
+  wrong = false,
+  open,
+  onChange,
+}: {
+  label: string;
+  summary: string;
+  /** Something inside has to be corrected. */
+  wrong?: boolean;
+  open: boolean;
+  onChange: (open: boolean) => void;
+}) {
+  return (
+    <FieldRow
+      label={label}
+      spoken={summary}
+      expanded={open}
+      onPress={() => onChange(!open)}
+    >
+      <Text
+        size="field"
+        tone={wrong ? "danger" : "muted-foreground"}
+        style={{ flex: 1, textAlign: "right" }}
+      >
+        {summary}
+      </Text>
+      <Sign
+        name={
+          open
+            ? { ios: "chevron.up", android: "keyboard_arrow_up" }
+            : { ios: "chevron.down", android: "keyboard_arrow_down" }
+        }
+        size={12}
+        tone="primary"
+        weight="semibold"
+      />
     </FieldRow>
   );
 }

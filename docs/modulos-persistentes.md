@@ -81,7 +81,7 @@ As marcadas com (D-35) foram confirmadas pelo dono. As demais são **provisória
 - (D-35) **Dias úteis:** fins de semana, feriados nacionais fixos, Carnaval, Sexta-feira Santa e Corpus Christi. Feriados estaduais/municipais não são considerados.
 - **Sugestão de recorrência:** pelo menos três lançamentos efetivados da mesma origem/conta, com intervalo de 26 a 35 dias e variação de valor até 10%.
 - **Disponível para gastar:** desconta reservas por padrão (opção para ignorá-las), conta cartões apenas por faturas a vencer e ignora limite e cheque especial.
-- **Livre para gastar:** `freeToSpend` (`planning/domain/projection.ts`) reutiliza `projectCash` e aparece na visão geral e no planejamento do app para celular; o valor por dia é arredondado para baixo. Poupança e investimentos ficam de fora. A regra completa está em [RF-07](requisitos-funcionais.md#rf-07--orçamentos-e-provisões).
+- **Livre para gastar:** `freeToSpend` (`planning/domain/projection.ts`) reutiliza `projectCash` e aparece na visão geral; o valor por dia é arredondado para baixo. Poupança e investimentos ficam de fora. A regra completa está em [RF-07](requisitos-funcionais.md#rf-07--orçamentos-e-provisões).
 - **Período de comparação:** `previousPeriod` (`planning/domain/calendar.ts`) vale para a visão geral e os relatórios. Mês em andamento compara os mesmos dias; mês completo compara o mês anterior inteiro.
 - **Saldo de hoje e datas futuras:** o saldo mostrado conta os movimentos até hoje. O que tem data futura entra na projeção, na data dele.
 - **Gastou, no Início:** compara contas e cartões com os mesmos dias do período de referência (`month.spentChange`); sem gasto anterior, não há comparação.

@@ -69,13 +69,7 @@ import {
   type Occurrence,
 } from "../domain/recurrence";
 import type { PlanningState } from "../domain/state";
-import { trailAhead } from "./agenda";
-import {
-  byDeadline,
-  projectionAccounts,
-  projectionLines,
-  projectionSplit,
-} from "./areas";
+import { projectionAccounts, projectionLines, projectionSplit } from "./areas";
 
 type Ledger = Pick<LedgerState, "entries" | "labels" | "rates">;
 type CardInvoices = { card: Card; invoices: Invoice[] }[];
@@ -698,25 +692,6 @@ export function projectionView(
     /** From today's balance to the projected one, written line by line. */
     lines: projectionLines(movements),
     split: projectionSplit(result.consolidated),
-    /** The same movements on their days; it ends at `split.subtotal`, before what goals keep. */
-    trail:
-      result.consolidated.balance === null
-        ? null
-        : trailAhead(
-            {
-              balance: result.consolidated.balance,
-              // The sum takes what moves an archived account too.
-              accountIds: sources.accounts.map(({ id }) => id),
-            },
-            {
-              occurrences: all,
-              // An invoice already due is not part of the sum.
-              invoices: invoices.filter(({ due }) => due >= today),
-              pending,
-              cards: sources.cards.map(({ card }) => card),
-            },
-            { today, days: daysBetween(today, until) },
-          ),
     accounts: projectionAccounts(result.accounts, movements),
   };
 }
@@ -801,45 +776,6 @@ export function scenarioRun(
       creditLimitIgnored: true,
       adjustments: scenario.adjustments,
     },
-  };
-}
-
-/** Only the values and rows shown on the planning home; detail remains in each area. */
-export function planningSummary(views: {
-  goals: ReturnType<typeof goalsView>;
-  budgets: ReturnType<typeof budgetsView>;
-  free: ReturnType<typeof freeToSpendView>;
-}) {
-  const { goals, budgets, free } = views;
-  // The limit of everything is on its own page; here it only stands in when there is no other.
-  const limits = byAttention(budgets);
-  const categories = limits.filter(({ budget }) => budget.categoryId !== null);
-  return {
-    free,
-    goals: byDeadline(
-      goals.items.filter(({ goal }) => goal.status === "active"),
-    )
-      .slice(0, 5)
-      .map(({ goal, progress }) => ({
-        id: goal.id,
-        name: goal.name,
-        percent: progress.percent,
-      })),
-    limits: (categories.length ? categories : limits)
-      .slice(0, 5)
-      .map(({ budget, result }) => ({
-        id: budget.id,
-        name: budget.name,
-        categoryId: budget.categoryId,
-        realized: result.realized,
-        projected: result.projected,
-        available: result.available,
-        cap: result.cap,
-        exceeded: result.exceeded,
-        percent: result.percent,
-        state: result.state,
-        shares: budgetShares(result),
-      })),
   };
 }
 

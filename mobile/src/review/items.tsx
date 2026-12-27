@@ -6,6 +6,7 @@ import { radii, spacing } from "@/design/tokens";
 import { AgendaIcon, ImportsIcon } from "@/components/icons";
 import type { useReviewPage } from "@/lib/entity-selectors";
 import { useRecordDay } from "@/lib/use-day-month";
+import { holdsSeries } from "@/modules/planning/read-models/recurrence-answers";
 import { useWrite } from "~/data/use-write";
 import { openWeb } from "~/session/web";
 import { Help } from "~/ui/help";
@@ -117,30 +118,20 @@ export function ReviewRow({
           onPress={() => openWeb(`/app/imports/${item.detail.batchId}`)}
         />
       );
-    case "recurrence-suggestion":
-      return (
-        <Row
-          last={last}
-          href="/app/planning/agenda"
-          lead={<IconTile icon={AgendaIcon} />}
-          title={String(item.detail.name)}
-          note={t("recurrenceCount", { count: Number(item.detail.count ?? 0) })}
-          value={
-            <Money
-              value={String(item.detail.amount)}
-              currency={accounts.get(String(item.detail.accountId))?.currency}
-              weight="semibold"
-            />
-          }
-        />
-      );
     default:
       return null;
   }
 }
 
 /** Closes the hypothesis until the data under it changes. Nothing else is touched. */
-function useDecision(item: ReviewItem) {
+function useDecision(
+  item: ReviewItem,
+  /** Where it is closed, for what another area raised. */
+  [url, body]: [string, unknown] = [
+    "/api/review/dismiss",
+    { key: item.key, signature: item.signature },
+  ],
+) {
   const write = useWrite();
   // Which of the two answers was given: only its own button shows the progress.
   const [dismissing, setDismissing] = useState(false);
@@ -153,10 +144,7 @@ function useDecision(item: ReviewItem) {
     },
     dismiss: () => {
       setDismissing(true);
-      void write.send("/api/review/dismiss", "POST", {
-        key: item.key,
-        signature: item.signature,
-      });
+      void write.send(url, "POST", body);
     },
   };
 }
@@ -385,6 +373,60 @@ export function DuplicateCard({
                 },
               ],
             ))
+        }
+      />
+    </Card>
+  );
+}
+
+/** Movements that seem to repeat: a new series, or nothing of the kind. */
+export function RecurrenceCard({
+  item,
+  accounts,
+}: {
+  item: ReviewItem;
+  accounts: Accounts;
+}) {
+  const p = useTranslations("Plans");
+  const x = useTranslations("PlanningExtras");
+  const router = useRouter();
+  const suggestion = String(item.detail.suggestion);
+  const write = useDecision(item, [
+    "/api/planning/suggestions",
+    { key: suggestion, signature: item.signature },
+  ]);
+  const account = accounts.get(String(item.detail.accountId));
+  return (
+    <Card style={{ gap: spacing[3] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <IconTile icon={AgendaIcon} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text weight="semibold">{String(item.detail.name)}</Text>
+          <Text size="small" tone="muted-foreground">
+            {p("suggestionDetail", {
+              count: Number(item.detail.count ?? 0),
+              day: Number(item.detail.dayOfMonth ?? 0),
+            })}
+          </Text>
+        </View>
+        <Money
+          value={String(item.detail.amount)}
+          currency={account?.currency}
+          weight="semibold"
+          style={{ flexShrink: 0 }}
+        />
+      </View>
+      <Decision
+        write={write}
+        keep={x("insightDismiss")}
+        act={
+          account && holdsSeries(account) ? p("suggestionCreate") : undefined
+        }
+        onAct={() =>
+          router.push({
+            pathname: "/sheet/planning/recurrences/new",
+            params: { suggestion },
+          } as never)
         }
       />
     </Card>

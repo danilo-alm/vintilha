@@ -36,7 +36,6 @@ import {
   payeeSuggestionsOf,
   planningCollections,
   planningPageOf,
-  planningSummaryOf,
   rateEffectOf,
   ratesOf,
   reconciliationDetailOf,
@@ -188,12 +187,6 @@ export function useOverviewPage(query: string) {
     overviewCollections,
     (state) => overviewPageOf(state, query, todayInBrazil()),
     query,
-  );
-}
-
-export function usePlanningSummary() {
-  return useSelected(planningCollections, (state) =>
-    planningSummaryOf(state, todayInBrazil()),
   );
 }
 
