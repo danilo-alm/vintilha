@@ -133,6 +133,8 @@ export default defineConfig([
   globalIgnores([
     // Checkouts of other sessions, with their own build output.
     ".claude/**",
+    // The app has its own dependencies and rules (mobile/eslint.config.mjs).
+    "mobile/**",
     ".next/**",
     "dist/**",
     "coverage/**",

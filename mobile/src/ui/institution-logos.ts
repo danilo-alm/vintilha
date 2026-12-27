@@ -1,0 +1,21 @@
+/** Metro needs each file written out; `tests/logos.test.ts` compares the list with the catalog. */
+export const institutionLogos: Record<string, number> = {
+  bb: require("../../../public/institutions/bb.svg"),
+  bnb: require("../../../public/institutions/bnb.svg"),
+  bradesco: require("../../../public/institutions/bradesco.svg"),
+  btg: require("../../../public/institutions/btg.svg"),
+  c6: require("../../../public/institutions/c6.svg"),
+  caixa: require("../../../public/institutions/caixa.svg"),
+  inter: require("../../../public/institutions/inter.svg"),
+  itau: require("../../../public/institutions/itau.svg"),
+  "mercado-pago": require("../../../public/institutions/mercado-pago.svg"),
+  neon: require("../../../public/institutions/neon.svg"),
+  nubank: require("../../../public/institutions/nubank.svg"),
+  pagbank: require("../../../public/institutions/pagbank.svg"),
+  picpay: require("../../../public/institutions/picpay.svg"),
+  safra: require("../../../public/institutions/safra.svg"),
+  santander: require("../../../public/institutions/santander.svg"),
+  sicoob: require("../../../public/institutions/sicoob.svg"),
+  sicredi: require("../../../public/institutions/sicredi.svg"),
+  xp: require("../../../public/institutions/xp.svg"),
+};

@@ -21,6 +21,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 | Avaliar a interface: designer sênior sem contexto do produto, personas, capturas de todas as telas | [revisão de interface](docs/revisao-de-interface.md) |
 | Landing, cadastro, login | [landing, cadastro e login](docs/landing-publica.md); capturas em [artifacts/landing](artifacts/landing/README.md) |
 | Marca, voz, post, vídeo | repositório irmão `../vintilha-social`, a partir do `CLAUDE.md` dele |
+| Aplicativo para celular (`mobile/`) | [aplicativo para celular](docs/app-mobile.md) |
 | Logo ou cor de banco | [identidade das instituições](docs/identidade-instituicoes.md) |
 | Investimentos | [investimentos](docs/investimentos.md); cotações e tickers em [dados de mercado](docs/dados-de-mercado.md) |
 | Fornecedor externo | [conectores](docs/conectores-externos.md), depois [Open Finance](docs/open-finance.md) ou [e-mail](docs/email-transacional.md) |
@@ -60,7 +61,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 
 **Código único**
 
-- Procure a função existente antes de escrever uma regra, e estenda-a. Cálculo, validação, comando e visão moram em `src/modules/<módulo>/{domain,contracts,commands,read-models}`, sem I/O, relógio ou framework, porque servidor, web e o futuro app Expo (D-55) usam o mesmo código. **Componente não calcula valor financeiro.**
+- Procure a função existente antes de escrever uma regra, e estenda-a. Cálculo, validação, comando e visão moram em `src/modules/<módulo>/{domain,contracts,commands,read-models}`, sem I/O, relógio ou framework, porque servidor, web e o app Expo (D-55) usam o mesmo código. **Componente não calcula valor financeiro.**
 - Se duplicar parecer inevitável, pare e explique ao Danilo motivo, alternativas e custo. Aprovada, a cópia entra na [tabela de duplicações](docs/sincronizacao-por-entidades.md#duplicações-justificadas) com teste de paridade.
 - SDK e tipo de fornecedor ficam em `src/adapters` e `src/bootstrap`; domínio e casos de uso dependem de interfaces internas.
 

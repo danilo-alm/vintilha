@@ -11,6 +11,7 @@ Toda feature ou correção acompanha testes na mesma alteração (D-47). O que t
 | Componentes | `tests/components` | `npm test -- <arquivos>` | Formulários, diálogos, navegação, acessibilidade e valores |
 | Integração | `tests/integration` | `npm run test:integration -- <arquivo>` | PostgreSQL, RLS, cifra, migrações e adaptadores |
 | Navegador | `tests/e2e` | `npm run test:e2e -- <arquivos>` | Jornadas, autenticação, responsividade e acessibilidade |
+| Aplicativo | `mobile/tests` | `cd mobile && npm test` | Lógica própria do app, sem React Native; as telas são conferidas no simulador |
 
 A integração usa PostgreSQL, RustFS e Redis descartáveis. E2E usa servidor Next, worker e Chromium locais, com dados criados pela API. Adaptadores de fornecedores usam dublês em loopback; nenhuma suíte chama provedores externos. A CI não executa navegador; rode os E2E relevantes localmente.
 
