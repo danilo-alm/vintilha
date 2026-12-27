@@ -20,7 +20,7 @@ import { LabelIcon } from "./label-icon";
 import { LabelEditor } from "./label-editor";
 import { Modal } from "./modal";
 import { RuleCard, RuleEditor, RuleImpact, type RuleAccount } from "./rules";
-import { categoriesInOrder } from "../domain/categories";
+import { searchLabels } from "../read-models/label-editor";
 import { StarterCategories } from "./starter-categories";
 import { SearchInput } from "@/components/ui/search-input";
 import { MotionList } from "@/components/ui/motion-list";
@@ -60,12 +60,7 @@ export function Organization({
   const byId = new Map(labels.map((label) => [label.id, label]));
   const normalize = (text: string) =>
     text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(locale);
-  const group = labels.filter((label) => label.type === type);
-  const filtered = categoriesInOrder(group).filter((label) =>
-    normalize(
-      `${label.name} ${byId.get(label.parentId ?? "")?.name ?? ""}`,
-    ).includes(normalize(query.trim())),
-  );
+  const filtered = searchLabels(labels, type, query, locale);
   const visibleRules = rules.filter((rule) =>
     normalize(
       `${rule.name} ${rule.matchValue} ${rule.renameTo ?? ""}`,

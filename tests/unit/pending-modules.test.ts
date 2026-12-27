@@ -71,11 +71,7 @@ import {
   type CorporateEvent,
   type Operation,
 } from "@/modules/investments/domain/performance";
-import {
-  envelopeMonth,
-  toAssign,
-  type Envelope,
-} from "@/modules/planning/domain/budget";
+import { envelopeMonth, type Envelope } from "@/modules/planning/domain/budget";
 import {
   recurrenceSignals,
   similarRecurrences,
@@ -1296,10 +1292,12 @@ describe("envelopes and subscriptions", () => {
     status: "posted" as const,
     categoryId: "c",
   });
-  it("carries the unspent balance and shows what remains to assign", () => {
+  it("carries the unspent balance", () => {
     const result = envelopeMonth(envelope, "2026-10", {
       entries: [expense("2026-09-05", "30.00"), expense("2026-10-05", "20.00")],
+      charges: [],
       parents: new Map([["c", null]]),
+      today: "2026-10-31",
     });
     expect(result).toEqual({
       month: "2026-10",
@@ -1308,17 +1306,6 @@ describe("envelopes and subscriptions", () => {
       spent: "20.00",
       available: "100.00",
     });
-    expect(
-      toAssign([envelope], "2026-10", [
-        {
-          date: "2026-09-01",
-          amount: "1000.00",
-          kind: "income",
-          status: "posted",
-          categoryId: null,
-        },
-      ]),
-    ).toBe("850.00");
   });
   const recurrence = (
     id: string,

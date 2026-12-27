@@ -19,14 +19,15 @@ import { Panel } from "@/components/ui/panel";
 import { SwitchMotion } from "@/components/ui/switch-motion";
 import { useOverviewPage } from "@/lib/entity-selectors";
 import { useDayMonth } from "@/lib/use-day-month";
+import { useTrailDetail } from "@/modules/balances/components/trail-detail";
 import { AccountForm } from "@/modules/accounts/components/account-form";
 import { cn } from "@/lib/utils";
 import { daysInMonth } from "@/modules/cards/domain/card";
+import { FreeHero } from "@/modules/planning/components/free-hero";
 import {
-  FreeHero,
   trailMarks,
   useTrailAxis,
-} from "@/modules/planning/components/free-hero";
+} from "@/modules/planning/components/trail-marks";
 import { EntryForm } from "@/modules/transactions/components/entry-form";
 import { starterCount } from "@/modules/transactions/domain/starter-labels";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
@@ -162,6 +163,7 @@ export function OverviewPageClient({
   const locale = useLocale();
   const day = useDayMonth();
   const axis = useTrailAxis();
+  const detail = useTrailDetail();
   const router = useRouter();
   const accountIds = [
     ...new Set([...asList(input.accountIds), ...asList(input.accountId)]),
@@ -320,6 +322,7 @@ export function OverviewPageClient({
                           ? view.income.name
                           : home("income"),
                     },
+                    detail: (step) => detail(step),
                   })}
                   axis={axis(data.period.from, data.period.to)}
                 />

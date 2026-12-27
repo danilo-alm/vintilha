@@ -24,19 +24,17 @@ import { cn } from "@/lib/utils";
 import { BlockTitle } from "@/modules/overview/components/home-blocks";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { addDays, isBusinessDay, weekday } from "../domain/calendar";
-import {
-  agendaTotals,
-  type AgendaLine,
-  type AgendaSection,
-} from "../read-models/agenda";
+import { agendaTotals, type AgendaLine } from "../read-models/agenda";
 import { calendarWeeks } from "../read-models/pages";
-import {
-  AgendaActions,
-  agendaHref,
-  type AgendaContext,
-} from "./agenda-actions";
+import { AgendaActions, type AgendaContext } from "./agenda-actions";
 import { AgendaCalendar, type CalendarDay } from "./agenda-calendar";
 import { AgendaAmount, useAgendaText } from "./agenda-item";
+import {
+  agendaHref,
+  agendaKey as keyOf,
+  flowKey,
+  useAgendaTitles,
+} from "./agenda-words";
 import { PlanningFailure, PlanningTools } from "./planning-head";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { RecurrenceInsights } from "./recurrence-insights";
@@ -65,14 +63,7 @@ function queryOf(input: Search, change: Search) {
 /** "Entram R$ 7.860,00 e saem R$ 9.230,98", or only the side that exists. */
 function Flow({ totals }: { totals: { in: string; out: string } }) {
   const t = useTranslations("Plans");
-  const zero = (value: string) => /^0+(\.0+)?$/.test(value);
-  const key = zero(totals.in)
-    ? zero(totals.out)
-      ? null
-      : "flowOut"
-    : zero(totals.out)
-      ? "flowIn"
-      : "flowBoth";
+  const key = flowKey(totals);
   return (
     key && (
       <>
@@ -84,8 +75,6 @@ function Flow({ totals }: { totals: { in: string; out: string } }) {
     )
   );
 }
-
-const keyOf = (item: AgendaLine) => `${item.type}-${item.refId}-${item.date}`;
 
 export function AgendaPageClient({
   input,
@@ -104,23 +93,13 @@ export function AgendaPageClient({
   const [opened, setOpened] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
   const [ranging, setRanging] = useState(false);
-  const full = (value: string) => {
-    const text = format.dateTime(new Date(`${value}T12:00:00Z`), {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    });
-    return (text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1)).replace(
-      "-feira",
-      "",
-    );
-  };
   const filters = new URLSearchParams();
   for (const key of ["view", "month", "start", "from", "to"] as const)
     if (typeof input[key] === "string") filters.set(key, input[key]);
   const query = usePlanningPage("agenda", filters.toString());
   const text = useAgendaText(query.data?.today ?? "");
+  const titles = useAgendaTitles(query.data?.today ?? "");
+  const full = titles.day;
   if (query.error) return <PlanningFailure onRetry={() => query.retry()} />;
   if (!query.data) return skeleton;
   const {
@@ -148,33 +127,6 @@ export function AgendaPageClient({
       categories.find((category) => category.id === id)?.icon ??
       (kind === "income" ? "cash" : "uncategorized"),
   };
-  const monthTitle = (month: string) => {
-    // The agenda looks at the next months: the year only matters when it is far.
-    const near =
-      month <= addDays(today, 330).slice(0, 7) && month >= today.slice(0, 7);
-    const name = monthName(month, near ? "bare" : "long");
-    return name.charAt(0).toLocaleUpperCase("pt-BR") + name.slice(1);
-  };
-  const longDay = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    });
-  const sectionTitle = (section: AgendaSection) =>
-    section.until
-      ? p("sectionUntil", { date: longDay(section.until) })
-      : section.through
-        ? p("sectionThrough", {
-            month: monthTitle(section.month),
-            day: Number(section.through.slice(8)),
-          })
-        : p("sectionMonth", {
-            month: monthTitle(section.month),
-            salary: String(
-              /^(sal[áa]rio|salary)\b/iu.test(section.income ?? ""),
-            ),
-          });
   const line = (item: AgendaLine, inSight: boolean) => {
     const key = keyOf(item);
     const base = text.line(item);
@@ -474,7 +426,7 @@ export function AgendaPageClient({
           return (
             <section key={section.key} className={cn(index > 0 && "mt-5.5")}>
               <BlockTitle
-                title={sectionTitle(section)}
+                title={titles.section(section)}
                 note={<Flow totals={section} />}
               />
               <Timeline

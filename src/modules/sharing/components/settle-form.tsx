@@ -3,7 +3,6 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { normalizeMoney } from "@/components/forms/resource-form";
 import { Button } from "@/components/ui/button";
 import {
   FormDialog,
@@ -18,12 +17,7 @@ import {
 } from "@/modules/transactions/components/mutation";
 import { Field } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-field";
-import {
-  exceeds,
-  isPositive,
-} from "@/modules/transactions/read-models/amounts";
-
-const pattern = /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/;
+import { settlementAmount } from "../read-models/sharing-answers";
 
 function SettleFields({
   expenseId,
@@ -58,12 +52,9 @@ function SettleFields({
       className="flex flex-col gap-3.5"
       onSubmit={async (event) => {
         event.preventDefault();
-        const value = normalizeMoney(amount);
-        // Decimal comparison only: the server decides again with the exact open amount.
-        const invalid =
-          !pattern.test(value) || !isPositive(value) || exceeds(value, limit);
-        setBad(invalid);
-        if (invalid) {
+        const value = settlementAmount(amount, limit);
+        setBad(value === null);
+        if (value === null) {
           document.getElementById(`settle-${expenseId}-amount`)?.focus();
           return;
         }

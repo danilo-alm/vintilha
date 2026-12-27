@@ -21,7 +21,11 @@ import { todayInBrazil } from "@/lib/brazil-date";
 import { useRates } from "@/lib/entity-selectors";
 import { useMonthName, useRecordDay } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
-import { formatRate } from "@/modules/currencies/components/format";
+import { useReadingDetail } from "@/modules/balances/components/trail-detail";
+import {
+  formatRate,
+  isManualRate,
+} from "@/modules/currencies/components/format";
 import { RateDelete } from "@/modules/currencies/components/rate-delete";
 import { RateForm } from "@/modules/currencies/components/rate-form";
 import {
@@ -46,6 +50,7 @@ export function RatesPageClient({
   const locale = useLocale();
   const format = useFormatter();
   const recordDay = useRecordDay();
+  const detail = useReadingDetail();
   const monthName = useMonthName();
   const query = useRates();
   const today = todayInBrazil();
@@ -72,7 +77,7 @@ export function RatesPageClient({
       <StateDot state={rate.date > today ? "plan" : "done"} />
       <span className="min-w-0 flex-1 text-[15px] leading-5">
         {recordDay(rate.date)}
-        {!isManual(rate.source) && (
+        {!isManualRate(rate.source) && (
           <span
             className="block truncate text-[13px] leading-[1.125rem] text-muted-foreground"
             title={rate.source}
@@ -165,7 +170,7 @@ export function RatesPageClient({
                   {view.current && (
                     <p className="text-[15px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
                       {t(
-                        isManual(view.current.source)
+                        isManualRate(view.current.source)
                           ? "sinceManual"
                           : "sinceSource",
                         {
@@ -199,6 +204,11 @@ export function RatesPageClient({
                       points={view.trail.map((point) => ({
                         x: point.at,
                         value: point.value,
+                        detail: detail(
+                          recordDay(point.date),
+                          t("name", { code: view.code }),
+                          formatRate(point.value, locale),
+                        ),
                         mark:
                           point.id === view.current?.id
                             ? ("today" as const)
@@ -295,7 +305,3 @@ export function RatesPageClient({
     </>
   );
 }
-
-/** The source written when none was named, in the language it was saved. */
-const isManual = (source: string) =>
-  ["Informada manualmente", "Entered manually"].includes(source);

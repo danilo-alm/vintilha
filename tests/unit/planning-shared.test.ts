@@ -22,6 +22,7 @@ import {
   budgetsPage,
   envelopesPage,
   planningSummaryPage,
+  projectionPage,
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
 
@@ -227,7 +228,7 @@ describe("planning read models", () => {
       ({ carry: "0.00", assigned, spent, available }) as never;
     expect(
       envelopesTotals({
-        toAssign: "-0.01",
+        unassigned: { amount: "-0.01" } as never,
         items: [
           { result: result("0.10", "0.05", "0.05") },
           { result: result("0.20", "0.30", "-0.10") },
@@ -359,6 +360,27 @@ describe("planning screens", () => {
       ["2026-12-30", "1500.00"],
     ]);
     expect(summary.goals).toEqual([]);
+  });
+
+  it("draws the projection day by day, up to the same total as its sum", () => {
+    const id = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a";
+    const known = {
+      ...sources(),
+      summaries: [{ accountId: id, presentation: "5000.00" }],
+    };
+    const { view } = projectionPage(known, { until: "2027-01-09" });
+    expect(view.trail!.map(({ date, value }) => [date, value])).toEqual([
+      ["2026-11-10", "5000.00"],
+      ["2026-11-30", "3500.00"],
+      ["2026-12-30", "2000.00"],
+      ["2027-01-09", "2000.00"],
+    ]);
+    expect(view.trail!.at(-1)!.value).toBe(view.split!.subtotal);
+    // On the same day there is no length to divide by.
+    const { view: now } = projectionPage(known, { until: "2026-11-10" });
+    expect(now.trail!.map(({ at }) => at)).toEqual([0, 1]);
+    // Without a balance there is no trail, and no zero in its place.
+    expect(projectionPage(sources()).view.trail).toBeNull();
   });
 
   it("sizes a budget by its limit with the carry-over, and an exceeded one by its use", () => {

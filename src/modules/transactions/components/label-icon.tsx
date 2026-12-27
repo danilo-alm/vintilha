@@ -1,60 +1,10 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import {
-  HousingIcon,
-  GroceriesIcon,
-  FoodIcon,
-  TransportIcon,
-  ShoppingIcon,
-  HealthIcon,
-  EducationIcon,
-  UtilitiesIcon,
-  LeisureIcon,
-  TravelIcon,
-  WorkIcon,
-  ExtrasIcon,
-  FamilyIcon,
-  PetsIcon,
-  SubscriptionsIcon,
-  GiftsIcon,
-  ClothingIcon,
-  TaxesIcon,
-  OrganizationIcon,
-  CategoriesIcon,
-  UncategorizedIcon,
-  type IconComponent,
-} from "@/components/icons";
-import { catalogIcons } from "@/components/icons/catalog";
 import { cn } from "@/lib/utils";
 import type { Label } from "../domain/ledger";
 import { labelHref } from "../presentation/filters-query";
 import { defaultLabelIcon, type LabelIconKey } from "../domain/label-icon";
-
-/** "uncategorized" is only a state: it is not a choice in the icon picker. */
-const icons: Record<LabelIconKey | "uncategorized", IconComponent> = {
-  ...catalogIcons,
-  home: HousingIcon,
-  groceries: GroceriesIcon,
-  food: FoodIcon,
-  transport: TransportIcon,
-  shopping: ShoppingIcon,
-  health: HealthIcon,
-  education: EducationIcon,
-  utilities: UtilitiesIcon,
-  leisure: LeisureIcon,
-  travel: TravelIcon,
-  work: WorkIcon,
-  extras: ExtrasIcon,
-  family: FamilyIcon,
-  pets: PetsIcon,
-  services: SubscriptionsIcon,
-  gifts: GiftsIcon,
-  clothing: ClothingIcon,
-  finance: TaxesIcon,
-  tag: OrganizationIcon,
-  other: CategoriesIcon,
-  uncategorized: UncategorizedIcon,
-};
+import { labelIcons } from "./label-icons";
 
 export function LabelIcon({
   icon,
@@ -63,7 +13,7 @@ export function LabelIcon({
   icon: LabelIconKey | "uncategorized";
   className?: string;
 }) {
-  const Icon = icons[icon];
+  const Icon = labelIcons[icon];
   return (
     <Icon aria-hidden="true" className={cn("size-4 shrink-0", className)} />
   );

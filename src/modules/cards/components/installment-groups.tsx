@@ -8,6 +8,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Section } from "@/components/ui/panel";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { Charge, InstallmentGroupCandidate } from "../domain/card";
+import { installmentGroupsOf } from "../read-models/card-page";
 import { InstallmentAction } from "./installment-actions";
 
 /**
@@ -31,42 +32,12 @@ export function InstallmentGroups({
       year: "numeric",
       timeZone: "UTC",
     });
-  const linked = [
-    ...new Set(
-      charges.flatMap((item) => (item.planGroupId ? [item.planGroupId] : [])),
-    ),
-  ].map((groupId) => ({
-    groupId,
-    members: charges.filter((item) => item.planGroupId === groupId),
-  }));
-  const offered = candidates
-    .filter(({ refused }) => !refused)
-    .map(({ chargeIds }) => ({
-      key: chargeIds.join(),
-      groupId: undefined,
-      chargeIds,
-      members: chargeIds.flatMap(
-        (id) => charges.find((item) => item.id === id) ?? [],
-      ),
-    }));
-  const known = linked.map(({ groupId, members }) => ({
-    key: groupId,
-    groupId,
-    chargeIds: undefined,
-    members,
-  }));
+  const { offered, known } = installmentGroupsOf(charges, candidates);
   if (offered.length + known.length === 0) return null;
-  const list = (
-    groups: readonly ((typeof offered)[number] | (typeof known)[number])[],
-  ) => (
+  const list = (groups: readonly (typeof offered)[number][]) => (
     <ul className="grid items-start gap-3 md:grid-cols-2">
-      {groups.map(({ key, groupId, chargeIds, members }) => {
-        const ordered = [...members].sort(
-          (a, b) => (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0),
-        );
-        const of = ordered[0]?.installments ?? 0;
-        const missing = of - ordered.length;
-        const name = ordered[0]?.merchant || ordered[0]?.description;
+      {groups.map(({ key, groupId, chargeIds, members, of, missing, link }) => {
+        const name = members[0]?.merchant || members[0]?.description;
         return (
           <li key={key} className="min-w-0">
             <Card className="p-3.5">
@@ -75,25 +46,19 @@ export function InstallmentGroups({
                   {name}
                 </h3>
                 <Badge tone={groupId ? "neutral" : "warning"}>
-                  {t(
-                    !groupId
-                      ? "installmentInferred"
-                      : members.some((item) => item.planLink === "inferred")
-                        ? "installmentAutomatic"
-                        : "installmentLinked",
-                  )}
+                  {t(`installment${link}`)}
                 </Badge>
               </div>
               <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
                 {t("installmentKnown", {
                   list: format.list(
-                    ordered.map((item) => String(item.installmentNumber)),
+                    members.map((item) => String(item.installmentNumber)),
                   ),
                   of,
                 })}
               </p>
               <ul className="mt-1.5 divide-y divide-divider text-[13px]">
-                {ordered.map((item) => (
+                {members.map((item) => (
                   <li key={item.id}>
                     <Link
                       href={`/app/cards/${cardId}/charges/${item.id}`}

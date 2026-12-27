@@ -2,51 +2,24 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { ChevronRight } from "lucide-react";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { GoalTrail } from "@/components/financial/goal-trail";
 import { Timeline } from "@/components/financial/timeline";
-import { TrailChart, type TrailMark } from "@/components/financial/trail-chart";
+import { TrailChart } from "@/components/financial/trail-chart";
 import { Card } from "@/components/ui/card";
 import { Masked } from "@/components/ui/meter";
 import { usePlanningSummary } from "@/lib/entity-selectors";
-import { formatMoney } from "@/lib/format-money";
 import { useDayMonth } from "@/lib/use-day-month";
 import { BlockTitle } from "@/modules/overview/components/home-blocks";
 import { LabelIcon } from "@/modules/transactions/components/label-icon";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import type { AheadStep } from "../read-models/agenda";
 import { useAgendaText } from "./agenda-item";
+import { useAheadAxis, useAheadMarks } from "./ahead-marks";
 import { BudgetBar, BudgetLeftText } from "./budget-bar";
 import { PlanningFailure } from "./planning-head";
-
-/** The first and the middle of each month, which is what a person looks for in two months. */
-function useAheadAxis() {
-  const day = useDayMonth();
-  return (from: string, until: string) => {
-    const start = Date.parse(`${from}T12:00:00Z`);
-    const length = Date.parse(`${until}T12:00:00Z`) - start;
-    const months = [0, 1, 2].map((shift) => {
-      const date = new Date(Date.parse(`${from.slice(0, 7)}-01T12:00:00Z`));
-      date.setUTCMonth(date.getUTCMonth() + shift);
-      return date.toISOString().slice(0, 7);
-    });
-    const text = (date: string) =>
-      day(date).replace(" de ", " ").replace(".", "");
-    return [
-      { x: 0, text: text(from) },
-      ...months
-        .flatMap((month) => [`${month}-01`, `${month}-15`])
-        .map((date) => ({
-          x: (Date.parse(`${date}T12:00:00Z`) - start) / length,
-          date,
-        }))
-        .filter(({ x }) => x > 0.08 && x < 0.97)
-        .map(({ x, date }) => ({ x, text: text(date), wide: x < 0.2 })),
-    ];
-  };
-}
 
 function AheadChart({
   steps,
@@ -56,49 +29,16 @@ function AheadChart({
   until: string;
 }) {
   const t = useTranslations("Plans");
-  const home = useTranslations("Home");
-  const locale = useLocale();
   const axis = useAheadAxis();
+  const marks = useAheadMarks();
   const day = useDayMonth();
-  const money = (value: string) => formatMoney(value, locale, "BRL");
-  const points = steps.map((step): TrailMark => {
-    const point = { x: step.at, value: step.value };
-    if (step.kind === "today")
-      return {
-        ...point,
-        mark: "today",
-        label: home("today"),
-        note: money(step.value),
-        wide: "note",
-      };
-    if (step.kind === "income")
-      return {
-        ...point,
-        mark: "plan",
-        label:
-          step.income && step.income.length <= 18
-            ? step.income
-            : home("income"),
-        note: money(step.value),
-        wide: "note",
-      };
-    if (step.kind === "low")
-      return {
-        ...point,
-        mark: "plan",
-        label: money(step.value),
-        below: true,
-        wide: "all",
-      };
-    return step.kind === "expected" ? { ...point, mark: "plan" } : point;
-  });
   return (
     <TrailChart
       height={250}
       phoneHeight={190}
       className="mt-3.5"
       label={t("aheadLabel", { date: day(until) })}
-      points={points}
+      points={marks(steps)}
       axis={axis(steps[0]!.date, until)}
     />
   );

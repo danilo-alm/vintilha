@@ -20,13 +20,13 @@ import { usePlanningPage } from "@/lib/entity-selectors";
 import { useDayMonth } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
 import { accountIcon } from "@/modules/accounts/components/account-type-icon";
-import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
 import { findInstitution } from "@/modules/institutions/catalog";
 import { BlockTitle } from "@/modules/overview/components/home-blocks";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
 import { addDays } from "../domain/calendar";
 import type { projectionPage } from "../read-models/pages";
 import { PlanningFailure } from "./planning-head";
+import { useProjectionWords } from "./projection-words";
 import { SavedScenario } from "./saved-scenario";
 import { ScenarioBuilder } from "./scenario-builder";
 
@@ -234,7 +234,7 @@ export function ProjectionPageClient({
   const format = useFormatter();
   const router = useRouter();
   const day = useDayMonth();
-  const invoice = useInvoiceTitle();
+  const words = useProjectionWords();
   const [picking, setPicking] = useState(false);
   const filters = new URLSearchParams();
   if (typeof input.until === "string") filters.set("until", input.until);
@@ -242,7 +242,7 @@ export function ProjectionPageClient({
   const query = usePlanningPage("projection", filters.toString());
   if (query.error) return <PlanningFailure onRetry={() => query.retry()} />;
   if (!query.data) return skeleton;
-  const { view, scenarios, categories, accounts, cards } = query.data;
+  const { view, scenarios, categories, accounts } = query.data;
   const { projection, split, lines, deductReservations } = view;
   const { consolidated } = projection;
   const { until } = projection;
@@ -256,38 +256,8 @@ export function ProjectionPageClient({
       scroll: false,
     });
   };
-  const longDay = format.dateTime(new Date(`${until}T12:00:00Z`), {
-    day: "numeric",
-    month: "long",
-    ...(until.startsWith(view.today.slice(0, 4)) ||
-    until <= addDays(view.today, 60)
-      ? {}
-      : { year: "numeric" }),
-    timeZone: "UTC",
-  });
-  const lineName = (line: (typeof lines)[number]) => {
-    if (line.refId === null || (line.name === null && line.kind !== "invoice"))
-      return p(`many_${line.kind}`, { count: line.count });
-    const name =
-      line.kind === "invoice"
-        ? invoice(
-            cards.find(({ id }) => id === line.refId)?.institutionId ?? null,
-          )
-        : (line.name ?? "");
-    return line.date
-      ? p("lineOn", { name, date: day(line.date) })
-      : p("lineTimes", { name, count: line.count });
-  };
-  const salary = String(
-    lines.some(
-      ({ kind, name }) =>
-        kind === "income" && /^(sal[áa]rio|salary)\b/iu.test(name ?? ""),
-    ),
-  );
-  const untilName =
-    view.automaticUntil && view.nextIncome
-      ? p("untilIncome", { salary })
-      : p("untilShort", { date: day(until) });
+  const names = words(query.data);
+  const { longDay } = names;
   const reserving = deductReservations && !isZero(consolidated.reserved);
   const freeLabel = p(deductReservations ? "freeOn" : "inAccountsOn", {
     date: longDay,
@@ -314,12 +284,12 @@ export function ProjectionPageClient({
           />
           <div className="mt-4 flex flex-wrap gap-2 lg:mt-5">
             <Dropdown
-              label={`${p("untilWhenMenu")}: ${untilName}`}
+              label={`${p("untilWhenMenu")}: ${names.until}`}
               align="start"
               triggerClassName={chip}
               trigger={
                 <>
-                  {untilName}
+                  {names.until}
                   {arrow}
                 </>
               }
@@ -346,12 +316,7 @@ export function ProjectionPageClient({
                 );
                 return (
                   <>
-                    {item(
-                      null,
-                      view.nextIncome
-                        ? p("untilIncome", { salary })
-                        : p("inDays", { days: 30 }),
-                    )}
+                    {item(null, names.usual)}
                     {[60, 90, 180, 365].map((days) =>
                       item(addDays(view.today, days), p("inDays", { days })),
                     )}
@@ -462,7 +427,7 @@ export function ProjectionPageClient({
               <MoneyValue value={consolidated.balance} tone="auto" />
             </SumLine>
             {lines.map((line) => (
-              <SumLine key={line.key} label={lineName(line)}>
+              <SumLine key={line.key} label={names.line(line)}>
                 <Signed value={line.amount} />
               </SumLine>
             ))}

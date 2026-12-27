@@ -18,6 +18,7 @@ O dinheiro no tempo tem um desenho só, igual em gráfico, lista e meta:
 - **Barra:** parte cheia é o gasto, parte vazada com contorno é o previsto (`planned` do `ShareBar`).
 - **Peças** (`src/components/financial`): `TrailChart` (saldo ao longo dos dias), `Timeline` (lista por data), `GoalTrail` (quanto falta de uma meta), `ColumnsChart` (meses), `StateDot`.
 - As marcas do gráfico vêm do modelo de leitura, que escolhe o que importa; o componente não decide nem calcula.
+- **Cada ponto do `TrailChart` responde** ao mouse, ao toque e às setas do teclado (`detail`): o dia, o saldo e o que entrou ou saiu, com sinal. O dia mostra os quatro maiores e conta os outros. No toque o detalhe fica até tocar fora; Esc fecha. Quem usa leitor de tela percorre os mesmos pontos em uma frase. Os eventos vêm de `events` em `balanceTrail`, `freeTrail` e `trailAhead`; o texto, de `useTrailDetail`. Transferência própria entre contas da mesma soma não aparece, e o que já venceu fica em hoje, porque o dinheiro ainda não saiu. No modo privado não há o que percorrer.
 - Valem para Início, Lançamentos, Favorecidos, Contas, Câmbio, Cartões e Planejamento. As outras áreas usam as peças comuns e ainda não têm desenho próprio.
 
 ## Superfícies (D-61)
@@ -53,7 +54,7 @@ A resposta principal de cada tela se entende em cerca de três segundos, sem ler
 
 ## Tokens
 
-[`src/design/tokens.ts`](../src/design/tokens.ts) é a única fonte de cores, raios, espaços, tipografia e alvos de toque. É TypeScript sem dependência de CSS, para o futuro app React Native ler o mesmo arquivo. `npm run tokens` gera `src/app/tokens.css`, que não se edita à mão. `tests/unit/design-tokens.test.ts` falha se o CSS estiver desatualizado, se um par de texto ficar abaixo de 4,5:1 ou se um contorno de controle ficar abaixo de 3:1. Componentes não trazem cor hexadecimal própria.
+[`src/design/tokens.ts`](../src/design/tokens.ts) é a única fonte de cores, raios, espaços, tipografia e alvos de toque. É TypeScript sem dependência de CSS, para o app React Native ler o mesmo arquivo. `npm run tokens` gera `src/app/tokens.css`, que não se edita à mão. `tests/unit/design-tokens.test.ts` falha se o CSS estiver desatualizado, se um par de texto ficar abaixo de 4,5:1 ou se um contorno de controle ficar abaixo de 3:1. Componentes não trazem cor hexadecimal própria.
 
 ### Contraste nas preferências
 
@@ -111,7 +112,7 @@ As páginas têm um título só e a faixa abaixo dele (`PlanningHead`): Resumo, 
 - **Resumo:** os próximos 60 dias das contas do dia a dia (`trailAhead`) e o que está livre para gastar; ao lado, cinco itens da agenda, dos limites e das metas.
 - **Agenda:** em seções, primeiro até a véspera do próximo recebimento e depois por mês (`agendaSections`), com o que entra e sai em cada uma. A linha diz por que a data mudou (“Dia 10 é domingo”). O calendário mostra cinco semanas. As séries mensais ficam em “Todo mês”, com a soma das despesas fixas.
 - **Limites:** o que ainda cabe no mês, com a marca de hoje na barra; cada categoria é uma linha com “Acima” ou “Perto”, que abre os detalhes. O gasto em categoria sem limite aparece somado no fim (`withoutLimit`).
-- **Envelopes:** o dinheiro sem destino no mês; sem nenhum envelope, sugere começar por um dos limites (`envelopeIdeas`).
+- **Envelopes:** o dinheiro sem destino hoje, seja qual for o mês na tela, com a conta que chega nele (`unassignedMoney`): contas do dia a dia, menos metas, faturas e envelopes. Sem saldo conhecido, `R$ 0,00` neutro e o caminho para informar o saldo. Sem nenhum envelope, sugere começar por um dos limites (`envelopeIdeas`).
 - **Metas:** do prazo mais perto ao mais longe, com o que é preciso guardar por mês e onde o dinheiro está. Tocar no nome abre detalhes e edição.
 - **Projeção:** uma barra com o livre e o guardado, e a conta que chega nesse valor (`projectionLines`), que fecha sempre: cada movimento, ou cada série, ou só os tipos em período longo.
 

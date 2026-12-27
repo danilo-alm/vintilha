@@ -18,6 +18,7 @@ import { chartMargin, lineAxis, valueAxis } from "@/components/ui/chart-axis";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { chartMonth } from "@/lib/chart-month";
+import { isUnknownNetWorth } from "../domain/portfolio";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ChartFrame } from "@/modules/transactions/components/ledger-charts";
 import {
@@ -268,9 +269,7 @@ export function NetWorthChart({
   const extras = useTranslations("InvestmentsExtras");
   const { hidden } = useFinancialPrivacy();
   const { monthShort, monthLong } = useChartFormat();
-  // A zero total built only from gaps is an unknown month, not a net worth of zero.
-  const unknown = (point: (typeof points)[number]) =>
-    point.limitations.length > 0 && /^-?0+(\.0+)?$/.test(point.total);
+  const unknown = isUnknownNetWorth;
   const data: Plot[] = hidden
     ? []
     : points.map((point) => ({

@@ -8,6 +8,7 @@ import type { PayAccount } from "@/modules/cards/components/pay-accounts";
 import { PaymentForm } from "@/modules/cards/components/payment-form";
 import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 import type { AgendaLine } from "../read-models/agenda";
+import { agendaHref } from "./agenda-words";
 import { OccurrenceActions } from "./occurrence-actions";
 
 export interface AgendaContext {
@@ -20,14 +21,6 @@ export interface AgendaContext {
     kind: "income" | "expense",
   ) => LabelIconKey | "uncategorized";
 }
-
-/** Where the item lives, when it is not something the agenda itself changes. */
-export const agendaHref = (item: AgendaLine) =>
-  item.type === "goal-deadline"
-    ? "/app/planning/goals"
-    : item.type === "occurrence"
-      ? null
-      : `/app/cards/${item.refId}`;
 
 /** What can be done with one date: pay the bill or the invoice, link, skip or change it. */
 export function AgendaActions({

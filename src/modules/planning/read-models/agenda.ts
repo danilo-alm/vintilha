@@ -1,4 +1,5 @@
 import type { AccountType } from "@/modules/accounts/domain/account";
+import { bySize, type TrailEvent } from "@/modules/balances/read-models/trail";
 import type { Card, Invoice } from "@/modules/cards/domain/card";
 import { Money } from "@/modules/transactions/domain/ledger";
 import {
@@ -220,6 +221,8 @@ export interface AheadStep {
   kind: "today" | "income" | "low" | "expected" | "small" | "end";
   /** Name of the income of that day. */
   income: string | null;
+  /** What the agenda expects on that day, the largest first. */
+  events: readonly TrailEvent[];
 }
 
 /**
@@ -232,16 +235,26 @@ export function trailAhead(
     occurrences: readonly Occurrence[];
     invoices: readonly DueInvoice[];
     pending: readonly PendingMovement[];
+    cards?: readonly { id: string; institutionId: string | null }[];
   },
   { today, days }: { today: string; days: number },
 ): AheadStep[] {
   const end = addDays(today, days);
   const changes = new Map<string, InstanceType<typeof Money>>();
   const incomes = new Map<string, { name: string; amount: string }>();
-  const add = (date: string, amount: InstanceType<typeof Money>) => {
+  const events = new Map<string, TrailEvent[]>();
+  const add = (
+    date: string,
+    amount: InstanceType<typeof Money>,
+    event: Partial<TrailEvent> & Pick<TrailEvent, "kind">,
+  ) => {
     if (date > end) return;
     const day = date < today ? today : date;
     changes.set(day, new Money(changes.get(day) ?? 0).plus(amount));
+    events.set(day, [
+      ...(events.get(day) ?? []),
+      { name: null, institutionId: null, ...event, amount: amount.toFixed(2) },
+    ]);
   };
   for (const occurrence of sources.occurrences) {
     if (
@@ -264,14 +277,37 @@ export function trailAhead(
     add(
       occurrence.effectiveDate,
       occurrence.kind === "income" ? amount : amount.negated(),
+      {
+        kind: occurrence.kind === "income" ? "income" : "bill",
+        name: occurrence.name,
+      },
     );
   }
   for (const invoice of sources.invoices)
     if (new Money(invoice.outstanding).gt(0))
-      add(invoice.due, new Money(invoice.outstanding).negated());
+      add(invoice.due, new Money(invoice.outstanding).negated(), {
+        kind: "invoice",
+        institutionId:
+          sources.cards?.find(({ id }) => id === invoice.cardId)
+            ?.institutionId ?? null,
+      });
+  // Both sides of an own transfer on one day move nothing here.
+  const inside = (movement: PendingMovement) =>
+    Boolean(movement.counterpartId) &&
+    sources.pending.some(
+      (other) =>
+        start.accountIds.includes(other.accountId) &&
+        other.accountId === movement.counterpartId &&
+        other.counterpartId === movement.accountId &&
+        other.date === movement.date &&
+        new Money(other.amount).plus(movement.amount).isZero(),
+    );
   for (const movement of sources.pending)
-    if (start.accountIds.includes(movement.accountId)) {
-      add(movement.date, new Money(movement.amount));
+    if (start.accountIds.includes(movement.accountId) && !inside(movement)) {
+      add(movement.date, new Money(movement.amount), {
+        kind: movement.income ? "income" : "pending",
+        name: movement.name ?? null,
+      });
       const known = incomes.get(movement.date);
       if (
         movement.income &&
@@ -284,7 +320,7 @@ export function trailAhead(
         });
     }
   let value = new Money(start.balance);
-  const at = (date: string) => daysBetween(today, date) / days;
+  const at = (date: string) => daysBetween(today, date) / Math.max(1, days);
   const steps = [...changes]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, change]) => {
@@ -305,12 +341,14 @@ export function trailAhead(
       value: new Money(start.balance).toFixed(2),
       kind: "today",
       income: null,
+      events: [],
     },
     ...steps.map((step): AheadStep => ({
       date: step.date,
       at: step.at,
       value: step.value.toFixed(2),
       income: incomes.get(step.date)?.name ?? null,
+      events: (events.get(step.date) ?? []).sort(bySize),
       kind: incomes.has(step.date)
         ? "income"
         : step === low
@@ -320,6 +358,13 @@ export function trailAhead(
             ? "expected"
             : "small",
     })),
-    { date: end, at: 1, value: value.toFixed(2), kind: "end", income: null },
+    {
+      date: end,
+      at: 1,
+      value: value.toFixed(2),
+      kind: "end",
+      income: null,
+      events: [],
+    },
   ];
 }

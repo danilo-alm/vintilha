@@ -11,6 +11,7 @@ import { Section } from "@/components/ui/panel";
 import { SegmentedNav } from "@/components/ui/segmented-nav";
 import { MotionList } from "@/components/ui/motion-list";
 import { todayInBrazil } from "@/lib/brazil-date";
+import { useNotificationText } from "./notification-text";
 import {
   MarkAllRead,
   NotificationCard,
@@ -27,6 +28,7 @@ export function NotificationsPageClient({
 }) {
   const t = useTranslations("Notifications");
   const format = useFormatter();
+  const textOf = useNotificationText();
   const query = useNotificationCenter();
   if (query.error)
     return (
@@ -46,38 +48,15 @@ export function NotificationsPageClient({
     );
   if (!query.data) return skeleton;
   const center = query.data;
-  const day = (value: string) =>
-    format.dateTime(new Date(`${value}T12:00:00Z`), {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    });
   const onlyUnread = filter === "unread";
-  const dateOf = (value: string | number | undefined) =>
-    typeof value === "string" ? day(value) : "";
-  // Alerts hold no amounts: the text is built only from these parameters.
-  const items: NotificationView[] = center.items.map((item) => {
-    const params = {
-      name: String(item.params.name ?? ""),
-      date: dateOf(item.params.date),
-      count: Number(item.params.count ?? 0),
-    };
-    const variant =
-      item.type === "budget" ? `budget_${item.params.state}` : item.type;
-    return {
-      id: item.id,
-      type: item.type,
-      severity: item.severity,
-      href: item.href,
-      read: !!item.readAt,
-      title: t(`title_${variant}` as "title_budget_alert", params),
-      body: t(`body_${variant}` as "body_budget_alert", params),
-      when: format.dateTime(new Date(item.lastSeenAt), {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "America/Sao_Paulo",
-      }),
-    };
-  });
+  const items: NotificationView[] = center.items.map((item) => ({
+    id: item.id,
+    type: item.type,
+    severity: item.severity,
+    href: item.href,
+    read: !!item.readAt,
+    ...textOf(item),
+  }));
   const unread = items.filter((item) => !item.read);
   const read = items.filter((item) => item.read);
   const grid = (list: NotificationView[]) => (

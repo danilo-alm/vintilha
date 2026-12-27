@@ -11,7 +11,7 @@ import {
   signedIn,
   ui,
 } from "./support/harness";
-import { seedAccount, seedBalance } from "./support/seed";
+import { seedAccount, seedBalance, seedEntry } from "./support/seed";
 
 setupBrowser();
 const english = { locale: "en", theme: "light", width: 1440 } as const;
@@ -114,6 +114,48 @@ it("shows an invoice once on the planning summary, and its closing in the agenda
   await ui(page.getByText(/ closes$/u)).toHaveCount(0);
   await page.goto(`${origin}/app/planning/agenda`);
   await ui(page.getByText(/ closes$/u).first()).toBeVisible();
+});
+
+it("starts the money without a destination from the balance and the invoice, not from what was received", async () => {
+  const { origin } = e2e();
+  const { context, page } = await signedIn();
+  const { account, today } = await seedOpenInvoice(context);
+  await seedEntry(context, account.id, {
+    kind: "income",
+    date: today,
+    amount: "5000.00",
+  });
+  await seedEntry(context, account.id, {
+    kind: "expense",
+    date: today,
+    amount: "4900.00",
+  });
+  const { post, patch } = api(context);
+  const { envelope } = await post("/api/planning/envelopes", {
+    name: "Envelope sintético",
+    categoryIds: [],
+  });
+  await patch(`/api/planning/envelopes/${envelope.id}`, {
+    action: "allocate",
+    version: envelope.version,
+    month: today.slice(0, 7),
+    amount: "300.00",
+  });
+  await applyDisplay(context, page, english);
+  await page.goto(`${origin}/app/planning/budgets/envelopes`);
+  // 1,500.50 + 5,000 - 4,900 in the account, less the invoice of 100 and the envelope of 300.
+  await ui(
+    page.getByRole("region", { name: "Without a destination today" }),
+  ).toContainText("1,200.50");
+  await ui(
+    page.locator("dl > div").filter({ hasText: "In the accounts today" }),
+  ).toContainText("1,600.50");
+  await ui(
+    page.locator("dl > div").filter({ hasText: "Invoices to pay" }),
+  ).toContainText("100.00");
+  await ui(
+    page.locator("dl > div").filter({ hasText: "In envelopes" }),
+  ).toContainText("300.00");
 });
 
 it("records today's movement by default and lets a complete date be typed over", async () => {

@@ -410,6 +410,11 @@ export interface NetWorth {
   overlaps: string[];
 }
 /** Signed account balances by group; manual items and card debt; no value counted twice. */
+/** A zero total built only from gaps is an unknown month, not a net worth of zero. */
+export const isUnknownNetWorth = (point: {
+  total: string;
+  limitations: readonly unknown[];
+}) => point.limitations.length > 0 && /^-?0+(\.0+)?$/.test(point.total);
 export function netWorth(input: NetWorthInput): NetWorth {
   const limitations = new Set<"noReference" | "noQuote">();
   const overlaps: string[] = [];

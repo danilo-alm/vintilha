@@ -4,6 +4,22 @@ import { formatDecimal } from "@/modules/investments/components/format-decimal";
 import { formatReportPdf } from "@/modules/reports/presentation/pdf-document";
 import type { ReportDocument } from "@/modules/reports/application/reports";
 
+describe("thousands", () => {
+  it.each([
+    ["0.05", "R$ 0,05", "R$0.05"],
+    ["999.90", "R$ 999,90", "R$999.90"],
+    ["1000", "R$ 1.000,00", "R$1,000.00"],
+    [
+      "12345678901234567890.12",
+      "R$ 12.345.678.901.234.567.890,12",
+      "R$12,345,678,901,234,567,890.12",
+    ],
+  ])("keeps every digit of %s", (value, pt, en) => {
+    expect(formatMoney(value, "pt-BR").replace("\u00a0", " ")).toBe(pt);
+    expect(formatMoney(value, "en")).toBe(en);
+  });
+});
+
 describe("the minus of a displayed value", () => {
   it.each(["pt-BR", "en"])("is one character everywhere in %s", (locale) => {
     expect(formatMoney("-1234.56", locale)).toMatch(/^\u2212R\$/u);

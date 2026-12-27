@@ -16,7 +16,9 @@ import { Masked } from "@/components/ui/meter";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useFinancialPrivacy } from "@/components/financial/privacy-provider";
 import { formatMoney } from "@/lib/format-money";
+import { useRecordDay } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
+import { useReadingDetail } from "@/modules/balances/components/trail-detail";
 import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
 import { findInstitution } from "@/modules/institutions/catalog";
 import {
@@ -638,6 +640,8 @@ export function WorthBlock({
 }) {
   const t = useTranslations("OverviewExtras");
   const format = useFormatter();
+  const detail = useReadingDetail();
+  const recordDay = useRecordDay();
   const locale = useLocale();
   const money = (value: string) => formatMoney(value, locale, "BRL");
   const month = (date: string) =>
@@ -678,6 +682,11 @@ export function WorthBlock({
           points={series.map((point, index) => ({
             x: index / last,
             value: point.total,
+            detail: detail(
+              recordDay(point.date),
+              t("netWorth"),
+              money(point.total),
+            ),
             mark: index === last ? "today" : point.limited ? "plan" : "done",
             ...(index === last || index === 0
               ? { label: money(point.total) }

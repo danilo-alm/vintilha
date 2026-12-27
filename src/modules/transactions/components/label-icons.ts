@@ -1,0 +1,53 @@
+import {
+  HousingIcon,
+  GroceriesIcon,
+  FoodIcon,
+  TransportIcon,
+  ShoppingIcon,
+  HealthIcon,
+  EducationIcon,
+  UtilitiesIcon,
+  LeisureIcon,
+  TravelIcon,
+  WorkIcon,
+  ExtrasIcon,
+  FamilyIcon,
+  PetsIcon,
+  SubscriptionsIcon,
+  GiftsIcon,
+  ClothingIcon,
+  TaxesIcon,
+  OrganizationIcon,
+  CategoriesIcon,
+  UncategorizedIcon,
+  type IconComponent,
+} from "@/components/icons";
+import { catalogIcons } from "@/components/icons/catalog";
+import type { LabelIconKey } from "../domain/label-icon";
+
+/** "uncategorized" is only a state: it is not a choice in the icon picker. */
+export const labelIcons: Record<LabelIconKey | "uncategorized", IconComponent> =
+  {
+    ...catalogIcons,
+    home: HousingIcon,
+    groceries: GroceriesIcon,
+    food: FoodIcon,
+    transport: TransportIcon,
+    shopping: ShoppingIcon,
+    health: HealthIcon,
+    education: EducationIcon,
+    utilities: UtilitiesIcon,
+    leisure: LeisureIcon,
+    travel: TravelIcon,
+    work: WorkIcon,
+    extras: ExtrasIcon,
+    family: FamilyIcon,
+    pets: PetsIcon,
+    services: SubscriptionsIcon,
+    gifts: GiftsIcon,
+    clothing: ClothingIcon,
+    finance: TaxesIcon,
+    tag: OrganizationIcon,
+    other: CategoriesIcon,
+    uncategorized: UncategorizedIcon,
+  };

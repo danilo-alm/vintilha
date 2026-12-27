@@ -182,3 +182,21 @@ it("leads from the category and the tags to their other records", async () => {
     `/app/transactions?categoryId=${uncategorizedCategory}`,
   );
 });
+
+it("names the month of the statement that a payment settled", async () => {
+  const base = collections();
+  serveEntities({
+    ...base,
+    "ledger.entries": base["ledger.entries"].map((entry) => ({
+      ...entry,
+      cardPayment: { cardId: "c0", cycle: "2026-10" },
+    })),
+  });
+  renderUi(<EntryDetailClient id={entryId} backQuery={backQuery} />, {
+    entityStore: new EntityStore(),
+    locale: "pt-BR",
+  });
+  expect(
+    await screen.findByRole("link", { name: "Ver fatura de outubro" }),
+  ).toHaveAttribute("href", "/app/cards/c0?invoice=2026-10");
+});

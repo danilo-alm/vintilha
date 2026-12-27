@@ -13,7 +13,10 @@ import {
   type MovementLeg,
 } from "../domain/balance";
 
-type LegSource = Parameters<typeof legs>[0] & Pick<EntryDetails, "status">;
+type LegSource = Parameters<typeof legs>[0] &
+  Pick<EntryDetails, "status"> &
+  // Only what names a movement on the trail.
+  Partial<Pick<EntryDetails, "description" | "payee">>;
 
 /** What balances are calculated from: accounts, their references, movements and rates. */
 export interface BalanceSources {

@@ -337,7 +337,13 @@ export function ImportCard({ item }: { item: ReviewItem }) {
   );
 }
 
-export function RecurrenceCard({ item }: { item: ReviewItem }) {
+export function RecurrenceCard({
+  item,
+  accounts,
+}: {
+  item: ReviewItem;
+  accounts: Accounts;
+}) {
   const t = useTranslations("Review");
   return (
     <li className="min-w-0">
@@ -351,7 +357,10 @@ export function RecurrenceCard({ item }: { item: ReviewItem }) {
         mark={<IconTile icon={Repeat} />}
         primary={
           <p className="text-base leading-6 font-semibold tracking-tight">
-            <MoneyValue value={String(item.detail.amount)} />
+            <MoneyValue
+              value={String(item.detail.amount)}
+              currency={accounts.get(String(item.detail.accountId))?.currency}
+            />
           </p>
         }
       />
