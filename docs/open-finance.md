@@ -140,7 +140,12 @@ Escolhas provisórias, feitas depois da primeira importação real, em 24/12/202
 - **Pagamento de fatura:** a saída da conta quita a fatura, inclusive quando é um Pix feito de outro banco conectado, com mesmo valor e data e um único candidato. Se o pagamento só aparece no extrato do cartão, ele quita a fatura sem criar lançamento.
 - **Fatura paga:** vale o total oficial do banco. Uma fatura coberta pelos pagamentos não deve nada, mesmo que a soma das compras listadas difira.
 - **Compra em aberto** acompanha o banco até a fatura fechar: muda de ID ou de fatura e sai se o banco a cancelar em uma resposta completa. Compra de fatura fechada nunca sai por ausência.
-- **Categoria:** a regra da pessoa vem primeiro, depois a sugestão do banco, só quando o assunto é claro. Quem não tem categorias recebe as iniciais. Movimento importado sem categoria não entra na fila de revisão.
+- **Categoria:** a regra da pessoa vem primeiro, na conta e no cartão, depois a sugestão da conexão, só quando o assunto é claro. Quem não tem categorias recebe as iniciais. Movimento importado sem categoria não entra na fila de revisão.
+- **Quem sugere é a Pluggy, não o banco:** um modelo dela classifica cada movimento, e ela avisa que erra ([categorização](https://docs.pluggy.ai/en/docs/products/transaction-categorization.md), consultada em 26/12/2026). O código recebido fica em `origin.bankCategory` do lançamento e em `connectionImports` do cartão, para saber de quem foi a escolha.
+- **Código para categoria:** `spending` e `income`, em `pluggy-open-finance.ts`, ligam cada código a uma categoria de `starter-labels.ts`, reconhecida pelo ícone. Código novo cai no grupo dele. A árvore com nomes está na página acima; os códigos vêm de uma cópia pública de `GET /categories` ([cata-centavo](https://github.com/MarcusXavierr/cata-centavo/blob/main/src/core/taxonomy-tree.ts), consultada em 26/12/2026) e ainda não foram conferidos com a API.
+- **Categoria renomeada ou apagada:** a associação é pelo nome inicial; sem ele, o movimento vai para o grupo.
+- **Reclassificação:** quando o código muda, ou chega pela primeira vez a um movimento já importado, a categoria acompanha, desde que a pessoa ou uma regra não a tenha mudado.
+- **Conjunto antigo:** quem ainda tem "Roupas e compras" recebe as subcategorias uma vez, na importação seguinte, e essa categoria passa a se chamar "Compras".
 - **Cobrado duas vezes:** só é perguntado com a mesma descrição ou o mesmo favorecido preenchido. Entre linhas com IDs próprios do banco, só para gastos do mesmo dia.
 
 ### Cobertura conservadora e pendências de produção

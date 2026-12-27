@@ -209,38 +209,122 @@ function describe(
     method,
   };
 }
-/** Longest prefix first. Categories without a clear subject, such as "Transfers", say nothing. */
-const spending: readonly (readonly [string, LabelIconKey])[] = [
-  ["0201", "finance"],
-  ["0202", "finance"],
-  ["0701", "utilities"],
-  ["0702", "education"],
-  ["0703", "health"],
-  ["0704", "leisure"],
-  ["08", "clothing"],
-  ["09", "services"],
-  ["10", "groceries"],
-  ["11", "food"],
-  ["12", "travel"],
-  ["15", "finance"],
-  ["16", "finance"],
-  ["1702", "utilities"],
-  ["17", "home"],
-  ["18", "health"],
-  ["19", "transport"],
-  ["21", "leisure"],
-];
+/**
+ * Each category of Pluggy and the ready-made one that says the same, by its icon. A code missing here
+ * goes to its group; what has no subject, such as "Transfers", says nothing.
+ */
+const spending: Readonly<Record<string, LabelIconKey>> = {
+  "02000000": "building-bank",
+  "02010000": "hourglass",
+  "02020000": "receipt",
+  "02030001": "building",
+  "02030002": "motorbike",
+  "02030003": "notebook",
+  "06020000": "family",
+  "07010000": "phone",
+  "07010001": "wifi",
+  "07010002": "device-mobile",
+  "07010003": "device-tv",
+  "07020000": "education",
+  "07020001": "chalkboard",
+  "07020002": "book",
+  "07020003": "backpack",
+  "07020004": "baby-bottle",
+  "07030000": "yoga",
+  "07030001": "dumbbell",
+  "07030002": "ball-football",
+  "07030003": "massage",
+  "07040000": "leisure",
+  "07040001": "building-stadium",
+  "07040002": "building-monument",
+  "07040003": "movie",
+  "08000000": "shopping",
+  "08010000": "shopping-bag",
+  "08020000": "device-laptop",
+  "08030000": "pets",
+  "08040000": "clothing",
+  "08050000": "horse-toy",
+  "08060000": "books",
+  "08070000": "ball-basketball",
+  "08080000": "pencil",
+  "09000000": "services",
+  "09010000": "gamepad",
+  "09020000": "film",
+  "09030000": "music",
+  "10000000": "groceries",
+  "11000000": "food",
+  "11010000": "chef-hat",
+  "11020000": "scooter",
+  "12000000": "travel",
+  "12010000": "e-passport",
+  "12020000": "bed",
+  "12030000": "star",
+  "12040000": "ticket",
+  "13000000": "heart-handshake",
+  "14000000": "dice",
+  "14010000": "clover",
+  "14020000": "cards",
+  "15000000": "finance",
+  "15010000": "tax",
+  "15020000": "chart-line",
+  "15030000": "percentage",
+  "16000000": "finance",
+  "16010000": "wallet",
+  "16020000": "cash",
+  "16030000": "credit-card",
+  "17000000": "home",
+  "17010000": "key",
+  "17020000": "utilities",
+  "17020001": "droplet",
+  "17020002": "bolt",
+  "17020003": "fire",
+  "17030000": "sofa",
+  "17040000": "building-cottage",
+  "18000000": "health",
+  "18010000": "dental",
+  "18020000": "pill",
+  "18030000": "eyeglass",
+  "18040000": "stethoscope",
+  "19000000": "transport",
+  "19010000": "car",
+  "19020000": "bus",
+  "19030000": "steering-wheel",
+  "19040000": "bike",
+  "19050001": "gas-station",
+  "19050002": "parking",
+  "19050003": "road",
+  "19050004": "certificate",
+  "19050005": "tools",
+  "19050006": "traffic-lights",
+  "20000000": "shield",
+  // These four really have nine digits.
+  "200100000": "umbrella",
+  "200200000": "lock",
+  "200300000": "heartbeat",
+  "200400000": "helmet",
+  "21000000": "leisure",
+};
+const income: Readonly<Record<string, LabelIconKey>> = {
+  "01000000": "extras",
+  "01010000": "work",
+  "01020000": "armchair",
+  "01030000": "businessplan",
+  "01040000": "id-badge",
+  "01050000": "coin",
+  "03060000": "coins",
+  "08090000": "discount",
+};
 function categoryOf(v: Movement, credit: boolean): LabelIconKey | null {
-  // Ids have eight digits; the longer ones belong to insurance, which has no subject here.
-  const category = v.categoryId?.length === 8 ? v.categoryId : "";
-  if (credit)
-    return category.startsWith("0101")
-      ? "work"
-      : /^(01|0306|0809)/u.test(category) ||
-          /^valor recebido de investimentos/iu.test(v.description ?? "")
-        ? "extras"
-        : null;
-  return spending.find(([prefix]) => category.startsWith(prefix))?.[1] ?? null;
+  const code = v.categoryId ?? "";
+  const subjects = credit ? income : spending;
+  const found = [code, `${code.slice(0, 4)}0000`, `${code.slice(0, 2)}000000`]
+    .map((id) => subjects[id])
+    .find((icon) => icon);
+  if (found) return found;
+  return credit &&
+    /^valor recebido de investimentos/iu.test(v.description ?? "")
+    ? "coins"
+    : null;
 }
 /** Listed only when the code reads like a B3 ticker; other codes are the issuer's own. */
 const tickerOf = (code: string | null | undefined) =>

@@ -17,6 +17,7 @@ import {
   type LabelType,
 } from "../domain/label-icon";
 import { MutationError, useMutation } from "./mutation";
+import { categoryOptions } from "./category-options";
 import { LabelIcon } from "./label-icon";
 import { LabelIconPicker } from "./label-icon-picker";
 import { Field } from "@/components/ui/field";
@@ -219,15 +220,7 @@ export function LabelEditor({
                   portalContainer={dialog}
                   options={[
                     { value: "", label: t("noParentCategory") },
-                    ...parents.map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                      icon: (
-                        <LabelIcon
-                          icon={item.icon ?? defaultLabelIcon(item.type)}
-                        />
-                      ),
-                    })),
+                    ...categoryOptions(parents),
                   ]}
                 />
               </Field>
@@ -310,20 +303,9 @@ export function LabelEditor({
                               : "labelNoReplacementCategory",
                           ),
                         },
-                        ...labels
-                          .filter(
-                            (item) =>
-                              item.type === type && item.id !== label.id,
-                          )
-                          .map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                            icon: (
-                              <LabelIcon
-                                icon={item.icon ?? defaultLabelIcon(item.type)}
-                              />
-                            ),
-                          })),
+                        ...categoryOptions(
+                          labels.filter((item) => item.type === type),
+                        ).filter(({ value }) => value !== label.id),
                       ]}
                     />
                   </Field>

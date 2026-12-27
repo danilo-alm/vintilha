@@ -1,4 +1,8 @@
 import type { z } from "zod";
+import {
+  categoriesInOrder,
+  parentsOf as parentsOfLabels,
+} from "@/modules/transactions/domain/categories";
 import { sharesOf } from "@/modules/transactions/domain/shares";
 import { ApplicationFailure } from "@/modules/access/contracts/failures";
 import {
@@ -164,9 +168,9 @@ export function allOccurrences(state: PlanningState, from: string, to: string) {
 }
 
 const categoriesOf = (ledger: Ledger) =>
-  ledger.labels.filter((l) => l.type === "category");
+  categoriesInOrder(ledger.labels.filter((l) => l.type === "category"));
 export const parentsOf = (ledger: Ledger) =>
-  new Map(categoriesOf(ledger).map((l) => [l.id, l.parentId]));
+  parentsOfLabels(categoriesOf(ledger));
 
 // ---- budgets and envelopes ----
 

@@ -4,6 +4,7 @@ import type { cardOverview as cardOverviewOf } from "@/modules/cards/read-models
 import {
   addMonths,
   daysInMonth,
+  groupPurchases,
   withCardPart,
   type monthPurchases,
 } from "@/modules/cards/domain/card";
@@ -18,7 +19,8 @@ import {
 } from "@/modules/planning/read-models/planning";
 import { previousPeriod } from "@/modules/planning/domain/calendar";
 import { positionShares } from "@/modules/investments/read-models/investments";
-import { Money } from "@/modules/transactions/domain/ledger";
+import { categoryGroups } from "@/modules/transactions/domain/categories";
+import { Money, type Label } from "@/modules/transactions/domain/ledger";
 import type { ledgerQuery } from "@/modules/transactions/read-models/query";
 
 type Query = ReturnType<typeof ledgerQuery>;
@@ -81,6 +83,8 @@ export function overviewMonth<Q, P extends NetWorthPoint>(
     queue: Q;
     /** Card purchases of the month; null within an account filter, which no card belongs to. */
     purchases: ReturnType<typeof monthPurchases> | null;
+    /** Where each category belongs: the summary speaks of groups. */
+    labels: readonly Pick<Label, "id" | "parentId">[];
   },
 ) {
   const {
@@ -99,6 +103,7 @@ export function overviewMonth<Q, P extends NetWorthPoint>(
     free,
     queue,
     purchases,
+    labels,
   } = parts;
   const latest = series.at(-1);
   const overall = budgets.items.find(
@@ -122,7 +127,7 @@ export function overviewMonth<Q, P extends NetWorthPoint>(
       purchases && new Money(purchases.total).gt(0) ? purchases.total : null,
     categories: withCardPart(
       current.charts.categories.slice(0, 5),
-      purchases?.categories,
+      purchases && groupPurchases(purchases.categories, categoryGroups(labels)),
     ),
     unconverted: current.unconverted.length,
     invoices: cardOverview.map((item) => ({

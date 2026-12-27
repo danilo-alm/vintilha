@@ -107,6 +107,7 @@ A logo oficial do Vintilha é usada sem distorção; instituições mantêm nome
 `Select` (`src/components/ui/select.tsx`, sobre Radix) é o único seletor do produto; `LabeledSelect` associa o rótulo. Recebe `id`, `options` (`value`, `label`, `disabled`), `value`/`onValueChange` ou `defaultValue`, `name`, `form`, `ref` e atributos ARIA.
 
 - Opção com `value: ""` representa "Todos" ou "Sem categoria".
+- Lista de categorias com mais de 8 opções abre em um painel com busca (`OptionSheet`): sobe do rodapé no celular e fica no centro em telas maiores. Cada grupo vem antes das suas subcategorias, e a busca ignora acento e acha pelo nome da categoria ou do grupo. Monte as opções com `categoryOptions` (`src/modules/transactions/components/category-options.tsx`), que preenche `tree`; as outras listas continuam em menu.
 - `ref` aponta para o campo visível, para focar erros. Use estado controlado ou uma `key` se o valor inicial mudar após navegação.
 - Não manipule o input nativo oculto. O formulário envia o valor original.
 - Dentro de `FormDialog`, o menu respeita a camada modal.

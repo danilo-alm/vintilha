@@ -1,4 +1,5 @@
 import { labelIconCatalog } from "./label-icon-catalog";
+import { starterLabels, starterLocales } from "./starter-labels";
 
 type CatalogGroup = (typeof labelIconCatalog)[number];
 export type LabelIconGroup = CatalogGroup["group"];
@@ -141,6 +142,13 @@ const iconWords: readonly (readonly [RegExp, ...LabelIconKey[]])[] = [
   ],
 ];
 
+/** A ready-made category is always shown by its own icon. */
+const readyIcons = new Map(
+  starterLocales.flatMap((locale) =>
+    starterLabels(locale).map(({ name, icon }) => [plainText(name), icon]),
+  ),
+);
+
 /**
  * The icon that a category name suggests, or null when no word is known. Among the icons that fit,
  * one that no other category uses comes first; the meaning is never given up to be different.
@@ -151,8 +159,12 @@ export function suggestedLabelIcon(
 ): LabelIconKey | null {
   const plain = plainText(name);
   const found = iconWords.find(([words]) => words.test(plain));
-  if (!found) return null;
-  const [, ...icons] = found;
+  const ready = readyIcons.get(plain.trim());
+  const icons = [
+    ...(ready ? [ready] : []),
+    ...(found?.slice(1) ?? []),
+  ] as LabelIconKey[];
+  if (!icons.length) return null;
   return icons.find((icon) => !taken.has(icon)) ?? icons[0]!;
 }
 

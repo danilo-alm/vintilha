@@ -2173,6 +2173,9 @@
     "serviceUnavailable": "Serviço indisponível",
     "serviceDetail_market-data": "Preços de mercado não estão disponíveis agora. Registre suas cotações manualmente.",
     "serviceDetail_open-finance": "A conexão com os bancos ainda não está ativa.",
+    "chooseCategory": "Escolha a categoria",
+    "searchCategory": "Buscar categoria",
+    "optionsFound": "{count, plural, =0 {Nenhuma opção} one {# opção} other {# opções}}",
     "confirmWorking": "Processando…",
     "confirmFailed": "Não foi possível concluir. Tente novamente.",
     "undo": "Desfazer",
@@ -3274,7 +3277,7 @@
     "starterAdd": "Usar categorias prontas",
     "starterAdding": "Criando…",
     "starterAdded": "Categorias criadas. Renomeie ou apague as que não usar.",
-    "starterNote": "Cria 14 categorias comuns, como Mercado, Moradia e Transporte. Você pode mudar todas.",
+    "starterNote": "Cria os grupos mais comuns, como Mercado, Compras e Transporte, com subcategorias. Você pode mudar todos.",
     "cancel": "Cancelar",
     "close": "Fechar",
     "reconciled": "Conciliado",
@@ -4216,7 +4219,7 @@
     "after_cards": "Seus cartões",
     "after_cardsNote": "Faturas entram na conta antes de vencer",
     "after_categories": "Categorias iniciais",
-    "after_categoriesNote": "{count} prontas, com ícone, para você ajustar"
+    "after_categoriesNote": "{count} grupos prontos, com subcategorias, para você ajustar"
   },
   "Ledger": {
     "in": "Entrou",

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { moveAmongButtons } from "@/lib/move-among-buttons";
+import { plainText } from "@/lib/plain-text";
 import { cn } from "@/lib/utils";
 
 export interface Choice {
@@ -19,8 +20,6 @@ export interface Choice {
 }
 /** More than this and a list of names gains a search. */
 const manyChoices = 8;
-const plain = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 const option =
   "border border-input bg-card transition-[color,background-color,border-color,scale] duration-(--motion-press) hover:border-primary hover:bg-subtle active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60";
@@ -42,9 +41,9 @@ export function ChoiceGrid({
 }) {
   const t = useTranslations("Steps");
   const [query, setQuery] = useState("");
-  const wanted = plain(query);
+  const wanted = plainText(query);
   const found = wanted
-    ? choices.filter((choice) => plain(choice.label).includes(wanted))
+    ? choices.filter((choice) => plainText(choice.label).includes(wanted))
     : choices;
   const chosen = found.findIndex((choice) => choice.value === value);
   const grid = (

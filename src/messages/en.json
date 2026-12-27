@@ -2173,6 +2173,9 @@
     "serviceUnavailable": "Service unavailable",
     "serviceDetail_market-data": "Market prices are not available right now. Record your quotes by hand.",
     "serviceDetail_open-finance": "The connection to banks is not active yet.",
+    "chooseCategory": "Choose a category",
+    "searchCategory": "Search categories",
+    "optionsFound": "{count, plural, =0 {No options} one {# option} other {# options}}",
     "confirmWorking": "Processing…",
     "confirmFailed": "This could not be completed. Please try again.",
     "undo": "Undo",
@@ -3274,7 +3277,7 @@
     "starterAdd": "Use ready-made categories",
     "starterAdding": "Creating…",
     "starterAdded": "Categories created. Rename or delete the ones you do not use.",
-    "starterNote": "Creates 14 common categories, such as Groceries, Housing and Transport. You can change all of them.",
+    "starterNote": "Creates the most common groups, such as Groceries, Shopping and Transport, with subcategories. You can change all of them.",
     "cancel": "Cancel",
     "close": "Close",
     "reconciled": "Reconciled",
@@ -4216,7 +4219,7 @@
     "after_cards": "Your cards",
     "after_cardsNote": "Bills count before they are due",
     "after_categories": "Starter categories",
-    "after_categoriesNote": "{count} ready, with icons, for you to adjust"
+    "after_categoriesNote": "{count} ready-made groups, with subcategories, for you to adjust"
   },
   "Ledger": {
     "in": "Came in",

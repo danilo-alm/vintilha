@@ -306,6 +306,7 @@ export interface ConnectedLine {
   credit: boolean;
   settlement?: boolean;
   provisional?: boolean;
+  bankCategory?: string | null;
   details: z.infer<typeof createChargeSchema>["details"];
 }
 
@@ -335,13 +336,30 @@ export function importConnectedCharge(
     mark.cycle = details.firstCycle;
     mark.provisional = provisional;
   };
+  /** The bank classified it anew, or for the first time here; a category the person chose stays. */
+  const classify = (charge: Charge, mark: ConnectedChargeMark) => {
+    const { bankCategory } = input;
+    if (!bankCategory || mark.bankCategory === bankCategory) return false;
+    mark.bankCategory = bankCategory;
+    if (
+      !details.categoryId ||
+      charge.kind !== "purchase" ||
+      charge.categoryId === details.categoryId ||
+      charge.categoryId !== (mark.categoryId ?? null)
+    )
+      return false;
+    charge.categoryId = details.categoryId;
+    mark.categoryId = details.categoryId;
+    return true;
+  };
   if (existing) {
     if (existing.cardId !== cardId) return "review";
     const before = existing.firstCycle;
     if (marker) follow(existing, marker);
+    const sorted = !!marker && classify(existing, marker);
     if (existing.amount !== details.amount || existing.date !== details.date)
       return "review";
-    if (existing.firstCycle !== before) return "updated";
+    if (sorted || existing.firstCycle !== before) return "updated";
     return existing.firstCycle === details.firstCycle ? "duplicates" : "review";
   }
   const alike = state.charges.find(
@@ -359,6 +377,7 @@ export function importConnectedCharge(
     alike.externalId = externalId;
     mark.externalId = externalId;
     follow(alike, mark);
+    classify(alike, mark);
     return "updated";
   }
   if (state.charges.length >= 20000) throw new ApplicationFailure("capacity");
@@ -379,6 +398,7 @@ export function importConnectedCharge(
     chargeId: charge.id,
     cycle: details.firstCycle,
     categoryId: details.categoryId,
+    ...(input.bankCategory ? { bankCategory: input.bankCategory } : {}),
     provisional,
   });
   return "created";

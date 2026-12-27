@@ -201,12 +201,18 @@ it("lists a category across every statement, with the sign of each line", () => 
         charge("a", "food"),
         charge("b", null),
         charge("c", "food", { kind: "refund" }),
+        charge("d", "bakery"),
       ],
       "food",
+      [
+        { id: "food", parentId: null },
+        { id: "bakery", parentId: "food" },
+      ],
     ).map(({ chargeId, value }) => [chargeId, value]),
   ).toEqual([
     ["a", "-10.00"],
     ["c", "10.00"],
+    ["d", "-10.00"],
   ]);
 });
 

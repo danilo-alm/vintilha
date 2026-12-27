@@ -23,6 +23,7 @@ import { Select } from "@/components/ui/select";
 import type { EntryDetails, Label } from "../domain/ledger";
 import { statuses } from "../domain/ledger";
 import { defaultLabelIcon } from "../domain/label-icon";
+import { categoryOptions } from "./category-options";
 import { LabelIcon } from "./label-icon";
 import { Modal } from "./modal";
 import { MoneyValue } from "./money-value";
@@ -613,17 +614,9 @@ function BatchForm({
                 label: t("uncategorized"),
                 icon: <LabelIcon icon="uncategorized" />,
               },
-              ...labels
-                .filter((label) => label.type === "category")
-                .map((label) => ({
-                  value: label.id,
-                  label: label.name,
-                  icon: (
-                    <LabelIcon
-                      icon={label.icon ?? defaultLabelIcon(label.type)}
-                    />
-                  ),
-                })),
+              ...categoryOptions(
+                labels.filter((label) => label.type === "category"),
+              ),
             ]}
           />
         </Field>

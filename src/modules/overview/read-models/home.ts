@@ -1,3 +1,4 @@
+import { categoryGroups } from "@/modules/transactions/domain/categories";
 import {
   balancesOn,
   type BalanceSources,
@@ -93,7 +94,12 @@ export function homeView(sources: {
   balances: BalanceSources;
   entries: readonly Entry[];
   rates: readonly FxRate[];
-  labels: readonly { id: string; name: string; icon: string }[];
+  labels: readonly {
+    id: string;
+    name: string;
+    icon: string;
+    parentId: string | null;
+  }[];
   cards: readonly {
     id: string;
     nickname: string;
@@ -200,6 +206,7 @@ export function homeView(sources: {
           ];
     });
   });
+  const groupOf = categoryGroups(sources.labels);
   const names = new Map<string, string>();
   const nameKey = (name: string) => {
     const key = normalized(name);
@@ -299,10 +306,13 @@ export function homeView(sources: {
     },
     categories: spentBy(
       accountPart.map(({ categoryId, amount }) => ({
-        key: categoryId,
+        key: groupOf(categoryId),
         amount,
       })),
-      cardPart.map(({ categoryId, amount }) => ({ key: categoryId, amount })),
+      cardPart.map(({ categoryId, amount }) => ({
+        key: groupOf(categoryId),
+        amount,
+      })),
     )
       .slice(0, shown)
       .map((item) => {

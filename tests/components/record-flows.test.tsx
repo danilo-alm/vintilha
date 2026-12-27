@@ -390,7 +390,7 @@ describe("a goal, a yearly bill and a reserve", () => {
 describe("a limit over the last three months", () => {
   const form = (limited: (string | null)[] = []) => (
     <BudgetEditor
-      categories={categories}
+      categories={categories.map((item) => ({ ...item, parentId: null }))}
       defaultMonth="2026-12"
       limited={limited}
     />

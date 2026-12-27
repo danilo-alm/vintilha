@@ -70,6 +70,8 @@ export interface EntryOrigin {
   /** As the source sent it; its description is the bank's own text. */
   original: EntryDetails;
   method?: PaymentMethod | null;
+  /** Code the bank connection gave to the subject, before it became a category here. */
+  bankCategory?: string;
   batchId?: string | null;
   /** Identifier given by the source (FITID) or the fingerprint of the imported line. */
   externalId?: string | null;

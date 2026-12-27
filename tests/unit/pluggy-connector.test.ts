@@ -272,6 +272,12 @@ describe("Pluggy personal connector", () => {
           ',"operationType":"RESGATE_APLIC_FINANCEIRA","description":"Valor recebido de Investimentos"',
         ),
         of("insurance", "200100000", "DEBIT"),
+        of("laptop", "08020000", "DEBIT"),
+        of("houseware", "17030000", "DEBIT"),
+        of("mobile", "07010002", "DEBIT"),
+        of("newer", "08990000", "DEBIT"),
+        of("cashback", "08090000", "CREDIT"),
+        of("unclear", "05000000", "DEBIT"),
       ),
     ];
     const { data } = await create().transactions(
@@ -279,12 +285,19 @@ describe("Pluggy personal connector", () => {
     );
     expect(data.map((t) => [t.externalId, t.role, t.category])).toEqual([
       ["market", undefined, "groceries"],
-      ["light", undefined, "utilities"],
-      ["rent", undefined, "home"],
+      ["light", undefined, "bolt"],
+      ["rent", undefined, "key"],
       ["salary", undefined, "work"],
-      ["dividend", undefined, "extras"],
-      ["proceeds", undefined, "extras"],
-      ["insurance", undefined, null],
+      ["dividend", undefined, "coins"],
+      ["proceeds", undefined, "coins"],
+      ["insurance", undefined, "umbrella"],
+      ["laptop", undefined, "device-laptop"],
+      ["houseware", undefined, "sofa"],
+      ["mobile", undefined, "device-mobile"],
+      // A subject created by Pluggy later still reaches its group.
+      ["newer", undefined, "shopping"],
+      ["cashback", undefined, "discount"],
+      ["unclear", undefined, null],
     ]);
   });
   it("reads the invoices of a card and tells which one each charge belongs to", async () => {

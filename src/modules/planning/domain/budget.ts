@@ -1,3 +1,4 @@
+import { subtree } from "@/modules/transactions/domain/categories";
 import { Money } from "@/modules/transactions/domain/ledger";
 import { schedule, type Charge } from "@/modules/cards/domain/card";
 import { addMonths } from "@/modules/cards/domain/card";
@@ -55,23 +56,6 @@ export interface BudgetMonth {
   state: BudgetState;
 }
 
-/** The category itself plus every descendant. */
-export function subtree(
-  categoryId: string,
-  parents: Map<string, string | null>,
-) {
-  const result = new Set([categoryId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [id, parent] of parents)
-      if (parent && result.has(parent) && !result.has(id)) {
-        result.add(id);
-        changed = true;
-      }
-  }
-  return result;
-}
 function spend(
   budget: Pick<Budget, "categoryId" | "cardBase">,
   month: string,

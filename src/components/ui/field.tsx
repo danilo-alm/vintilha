@@ -17,6 +17,11 @@ const FieldContext = createContext<FieldState | null>(null);
 const joinIds = (...ids: (string | undefined | false)[]) =>
   ids.filter(Boolean).join(" ") || undefined;
 
+/** Controls inside belong to no Field, even when what opened them does. */
+export const NoField = ({ children }: { children: ReactNode }) => (
+  <FieldContext value={null}>{children}</FieldContext>
+);
+
 /** What a control takes from the surrounding Field. Anything set on the control itself wins. */
 export function useFieldControl(props: {
   id?: string;

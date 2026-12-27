@@ -377,6 +377,7 @@ export function overviewPageOf(
       purchases: parsed.data.accountIds
         ? null
         : monthPurchases(cards.charges, plan.month),
+      labels: ledger.labels,
     });
     const page = overviewPage({
       accounts: support.accounts,
