@@ -178,12 +178,37 @@ export function freeToSpendOf(
   });
 }
 
-/** Days that the planning home looks ahead. */
+/** Days of the balance ahead, whatever the period of the projection. */
 const ahead = 60;
 
-/** Only the values and rows shown on the planning home; detail remains in each area. */
+/** The accounts of daily use in the next days; null without a known balance. */
+function aheadOf(
+  { state, ledger, invoices, today }: PlanningSources,
+  free: ReturnType<typeof freeToSpendOf>,
+) {
+  return (
+    free && {
+      until: addDays(today, ahead),
+      steps: trailAhead(
+        free,
+        {
+          occurrences: allOccurrences(
+            liveState(state, ledger.entries),
+            today,
+            addDays(today, ahead),
+          ),
+          ...dueMovements({ ledger, cards: invoices.cards, today }),
+          cards: invoices.cards.map(({ card }) => card),
+        },
+        { today, days: ahead },
+      ),
+    }
+  );
+}
+
+/** Only the values and rows shown on the planning home of the app; detail remains in each area. */
 export function planningSummaryPage(sources: PlanningSources) {
-  const { state, ledger, invoices, today } = sources;
+  const { ledger, invoices, today } = sources;
   const free = freeToSpendOf(sources);
   const agenda = agendaOf(sources);
   return {
@@ -200,22 +225,7 @@ export function planningSummaryPage(sources: PlanningSources) {
       ),
       { accounts: sources.accounts, cards: invoices.cards },
     ).slice(0, 5),
-    trail: free && {
-      until: addDays(today, ahead),
-      steps: trailAhead(
-        free,
-        {
-          occurrences: allOccurrences(
-            liveState(state, ledger.entries),
-            today,
-            addDays(today, ahead),
-          ),
-          ...dueMovements({ ledger, cards: invoices.cards, today }),
-          cards: invoices.cards.map(({ card }) => card),
-        },
-        { today, days: ahead },
-      ),
-    },
+    trail: aheadOf(sources, free),
   };
 }
 
@@ -285,6 +295,8 @@ export function goalsPage(
 export function projectionPage(sources: PlanningSources, input: unknown = {}) {
   return {
     view: orDefault((query) => projectionOf(sources, query), input),
+    /** The next 60 days of the accounts of daily use; it does not follow the period chosen. */
+    ahead: aheadOf(sources, freeToSpendOf(sources)),
     scenarios: { active: scenariosView(sources.state).active },
     categories: categoriesOf(sources.ledger),
     accounts: sources.accounts.map(({ id, institutionId, type }) => ({

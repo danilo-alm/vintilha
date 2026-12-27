@@ -4,7 +4,7 @@ A área de Investimentos consulta dados públicos da brapi por conector interno,
 
 ## Comportamento atual
 
-- **Detalhe do ativo.** Um painel de mercado mostra o último preço público, com o ticker, a fonte (brapi) e o aviso de atraso. Ao lado ficam a variação sobre o fechamento anterior, o instante a que o preço se refere e quando foi consultado. Abaixo, a série de fechamentos diários disponível. O painel carrega depois da página, para que um provedor lento não bloqueie o resto.
+- **Detalhe do ativo.** Um painel de mercado mostra o último preço público, com o ticker e o aviso de atraso. Ao lado ficam a variação sobre o fechamento anterior, o instante a que o preço se refere e quando foi consultado. Abaixo, a série de fechamentos diários disponível. O painel carrega depois da página, para que um provedor lento não bloqueie o resto.
 - **Registrar como cotação.** O preço de mercado só entra na carteira quando a pessoa pede. Vira uma cotação própria, com data, natureza e fonte `brapi`: `close` quando o pregão daquele dia já acabou (data anterior a hoje no calendário de São Paulo) e `delayed` quando é do pregão de hoje. Se já existe cotação naquele dia, a da pessoa é mantida e nada é sobrescrito. Repetir a ação não duplica o registro.
 - **Carteira.** "Registrar cotações de mercado" faz o mesmo para todos os ativos elegíveis com posição aberta hoje (até 50 por vez) e resume quantos foram registrados, mantidos, sem dados e com falha.
 - **Elegíveis:** ativos ativos, com ticker e listados, exceto cripto. Fundo não listado, ativo sem ticker e cripto mostram o próximo passo, e nada é consultado.
@@ -86,7 +86,7 @@ Falha do Redis (fora do ar, lento por mais de 500 ms, sem `REDIS_URL`) vale como
 
 Mensagem do fornecedor nunca chega a tela, log, banco ou resposta. O token vai só no cabeçalho `Authorization: Bearer` (a documentação desaconselha `?token=`, que fica em logs), com `redirect: "error"` e timeout de 8 s.
 
-Valores ausentes continuam `null` no domínio. Indicadores de carteira seguem o zero neutro de D-37 e sinalizam cobertura parcial. O painel de mercado mostra um traço e orienta o próximo passo quando falta preço público (D-52).
+Valores ausentes continuam `null` no domínio. Indicadores de carteira seguem o zero neutro de D-37 e sinalizam cobertura parcial. Sem preço público, a página do ativo orienta o próximo passo (D-52): em uma linha, junto dos outros registros vazios, quando o ativo não é elegível; no painel de mercado, com um traço, quando a consulta não traz preço.
 
 ## Persistência e isolamento
 

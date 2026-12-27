@@ -107,14 +107,13 @@ Botão só com ícone vira círculo. Campo não vira pílula: nele se escreve, e
 
 ## Planejamento
 
-As páginas têm um título só e a faixa abaixo dele (`PlanningHead`): Resumo, Agenda, Limites, Metas e Projeção. No computador, mês, visão e botão ficam na linha da faixa; abaixo de `lg`, em uma linha própria.
+As páginas têm um título só e a faixa abaixo dele (`PlanningArea`): Agenda, Limites, Metas e Projeção. `/app/planning` leva à Agenda. No computador, mês, visão e botão ficam na linha da faixa; abaixo de `lg`, em uma linha própria.
 
-- **Resumo:** os próximos 60 dias das contas do dia a dia (`trailAhead`) e o que está livre para gastar; ao lado, cinco itens da agenda, dos limites e das metas.
-- **Agenda:** em seções, primeiro até a véspera do próximo recebimento e depois por mês (`agendaSections`), com o que entra e sai em cada uma. A linha diz por que a data mudou (“Dia 10 é domingo”). O calendário mostra cinco semanas. As séries mensais ficam em “Todo mês”, com a soma das despesas fixas.
+- **Agenda:** em seções, primeiro até a véspera do próximo recebimento e depois por mês (`agendaSections`), com o que entra e sai em cada uma. As duas primeiras ficam abertas; cada uma das seguintes é uma linha que abre (`AgendaFold`). Na lista, o dia do fechamento entra na linha da própria fatura (`joinClosings`); sem a fatura na lista, ele mantém a linha própria. A linha diz por que a data mudou (“Dia 10 é domingo”). O calendário mostra cinco semanas, com o fechamento no dia dele. As séries mensais ficam em “Todo mês”, com a soma das despesas fixas, recolhido no celular. O que parece se repetir se resolve na Revisão.
 - **Limites:** o que ainda cabe no mês, com a marca de hoje na barra; cada categoria é uma linha com “Acima” ou “Perto”, que abre os detalhes. O gasto em categoria sem limite aparece somado no fim (`withoutLimit`).
 - **Envelopes:** o dinheiro sem destino hoje, seja qual for o mês na tela, com a conta que chega nele (`unassignedMoney`): contas do dia a dia, menos metas, faturas e envelopes. Sem saldo conhecido, `R$ 0,00` neutro e o caminho para informar o saldo. Sem nenhum envelope, sugere começar por um dos limites (`envelopeIdeas`).
-- **Metas:** do prazo mais perto ao mais longe, com o que é preciso guardar por mês e onde o dinheiro está. Tocar no nome abre detalhes e edição.
-- **Projeção:** uma barra com o livre e o guardado, e a conta que chega nesse valor (`projectionLines`), que fecha sempre: cada movimento, ou cada série, ou só os tipos em período longo.
+- **Metas:** do prazo mais perto ao mais longe, com o que é preciso guardar por mês na mesma linha do guardado. Ao lado, onde o dinheiro está e quanto de cada conta ainda não tem meta. Tocar no nome abre detalhes e edição.
+- **Projeção:** no topo, os próximos 60 dias das contas do dia a dia (`trailAhead`), que não mudam com o período escolhido; abaixo, o valor na data e a conta que chega nele (`projectionLines`), que fecha sempre: cada movimento, ou cada série, ou só os tipos em período longo. Sem saldo conhecido nas contas do dia a dia, o gráfico não aparece e o valor é o bloco azul-noite.
 
 ## Valores, vazios e avisos (D-37)
 
@@ -246,7 +245,8 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 - No celular a ação principal do detalhe tem rótulo curto (`triggerShort` de `FormDialog`), nunca só o ícone. Estado também tem texto: fatura paga mostra “Paga” ao lado do visto. Em painéis, o botão secundário é `soft`; no cabeçalho, `outline`.
 - Abaixo de `sm`, duas ou mais ações em fila dividem a linha toda (D-75): `action-row`, em `globals.css`, já presente em `PageHeader`, `Section`, `Panel` e nos rodapés de formulário. Ao lado de um título que cabe na mesma linha, os botões mantêm o tamanho. Uma ação sozinha também. `npm run capture:screens` lista em `medidas.jsonl` as filas que ainda deixam sobra.
 - Botão principal desativado fica cinza e legível, em vez de violeta apagado. O que está gravando (`aria-busy`) mantém a cor.
-- Tabela com três ou mais colunas vira rótulo e valor no celular (`data-table-stack`, com `data-label` em cada célula): valor cortado num relatório pode ser lido errado.
+- Tabela com três ou mais colunas vira rótulo e valor no celular (`data-table-stack`, com `data-label` em cada célula): valor cortado num relatório pode ser lido errado. Totais, categorias e estabelecimentos do relatório dispensam o rótulo: nome, valor e uma barra na largura da linha, com os períodos uma vez só no cabeçalho.
+- Na página do ativo, operação, cotação e provento abrem o detalhe ao tocar na linha; a edição fica lá. Tipos de registro ainda vazios dividem um cartão.
 - Tela de “não encontrado” traz um botão para onde continuar, além do voltar.
 - Lista longa abre em etapas com `useGradualList`; contagem, totais e seleção usam o resultado inteiro.
 

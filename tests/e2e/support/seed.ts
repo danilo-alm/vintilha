@@ -236,7 +236,8 @@ export const pageUrls = (space: FinancialSpace): Record<string, string[]> => ({
   "/app/notifications": ["/app/notifications"],
   "/app/notifications/preferences": ["/app/notifications/preferences"],
   "/app/organization": ["/app/organization"],
-  "/app/planning": ["/app/planning"],
+  // Only redirects to the agenda, which is audited below.
+  "/app/planning": [],
   "/app/planning/agenda": [
     "/app/planning/agenda",
     "/app/planning/agenda?view=calendar",

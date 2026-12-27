@@ -114,41 +114,34 @@ function GoalRow({
           label={t("goalProgress", { name: goal.name })}
         />
       </div>
-      <div className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5 text-sm leading-5">
-        <p>
+      {/* Side by side at any width: short of room, both sides fold between a value and its words. */}
+      <div className="mt-2 flex items-start justify-between gap-x-2 text-sm leading-5 sm:gap-x-4">
+        <p className="flex flex-wrap items-baseline gap-x-1 *:whitespace-nowrap">
           <GoalAmount
             reserved={progress.reserved}
             target={progress.target}
             className="text-[15px] font-semibold"
           />
         </p>
-        <p className="text-muted-foreground">
-          {progress.emergency ? (
+        {progress.emergency ? (
+          <p className="text-end text-balance text-muted-foreground">
             <Masked>
               {p("covers", {
                 months: Number(progress.emergency.monthsCovered),
               })}
             </Masked>
-          ) : (
-            active &&
-            hasAmount(progress.monthlyNeeded) &&
-            p.rich("perMonth", {
-              amount: () => <MoneyValue value={progress.monthlyNeeded} />,
-            })
-          )}
-        </p>
-      </div>
-      {active &&
-        account &&
-        hasAmount(progress.remaining) &&
-        hasAmount(free) && (
-          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-            {p.rich("couldSeparate", {
-              account: account.nickname,
-              amount: () => <MoneyValue value={free} />,
-            })}
           </p>
+        ) : (
+          active &&
+          hasAmount(progress.monthlyNeeded) && (
+            <p className="flex flex-wrap items-baseline justify-end gap-x-1 whitespace-nowrap text-muted-foreground">
+              {p.rich("perMonth", {
+                amount: () => <MoneyValue value={progress.monthlyNeeded} />,
+              })}
+            </p>
+          )
         )}
+      </div>
       {goal.kind === "emergency" && progress.target === null && (
         <Notice className="mt-2.5">{t("emergencyNoBase")}</Notice>
       )}
@@ -323,6 +316,13 @@ export function GoalsPageClient({ skeleton }: { skeleton: ReactNode }) {
                                 </>
                               )}
                             </span>
+                            {hasAmount(one.free) && (
+                              <span className="block text-[13px] leading-[1.125rem] font-medium text-foreground">
+                                {p.rich("withoutGoal", {
+                                  amount: () => <MoneyValue value={one.free} />,
+                                })}
+                              </span>
+                            )}
                             {one.status !== "ok" && (
                               <span
                                 className={cn(

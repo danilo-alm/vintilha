@@ -21,7 +21,8 @@ export default function Loading() {
         </SkeletonPanel>
         <Columns>
           <SkeletonPanel flush>
-            <SkeletonTable columns={3} />
+            <SkeletonTable columns={3} rows={3} />
+            <SkeletonLink className="mx-4 w-28 pointer-fine:min-h-10" />
           </SkeletonPanel>
           <SkeletonPanel flush>
             <SkeletonTable columns={2} />

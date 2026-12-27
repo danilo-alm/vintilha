@@ -103,17 +103,24 @@ it("keeps an invoice payment apart from expenses and transfers", async () => {
   await ui(page.getByText("100.00").first()).toBeVisible();
 });
 
-it("shows an invoice once on the planning summary, and its closing in the agenda", async () => {
+it("shows an invoice once on the overview, and its closing in the same line of the agenda", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
   await seedOpenInvoice(context);
   await applyDisplay(context, page, english);
-  await page.goto(`${origin}/app/planning`);
-  const due = page.getByRole("listitem").filter({ hasText: "100.00" });
+  await page.goto(`${origin}/app`);
+  const next = page
+    .locator("main section")
+    .filter({ has: page.getByRole("heading", { name: "Coming up" }) })
+    .last();
+  const due = next.getByRole("listitem").filter({ hasText: "100.00" });
   await ui(due).toHaveCount(1);
   await ui(page.getByText(/ closes$/u)).toHaveCount(0);
   await page.goto(`${origin}/app/planning/agenda`);
-  await ui(page.getByText(/ closes$/u).first()).toBeVisible();
+  const listed = page.getByRole("listitem").filter({ hasText: "100.00" });
+  await ui(listed).toHaveCount(1);
+  await ui(listed).toContainText(/closes /u);
+  await ui(page.getByText(/ closes$/u)).toHaveCount(0);
 });
 
 it("starts the money without a destination from the balance and the invoice, not from what was received", async () => {

@@ -9,16 +9,16 @@ O que está implementado além de [saldos, lançamentos, cartões, planejamento 
 | Contas e análise de taxas | RF-01 | `/app/accounts`, `/app/accounts/rates` | Ordenação, identificador mascarado, comparação entre saldo informado/calculado e análise de várias contas |
 | Organização e lançamentos | RF-02/03 | `/app/transactions`, `/app/organization` | Edição em lote com prévia, desfazer, anexos, regras, categorias/tags, ajustes, reembolsos e associação de transferências |
 | Favorecidos | RF-02 | `/app/transactions/payees`, `/app/transactions/payees/view` | [Sugestão de nomes](#favorecidos) nos formulários e visão por favorecido, juntando contas e cartões |
-| Conciliação | RF-04 | `/app/reconciliation`, `/app/review` | Conferência por conta/período, ajustes com prévia e justificativa, registros protegidos e fila de revisão |
+| Conciliação | RF-04 | `/app/reconciliation`, `/app/review` | Conferência por conta/período, ajustes com prévia e justificativa, registros protegidos e fila de revisão, inclusive criar ou descartar recorrências sugeridas |
 | Cartões | RF-05 | `/app/cards` | Compras, estornos, faturas, parcelamento, rotativo e revisão de fechamento sem reescrever faturas confirmadas |
 | Visão geral | RF-06 | `/app` | Resumo de períodos, faturas, agenda, orçamento, metas, patrimônio e itens para revisar |
-| Planejamento | RF-07/08 | `/app/planning/*` | Envelopes, calendário, recorrências, mudanças de preço/frequência e sugestões de assinaturas |
+| Planejamento | RF-07/08 | `/app/planning/*` | Envelopes, calendário, recorrências, mudanças de preço/frequência e sugestões de assinaturas (decididas em `/app/review`) |
 | Investimentos e dívidas | RF-11 | `/app/investments/*` | Operações, custos, eventos, posições, evolução e alocação; ver [regras de investimentos](investimentos.md) |
 | Importação e exportação | RF-12 | `/app/imports` | CSV/OFX, prévia, mapeamento com [leitura e memória das colunas](#leitura-do-csv), repetição idempotente, correção de rejeições e [exportação integral](exportacao-integral.md) |
 | Acertos | RF-13 | `/app/sharing` | Divisões, obrigações entre pessoas, pagamentos parciais, sem inflar receitas/despesas |
 | Multimoeda | RF-14 | Contas e câmbio | Valores originais, conversão com taxa/fonte/data e variação cambial explícita |
 | Notificações | RF-15 | `/app/notifications` | Central, preferências, agrupamento, revisão de hipóteses e contador atualizado pelo servidor |
-| Relatórios | RF-21 | `/app/reports` | Relatórios interativos/exportáveis com o período anterior equivalente, fechamento periódico, agendamento e PDF |
+| Relatórios | RF-21 | `/app/reports` | Relatórios interativos/exportáveis com o período anterior equivalente, fechamento periódico, agendamento e PDF. Na tela, o resumo mostra três totais, com os outros a um toque, e leva a Limites e Cartões no último mês do período; a versão salva, o PDF e o CSV trazem tudo |
 | Cadastro e acesso | RF-28 | `/register`, `/login` | Cadastro aberto que cria só participante (D-59), [limites de tentativa](limites-de-requisicao.md) e verificação em duas etapas opcional |
 | Conta | RF-25/28 | `/app/settings` | Dados de acesso, senha, verificação em duas etapas e [tokens de API](api-publica.md) |
 | API e MCP | RF-30 | `/api/v1/*`, `/api/mcp` | Leitura autorizada, tokens com escopo e revogação |

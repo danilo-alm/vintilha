@@ -130,6 +130,15 @@ describe("routes under /app (D-46)", () => {
           /import\s*\{\s*\w+Skeleton\s*\}\s*from\s*"@\/(modules\/[^"]+)"/gu,
         ),
       ].map((match) => join(src, `${match[1]}.tsx`));
+      // A page that only redirects shows the skeleton of the page it goes to.
+      if (/\bredirect\(/u.test(read(page!)))
+        shared.push(
+          ...[
+            ...read(loading).matchAll(
+              /export \{ default \} from "(\.\/[\w/-]+\/loading)"/gu,
+            ),
+          ].map((match) => join(dirname(page!), `${match[1]}.tsx`)),
+        );
       expect(
         [loading, ...shared].some((file) =>
           /from\s+"@\/components\/ui\/page-skeleton"/u.test(read(file)),

@@ -68,8 +68,10 @@ describe("market data on the asset page", () => {
     await ui(market.getByText("Quote for 11/04/2026 recorded.")).toBeVisible();
     // The person's own quotes now carry the day, the nature and the source, named by its role.
     const quotes = page.getByRole("region", { name: "Quotes" });
-    await ui(quotes.getByText(/Market \(delayed\)/u)).toBeVisible();
-    await quotes.getByRole("button", { name: "Edit quote" }).click();
+    await quotes.getByRole("button", { name: /^Quotes/u }).click();
+    const quote = quotes.getByRole("listitem");
+    await ui(quote).toContainText("Market (delayed)");
+    await quote.getByRole("button").click();
     const edit = page.getByRole("dialog");
     await ui(edit.getByText("Market (delayed)", { exact: true })).toBeVisible();
     await ui(edit.getByRole("textbox", { name: "Source" })).toHaveCount(0);
@@ -202,7 +204,6 @@ describe("market data on the asset page", () => {
     await ui(market.getByRole("note")).toContainText(
       "Ativo fora de bolsa não tem preço público",
     );
-    await ui(market.getByText("—", { exact: true })).toBeVisible();
     await ui(market).not.toContainText(/R\$/u);
     await ui(market.getByRole("radiogroup")).toHaveCount(0);
   });

@@ -79,7 +79,7 @@ describe("first steps", () => {
       .click();
     await ui(page.getByRole("dialog")).toHaveCount(0);
     await ui(page.getByText(/R\$\s*1\.500,00/u).first()).toBeVisible();
-    await page.goto(`${e2e().origin}/app/planning`);
+    await page.goto(`${e2e().origin}/app`);
     const free = page
       .locator("article, section, a, div")
       .filter({ hasText: /^Livre para gastar/u })

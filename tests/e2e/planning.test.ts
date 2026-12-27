@@ -12,7 +12,7 @@ setupBrowser();
 
 const english = { locale: "en", theme: "light", width: 1440 } as const;
 
-it("computes the planning home and its five screens from synced entities, reading each collection once", async () => {
+it("opens the planning on the agenda and computes its five screens from synced entities, reading each collection once", async () => {
   const { origin } = e2e();
   const { context, page } = await signedIn();
   await applyDisplay(context, page, english);
@@ -21,6 +21,8 @@ it("computes the planning home and its five screens from synced entities, readin
     ui(page.getByRole("heading", { name, exact: true, level: 1 }));
 
   await page.goto(`${origin}/app/planning`);
+  // The address of the area leads to its first page, also in the menu.
+  await ui(page).toHaveURL(`${origin}/app/planning/agenda`);
   await heading("Planning").toBeVisible();
   await page.getByRole("link", { name: "Limits", exact: true }).click();
   await ui(
@@ -42,10 +44,10 @@ it("computes the planning home and its five screens from synced entities, readin
   await page.getByRole("menuitemradio", { name: "Another date" }).click();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await ui(page).toHaveURL(/until=/u);
-  await page.locator('a[href="/app/planning/agenda"]').click();
+  await page
+    .locator('[data-control=area] a[href="/app/planning/agenda"]')
+    .click();
   await ui(page.getByRole("link", { name: "List", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Summary", exact: true }).click();
-  await heading("Planning").toBeVisible();
 
   expect(reads.projection).toEqual([]);
   const asked = reads.asked.flatMap((list) => list.split(","));
