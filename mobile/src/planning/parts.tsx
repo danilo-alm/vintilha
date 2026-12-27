@@ -63,7 +63,7 @@ export function Expandable({
   content,
   last = false,
 }: {
-  children: ReactNode;
+  children: ReactNode | ((open: boolean) => ReactNode);
   content: () => ReactNode;
   last?: boolean;
 }) {
@@ -88,10 +88,52 @@ export function Expandable({
         }}
         style={({ pressed }) => [styles.opener, pressed && { opacity: 0.6 }]}
       >
-        {children}
+        {typeof children === "function" ? children(open) : children}
       </Pressable>
       {open && <View style={styles.opened}>{content()}</View>}
     </View>
+  );
+}
+
+/** A block of which only the name and the sum are read, until the rest is asked for. */
+export function Fold({
+  title,
+  note,
+  last,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  last?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Expandable last={last} content={() => children}>
+      {(open) => (
+        <View style={styles.fold}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text weight="semibold">{title}</Text>
+            {typeof note === "string" ? (
+              <Text size="small" tone="muted-foreground">
+                {note}
+              </Text>
+            ) : (
+              note
+            )}
+          </View>
+          <Sign
+            name={
+              open
+                ? { ios: "chevron.up", android: "keyboard_arrow_up" }
+                : { ios: "chevron.down", android: "keyboard_arrow_down" }
+            }
+            size={12}
+            tone="primary"
+            weight="semibold"
+          />
+        </View>
+      )}
+    </Expandable>
   );
 }
 
@@ -384,5 +426,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
+  fold: { flexDirection: "row", alignItems: "center", gap: 12 },
   archived: { flexDirection: "row", alignItems: "center", gap: 10 },
 });

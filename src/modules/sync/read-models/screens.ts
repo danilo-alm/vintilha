@@ -115,7 +115,6 @@ import {
   budgetsPage,
   envelopesPage,
   goalsPage,
-  planningSummaryPage,
   freeToSpendOf,
   projectionPage,
   type PlanningSources,
@@ -941,11 +940,6 @@ export function ledgerResultOf(
     if (isApplicationFailure(error)) return { invalid: true };
     throw error;
   }
-}
-
-/** The planning home, as the planning use case computes it on the server. */
-export function planningSummaryOf(state: EntityState, today: string) {
-  return planningSummaryPage(planningSourcesOf(state, today));
 }
 
 /** A planning screen for a query string, as the planning use case computes it on the server. */

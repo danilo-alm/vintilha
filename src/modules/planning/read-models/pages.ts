@@ -41,7 +41,6 @@ import {
   goalsPageView,
   goalsView,
   liveState,
-  planningSummary,
   projectionView,
   recurrenceInsightsView,
   recurrencesView,
@@ -204,29 +203,6 @@ function aheadOf(
       ),
     }
   );
-}
-
-/** Only the values and rows shown on the planning home of the app; detail remains in each area. */
-export function planningSummaryPage(sources: PlanningSources) {
-  const { ledger, invoices, today } = sources;
-  const free = freeToSpendOf(sources);
-  const agenda = agendaOf(sources);
-  return {
-    today,
-    ...planningSummary({
-      goals: goalsOf(sources),
-      budgets: budgetsOf(sources),
-      free,
-    }),
-    icons: categoriesOf(ledger).map(({ id, icon }) => ({ id, icon })),
-    agenda: agendaLines(
-      [...overdueInvoices(invoices.cards, today), ...agenda.items].filter(
-        (item) => item.type !== "invoice-closing" && item.status !== "realized",
-      ),
-      { accounts: sources.accounts, cards: invoices.cards },
-    ).slice(0, 5),
-    trail: aheadOf(sources, free),
-  };
 }
 
 /** The limits screen needs category names and editable budgets, not full label records. */

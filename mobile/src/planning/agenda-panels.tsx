@@ -8,16 +8,16 @@ import type { usePlanningPage } from "@/lib/entity-selectors";
 import { useDayMonth } from "@/lib/use-day-month";
 import { useWrite } from "~/data/use-write";
 import { Icon, LabelIcon } from "~/ui/icon";
-import { Notice, Panel, Row } from "~/ui/layout";
+import { Card, Notice, Panel, Row } from "~/ui/layout";
 import { useColors } from "~/ui/preferences";
 import { Money, Text } from "~/ui/text";
-import { SmallButton } from "./parts";
+import { Fold, SmallButton } from "./parts";
 
 export type Agenda = NonNullable<
   ReturnType<typeof usePlanningPage<"agenda">>["data"]
 >;
 
-/** Dismisses a suggestion or a hypothesis; one write at a time, with its error in sight. */
+/** Dismisses a hypothesis; one write at a time, with its error in sight. */
 function useDismiss() {
   const { pending, error, send } = useWrite();
   const [active, setActive] = useState("");
@@ -140,63 +140,6 @@ export function Insights({ data }: { data: Agenda }) {
   );
 }
 
-/** What the history shows that repeats and is not on the agenda yet. */
-export function Suggestions({ data }: { data: Agenda }) {
-  const p = useTranslations("Plans");
-  const x = useTranslations("PlanningExtras");
-  const router = useRouter();
-  const itemStyle = useItemStyle();
-  const { error, pendingOf, dismiss } = useDismiss();
-  const { suggestions } = data;
-  if (!suggestions.length) return null;
-  return (
-    <Panel title={p("suggestions")}>
-      <Failure error={error} />
-      {suggestions.map((one, index) => (
-        <View key={one.key} style={itemStyle(index === suggestions.length - 1)}>
-          <View style={styles.pair}>
-            <View style={{ flex: 1 }}>
-              <Text weight="medium">{one.name}</Text>
-              <Text size="small" tone="muted-foreground">
-                {p("suggestionDetail", {
-                  count: one.count,
-                  day: one.dayOfMonth,
-                })}
-              </Text>
-            </View>
-            <Money
-              weight="semibold"
-              value={one.amount}
-              currency={
-                data.accounts.find(({ id }) => id === one.accountId)
-                  ?.currency ?? "BRL"
-              }
-              style={{ flexShrink: 0 }}
-            />
-          </View>
-          <View style={styles.actions}>
-            <SmallButton
-              title={p("suggestionCreate")}
-              onPress={() =>
-                router.push({
-                  pathname: "/sheet/planning/recurrences/new",
-                  params: { suggestion: one.key },
-                } as never)
-              }
-            />
-            <SmallButton
-              variant="ghost"
-              title={x("insightDismiss")}
-              pending={pendingOf(one.key)}
-              onPress={() => dismiss(one.key, one.signature)}
-            />
-          </View>
-        </View>
-      ))}
-    </Panel>
-  );
-}
-
 /** The bills and the income that repeat, each one opening what can be changed in it. */
 export function SeriesList({ data }: { data: Agenda }) {
   const t = useTranslations("Planning");
@@ -255,42 +198,60 @@ export function SeriesList({ data }: { data: Agenda }) {
       />
     );
   };
+  if (!some)
+    return (
+      <Panel title={p("everyMonth")}>
+        <Text tone="muted-foreground">{t("noRecurrences")}</Text>
+      </Panel>
+    );
   return (
-    <Panel
-      title={p("everyMonth")}
-      note={some ? p("everyMonthNote") : undefined}
-    >
-      {!some && <Text tone="muted-foreground">{t("noRecurrences")}</Text>}
-      {monthly.map((item, index) =>
-        row(item, true, index === monthly.length - 1),
-      )}
-      {bills && (
-        <View
-          style={[
-            styles.pair,
-            styles.total,
-            { borderTopColor: colors.foreground },
-          ]}
-        >
-          <Text weight="semibold" style={{ flex: 1 }}>
-            {p("fixedBills")}
-          </Text>
-          <Money size="heading" weight="semibold" value={bills} />
+    <Card style={{ paddingVertical: 4 }}>
+      <Fold
+        last
+        title={p("everyMonth")}
+        note={
+          bills ? (
+            <Text size="small" tone="muted-foreground">
+              {p("fixedBills")} <Money inline value={bills} />
+            </Text>
+          ) : (
+            p("everyMonthNote")
+          )
+        }
+      >
+        <View>
+          {monthly.map((item, index) =>
+            row(item, true, index === monthly.length - 1),
+          )}
+          {bills && (
+            <View
+              style={[
+                styles.pair,
+                styles.total,
+                { borderTopColor: colors.foreground },
+              ]}
+            >
+              <Text weight="semibold" style={{ flex: 1 }}>
+                {p("fixedBills")}
+              </Text>
+              <Money size="heading" weight="semibold" value={bills} />
+            </View>
+          )}
+          {others.length > 0 && monthly.length > 0 && (
+            <Text
+              weight="semibold"
+              accessibilityRole="header"
+              style={{ marginTop: spacing[4] }}
+            >
+              {p("otherSeries")}
+            </Text>
+          )}
+          {others.map((item, index) =>
+            row(item, false, index === others.length - 1),
+          )}
         </View>
-      )}
-      {others.length > 0 && monthly.length > 0 && (
-        <Text
-          weight="semibold"
-          accessibilityRole="header"
-          style={{ marginTop: spacing[4] }}
-        >
-          {p("otherSeries")}
-        </Text>
-      )}
-      {others.map((item, index) =>
-        row(item, false, index === others.length - 1),
-      )}
-    </Panel>
+      </Fold>
+    </Card>
   );
 }
 

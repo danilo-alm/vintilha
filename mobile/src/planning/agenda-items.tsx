@@ -58,7 +58,12 @@ export function useAgendaItems(today: string) {
         <View style={{ gap: 3 }}>
           {mark && <Badge tone={mark.tone}>{mark.text}</Badge>}
           {text && (
-            <Text size="small" tone="muted-foreground" numberOfLines={2}>
+            <Text
+              size="small"
+              tone="muted-foreground"
+              // The day it closes comes last, and is never cut.
+              numberOfLines={item.closes ? undefined : 2}
+            >
               {text}
             </Text>
           )}

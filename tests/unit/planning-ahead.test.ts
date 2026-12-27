@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createRecurrence } from "@/modules/planning/commands/planning";
 import type { PlanningState } from "@/modules/planning/domain/state";
 import {
-  planningSummaryPage,
   projectionPage,
   type PlanningSources,
 } from "@/modules/planning/read-models/pages";
@@ -79,12 +78,6 @@ describe("the next 60 days on the projection", () => {
     expect(
       projectionPage(sources(), { deductReservations: "false" }).ahead,
     ).toEqual(usual);
-  });
-
-  it("is the same balance that the planning of the app draws", () => {
-    expect(projectionPage(sources()).ahead).toEqual(
-      planningSummaryPage(sources()).trail,
-    );
   });
 
   it("is null without a balance of daily use, never a zero", () => {

@@ -28,7 +28,6 @@ import {
   envelopesPage,
   goalsOf,
   goalsPage,
-  planningSummaryPage,
   freeToSpendOf,
   projectionOf,
   projectionPage,
@@ -96,12 +95,6 @@ export class Planning {
   /** Clock and new ids for the shared commands. */
   private context() {
     return { now: this.runtime.now(), newId: () => this.runtime.id() };
-  }
-
-  /** Only the values and rows shown on the planning home; detail remains in each area. */
-  async summary(session: string | undefined) {
-    await this.access.authorize(session, "planning:read");
-    return planningSummaryPage(await this.sources(session));
   }
 
   /** The limits screen needs category names and editable budgets, not full label records. */

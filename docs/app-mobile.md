@@ -36,6 +36,10 @@ Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,co
 - O nome da área (`AreaTitle`) fica na mesma linha das ações, sem o título grande do sistema, que empurra a página para baixo. No topo ficam só o olho, a lupa onde há busca e as reticências no detalhe de um item, com editar, arquivar e apagar (`HeaderActions`). As ações raras de uma área são linhas no fim da página. Uma página sem valores não mostra o olho. Ao rolar, `scrollEdgeEffects: { top: "hard" }` cobre o que passa sob o nome; sem ele, o conteúdo se mistura com o título. A tela de entrada desliga esse efeito, porque o bloco azul-noite vai até o topo.
 - Adicionar é o botão violeta no canto inferior direito, acima das abas (`FloatingAdd`), escrito depois da lista para ficar por cima dela.
 - Lançamentos e Favorecidos são duas visões da mesma aba, em um seletor segmentado (`?view=payees`).
+- A aba Planejamento tem as quatro áreas da web em um seletor segmentado (`?area=`): Agenda, Limites, Metas e Projeção. A mesma tela abre em página própria quando se chega por um link (`PlanningArea`, `PlanningTitle`). Um segundo seletor dentro da área usa `Chips`.
+- O que é detalhe fica recolhido em uma linha que já traz a soma (`Fold` nos cartões, `FoldRow` nos formulários): meses distantes da Agenda, “Todo mês”, frequência e silêncio dos avisos. O que precisa de correção nunca fica escondido.
+- O que parece se repetir se resolve na Revisão. Recorrência só existe em reais: sugestão de conta em outra moeda só pode ser descartada (`holdsSeries`).
+- Na página do ativo, tipos de registro ainda vazios dividem um cartão.
 - A busca da barra é `useBarSearch`: a lupa abre o campo do sistema.
 - Atalho de filtro sem nada a mostrar não aparece.
 - Ícones das barras são imagens, geradas de nossos desenhos e do lucide por `npm run native-icons`. Os símbolos do sistema saem maiores e não aceitam tamanho.

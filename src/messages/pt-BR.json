@@ -4326,7 +4326,6 @@
     "inAll": "em todo o período"
   },
   "Plans": {
-    "couldSeparate": "{account} tem mais <amount></amount> que ainda não separou para nenhuma meta.",
     "aheadTitle": "Os próximos 60 dias",
     "aheadNote": "Contas do dia a dia, com o que está na agenda",
     "aheadLabel": "Saldo das contas do dia a dia até {date}, com o que está na agenda",
@@ -4365,7 +4364,6 @@
     "suggestionCreate": "Criar recorrência",
     "otherPeriod": "Ver outro período",
     "nextDays": "Voltar aos próximos dias",
-    "restOf": "Ver o resto de {month}",
     "calendarRange": "{from} a {to}",
     "weeksBefore": "Cinco semanas anteriores",
     "weeksAfter": "Próximas cinco semanas",
@@ -4540,7 +4538,6 @@
     "payCandidates": "Já há um lançamento parecido perto desta data. Se for o mesmo pagamento, vincule aqui para não contar duas vezes.",
     "skipTitle": "Pular {name} desta vez?",
     "skipNote": "Sai da agenda e das contas previstas. As próximas datas não mudam.",
-    "projectionTrail": "Saldo de todas as contas até {date}, com o que está na agenda",
     "chosenCount": "{count, plural, =0 {Nenhuma} one {# escolhida} other {# escolhidas}}",
     "receiptCamera": "Tirar foto",
     "receiptPhotos": "Escolher foto",

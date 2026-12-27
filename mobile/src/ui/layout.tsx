@@ -203,6 +203,7 @@ export function Row({
   chevron = true,
   last = false,
   inset = true,
+  grouped = true,
   accessibilityLabel,
 }: {
   lead?: ReactNode;
@@ -217,6 +218,8 @@ export function Row({
   last?: boolean;
   /** Inside a `flush` card: brings the side padding. */
   inset?: boolean;
+  /** Off when the line itself does nothing but holds buttons, each read on its own. */
+  grouped?: boolean;
   accessibilityLabel?: string;
 }) {
   const colors = useColors();
@@ -269,7 +272,11 @@ export function Row({
   // Not a disabled Pressable, which a screen reader announces as unavailable.
   if (!press)
     return (
-      <View accessible accessibilityLabel={accessibilityLabel} style={side}>
+      <View
+        accessible={grouped}
+        accessibilityLabel={accessibilityLabel}
+        style={side}
+      >
         {content}
       </View>
     );
@@ -424,11 +431,19 @@ export function EmptyState({
 }
 
 /** While the collections of a page arrive: blocks of about its shape. */
-export function Loading({ blocks = [220, 160, 200] }: { blocks?: number[] }) {
+export function Loading({
+  blocks = [220, 160, 200],
+  head,
+}: {
+  blocks?: number[];
+  /** What stays in sight, such as the way to the other areas. */
+  head?: ReactNode;
+}) {
   const colors = useColors();
   const t = useTranslations("Mobile");
   return (
     <Screen refreshable={false}>
+      {head}
       <View
         accessible
         accessibilityLabel={t("loading")}
@@ -451,10 +466,17 @@ export function Loading({ blocks = [220, 160, 200] }: { blocks?: number[] }) {
 }
 
 /** The collections could not be read, and there is no copy on this device. */
-export function LoadError({ retry }: { retry: () => void }) {
+export function LoadError({
+  retry,
+  head,
+}: {
+  retry: () => void;
+  head?: ReactNode;
+}) {
   const t = useTranslations("OverviewExtras");
   return (
     <Screen refreshable={false}>
+      {head}
       <Notice tone="danger" action={{ title: t("retry"), onPress: retry }}>
         {t("loadError")}
       </Notice>

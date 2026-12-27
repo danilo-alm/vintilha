@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useTranslations } from "use-intl";
 import { spacing } from "@/design/tokens";
-import { Segmented } from "~/forms/fields";
+import { Chips } from "./parts";
+import { PlanningTitle, useAreaStrip } from "~/planning/area";
 import { FloatingAdd } from "~/ui/floating-add";
 import { HeaderActions } from "~/ui/header-actions";
 import { LoadError, Loading, Screen } from "~/ui/layout";
@@ -25,20 +26,21 @@ export function BudgetsScreen({ start }: { start: Method }) {
   const query = month ? `month=${month}` : "";
   const limits = usePlanningPage("budgets", query);
   const envelopes = usePlanningPage("envelopes", query);
-  const title = <Stack.Screen options={{ title: p("limitsTitle") }} />;
+  const strip = useAreaStrip();
+  const title = <PlanningTitle>{p("limitsTitle")}</PlanningTitle>;
   const failed = limits.error ? limits : envelopes.error ? envelopes : null;
   if (failed)
     return (
       <>
         {title}
-        <LoadError retry={failed.retry} />
+        <LoadError head={strip} retry={failed.retry} />
       </>
     );
   if (!limits.data || !envelopes.data)
     return (
       <>
         {title}
-        <Loading blocks={[32, 44, 200, 320]} />
+        <Loading head={strip} blocks={[32, 44, 200, 320]} />
       </>
     );
   return (
@@ -46,8 +48,9 @@ export function BudgetsScreen({ start }: { start: Method }) {
       {title}
       <HeaderActions />
       <Screen>
+        {strip}
         <View style={{ gap: spacing[2] }}>
-          <Segmented
+          <Chips
             label={x("methodLabel")}
             options={[
               { value: "limits", label: x("methodLimits") },

@@ -4326,7 +4326,6 @@
     "inAll": "in all time"
   },
   "Plans": {
-    "couldSeparate": "{account} has another <amount></amount> not set aside for any goal yet.",
     "aheadTitle": "The next 60 days",
     "aheadNote": "Everyday accounts, with what is in the calendar",
     "aheadLabel": "Balance of the everyday accounts until {date}, with what is in the calendar",
@@ -4365,7 +4364,6 @@
     "suggestionCreate": "Create recurring item",
     "otherPeriod": "See another period",
     "nextDays": "Back to the next days",
-    "restOf": "See the rest of {month}",
     "calendarRange": "{from} to {to}",
     "weeksBefore": "Previous five weeks",
     "weeksAfter": "Next five weeks",
@@ -4540,7 +4538,6 @@
     "payCandidates": "There is already a similar transaction near this date. If it is the same payment, link it here so it does not count twice.",
     "skipTitle": "Skip {name} this time?",
     "skipNote": "It leaves the agenda and the expected bills. The next dates do not change.",
-    "projectionTrail": "Balance of all accounts until {date}, with what is on the agenda",
     "chosenCount": "{count, plural, =0 {None} one {# chosen} other {# chosen}}",
     "receiptCamera": "Take photo",
     "receiptPhotos": "Choose photo",
