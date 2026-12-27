@@ -34,6 +34,7 @@ Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,co
 
 - Componente do sistema primeiro: voltar, abas, folha com X à esquerda e confirmação à direita, menu de contexto, calendário, seletor segmentado, chave, puxar para atualizar e retorno tátil.
 - O nome da área (`AreaTitle`) fica na mesma linha das ações, sem o título grande do sistema, que empurra a página para baixo. No topo ficam só o olho, a lupa onde há busca e as reticências no detalhe de um item, com editar, arquivar e apagar (`HeaderActions`). As ações raras de uma área são linhas no fim da página. Uma página sem valores não mostra o olho. Ao rolar, `scrollEdgeEffects: { top: "hard" }` cobre o que passa sob o nome; sem ele, o conteúdo se mistura com o título. A tela de entrada desliga esse efeito, porque o bloco azul-noite vai até o topo.
+- Entrada, cadastro e código de verificação seguem a trilha (D-95): topo azul-noite, fundo violeta nos dois temas e uma linha que passa pelos campos até o botão (`Stops`, em `src/session/access-trail.tsx`). Cheia é o que já foi preenchido, o ponto branco é o que falta agora e pontilhado é o que vem depois (`stopStates`). O botão nunca fica apagado: com algo vazio, leva até lá. O teclado move a tela só o necessário para não cobrir o botão. As cores vêm de `entranceColors`, em `src/design/tokens.ts`.
 - Adicionar é o botão violeta no canto inferior direito, acima das abas (`FloatingAdd`), escrito depois da lista para ficar por cima dela.
 - Lançamentos e Favorecidos são duas visões da mesma aba, em um seletor segmentado (`?view=payees`).
 - A aba Planejamento tem as quatro áreas da web em um seletor segmentado (`?area=`): Agenda, Limites, Metas e Projeção. A mesma tela abre em página própria quando se chega por um link (`PlanningArea`, `PlanningTitle`). Um segundo seletor dentro da área usa `Chips`.
@@ -62,7 +63,7 @@ Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,co
 
 ## O que fica no site
 
-Conexões, importar e exportar, conciliação, relatórios, as regras de categorização, a verificação em duas etapas e as chaves de API abrem no navegador, com a seta que indica saída do app.
+Importar e exportar, conciliação, relatórios, as regras de categorização, a verificação em duas etapas e as chaves de API abrem no navegador, com a seta que indica saída do app.
 
 ## Diferenças do motor
 

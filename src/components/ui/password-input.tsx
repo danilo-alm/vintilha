@@ -8,10 +8,11 @@ import { Input } from "./input";
 
 type PasswordInputProps = Omit<
   ComponentProps<typeof Input>,
-  "type" | "trailing" | "leading" | "currency"
+  "type" | "leading" | "currency"
 >;
 
-export function PasswordInput(props: PasswordInputProps) {
+/** `trailing` takes the place of the eye, such as while there is nothing to look at. */
+export function PasswordInput({ trailing, ...props }: PasswordInputProps) {
   const t = useTranslations("Common"),
     [visible, setVisible] = useState(false);
 
@@ -20,15 +21,17 @@ export function PasswordInput(props: PasswordInputProps) {
       {...props}
       type={visible ? "text" : "password"}
       trailing={
-        <button
-          type="button"
-          className={fieldAdornmentButton}
-          aria-label={visible ? t("hidePassword") : t("showPassword")}
-          aria-pressed={visible}
-          onClick={() => setVisible((current) => !current)}
-        >
-          <EyeIcon crossed={visible} />
-        </button>
+        trailing ?? (
+          <button
+            type="button"
+            className={fieldAdornmentButton}
+            aria-label={visible ? t("hidePassword") : t("showPassword")}
+            aria-pressed={visible}
+            onClick={() => setVisible((current) => !current)}
+          >
+            <EyeIcon crossed={visible} />
+          </button>
+        )
       }
     />
   );

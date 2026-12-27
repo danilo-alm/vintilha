@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@/design/contrast";
 import {
+  entranceColors,
   mainOnDarkColors,
   nightColors,
   pageColors,
@@ -54,6 +55,32 @@ const graphic: [ColorToken, ColorToken[]][] = [
 it("keeps the stylesheet equal to the tokens (run `npm run tokens`)", () => {
   expect(readFileSync("src/app/tokens.css", "utf8")).toBe(tokensCss());
 });
+
+it.each(["standard", "more"] as const)(
+  "reads everything on the violet entrance (%s)",
+  (level) => {
+    const palette = entranceColors(level);
+    const pairs: [ColorToken, ColorToken[]][] = [
+      ["foreground", ["background", "card", "danger-soft"]],
+      ["muted-foreground", ["background", "card"]],
+      ["danger", ["danger-soft"]],
+      ["primary", ["background", "subtle"]],
+      ["primary-foreground", ["primary", "action-pressed"]],
+    ];
+    for (const [front, backs] of pairs)
+      for (const back of backs)
+        expect(
+          contrast(palette[front], palette[back]),
+          `${front} on ${back}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    for (const front of ["input", "ring", "trail", "today"] as const)
+      for (const back of [palette.background, nightColors("light").card])
+        expect(
+          contrast(palette[front], back),
+          `${front} on ${back}`,
+        ).toBeGreaterThanOrEqual(3);
+  },
+);
 
 it("computes the reference ratios", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);

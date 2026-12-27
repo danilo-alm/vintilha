@@ -16,6 +16,7 @@ import {
   suggestCycle,
   type Card,
 } from "@/modules/cards/domain/card";
+import { findInstitution } from "@/modules/institutions/catalog";
 import { institutionNamed } from "@/modules/institutions/suggestions";
 import { todayInBrazil } from "@/lib/brazil-date";
 import { day } from "@/modules/transactions/contracts/validation";
@@ -28,30 +29,42 @@ import {
   financeProducts,
   FinanceFailure,
   type FinanceConnection,
-  type FinancePage,
+  type FinanceKeys,
+  type FinanceKeyStore,
   type FinanceRepository,
   type FinanceResource,
   type FinanceResult,
+  type FinanceState,
   type FinanceTransaction,
   type OpenFinanceConnector,
 } from "./ports";
-import { connectionView, firstDay } from "./read-models/connections";
-const createSchema = z
+import {
+  bankOf,
+  connectionView,
+  firstDay,
+  type ConnectionsView,
+} from "./read-models/connections";
+import {
+  itemIdPattern,
+  type KeysOutcome,
+  type LinkOutcome,
+} from "./read-models/connect-flow";
+
+const keysSchema = z
   .object({
-    institutionId: z.string().min(1).max(200),
-    products: z
-      .array(z.enum(financeProducts))
-      .min(1)
-      .max(3)
-      .refine((v) => new Set(v).size === v.length),
-    /** Required by a `consent` connector and refused by a `linked` one. */
-    cpf: z
-      .string()
-      .regex(/^\d{11}$/)
-      .optional(),
-    acceptedTerms: z.literal(true),
+    clientId: z.string().trim().min(1).max(200),
+    clientSecret: z.string().trim().min(1).max(500),
   })
   .strict();
+const itemSchema = z.string().trim().toLowerCase().regex(itemIdPattern);
+const bankSchema = z.union([
+  z
+    .object({ institutionId: z.string().refine((id) => !!findInstitution(id)) })
+    .strict(),
+  z.object({ name: z.string().trim().min(1).max(60) }).strict(),
+]);
+const linkSchema = z.object({ bank: bankSchema, itemId: itemSchema }).strict();
+const relinkSchema = z.object({ itemId: itemSchema }).strict();
 const selectionSchema = z
   .object({
     externalId: z.string().min(1).max(500),
@@ -72,12 +85,6 @@ const confirmSchema = z
       .refine((v) => new Set(v.map((s) => s.externalId)).size === v.length),
   })
   .strict();
-/** Each text the person accepts has its own version; changing one changes only its line. */
-export const financeTermsVersions = {
-  sandbox: "2026-11-07-sandbox-v1",
-  production: "2026-12-24-production-v1",
-  linked: "2026-12-24-linked-v1",
-} as const;
 const emptyResult = (): FinanceResult => ({
   created: 0,
   associated: 0,
@@ -91,6 +98,10 @@ const emptyResult = (): FinanceResult => ({
 const investmentsGroup = "investments";
 const order = { account: 0, card: 1, investment: 2 } as const;
 type NamedResource = Pick<FinanceResource, "kind" | "name">;
+type NamedBank = Pick<FinanceConnection, "institutionId" | "institutionName">;
+const sameBank = (one: NamedBank, other: NamedBank) =>
+  (bankOf(one)?.id ?? one.institutionName) ===
+  (bankOf(other)?.id ?? other.institutionName);
 /** What a record created for a resource is called. */
 const recordName = (
   { institutionName }: Pick<FinanceConnection, "institutionName">,
@@ -105,11 +116,11 @@ const recordName = (
  * another bank, so only the institution itself says where it is held.
  */
 const catalogInstitution = (
-  { institutionName }: Pick<FinanceConnection, "institutionName">,
+  connection: NamedBank,
   { kind, name }: NamedResource,
 ) =>
   (
-    institutionNamed(institutionName) ??
+    bankOf(connection) ??
     (kind === "investment" ? null : institutionNamed(name))
   )?.id ?? null;
 /** The day a position is true: its own, or else the day the provider last updated or read it. */
@@ -176,12 +187,25 @@ function movementOf(
       : { ...plain, kind: "adjustment", direction: credit ? "in" : "out" };
   return { ...plain, kind: credit ? "income" : "expense" };
 }
-/** Owns consent membership, preview approval and replay; no provider DTO reaches the ledger. */
+const isRefusal = (error: unknown) =>
+  error instanceof FinanceFailure && error.code === "authentication";
+interface Work {
+  read: () => Promise<FinanceState>;
+  save: (state: FinanceState) => Promise<void>;
+  /** Opens the keys of this space, only for the operations that ask the bank. */
+  provider: () => Promise<OpenFinanceConnector>;
+  /** Records that Pluggy stopped accepting the keys that `provider` opened. */
+  refused: () => Promise<void>;
+  write: AccessContext;
+}
+/** Owns the keys, connection membership, preview approval and replay; no provider DTO reaches the ledger. */
 export class OpenFinance {
   constructor(
     private readonly access: IdentityAccess,
     private readonly repository: FinanceRepository,
-    private readonly connector: OpenFinanceConnector,
+    private readonly keys: FinanceKeyStore,
+    /** One reader per operation: neither the keys nor what they open outlive it. */
+    private readonly connect: (keys: FinanceKeys) => OpenFinanceConnector,
     private readonly services: {
       accounts: Accounts;
       ledger: Ledger;
@@ -193,166 +217,186 @@ export class OpenFinance {
       id(): string;
       now(): string;
       referenceId(value: string): string;
+      /** Only Pluggy's test banks are read here (D-50). */
+      testOnly: boolean;
     },
-    /** Credentials of one person: nobody else may see or link what they reach. */
-    private readonly allowed?: (context: AccessContext) => Promise<boolean>,
   ) {}
-  private belongs(connection: FinanceConnection) {
-    return (
-      (connection.provider ?? "polp") === this.connector.provider &&
-      connection.mode === this.connector.mode
-    );
-  }
   private async lock<T>(
     session: string | undefined,
-    action: (
-      read: () => Promise<import("./ports").FinanceState>,
-      save: (state: import("./ports").FinanceState) => Promise<void>,
-    ) => Promise<T>,
+    action: (work: Work) => Promise<T>,
   ): Promise<T> {
     const write = await this.access.authorize(session, "accounts:write");
     const read = await this.access.authorize(session, "accounts:read");
-    if (this.allowed && !(await this.allowed(write)))
-      throw new ApplicationFailure("forbidden");
     try {
-      return await this.repository.exclusive(write, read, action);
+      return await this.repository.exclusive(write, read, async (get, save) => {
+        let used: string | null = null;
+        const provider = async () => {
+          const stored = await this.keys.read(read);
+          if (!stored || stored.refusedAt)
+            throw new ApplicationFailure("conflict");
+          used = stored.savedAt;
+          const { clientId, clientSecret } = stored;
+          return this.connect({ clientId, clientSecret });
+        };
+        // Still under the lock: a pair saved meanwhile is never the one marked.
+        const refused = async () => {
+          if (used) await this.keys.refuse(write, used, this.runtime.now());
+        };
+        try {
+          return await action({ read: get, save, provider, refused, write });
+        } catch (error) {
+          if (isRefusal(error)) await refused();
+          throw error;
+        }
+      });
     } catch (error) {
       if (error instanceof FinanceFailure)
-        throw new ApplicationFailure(
-          error.code === "consent-conflict" ? "conflict" : "serviceUnavailable",
-        );
+        throw new ApplicationFailure("serviceUnavailable");
       throw error;
     }
   }
-  private find(state: { connections: FinanceConnection[] }, id: string) {
-    const connection = state.connections.find(
-      (c) => c.id === id && this.belongs(c),
-    );
+  private find(state: FinanceState, id: string) {
+    const connection = state.connections.find((c) => c.id === id);
     if (!connection) throw new ApplicationFailure("notFound");
     return connection;
   }
-  private async all<T>(
-    fetchPage: (cursor: string | null) => Promise<FinancePage<T>>,
-  ): Promise<T[]> {
-    const data: T[] = [],
-      seen = new Set<string>();
-    let cursor: string | null = null;
-    do {
-      const page = await fetchPage(cursor);
-      data.push(...page.data);
-      if (data.length > 20000 || (page.nextCursor && seen.has(page.nextCursor)))
-        throw new FinanceFailure("invalid-response");
-      cursor = page.nextCursor;
-      if (cursor) seen.add(cursor);
-      if (seen.size > 200) throw new FinanceFailure("invalid-response");
-    } while (cursor);
-    return data;
-  }
-  async overview(session: string | undefined) {
+  async overview(session: string | undefined): Promise<ConnectionsView> {
     const context = await this.access.authorize(session, "accounts:read");
-    const state = await this.repository.read(context);
-    let institutions: Awaited<
-      ReturnType<OpenFinanceConnector["institutions"]>
-    >["data"] = [];
-    const configured =
-      this.connector.configured &&
-      (!this.allowed || (await this.allowed(context)));
-    if (configured) {
-      try {
-        institutions = (
-          await this.all((cursor) => this.connector.institutions(cursor))
-        ).filter((i) => i.type !== "business");
-      } catch {
-        throw new ApplicationFailure("serviceUnavailable");
-      }
-    }
+    const [state, keys] = await Promise.all([
+      this.repository.read(context),
+      this.keys.status(context),
+    ]);
     return {
-      configured,
-      linkage: this.connector.linkage,
-      mode: this.connector.mode,
-      institutions,
-      connections: state.connections
-        .filter((c) => configured && this.belongs(c))
-        .map((c) =>
-          connectionView(c, institutionNamed(c.institutionName)?.id ?? null),
-        ),
+      keys: keys && { hint: keys.hint, refusedAt: keys.refusedAt },
+      testOnly: this.runtime.testOnly,
+      connections: state.connections.map(connectionView),
     };
   }
-  async create(session: string | undefined, input: unknown) {
-    const parsed = createSchema.safeParse(input);
+  /** Checks the pair with the provider first: one it does not accept never replaces what is saved. */
+  async saveKeys(
+    session: string | undefined,
+    input: unknown,
+  ): Promise<{ outcome: KeysOutcome }> {
+    const parsed = keysSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    const linked = this.connector.linkage === "linked";
-    const { institutionId, products, cpf = null } = parsed.data;
-    if (linked === (cpf !== null)) throw new ApplicationFailure("invalid");
-    await this.access.authorize(session, "accounts:write");
-    return this.lock<{
-      id: string;
-      status: string;
-      authorizationUrl: string | null;
-    }>(session, async (read, save) => {
-      const state = await read();
-      const institutions = await this.all((cursor) =>
-        this.connector.institutions(cursor),
-      );
-      const institution = institutions.find(
-        (i) => i.id === institutionId && i.type !== "business",
-      );
-      if (!institution) throw new ApplicationFailure("invalid");
-      // One record per institution in a personal space: the provider also gives the same consent back.
-      const same = state.connections.filter(
-        (c) => this.belongs(c) && c.institutionId === institution.id,
-      );
-      const previous =
-        same.find((c) => c.status === "authorised") ??
-        same.find((c) => c.status === "pending") ??
-        same.at(-1);
-      if (previous?.revokePending) throw new ApplicationFailure("conflict");
-      if (
-        previous?.status === "pending" &&
-        previous.externalId.startsWith("pending:")
-      ) {
-        // The answer to an earlier creation was lost: adopt it when the provider has it.
-        const recovered = await this.connector.findConsent(previous.id);
-        if (recovered?.institutionId === institution.id) {
-          Object.assign(previous, recovered);
-          await save(state);
-        }
+    const keys = parsed.data;
+    return this.lock(session, async ({ read, save, write }) => {
+      try {
+        await this.connect(keys).verify();
+      } catch (error) {
+        if (isRefusal(error)) return { outcome: "refused" };
+        throw error;
       }
-      if (previous?.status === "authorised") {
-        if (
-          [...previous.products].sort().join() !== [...products].sort().join()
-        )
-          throw new ApplicationFailure("conflict");
-        return {
-          id: previous.id,
-          status: previous.status,
-          authorizationUrl: null,
-        };
+      await this.keys.save(write, {
+        ...keys,
+        hint: keys.clientId.slice(-4),
+        savedAt: this.runtime.now(),
+        refusedAt: null,
+      });
+      const state = await read();
+      // What stopped with the old pair is read again on the next round of the worker.
+      for (const connection of state.connections) connection.nextSyncAt = null;
+      await save(state);
+      return { outcome: "saved" };
+    });
+  }
+  /** The banks and all they brought stay; they are just not read any more. */
+  async removeKeys(session: string | undefined) {
+    return this.lock(session, async ({ write }) => {
+      await this.keys.remove(write);
+      return { removed: true };
+    });
+  }
+  /** Brings a bank in by the identifier Pluggy gives it. Nothing is stored before Pluggy knows it. */
+  async link(
+    session: string | undefined,
+    input: unknown,
+  ): Promise<LinkOutcome> {
+    const parsed = linkSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    const { bank, itemId } = parsed.data;
+    const institutionId =
+      "institutionId" in bank ? bank.institutionId : bank.name;
+    const institutionName =
+      "institutionId" in bank
+        ? findInstitution(bank.institutionId)!.name
+        : bank.name;
+    return this.attach(session, itemId, ({ connections }) => {
+      const wanted = { institutionId, institutionName };
+      const over = connections.filter(({ status }) => status === "revoked");
+      return {
+        ...wanted,
+        // The same bank again keeps its record, and with it the identity of what it brought.
+        previous:
+          over.find(({ externalId }) => externalId === itemId) ??
+          over.find((connection) => sameBank(connection, wanted)),
+      };
+    });
+  }
+  /** Another identifier for a bank that is already here: what comes is looked at again. */
+  async relink(
+    session: string | undefined,
+    id: string,
+    input: unknown,
+  ): Promise<LinkOutcome> {
+    const parsed = relinkSchema.safeParse(input);
+    if (!parsed.success) throw new ApplicationFailure("invalid");
+    return this.attach(session, parsed.data.itemId, (state) => {
+      const previous = this.find(state, id);
+      const { institutionId, institutionName } = previous;
+      return { institutionId, institutionName, previous };
+    });
+  }
+  private async attach(
+    session: string | undefined,
+    itemId: string,
+    target: (
+      state: FinanceState,
+    ) => NamedBank & { previous?: FinanceConnection },
+  ): Promise<LinkOutcome> {
+    return this.lock(session, async ({ read, save, provider, refused }) => {
+      const state = await read();
+      const { previous, ...bank } = target(state);
+      const holder = state.connections.find(
+        ({ externalId }) => externalId === itemId,
+      );
+      if (holder && (holder !== previous || holder.status !== "revoked")) {
+        // The person left before the data came: the same bank goes on from there.
+        const unfinished =
+          !holder.confirmedAt &&
+          holder.status !== "revoked" &&
+          (holder === previous || sameBank(holder, bank));
+        return unfinished
+          ? { outcome: "linked", id: holder.id }
+          : { outcome: "taken", bank: holder.institutionName };
       }
       if (!previous && state.connections.length >= 30)
         throw new ApplicationFailure("capacity");
-      const id = previous?.id ?? this.runtime.id();
+      const connector = await provider();
+      let consent;
+      try {
+        consent = await connector.consent(itemId);
+      } catch (error) {
+        if (!(error instanceof FinanceFailure)) throw error;
+        if (error.code === "not-found") return { outcome: "not-found" };
+        if (error.code === "test-only") return { outcome: "test-only" };
+        if (!isRefusal(error)) throw error;
+        await refused();
+        return { outcome: "refused" };
+      }
+      if (consent.externalId !== itemId)
+        throw new FinanceFailure("invalid-response");
       const connection: FinanceConnection = {
-        externalId: previous?.externalId ?? `pending:${id}`,
-        institutionId: institution.id,
-        status: "pending",
-        partial: false,
-        awaitingResources: false,
-        id,
+        ...bank,
+        ...consent,
+        id: previous?.id ?? this.runtime.id(),
         version: previous?.version ?? 0,
-        institutionName: institution.name,
-        products,
-        provider: this.connector.provider,
-        mode: this.connector.mode,
-        termsVersion:
-          financeTermsVersions[linked ? "linked" : this.connector.mode],
         acceptedAt: this.runtime.now(),
-        // A new authorization is previewed again; what was imported keeps its identity by this ID.
+        // It is previewed again; what was imported keeps its identity by this ID.
         confirmedAt: null,
         lastConsultedAt: previous?.lastConsultedAt ?? null,
         lastResult: null,
         nextSyncAt: null,
-        revokePending: false,
         selections: [],
         earlier: previous?.selections.length
           ? previous.selections
@@ -365,74 +409,21 @@ export class OpenFinance {
       if (previous)
         state.connections[state.connections.indexOf(previous)] = connection;
       else state.connections.push(connection);
-      // Intent survives a lost response. Linking only reads, so it leaves nothing to recover.
-      if (!linked) await save(state);
-      let created;
-      try {
-        created = await this.connector.createConsent({
-          institutionId,
-          products,
-          cpf,
-          ownerReference: id,
-        });
-      } catch (error) {
-        if (
-          !previous &&
-          !linked &&
-          error instanceof FinanceFailure &&
-          error.code === "consent-conflict"
-        ) {
-          // Refused, not lost: nothing was created for this record.
-          connection.status = "rejected";
-          await save(state);
-        }
-        throw error;
-      }
-      const { authorizationUrl = null, ...consent } = created;
-      if (consent.institutionId !== institution.id)
-        throw new FinanceFailure("invalid-response");
-      Object.assign(connection, consent);
       await save(state);
-      return { id, status: consent.status, authorizationUrl };
-    });
-  }
-  async refresh(session: string | undefined, id: string) {
-    return this.lock(session, async (read, save) => {
-      const state = await read(),
-        connection = this.find(state, id);
-      const consent = connection.externalId.startsWith("pending:")
-        ? await this.connector.findConsent(connection.id)
-        : await this.connector.consent(connection.externalId);
-      if (
-        !consent ||
-        (!connection.externalId.startsWith("pending:") &&
-          consent.externalId !== connection.externalId) ||
-        consent.institutionId !== connection.institutionId
-      )
-        throw new FinanceFailure("invalid-response");
-      Object.assign(connection, consent);
-      await save(state);
-      return {
-        id,
-        status: connection.status,
-        partial: connection.partial,
-        awaitingResources: connection.awaitingResources,
-      };
+      return { outcome: "linked", id: connection.id };
     });
   }
   private async collect(
+    connector: OpenFinanceConnector,
     connection: FinanceConnection,
     checkpoint: () => Promise<void>,
   ) {
-    const consent = await this.connector.consent(connection.externalId);
-    if (
-      consent.externalId !== connection.externalId ||
-      consent.institutionId !== connection.institutionId
-    )
+    const consent = await connector.consent(connection.externalId);
+    if (consent.externalId !== connection.externalId)
       throw new FinanceFailure("invalid-response");
     Object.assign(connection, consent);
     await checkpoint();
-    if (connection.status !== "authorised" || connection.revokePending)
+    if (connection.status !== "authorised")
       throw new ApplicationFailure("conflict");
     const resources: FinanceResource[] = [];
     const warnings = new Set<string>(["history-window"]);
@@ -454,9 +445,9 @@ export class OpenFinance {
       if (work.seen.length > 1000 || work.resources.length > 200)
         throw new FinanceFailure("invalid-response");
     };
-    while (work.productIndex < connection.products.length) {
-      const product = connection.products[work.productIndex]!;
-      const page = await this.connector.resources(
+    while (work.productIndex < financeProducts.length) {
+      const product = financeProducts[work.productIndex]!;
+      const page = await connector.resources(
         connection.externalId,
         product,
         work.resourceCursor,
@@ -476,7 +467,7 @@ export class OpenFinance {
     }
     while (work.transactionIndex < work.resources.length) {
       const resource = work.resources[work.transactionIndex]!;
-      const page = await this.connector.transactions(
+      const page = await connector.transactions(
         resource,
         work.transactionCursor,
       );
@@ -522,10 +513,12 @@ export class OpenFinance {
     connection.collection = null;
   }
   async preview(session: string | undefined, id: string) {
-    return this.lock(session, async (read, save) => {
+    return this.lock(session, async ({ read, save, provider }) => {
       const state = await read(),
         connection = this.find(state, id);
-      await this.collect(connection, () => save(state));
+      if (connection.status === "revoked")
+        throw new ApplicationFailure("conflict");
+      await this.collect(await provider(), connection, () => save(state));
       await save(state);
       const preview = connection.preview!;
       const candidates = preview.resources.flatMap((resource) =>
@@ -705,175 +698,176 @@ export class OpenFinance {
   async confirm(session: string | undefined, id: string, input: unknown) {
     const parsed = confirmSchema.safeParse(input);
     if (!parsed.success) throw new ApplicationFailure("invalid");
-    return this.lock<FinanceResult>(session, async (read, save) => {
-      const state = await read(),
-        connection = this.find(state, id);
-      if (connection.confirmedAt) {
-        if (
-          connection.preview?.revision === parsed.data.revision &&
-          connection.lastResult
-        )
-          return connection.lastResult;
-        throw new ApplicationFailure("conflict");
-      }
-      if (
-        !connection.preview ||
-        connection.preview.revision !== parsed.data.revision ||
-        connection.status !== "authorised" ||
-        connection.revokePending
-      )
-        throw new ApplicationFailure("conflict");
-      if (
-        Date.parse(this.runtime.now()) -
-          Date.parse(connection.preview.queriedAt) >
-        30 * 60 * 1000
-      )
-        throw new ApplicationFailure("conflict");
-      const consent = await this.connector.consent(connection.externalId);
-      if (
-        consent.externalId !== connection.externalId ||
-        consent.institutionId !== connection.institutionId
-      )
-        throw new FinanceFailure("invalid-response");
-      Object.assign(connection, consent);
-      await save(state);
-      if (consent.status !== "authorised")
-        throw new ApplicationFailure("conflict");
-      const available = connection.preview.resources;
-      const selections = parsed.data.selections
-        .flatMap((selection) =>
-          selection.externalId === investmentsGroup
-            ? available
-                .filter((r) => r.kind === "investment" && r.currency === "BRL")
-                .map((r) => ({ ...selection, externalId: r.externalId }))
-            : [selection],
-        )
-        .map((selection) => {
-          // The bank's own days are used unless the person gave others.
-          const terms = available.find(
-            (r) => r.externalId === selection.externalId,
-          )?.terms;
-          return {
-            ...selection,
-            closingDay: selection.closingDay ?? terms?.closingDay,
-            dueDay: selection.dueDay ?? terms?.dueDay,
-          };
-        });
-      if (!selections.length) throw new ApplicationFailure("invalid");
-      // Validate every selection before writing any financial record.
-      for (const selection of selections) {
-        const resource = connection.preview.resources.find(
-          (r) => r.externalId === selection.externalId,
-        );
-        if (!resource || resource.currency !== "BRL")
-          throw new ApplicationFailure("invalid");
-        if (
-          selection.create &&
-          resource.kind === "card" &&
-          (!selection.closingDay || !selection.dueDay)
-        )
-          throw new ApplicationFailure("invalid");
-        if (selection.localId) {
-          const local =
-            resource.kind === "card"
-              ? await this.services.cards.get(session, selection.localId)
-              : await this.services.accounts.get(session, selection.localId);
+    return this.lock<FinanceResult>(
+      session,
+      async ({ read, save, provider }) => {
+        const state = await read(),
+          connection = this.find(state, id);
+        if (connection.confirmedAt) {
           if (
-            local.currency !== resource.currency ||
-            local.archived ||
-            (resource.kind === "investment" &&
-              "type" in local &&
-              local.type !== "investment")
+            connection.preview?.revision === parsed.data.revision &&
+            connection.lastResult
+          )
+            return connection.lastResult;
+          throw new ApplicationFailure("conflict");
+        }
+        if (
+          !connection.preview ||
+          connection.preview.revision !== parsed.data.revision ||
+          connection.status !== "authorised"
+        )
+          throw new ApplicationFailure("conflict");
+        if (
+          Date.parse(this.runtime.now()) -
+            Date.parse(connection.preview.queriedAt) >
+          30 * 60 * 1000
+        )
+          throw new ApplicationFailure("conflict");
+        const consent = await (await provider()).consent(connection.externalId);
+        if (consent.externalId !== connection.externalId)
+          throw new FinanceFailure("invalid-response");
+        Object.assign(connection, consent);
+        await save(state);
+        if (consent.status !== "authorised")
+          throw new ApplicationFailure("conflict");
+        const available = connection.preview.resources;
+        const selections = parsed.data.selections
+          .flatMap((selection) =>
+            selection.externalId === investmentsGroup
+              ? available
+                  .filter(
+                    (r) => r.kind === "investment" && r.currency === "BRL",
+                  )
+                  .map((r) => ({ ...selection, externalId: r.externalId }))
+              : [selection],
+          )
+          .map((selection) => {
+            // The bank's own days are used unless the person gave others.
+            const terms = available.find(
+              (r) => r.externalId === selection.externalId,
+            )?.terms;
+            return {
+              ...selection,
+              closingDay: selection.closingDay ?? terms?.closingDay,
+              dueDay: selection.dueDay ?? terms?.dueDay,
+            };
+          });
+        if (!selections.length) throw new ApplicationFailure("invalid");
+        // Validate every selection before writing any financial record.
+        for (const selection of selections) {
+          const resource = connection.preview.resources.find(
+            (r) => r.externalId === selection.externalId,
+          );
+          if (!resource || resource.currency !== "BRL")
+            throw new ApplicationFailure("invalid");
+          if (
+            selection.create &&
+            resource.kind === "card" &&
+            (!selection.closingDay || !selection.dueDay)
           )
             throw new ApplicationFailure("invalid");
-          const linked =
-            resource.kind !== "investment" &&
-            (state.connections.some(
-              (c) =>
-                c.status !== "revoked" &&
-                c.selections.some(
-                  (s) =>
-                    s.localId === selection.localId &&
-                    s.externalId !== selection.externalId,
-                ),
-            ) ||
-              selections.some(
-                (s) => s !== selection && s.localId === selection.localId,
-              ));
-          if (linked) throw new ApplicationFailure("conflict");
+          if (selection.localId) {
+            const local =
+              resource.kind === "card"
+                ? await this.services.cards.get(session, selection.localId)
+                : await this.services.accounts.get(session, selection.localId);
+            if (
+              local.currency !== resource.currency ||
+              local.archived ||
+              (resource.kind === "investment" &&
+                "type" in local &&
+                local.type !== "investment")
+            )
+              throw new ApplicationFailure("invalid");
+            const linked =
+              resource.kind !== "investment" &&
+              (state.connections.some(
+                (c) =>
+                  c.status !== "revoked" &&
+                  c.selections.some(
+                    (s) =>
+                      s.localId === selection.localId &&
+                      s.externalId !== selection.externalId,
+                  ),
+              ) ||
+                selections.some(
+                  (s) => s !== selection && s.localId === selection.localId,
+                ));
+            if (linked) throw new ApplicationFailure("conflict");
+          }
         }
-      }
-      const result = emptyResult();
-      // Persist confirmed intent before materialization; retries use stable request IDs/bindings.
-      for (const selection of selections) {
-        const resource = connection.preview.resources.find(
-          (r) => r.externalId === selection.externalId,
-        )!;
-        let localId = selection.localId;
-        if (!localId) {
-          const reference = `${connection.id}:${resource.externalId}`;
-          if (resource.kind === "card")
-            localId = (
-              await this.services.cards.create(
-                session,
-                {
-                  nickname: recordName(connection, resource),
-                  institutionId: catalogInstitution(connection, resource),
-                  last4: null,
-                  product: resource.name,
-                  closingDay: selection.closingDay,
-                  dueDay: selection.dueDay,
-                  creditLimit:
-                    resource.creditLimit &&
-                    new Money(resource.creditLimit).gt(0)
-                      ? new Money(resource.creditLimit).toFixed(2)
-                      : null,
-                  payAccountId: null,
-                  currency: "BRL",
-                },
-                reference,
-              )
-            ).id;
-          else {
-            const investment = resource.kind === "investment";
-            const shared = connection.selections.find(
-              (item) => investment && item.kind === "investment",
-            );
-            localId =
-              shared?.localId ??
-              (
-                await this.services.accounts.create(
+        const result = emptyResult();
+        // Persist confirmed intent before materialization; retries use stable request IDs/bindings.
+        for (const selection of selections) {
+          const resource = connection.preview.resources.find(
+            (r) => r.externalId === selection.externalId,
+          )!;
+          let localId = selection.localId;
+          if (!localId) {
+            const reference = `${connection.id}:${resource.externalId}`;
+            if (resource.kind === "card")
+              localId = (
+                await this.services.cards.create(
                   session,
                   {
                     nickname: recordName(connection, resource),
                     institutionId: catalogInstitution(connection, resource),
-                    type: investment ? "investment" : "checking",
+                    last4: null,
+                    product: resource.name,
+                    closingDay: selection.closingDay,
+                    dueDay: selection.dueDay,
+                    creditLimit:
+                      resource.creditLimit &&
+                      new Money(resource.creditLimit).gt(0)
+                        ? new Money(resource.creditLimit).toFixed(2)
+                        : null,
+                    payAccountId: null,
                     currency: "BRL",
-                    favorite: false,
                   },
-                  this.runtime.referenceId(
-                    investment
-                      ? `${connection.id}:${investmentsGroup}`
-                      : reference,
-                  ),
+                  reference,
                 )
               ).id;
-            if (shared) result.created -= 1;
-          }
-          result.created += 1;
-        } else result.associated += 1;
-        connection.selections.push({
-          externalId: resource.externalId,
-          localId,
-          kind: resource.kind,
-        });
-      }
-      connection.confirmedAt = this.runtime.now();
-      await save(state);
-      await this.apply(session, connection, result);
-      await save(state);
-      return result;
-    });
+            else {
+              const investment = resource.kind === "investment";
+              const shared = connection.selections.find(
+                (item) => investment && item.kind === "investment",
+              );
+              localId =
+                shared?.localId ??
+                (
+                  await this.services.accounts.create(
+                    session,
+                    {
+                      nickname: recordName(connection, resource),
+                      institutionId: catalogInstitution(connection, resource),
+                      type: investment ? "investment" : "checking",
+                      currency: "BRL",
+                      favorite: false,
+                    },
+                    this.runtime.referenceId(
+                      investment
+                        ? `${connection.id}:${investmentsGroup}`
+                        : reference,
+                    ),
+                  )
+                ).id;
+              if (shared) result.created -= 1;
+            }
+            result.created += 1;
+          } else result.associated += 1;
+          connection.selections.push({
+            externalId: resource.externalId,
+            localId,
+            kind: resource.kind,
+          });
+        }
+        connection.confirmedAt = this.runtime.now();
+        await save(state);
+        await this.apply(session, connection, result);
+        await save(state);
+        return result;
+      },
+    );
   }
   private async apply(
     session: string | undefined,
@@ -903,9 +897,6 @@ export class OpenFinance {
     )
       ? await this.services.ledger.categoriesForImport(session)
       : {};
-    let entries = 0;
-    const categoryOf = (t: FinanceTransaction) =>
-      (t.category && categories[t.category]) || null;
     // A card purchase is an expense like any other: the person's rules come first there too.
     const rules = await this.services.ledger.rules(session);
     const cardCategoryOf = (t: FinanceTransaction) =>
@@ -915,6 +906,9 @@ export class OpenFinance {
         payee: t.payee ?? "",
         accountId: "",
       })?.setCategoryId ?? categoryOf(t);
+    let entries = 0;
+    const categoryOf = (t: FinanceTransaction) =>
+      (t.category && categories[t.category]) || null;
     // Accounts come first: a card looks there for the outflows that paid it.
     for (const selection of [...connection.selections].sort(
       (a, b) => order[a.kind] - order[b.kind],
@@ -1275,54 +1269,51 @@ export class OpenFinance {
     ];
   }
   async sync(session: string | undefined, id: string) {
-    return this.lock<FinanceResult>(session, async (read, save) => {
-      const state = await read(),
-        connection = this.find(state, id);
-      if (!connection.confirmedAt) throw new ApplicationFailure("conflict");
-      try {
-        await this.collect(connection, () => save(state));
-      } catch (error) {
-        if (error instanceof FinanceFailure) {
-          const result = { ...emptyResult(), failed: 1, partial: true };
-          connection.lastResult = result;
-          connection.runs.push({ at: this.runtime.now(), result });
-          connection.runs = connection.runs.slice(-100);
-          connection.nextSyncAt = new Date(
-            Date.parse(this.runtime.now()) +
-              Math.max(10800, error.retryAfterSeconds ?? 0) * 1000,
-          ).toISOString();
-          await save(state);
+    return this.lock<FinanceResult>(
+      session,
+      async ({ read, save, provider }) => {
+        const state = await read(),
+          connection = this.find(state, id);
+        if (!connection.confirmedAt || connection.status === "revoked")
+          throw new ApplicationFailure("conflict");
+        const connector = await provider();
+        try {
+          await this.collect(connector, connection, () => save(state));
+        } catch (error) {
+          if (error instanceof FinanceFailure) {
+            const result = { ...emptyResult(), failed: 1, partial: true };
+            connection.lastResult = result;
+            connection.runs.push({ at: this.runtime.now(), result });
+            connection.runs = connection.runs.slice(-100);
+            connection.nextSyncAt = new Date(
+              Date.parse(this.runtime.now()) +
+                Math.max(10800, error.retryAfterSeconds ?? 0) * 1000,
+            ).toISOString();
+            await save(state);
+          }
+          throw error;
         }
-        throw error;
-      }
-      await save(state);
-      await this.apply(session, connection);
-      await save(state);
-      return connection.lastResult!;
-    });
+        await save(state);
+        await this.apply(session, connection);
+        await save(state);
+        return connection.lastResult!;
+      },
+    );
   }
   async runDue(session: string | undefined) {
     const context = await this.access.authorize(session, "accounts:read");
+    const keys = await this.keys.status(context);
+    if (!keys || keys.refusedAt) return;
     const state = await this.repository.read(context);
-    for (const connection of state.connections) {
-      if (!this.connector.configured || !this.belongs(connection)) continue;
+    for (const { id, confirmedAt, status, nextSyncAt } of state.connections) {
+      if (
+        !confirmedAt ||
+        status !== "authorised" ||
+        (nextSyncAt && nextSyncAt > this.runtime.now())
+      )
+        continue;
       try {
-        if (
-          connection.revokePending &&
-          (!connection.nextSyncAt ||
-            connection.nextSyncAt <= this.runtime.now())
-        ) {
-          await this.revoke(session, connection.id);
-          continue;
-        }
-        if (
-          connection.confirmedAt &&
-          connection.status === "authorised" &&
-          !connection.revokePending &&
-          (!connection.nextSyncAt ||
-            connection.nextSyncAt <= this.runtime.now())
-        )
-          await this.sync(session, connection.id);
+        await this.sync(session, id);
       } catch (error) {
         if (
           !isApplicationFailure(error) ||
@@ -1332,34 +1323,14 @@ export class OpenFinance {
       }
     }
   }
+  /** Stops reading here. The bank stays in the person's Pluggy account, which only they can undo. */
   async revoke(session: string | undefined, id: string) {
-    return this.lock(session, async (read, save) => {
+    return this.lock(session, async ({ read, save }) => {
       const state = await read(),
         connection = this.find(state, id);
       if (connection.status === "revoked") return { id, status: "revoked" };
-      connection.revokePending = true;
-      await save(state);
-      try {
-        if (connection.externalId.startsWith("pending:")) {
-          const recovered = await this.connector.findConsent(connection.id);
-          if (
-            !recovered ||
-            recovered.institutionId !== connection.institutionId
-          )
-            throw new FinanceFailure("provider-unavailable");
-          Object.assign(connection, recovered);
-          await save(state);
-        }
-        await this.connector.revoke(connection.externalId);
-      } catch (error) {
-        connection.nextSyncAt = new Date(
-          Date.parse(this.runtime.now()) + 60 * 60 * 1000,
-        ).toISOString();
-        await save(state);
-        throw error;
-      }
       connection.status = "revoked";
-      connection.revokePending = false;
+      connection.nextSyncAt = null;
       connection.since = firstDay(connection);
       connection.preview = null;
       connection.collection = null;

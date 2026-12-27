@@ -1,32 +1,42 @@
 import type { PaymentMethod } from "@/modules/transactions/domain/ledger";
-import type { Connector } from "@/modules/connectors/ports";
 import type { AccessContext } from "@/modules/access/application/access";
 import type { LabelIconKey } from "@/modules/transactions/domain/label-icon";
 
 export const financeProducts = ["accounts", "cards", "investments"] as const;
 export type FinanceProduct = (typeof financeProducts)[number];
-export type ConsentStatus =
-  "authorised" | "pending" | "expired" | "revoked" | "rejected";
-export interface FinanceInstitution {
-  id: string;
-  name: string;
-  type: "personal" | "business" | "both";
-  products: FinanceProduct[];
-  organizationName?: string | null;
-  parentOrganizationName?: string | null;
-}
+/** `authorised`: readable now. `pending` and `expired`: the bank waits for the person at Pluggy. */
+export type ConsentStatus = "authorised" | "pending" | "expired" | "revoked";
+/** A bank as Pluggy holds it; the identifier is the `itemId` the person copied there. */
 export interface FinanceConsent {
   externalId: string;
-  institutionId: string;
   status: ConsentStatus;
   partial: boolean;
   awaitingResources: boolean;
 }
-export type FinanceProvider = "polp" | "pluggy";
-/** The link to the bank is single use and short lived: it goes to the browser and is never stored. */
-export type CreatedFinanceConsent = FinanceConsent & {
-  authorizationUrl?: string | null;
-};
+/** The pair that a person creates in their own Pluggy account. It never leaves the server. */
+export interface FinanceKeys {
+  clientId: string;
+  clientSecret: string;
+}
+export interface StoredFinanceKeys extends FinanceKeys {
+  /** The end of the Client ID: the only part a screen may show. */
+  hint: string;
+  savedAt: string;
+  /** When Pluggy stopped accepting them; nothing is asked with them after that. */
+  refusedAt: string | null;
+}
+/** Every method runs in the space of `context`, one pair per space. */
+export interface FinanceKeyStore {
+  read(context: AccessContext): Promise<StoredFinanceKeys | null>;
+  /** The state without opening the secret, for the screens. */
+  status(
+    context: AccessContext,
+  ): Promise<Omit<StoredFinanceKeys, keyof FinanceKeys> | null>;
+  save(context: AccessContext, keys: StoredFinanceKeys): Promise<void>;
+  /** Only the pair saved at `savedAt`: a newer one was not refused. */
+  refuse(context: AccessContext, savedAt: string, at: string): Promise<void>;
+  remove(context: AccessContext): Promise<void>;
+}
 /** Whitelisted data only: no documents, account numbers, vendor errors or raw JSON. */
 export interface FinanceTransaction {
   externalId: string;
@@ -90,26 +100,11 @@ export interface FinancePage<T> {
   data: T[];
   nextCursor: string | null;
 }
-export interface OpenFinanceConnector extends Connector {
-  readonly id: "open-finance";
-  readonly configured: boolean;
-  readonly provider: FinanceProvider;
-  /** `consent`: the person authorizes here. `linked`: the bank was authorized at the provider. */
-  readonly linkage: "consent" | "linked";
-  readonly mode: "sandbox" | "production";
-  institutions(
-    cursor?: string | null,
-  ): Promise<FinancePage<FinanceInstitution>>;
-  createConsent(input: {
-    institutionId: string;
-    products: FinanceProduct[];
-    /** Null when the connector is `linked`. */
-    cpf: string | null;
-    ownerReference: string;
-  }): Promise<CreatedFinanceConsent>;
+/** Reads with the keys of one person. It lives for one operation and is never shared. */
+export interface OpenFinanceConnector {
+  /** Signs in and nothing else: whether the keys are accepted. */
+  verify(): Promise<void>;
   consent(externalId: string): Promise<FinanceConsent>;
-  /** Recover an ambiguous creation by the opaque local reference; never by CPF or shared credentials. */
-  findConsent(ownerReference: string): Promise<FinanceConsent | null>;
   resources(
     externalId: string,
     product: FinanceProduct,
@@ -119,19 +114,19 @@ export interface OpenFinanceConnector extends Connector {
     resource: FinanceResource,
     cursor?: string | null,
   ): Promise<FinancePage<FinanceTransaction>>;
-  revoke(externalId: string): Promise<void>;
 }
 export type FinanceFailureCode =
   | "authentication"
   | "rate-limited"
   | "not-found"
+  | "invalid-request"
   | "invalid-response"
   | "provider-unavailable"
   | "timeout"
   | "network"
   | "plan-restricted"
-  /** The provider refuses a second authorization: one is active, or its link is still unused. */
-  | "consent-conflict";
+  /** A real bank in an installation that only takes made-up data (D-50). */
+  | "test-only";
 export class FinanceFailure extends Error {
   constructor(
     readonly code: FinanceFailureCode,
@@ -154,19 +149,16 @@ export interface FinanceResult {
 export interface FinanceConnection extends FinanceConsent {
   id: string;
   version: number;
+  /** The bank of the catalog the person chose, or the name they gave to one outside it. */
+  institutionId: string;
   institutionName: string;
-  products: FinanceProduct[];
-  /** Absent on connections made before there was a second provider: Polp. */
-  provider?: FinanceProvider;
-  mode: "sandbox" | "production";
-  termsVersion: string;
+  /** When the person brought the bank here. */
   acceptedAt: string;
   confirmedAt: string | null;
   lastConsultedAt: string | null;
   lastResult: FinanceResult | null;
   nextSyncAt: string | null;
-  revokePending: boolean;
-  /** Links from before the bank was disconnected, so reconnecting asks nothing twice. */
+  /** Links from before the bank was disconnected or changed, so nothing is asked twice. */
   earlier?: FinanceConnection["selections"];
   selections: {
     externalId: string;

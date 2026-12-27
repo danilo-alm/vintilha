@@ -64,6 +64,8 @@ A fonte do que cada coleção cifra é o campo `secret` em `src/adapters/postgre
 | `vintilha_market.quotes`, `daily_prices`, `lookups` (schema próprio, sem tenant) | — | cache compartilhado de dados públicos da brapi; ver [dados de mercado](dados-de-mercado.md#persistência-e-isolamento) |
 | `invest_declarations` | quantidade, custo, revisões | conta, ativo, data, motivo |
 | `invest_incomes` | valor unitário, total, quantidade elegível | tipo, datas, situação, conta |
+| `open_finance_keys` | Client ID e segredo do Pluggy | final do Client ID, datas de gravação e de recusa |
+| `open_finance_connections` | saldos, valores, preços, quantidades e custos da prévia | banco, ID no Pluggy, estados, datas, descrições, vínculos locais |
 | `networth_items` | valor, valor original, histórico | tipo, nome, data do valor |
 | `sync_changes`, `sync_cursors` | — (nenhum valor financeiro) | registro de mudanças da [sincronização por entidades](sincronizacao-por-entidades.md): sequência, coleção lógica, ID da entidade, versão, operação (`upsert`/`delete`) e instante; cursor por tenant. RLS forçada, cascata do tenant; runtime com `SELECT`/`INSERT` (e `UPDATE` só no cursor), sem `DELETE` |
 

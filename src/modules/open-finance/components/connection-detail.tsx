@@ -6,101 +6,77 @@ import { useLocale, useTranslations } from "next-intl";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { AccountsIcon, CardsIcon, InvestmentsIcon } from "@/components/icons";
 import type { IconComponent } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Disclosure } from "@/components/ui/disclosure";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Notice } from "@/components/ui/notice";
 import { Panel } from "@/components/ui/panel";
 import { SkeletonLine } from "@/components/ui/page-skeleton";
-import { todayInBrazil } from "@/lib/brazil-date";
-import {
-  useAccounts,
-  useBalances,
-  useCardsCollection,
-} from "@/lib/entity-selectors";
-import { useDayMonth } from "@/lib/use-day-month";
 import { cn } from "@/lib/utils";
-import { BalanceLine } from "@/modules/balances/components/balance-line";
 import { MoneyValue } from "@/modules/transactions/components/money-value";
+import {
+  useReadingText,
+  useReadingTime,
+  useStateLine,
+} from "../connection-texts";
 import type {
   connectionDetail,
   ConnectionLink,
-  ConnectionsView,
   Reading,
 } from "../read-models/connections";
+import { useBankContents } from "../use-bank-contents";
 import { useFinanceRequest } from "./connection-requests";
-import { useReadingTime, useStateLine } from "./connection-words";
 import { CoverageTrail } from "./coverage-trail";
 
 type Item = NonNullable<ReturnType<typeof connectionDetail>>;
 /** How many readings answer "is it working?"; older ones add nothing. */
 const shownReadings = 5;
 
-/** One bank: up to when it told, what comes from it, the last readings and the authorization. */
+/** One bank: up to when it told, what comes from it, the last readings and its tie to Pluggy. */
 export function ConnectionDetail({
   item,
-  linkage,
-  mode,
+  readable,
   busy,
+  onChangeId,
   onChanged,
 }: {
   item: Item;
-  linkage: ConnectionsView["linkage"];
-  mode: ConnectionsView["mode"];
+  /** There are keys that Pluggy accepts. */
+  readable: boolean;
   busy: boolean;
+  onChangeId: () => void;
   onChanged: () => Promise<unknown>;
 }) {
   const t = useTranslations("Connections");
-  const legal = useTranslations("OpenFinance");
   const locale = useLocale();
   const line = useStateLine();
   const { day, time, moment, wholeDay } = useReadingTime();
   const { connection, state, coverage, since } = item;
   const { lastConsultedAt: last, nextSyncAt, lastResult } = connection;
   const [opened] = useState(() => Date.now());
-  const linked = linkage === "linked";
   const stopped = state === "stopped";
   const reads =
-    !!connection.confirmedAt &&
-    connection.status === "authorised" &&
-    !connection.revokePending;
+    readable && !!connection.confirmedAt && connection.status === "authorised";
   const next =
     reads && nextSyncAt && Date.parse(nextSyncAt) > opened ? nextSyncAt : null;
   const names = lastResult?.failedNames;
   const readings = connection.readings.slice(0, shownReadings);
   return (
     <>
-      {state === "authorise" && (
-        <Notice>
-          {legal(
-            linked
-              ? "linkedAction"
-              : mode === "production"
-                ? "pendingNoticeReal"
-                : "pendingNotice",
-          )}
-        </Notice>
-      )}
-      {linked && connection.status === "expired" && (
-        <Notice tone="warning">{legal("linkedAction")}</Notice>
-      )}
-      {connection.revokePending && (
-        <Notice tone="warning">{legal("revocationPendingNotice")}</Notice>
-      )}
       {connection.awaitingResources && (
-        <Notice>{legal("awaitingResources")}</Notice>
+        <Notice>{t("awaitingResources")}</Notice>
       )}
       {!!lastResult?.failed && (
         <Notice tone="danger" role="alert">
           {names?.length
-            ? legal("failedNotice", {
+            ? t("failedNotice", {
                 names: new Intl.ListFormat(locale).format(names),
               })
-            : legal("failedNoticeUnnamed")}
+            : t("failedNoticeUnnamed")}
         </Notice>
       )}
       {connection.partial && !lastResult?.failed && (
-        <Notice tone="warning">{legal("partialNotice")}</Notice>
+        <Notice tone="warning">{t("partialNotice")}</Notice>
       )}
       <Anchor>
         {coverage && last ? (
@@ -158,10 +134,11 @@ export function ConnectionDetail({
             />
           </Panel>
         )}
-        <Authorization
+        <PluggyTie
           item={item}
-          linkage={linkage}
+          readable={readable}
           busy={busy}
+          onChangeId={onChangeId}
           onChanged={onChanged}
           className="lg:col-start-1"
         />
@@ -169,6 +146,12 @@ export function ConnectionDetail({
     </>
   );
 }
+
+const icons = {
+  account: AccountsIcon,
+  card: CardsIcon,
+  investment: InvestmentsIcon,
+};
 
 function Contents({
   links,
@@ -178,71 +161,29 @@ function Contents({
   /** The bank stopped telling: the values are from that day, and each one says so. */
   staleSince: string | null;
 }) {
-  const t = useTranslations("Connections");
-  const today = todayInBrazil();
-  const accounts = useAccounts().data;
-  const balances = useBalances().data;
-  const cards = useCardsCollection(today.slice(0, 7)).data;
-  const kinds = useTranslations("PersistentAccounts");
-  const extras = useTranslations("AccountsExtras");
-  const day = useDayMonth();
-  if (!accounts || !balances || !cards)
+  const contents = useBankContents(links, staleSince);
+  if (!contents)
     return links.map(({ localId }) => (
       <SkeletonLine key={localId} className="my-4 w-2/3" />
     ));
   return (
     <ul className="divide-y divide-divider">
-      {links.map(({ kind, localId, count }) => {
-        if (kind === "card") {
-          const card = cards.overview.find((item) => item.card.id === localId);
-          if (!card) return null;
-          const invoice = cards.due.invoices.find(
-            (item) => item.cardId === localId,
-          );
-          return (
-            <ContentRow
-              key={localId}
-              href={`/app/cards/${localId}`}
-              icon={CardsIcon}
-              name={card.card.nickname}
-              note={
-                invoice
-                  ? t("invoiceDue", { day: day(invoice.due) })
-                  : staleSince
-                    ? t("balanceOf", { day: staleSince })
-                    : t("nothingDue")
-              }
-              value={<MoneyValue value={invoice?.amount ?? "0.00"} />}
+      {contents.map(({ id, kind, href, name, note, value, currency }) => (
+        <ContentRow
+          key={id}
+          href={href}
+          icon={icons[kind]}
+          name={name}
+          note={note}
+          value={
+            <MoneyValue
+              value={value}
+              currency={currency}
+              tone={kind === "card" ? undefined : "auto"}
             />
-          );
-        }
-        const account = accounts.find((item) => item.id === localId);
-        if (!account) return null;
-        return (
-          <ContentRow
-            key={localId}
-            href={`/app/accounts/${localId}`}
-            icon={kind === "investment" ? InvestmentsIcon : AccountsIcon}
-            name={account.nickname}
-            note={
-              staleSince
-                ? t("balanceOf", { day: staleSince })
-                : kind === "investment"
-                  ? t("count_investment", { count })
-                  : account.maskedIdentifier
-                    ? extras("identifierShort", {
-                        value: account.maskedIdentifier,
-                      })
-                    : kinds(account.type)
-            }
-            value={
-              <BalanceLine
-                summary={balances.find((item) => item.accountId === localId)}
-              />
-            }
-          />
-        );
-      })}
+          }
+        />
+      ))}
     </ul>
   );
 }
@@ -294,13 +235,13 @@ function Readings({
   expired: boolean;
 }) {
   const t = useTranslations("Connections");
-  const locale = useLocale();
+  const text = useReadingText();
   const { moment } = useReadingTime();
   return (
     <ol>
-      {readings.map(({ at, entries, review, failed, failedNames }, index) => (
+      {readings.map((reading, index) => (
         <li
-          key={`${at}:${index}`}
+          key={`${reading.at}:${index}`}
           className="relative flex gap-3 pb-3 last:pb-0"
         >
           {index < readings.length - 1 && (
@@ -313,7 +254,7 @@ function Readings({
             aria-hidden="true"
             className={cn(
               "relative mt-1 size-3 shrink-0 rounded-full forced-color-adjust-none",
-              failed
+              reading.failed
                 ? "border-[3px] border-danger bg-card"
                 : index === 0 && current
                   ? "bg-today"
@@ -324,23 +265,17 @@ function Readings({
             <p
               className={cn(
                 "text-[15px] leading-5 [overflow-wrap:anywhere]",
-                failed > 0 && "text-danger",
+                reading.failed > 0 && "text-danger",
               )}
             >
-              {!failed
-                ? t("newEntries", { count: entries })
-                : failedNames?.length
-                  ? t("missingNames", {
-                      names: new Intl.ListFormat(locale).format(failedNames),
-                    })
-                  : t(expired && index === 0 ? "askedToConfirm" : "unread")}
+              {text(reading, expired && index === 0)}
             </p>
             <p className="text-[13px] leading-[1.125rem] text-muted-foreground">
-              {moment(at)}
+              {moment(reading.at)}
             </p>
-            {review > 0 && (
+            {reading.review > 0 && (
               <p className="text-[13px] leading-5">
-                {t("leftOut", { count: review })}
+                {t("leftOut", { count: reading.review })}
               </p>
             )}
           </div>
@@ -350,43 +285,45 @@ function Readings({
   );
 }
 
-function Authorization({
+/** Which identifier this is on Pluggy, and the two ways to change that. */
+function PluggyTie({
   item: { connection, state },
-  linkage,
+  readable,
   busy,
+  onChangeId,
   onChanged,
   className,
 }: {
   item: Item;
-  linkage: ConnectionsView["linkage"];
+  readable: boolean;
   busy: boolean;
+  onChangeId: () => void;
   onChanged: () => Promise<unknown>;
   className?: string;
 }) {
   const t = useTranslations("Connections");
-  const legal = useTranslations("OpenFinance");
   const request = useFinanceRequest();
-  const linked = linkage === "linked";
   const over = state === "disconnected";
   return (
-    <Panel title={t("authorization")} className={className}>
+    <Panel title={t("pluggyTie")} className={className}>
       <p className="text-[15px] leading-6 text-muted-foreground">
-        {t(over ? "historyKept" : linked ? "readOnlyLinked" : "readOnly")}
+        {over ? t("historyKept") : t("idEndsIn", { end: connection.itemHint })}
       </p>
-      {!linked && (
-        <Disclosure summary={t("learnMore")} className="mt-1">
-          <div className="max-w-prose space-y-2 text-[13px] leading-5 text-muted-foreground">
-            <p>{connection.products.map((item) => legal(item)).join(", ")}.</p>
-            <p>{legal("duration")}</p>
-            <p>{legal("purpose")}</p>
-          </div>
-        </Disclosure>
-      )}
       {!over && (
-        <div className="mt-3">
+        <div className="action-row mt-3 flex flex-wrap gap-2">
+          {readable && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              aria-haspopup="dialog"
+              onClick={onChangeId}
+            >
+              {t("changeId")}
+            </Button>
+          )}
           <ConfirmDialog
             title={t("disconnect")}
-            description={legal(linked ? "linkedRevokeNotice" : "revokeNotice")}
+            description={t("disconnectNote")}
             triggerLabel={t("disconnect")}
             confirmLabel={t("disconnect")}
             variant="danger"
@@ -394,7 +331,10 @@ function Authorization({
             doneMessage={t("disconnected")}
             onConfirm={async () => {
               try {
-                await request(`/${encodeURIComponent(connection.id)}/revoke`);
+                await request(
+                  `/${encodeURIComponent(connection.id)}/revoke`,
+                  "POST",
+                );
               } catch {
                 await onChanged();
                 return { error: t("requestError") };

@@ -11,7 +11,6 @@ export type ServiceId =
   | "object-storage"
   | "key-provider"
   | "job-queue"
-  | "open-finance"
   | "market-data"
   | "email";
 export type ServiceFailure = "timeout" | "unreachable" | "denied" | "failed";

@@ -47,4 +47,4 @@ Os testes de integração e navegador devem usar dados sintéticos e infraestrut
 
 ## Open Finance
 
-As suítes usam provedor falso em loopback. O E2E injeta o transporte (`support/fake-polp.ts`) na cópia descartável e exige exatamente uma substituição: mudar a formatação ou o bootstrap desse trecho interrompe a preparação, e `tests/unit/e2e-polp-transport.test.ts` protege a fronteira. Na integração, use `-t "Open Finance"`.
+As suítes usam um Pluggy falso em loopback. No E2E, `scripts/e2e-pluggy-transport.mjs` entra só no processo do servidor descartável, desvia `api.pluggy.ai` para `support/fake-pluggy.ts` e recusa destino fora do loopback; `tests/unit/e2e-pluggy-transport.test.ts` protege essa fronteira. Na integração, use `-t "Open Finance"`.

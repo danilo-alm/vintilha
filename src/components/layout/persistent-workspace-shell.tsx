@@ -17,7 +17,6 @@ import {
   TransactionsIcon,
 } from "@/components/icons";
 import { AppShell } from "./app-shell";
-import { useServiceOffered } from "@/lib/service-availability";
 
 export function PersistentWorkspaceShell({
   children,
@@ -28,8 +27,6 @@ export function PersistentWorkspaceShell({
   unread: number | null;
 }) {
   const a = useTranslations("Areas");
-  // A destination that cannot work yet takes no room; its address still explains itself.
-  const connections = useServiceOffered("open-finance");
   const daily = a("section_daily"),
     plans = a("section_plans"),
     analysis = a("section_analysis"),
@@ -127,17 +124,13 @@ export function PersistentWorkspaceShell({
           matchPrefix: true,
           section: data,
         },
-        ...(connections
-          ? [
-              {
-                href: "/app/connections",
-                label: a("connections"),
-                icon: ConnectionsIcon,
-                matchPrefix: true,
-                section: data,
-              },
-            ]
-          : []),
+        {
+          href: "/app/connections",
+          label: a("connections"),
+          icon: ConnectionsIcon,
+          matchPrefix: true,
+          section: data,
+        },
       ]}
     >
       {children}

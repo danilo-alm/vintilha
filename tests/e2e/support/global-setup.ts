@@ -9,7 +9,7 @@ import { Pool } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrateSyntheticDatabase } from "@/adapters/postgres/migrate";
 import { apiRoutes, concrete, pageRoutes } from "./routes";
-import { startFakePolp } from "./fake-polp";
+import { startFakePluggy } from "./fake-pluggy";
 import { fakeBrapiToken, startFakeBrapi } from "./fake-brapi";
 
 export interface E2EEnvironment {
@@ -147,7 +147,7 @@ export default async function setup(project: TestProject) {
   await writeFile(indexPath, indexKey, { mode: 0o600 });
 
   const brapi = await startFakeBrapi();
-  const polp = await startFakePolp();
+  const pluggy = await startFakePluggy();
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const authSecret = randomBytes(32).toString("hex");
@@ -179,7 +179,13 @@ export default async function setup(project: TestProject) {
   );
   const worker = spawn(
     process.execPath,
-    ["--import", "tsx", "scripts/worker.mts"],
+    [
+      "--import",
+      "./scripts/e2e-pluggy-transport.mjs",
+      "--import",
+      "tsx",
+      "scripts/worker.mts",
+    ],
     {
       env: {
         ...safeEnv,
@@ -191,6 +197,7 @@ export default async function setup(project: TestProject) {
         WORKER_DISPATCH_INTERVAL_MS: "1000",
         MARKET_CATALOG_SYNC_ENABLED: "true",
         MARKET_CATALOG_BASE_URL: brapi.origin,
+        VINTILHA_TEST_PLUGGY_ORIGIN: pluggy.origin,
         PLAYWRIGHT_CHANNEL: process.env.PLAYWRIGHT_CHANNEL ?? "chrome",
       },
       stdio: ["ignore", workerLog, workerLog],
@@ -220,11 +227,7 @@ export default async function setup(project: TestProject) {
       LOCAL_KEK_PATH: keyPath,
       AUTH_INDEX_KEY_PATH: indexPath,
       INSTALLATION_ID: installationId,
-      OPEN_FINANCE_PROVIDER: "polp",
-      POLP_MODE: "sandbox",
-      POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
-      POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
-      VINTILHA_TEST_POLP_ORIGIN: polp.origin,
+      VINTILHA_TEST_PLUGGY_ORIGIN: pluggy.origin,
       MARKET_DATA_PROVIDER: "brapi",
       BRAPI_API_TOKEN: fakeBrapiToken,
       BRAPI_API_BASE_URL: brapi.origin,
@@ -260,7 +263,7 @@ export default async function setup(project: TestProject) {
     }
     closeSync(log);
     await brapi.close();
-    await polp.close();
+    await pluggy.close();
     await rm(directory, { recursive: true, force: true });
   };
   try {

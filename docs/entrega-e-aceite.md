@@ -16,22 +16,21 @@ As camadas e comandos de validação obrigatórios estão na [estratégia de tes
 
 ## Gate para dados financeiros de outras pessoas
 
-O dono usa a própria instalação com os dados dele, sem este gate e por conta e risco dele (D-69). Nada no código impede o uso real: o gate é uma regra de operação. **Ainda não aceito** para abrir o serviço a outras pessoas, o que exige concluir e revisar todos os itens:
+O dono usa a própria instalação com os dados dele, sem este gate e por conta e risco dele (D-69). Nada no código impede o uso real: o gate é uma regra de operação. **Ainda não aceito** para abrir a instalação a outras pessoas, o que exige concluir e revisar todos os itens:
 
-- Guarda da chave mestra definida para o serviço vendido (KMS ou arquivo no servidor); rotação, revogação e recuperação definidas e testadas.
+- Guarda da chave mestra definida (KMS ou arquivo no servidor); rotação, revogação e recuperação definidas e testadas.
 - Backup/restauração ponta a ponta, incluindo dados, objetos, políticas, chaves e recuperação para o tenant correto.
 - PostgreSQL e object storage validados, roles mínimas, sem credenciais privilegiadas nos processos normais.
 - Testes com múltiplos tenants cobrindo web, API/MCP, worker, arquivos, exportações, IA habilitada e exclusão por cascata.
 - Operação, retenção, logs sanitizados, alertas, restauração e resposta a falhas aceitos pelo operador.
-- Condições atuais dos provedores e eventual uso comercial confirmados para cada integração que será habilitada.
+- Condições atuais dos provedores confirmadas para cada integração que será habilitada.
 
 A homologação não substitui esse gate: as flags dela não verificam os dados inseridos.
 
-## Antes de publicar e vender
+## Antes de publicar
 
 Além do gate acima, ainda faltam:
 
 - Confirmação de e-mail e recuperação de senha, que dependem de o dono autorizar o envio (D-50, D-59).
 - Termos de uso e política de privacidade. A política traz os limites da proteção, que não estão na landing, no cadastro nem no login (D-68): nomes, datas, categorias e descrições ficam legíveis no banco de dados; o servidor lê os valores para calcular, e quem o controla poderia ter acesso a eles; quem administra os acessos não tem tela com finanças de ninguém.
-- Preço, planos, forma de pagamento e eventual período de teste, ainda não decididos (D-58). Nenhum texto promete algo sobre isso.
-- Termos da brapi validados para um serviço pago (D-53), e condições da Polp antes de oferecer Open Finance.
+- Termos da brapi conferidos para o uso em instalações de outras pessoas (D-53).

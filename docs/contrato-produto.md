@@ -6,7 +6,7 @@ Vintilha vem de vintém + trilha e não se traduz (D-25).
 
 ## Objetivo
 
-Serviço de gestão financeira pessoal, por assinatura, que reúne contas, cartões, patrimônio e planejamento, reduz o trabalho manual e explica cada número pelos registros que o formam.
+Programa self-hosted de gestão financeira pessoal, que reúne contas, cartões, patrimônio e planejamento, reduz o trabalho manual e explica cada número pelos registros que o formam.
 
 A pessoa deve conseguir responder:
 
@@ -18,13 +18,12 @@ A pessoa deve conseguir responder:
 - Que cobranças recorrentes, duplicações ou mudanças merecem revisão?
 - Estou avançando nas metas e no patrimônio?
 
-## Negócio
+## Distribuição
 
 | Situação | O que vale |
 | --- | --- |
-| Decidido | Serviço pago por assinatura, para gerar lucro, hospedado e operado pelo dono (D-05, D-58). Cadastro aberto (D-59) |
-| Em aberto | Preço, planos, período de teste e meio de pagamento. A cobrança não está implementada, e nenhum texto promete preço, gratuidade, teste ou garantia |
-| Falta antes de publicar | Confirmação de e-mail e recuperação de senha, que dependem de autorizar o envio (D-50); termos de uso e política de privacidade; validar os termos da brapi para oferta paga (D-53); os [critérios de aceite](entrega-e-aceite.md) para dados reais |
+| Decidido | Programa self-hosted: quem usa instala e opera, sem venda nem assinatura (D-05, D-93). Uma instalação pode ter várias pessoas, com cadastro aberto ou fechado (D-59) |
+| Falta antes de publicar | Confirmação de e-mail e recuperação de senha, que dependem de autorizar o envio (D-50); termos de uso e política de privacidade; os [critérios de aceite](entrega-e-aceite.md) para dados reais |
 
 ## Princípios
 

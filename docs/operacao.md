@@ -149,7 +149,7 @@ O procedimento foi ensaiado só com dados sintéticos. O gate para dados de outr
 
 ## Indisponibilidade de fornecedor
 
-Falha de brapi, Polp ou Brevo não bloqueia contas, cálculos nem relatórios, e não altera dado registrado pela pessoa. A interface distingue não configurado, falha e ainda não habilitado; serviço ausente nunca aparece como saudável. O estado de cada um está em [conectores](conectores-externos.md).
+Falha de brapi, Pluggy ou Brevo não bloqueia contas, cálculos nem relatórios, e não altera dado registrado pela pessoa. A interface distingue não configurado, falha e ainda não habilitado; serviço ausente nunca aparece como saudável. O estado de cada um está em [conectores](conectores-externos.md).
 
 ## Proxy
 

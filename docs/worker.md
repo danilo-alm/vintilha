@@ -111,7 +111,7 @@ Consultadas em 07/11/2026: [pg-boss/requisitos](https://github.com/timgit/pg-bos
 
 `finance.sync` revalida proprietário, tenant e capacidades. Só vínculo com confirmação inicial aplica dados. O intervalo mínimo é de três horas por vínculo, sem forçar coleta no banco; falha mantém o resultado parcial e aumenta a espera. A fila não leva dado nem credencial.
 
-A exclusão do tenant deixa em `vintilha_jobs.finance_revocations` a referência opaca, o modo e as tentativas. O worker tenta revogar a cada hora e remove a confirmação após sete dias. Falha não é desconexão concluída.
+O worker lê com as chaves da pessoa, dentro da operação dela, e só pode marcar que o Pluggy as recusou. Espaço sem chaves, ou com chaves recusadas, não é consultado.
 
 ## Retenção do registro de mudanças
 

@@ -44,10 +44,13 @@ export function FormDialog({
   floating = false,
   size = "lg",
   defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
   closeHref,
 }: {
   title: string;
-  triggerLabel: string;
+  /** Without it there is no button: whatever opens the dialog controls `open`. */
+  triggerLabel?: string;
   /** Visible on a phone in place of `triggerLabel`, which stays the accessible name. */
   triggerShort?: string;
   description?: string;
@@ -61,13 +64,24 @@ export function FormDialog({
   floating?: boolean;
   size?: "md" | "lg";
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   closeHref?: string;
 }) {
   const router = useRouter();
   const ready = useHydrated();
   const id = useId();
-  const [open, setOpen] = useState(defaultOpen);
-  const [rendered, setRendered] = useState(defaultOpen);
+  const [localOpen, setLocalOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? localOpen;
+  const change = useRef(onOpenChange);
+  useEffect(() => {
+    change.current = onOpenChange;
+  });
+  const setOpen = useCallback((next: boolean) => {
+    setLocalOpen(next);
+    change.current?.(next);
+  }, []);
+  const [rendered, setRendered] = useState(open);
   if (open && !rendered) setRendered(true);
   const [pending, setPending] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -93,11 +107,14 @@ export function FormDialog({
     if (pendingRef.current) return;
     setOpen(false);
     if (closeHref) leave(closeHref, { scroll: false });
-  }, [closeHref, leave]);
-  const complete = useCallback((message?: string) => {
-    setOpen(false);
-    if (message) notify(message);
-  }, []);
+  }, [closeHref, leave, setOpen]);
+  const complete = useCallback(
+    (message?: string) => {
+      setOpen(false);
+      if (message) notify(message);
+    },
+    [setOpen],
+  );
   // A dialog opened by its own page (`closeHref`) leaves the first step to the page itself.
   const depth = open && flow ? flow.depth + (closeHref ? 0 : 1) : 0;
   useBackSteps(steps, depth, { flow, busy: pendingRef, close });
@@ -135,6 +152,7 @@ export function FormDialog({
     </DialogSurface>
   );
 
+  if (!triggerLabel) return surface;
   return (
     <div
       className={cn("min-w-0 max-w-full", fill ? "flex w-full" : "inline-flex")}

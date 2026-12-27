@@ -110,7 +110,7 @@ Separar **dados públicos de mercado** de **dados privados da carteira**. A cons
 ## Integrações externas e limites
 
 - **Mercado:** a brapi fornece cotações públicas por consulta sob demanda e cache compartilhado; não atualiza posições nem executa polling. A série diária pode vir ajustada e não participa das avaliações. Regras técnicas, fontes e limites estão em [dados de mercado](dados-de-mercado.md).
-- **Open Finance:** Polp/Celcoin v2 tem adaptador sandbox com prévia/associação, confirmação e sincronização de posições e operações com cobertura efetiva. Campos e eventos incompatíveis ficam para revisão, sem inferir zero. Desenvolvimento/homologação usam sandbox no servidor; credenciais de produção não habilitam chamadas reais antes dos aceites. Consulte [Open Finance](open-finance.md).
+- **Open Finance:** o Pluggy traz posições e operações, com prévia, associação, confirmação e sincronização. Campos e eventos incompatíveis ficam para revisão, sem inferir zero. Em desenvolvimento e homologação, só entram os bancos de teste. Consulte [Open Finance](open-finance.md).
 - **Custódia:** endpoints documentados não comprovam cobertura por instituição, produto ou campo. Antes de importar posições, validar dados de sandbox e condições atuais do provedor; manter cadastro e correção manual disponíveis.
 - **Portabilidade:** regras de armazenamento, histórico/cache, logos, exportação e redistribuição de dados externos devem respeitar os termos atuais de cada fonte.
 
@@ -127,7 +127,7 @@ Uma cotação nova não altera a quantidade ou a custódia da pessoa. Posição 
 
 ## Decisões em aberto
 
-- Confirmar cobertura por instituição, campos e histórico de custódia com a Polp antes de usar dados reais; a sincronização existente é só sandbox.
+- Confirmar, com o Pluggy, cobertura por instituição, campos e histórico de custódia.
 - Definir método e premissas de rentabilidade, convenção de posição/cotação no mesmo dia, custos e tratamento de eventos corporativos.
 - Definir formatos de importação de carteira/operações e mapeamento revisável com registros manuais, sem sobrescrever correções.
 - Validar escalas, arredondamentos e retenção de origem ao persistir novos tipos de operação.

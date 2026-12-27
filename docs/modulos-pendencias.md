@@ -22,7 +22,7 @@ O que está implementado além de [saldos, lançamentos, cartões, planejamento 
 | Cadastro e acesso | RF-28 | `/register`, `/login` | Cadastro aberto que cria só participante (D-59), [limites de tentativa](limites-de-requisicao.md) e verificação em duas etapas opcional |
 | Conta | RF-25/28 | `/app/settings` | Dados de acesso, senha, verificação em duas etapas e [tokens de API](api-publica.md) |
 | API e MCP | RF-30 | `/api/v1/*`, `/api/mcp` | Leitura autorizada, tokens com escopo e revogação |
-| Conectores | RF-16, 17 | `/app/connections` | Pluggy ou Polp, [escolhido no servidor](open-finance.md#escolha-do-provedor), com prévia/confirmação e sync; falta exercitar com conta real. Serviço desligado some do menu ([interface](interface-i18n.md#acessibilidade-e-estados)) |
+| Conectores | RF-16, 17 | `/app/connections` | Pluggy, com as [chaves de cada pessoa](open-finance.md#as-chaves), prévia/confirmação e sync; falta exercitar as chaves coladas na tela com conta real |
 
 ## Persistência e proteção
 
@@ -70,8 +70,7 @@ Estas escolhas de implementação aguardam confirmação do usuário e permanece
 
 ## O que falta
 
-- Open Finance real: cobertura, jornada regulatória, termos, custos e limites da Polp ([gates](open-finance.md#cobertura-conservadora-e-pendências-de-produção)).
-- Cobrança da assinatura: preço, planos e meio de pagamento em aberto (D-58).
+- Open Finance: exercitar com conta real o fluxo com as chaves coladas na tela ([validação](open-finance.md#validação)).
 - Confirmação de e-mail, recuperação de senha, termos de uso e política de privacidade, antes de publicar (D-59).
 - Operação de produção: ensaio completo de restauração e política de retenção; o [backup diário](operacao.md#backup-e-recuperação) existe ([aceite](entrega-e-aceite.md)).
 - Avisos em tempo real por SSE ([fase 5](sincronizacao-por-entidades.md#eventos-em-tempo-real)).

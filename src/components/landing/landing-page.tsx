@@ -17,14 +17,7 @@ import { captured, ProductImage, type ProductScreen } from "./product-image";
 import { besideTrail, Stop } from "./stop";
 import styles from "./landing.module.css";
 
-const doubts = [
-  "bank",
-  "entry",
-  "start",
-  "safety",
-  "leaving",
-  "price",
-] as const;
+const doubts = ["bank", "entry", "start", "safety", "leaving"] as const;
 
 const heading =
   "text-[2rem] leading-[1.06] font-semibold tracking-[-0.026em] text-balance sm:text-[2.5rem] lg:text-[3.5rem]";

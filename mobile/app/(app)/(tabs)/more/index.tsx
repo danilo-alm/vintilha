@@ -141,6 +141,11 @@ export default function More() {
         <Group
           items={[
             {
+              icon: ConnectionsIcon,
+              title: a("connections"),
+              href: "/connections",
+            },
+            {
               icon: OrganizationIcon,
               title: a("organization"),
               href: "/organization",
@@ -151,11 +156,6 @@ export default function More() {
         <Group
           title={t("onWeb")}
           items={[
-            {
-              icon: ConnectionsIcon,
-              title: a("connections"),
-              web: "/app/connections",
-            },
             { icon: ImportsIcon, title: a("imports"), web: "/app/imports" },
             {
               icon: ReconciliationIcon,

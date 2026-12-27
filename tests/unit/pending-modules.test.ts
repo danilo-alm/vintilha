@@ -1383,14 +1383,8 @@ describe("external connectors", () => {
       unavailableConnectors,
     );
     await expect(external.status(session)).resolves.toEqual({
-      "open-finance": false,
       "market-data": false,
     });
-    for (const call of [
-      external.connectAccount(session),
-      external.connections(session),
-    ])
-      await expect(call).rejects.toEqual(fail("serviceUnavailable"));
   });
   it("still require a session", async () => {
     const workspace = new SyntheticWorkspace();

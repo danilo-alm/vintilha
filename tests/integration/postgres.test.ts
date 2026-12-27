@@ -8138,11 +8138,13 @@ describe("Redis first layer", () => {
 });
 
 describe("Open Finance PostgreSQL integration", () => {
-  it("encrypts preview values, confirms through application services, isolates tenants and retains minimal revocation retry after erasure", async () => {
-    const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
-      await import("../e2e/support/fake-polp");
+  it("encrypts preview values, confirms through application services and isolates tenants", async () => {
+    const { startFakePluggy, syntheticItem, syntheticKeys } =
+      await import("../e2e/support/fake-pluggy");
+    const { pluggyTransport } =
+      await import("../../scripts/e2e-pluggy-transport.mjs");
     const { composeOpenFinance } = await import("@/bootstrap/open-finance");
-    const fake = await startFakePolp();
+    const fake = await startFakePluggy();
     const flowPool = new Pool({ ...pool.options, max: 5 });
     const localAccess = new SyntheticWorkspace();
     const ownerSession = localAccess.start().token,
@@ -8162,21 +8164,16 @@ describe("Open Finance PostgreSQL integration", () => {
       database,
       financialKeys,
       services,
-      {
-        OPEN_FINANCE_PROVIDER: "polp",
-        POLP_MODE: "sandbox",
-        POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
-        POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
-      },
-      fakePolpTransport(fake.origin),
-    ).service;
+      { NODE_ENV: "test" },
+      pluggyTransport(fake.origin),
+    );
     try {
-      const { id } = await finance.create(ownerSession, {
-        institutionId: syntheticFinanceInstitution,
-        products: ["accounts", "cards", "investments"],
-        cpf: "12345678900",
-        acceptedTerms: true,
-      });
+      await finance.saveKeys(ownerSession, syntheticKeys);
+      const itemId = syntheticItem();
+      const bank = { name: "Banco Sintético" };
+      const linked = await finance.link(ownerSession, { bank, itemId });
+      if (linked.outcome !== "linked") throw new Error(linked.outcome);
+      const { id } = linked;
       const preview = (await finance.preview(ownerSession, id)) as {
         revision: string;
         resources: { externalId: string; kind: string }[];
@@ -8189,7 +8186,6 @@ describe("Open Finance PostgreSQL integration", () => {
       const metadata = JSON.stringify(rows[0].data);
       expect(metadata).not.toContain("1234.56");
       expect(metadata).not.toContain("42.10");
-      expect(metadata).not.toContain("12345678900");
       expect(rows[0].secret).not.toContain("42.10");
       expect(
         (
@@ -8264,120 +8260,167 @@ describe("Open Finance PostgreSQL integration", () => {
           )
         ).rows,
       ).toHaveLength(0);
-      const pending = await admin.query(
-        "SELECT * FROM vintilha_jobs.finance_revocations WHERE id=$1",
-        [id],
-      );
-      expect(pending.rows).toHaveLength(1);
-      expect(Object.keys(pending.rows[0]).sort()).toEqual(
-        [
-          "id",
-          "external_id",
-          "mode",
-          "attempts",
-          "next_attempt_at",
-          "confirmed_at",
-        ].sort(),
-      );
-      const workerDirectory = await mkdtemp(
-        join(tmpdir(), "vintilha-finance-worker-"),
-      );
-      const keyFile = join(workerDirectory, "key");
-      await writeFile(keyFile, randomBytes(32), { mode: 0o600 });
-      const worker = await startWorker(
-        {
-          NODE_ENV: "test",
-          VINTILHA_APP_ENABLED: "true",
-          DATABASE_WORKER_URL: workerUrl,
-          ENCRYPTION_KEY_PROVIDER: "local",
-          LOCAL_KEK_PATH: keyFile,
-          OPEN_FINANCE_PROVIDER: "polp",
-          POLP_MODE: "sandbox",
-          POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
-          POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
-        },
-        { financeTransport: fakePolpTransport(fake.origin) },
-      );
-      try {
-        expect(
-          (
-            await admin.query(
-              "SELECT confirmed_at FROM vintilha_jobs.finance_revocations WHERE id=$1",
-              [id],
-            )
-          ).rows[0].confirmed_at,
-        ).not.toBeNull();
-      } finally {
-        await worker.stop();
-        await rm(workerDirectory, { recursive: true, force: true });
-      }
-      expect(
-        fake.calls.some((call) =>
-          call.startsWith("DELETE /api/v2/sandbox/consents/"),
-        ),
-      ).toBe(true);
-      expect(
-        fake.calls.every((call) => !call.includes("/api/v2/consents/")),
-      ).toBe(true);
     } finally {
       financialKeys.clear();
       await flowPool.end();
       await fake.close();
     }
   }, 30000);
-  it("queues a revocation at erasure only for consents this service created, not for a linked bank", async () => {
-    const seed = async (provider?: string) => {
-      const tenantId = randomUUID(),
-        id = randomUUID();
-      await admin.query(
-        "INSERT INTO vintilha.tenants(id,owner_user_id) VALUES($1,$2)",
-        [tenantId, randomUUID()],
-      );
-      await admin.query(
-        "INSERT INTO vintilha.open_finance_connections(tenant_id,id,version,data,secret) VALUES($1,$2,1,$3,'synthetic')",
-        [
-          tenantId,
-          id,
-          {
-            externalId: randomUUID(),
-            mode: "production",
-            status: "authorised",
-            ...(provider ? { provider } : {}),
-          },
-        ],
-      );
-      await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [tenantId]);
-      const { rowCount } = await admin.query(
-        "DELETE FROM vintilha_jobs.finance_revocations WHERE id=$1",
-        [id],
-      );
-      return rowCount;
-    };
-    expect(await seed("pluggy")).toBe(0);
-    expect(await seed("polp")).toBe(1);
-    expect(await seed()).toBe(1);
-  });
-  it("recognizes the person behind a configured e-mail and nobody else", async () => {
+  it("seals each person's own keys, keeps them apart and erases them whole", async () => {
+    const { PostgresFinanceKeys } =
+      await import("@/adapters/postgres/finance-keys");
     const person = await workerPerson(),
       other = await workerPerson();
-    const { email } = person;
-    expect(await person.store.isUser(person.owner.actorId, email)).toBe(true);
-    expect(
-      await person.store.isUser(person.owner.actorId, email.toUpperCase()),
-    ).toBe(true);
-    expect(await person.store.isUser(other.owner.actorId, email)).toBe(false);
-    expect(
-      await person.store.isUser(
-        person.owner.actorId,
-        "ninguem@example.invalid",
+    const financialKeys = new TenantKeys(keys);
+    const open = ({ access }: typeof person) =>
+      new PostgresFinanceKeys(new TenantDatabase(pool, access), financialKeys);
+    const own = await person.access.authorize(person.cookie, "accounts:write"),
+      foreign = await other.access.authorize(other.cookie, "accounts:write");
+    const reading = await person.access.authorize(
+        person.cookie,
+        "accounts:read",
       ),
-    ).toBe(false);
+      foreignReading = await other.access.authorize(
+        other.cookie,
+        "accounts:read",
+      );
+    const mine = open(person),
+      theirs = open(other);
+    const pair = {
+      clientId: "synthetic-client-3f2a",
+      clientSecret: "synthetic-secret-first",
+      hint: "3f2a",
+      savedAt: "2026-12-27T12:00:00.000Z",
+      refusedAt: null,
+    };
+    const row = async () =>
+      (
+        await admin.query(
+          "SELECT * FROM vintilha.open_finance_keys WHERE tenant_id=$1",
+          [person.owner.tenantId],
+        )
+      ).rows[0];
+    try {
+      await mine.save(own, pair);
+      expect(await mine.read(reading)).toEqual(pair);
+      const { hint, savedAt, refusedAt } = pair;
+      expect(await mine.status(reading)).toEqual({ hint, savedAt, refusedAt });
+      expect(JSON.stringify(await row())).not.toMatch(
+        /synthetic-(client|secret)/u,
+      );
+      // The other space sees nothing, and a row moved into it does not open.
+      expect(await theirs.read(foreignReading)).toBeNull();
+      await admin.query(
+        "INSERT INTO vintilha.open_finance_keys(tenant_id,version,hint,saved_at,secret) SELECT $2,version,hint,saved_at,secret FROM vintilha.open_finance_keys WHERE tenant_id=$1",
+        [person.owner.tenantId, other.owner.tenantId],
+      );
+      await expect(theirs.read(foreignReading)).rejects.toMatchObject({
+        code: "integrity",
+      });
+      await theirs.remove(foreign);
+      expect(await mine.read(reading)).toEqual(pair);
+      // A refusal of the first pair says nothing about the one saved since.
+      const next = {
+        ...pair,
+        clientSecret: "synthetic-secret-second",
+        savedAt: "2026-12-27T13:00:00.000Z",
+      };
+      const at = "2026-12-27T14:00:00.000Z";
+      await mine.save(own, next);
+      await mine.refuse(own, pair.savedAt, at);
+      expect(await mine.read(reading)).toEqual(next);
+      await mine.refuse(own, next.savedAt, at);
+      expect((await mine.status(reading))!.refusedAt).toBe(at);
+      await mine.remove(own);
+      expect(await row()).toBeUndefined();
+      // Without a tenant in the transaction nothing is visible, and the worker cannot write keys.
+      await mine.save(own, pair);
+      expect(
+        (await pool.query("SELECT * FROM vintilha.open_finance_keys")).rows,
+      ).toEqual([]);
+      const grants = await admin.query(
+        "SELECT privilege_type, column_name FROM information_schema.column_privileges WHERE table_schema='vintilha' AND table_name='open_finance_keys' AND grantee='vintilha_worker' AND privilege_type<>'SELECT'",
+      );
+      expect(grants.rows).toEqual([
+        { privilege_type: "UPDATE", column_name: "refused_at" },
+      ]);
+      await admin.query("DELETE FROM vintilha.tenants WHERE id=$1", [
+        person.owner.tenantId,
+      ]);
+      expect(await row()).toBeUndefined();
+    } finally {
+      financialKeys.clear();
+    }
+  }, 30000);
+  it("stores a second bank whose movements join transfers of the first one", async () => {
+    const { cookie, services } = await workerPerson();
+    const bank = async (name: string, direction: "in" | "out") => {
+      const account = await services.accounts.create(
+        cookie,
+        { ...details, nickname: name },
+        randomUUID(),
+      );
+      const line = (id: string, amount: string) => ({
+        requestId: randomUUID(),
+        externalId: `${name}:${id}`,
+        connectionId: name,
+        resourceId: "accounts:synthetic",
+        institutionId: name,
+        consultedAt: "2026-11-07T12:00:00.000Z",
+        details: {
+          kind: "adjustment" as const,
+          direction,
+          amount,
+          currency: "BRL" as const,
+          accountId: account.id,
+          destinationAccountId: null,
+          date: "2026-11-05",
+          destinationDate: null,
+          description: "Transferência sintética",
+          payee: "",
+          notes: "",
+          categoryId: null,
+          tagIds: [],
+          status: "posted" as const,
+        },
+      });
+      return { account, line };
+    };
+    const first = await bank("first", "out");
+    const second = await bank("second", "in");
+    await services.ledger.importConnected(cookie, [first.line("a", "50.00")]);
+    const lines = [second.line("a", "50.00"), second.line("b", "7.00")];
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "created",
+      "created",
+    ]);
+    const { entries } = await services.ledger.query(cookie, {});
+    expect(entries).toHaveLength(2);
+    const transfer = entries.find((entry) => entry.kind === "transfer")!;
+    expect(transfer).toMatchObject({
+      accountId: first.account.id,
+      destinationAccountId: second.account.id,
+    });
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "duplicates",
+      "duplicates",
+    ]);
+    // Removing the transfer removes both ends: the bank sending one again does not bring it back.
+    await services.ledger.remove(cookie, transfer.id, {
+      version: transfer.version,
+    });
+    expect(await services.ledger.importConnected(cookie, lines)).toEqual([
+      "review",
+      "duplicates",
+    ]);
   });
-  it("synchronizes a confirmed consent autonomously with a task-bound tenant and keeps manual corrections", async () => {
-    const { startFakePolp, fakePolpTransport, syntheticFinanceInstitution } =
-      await import("../e2e/support/fake-polp");
+  it("synchronizes a confirmed bank autonomously, with the keys its owner saved, with a task-bound tenant and keeps manual corrections", async () => {
+    const { startFakePluggy, syntheticItem, syntheticKeys } =
+      await import("../e2e/support/fake-pluggy");
+    const { pluggyTransport } =
+      await import("../../scripts/e2e-pluggy-transport.mjs");
     const { composeOpenFinance } = await import("@/bootstrap/open-finance");
-    const fake = await startFakePolp(),
+    const fake = await startFakePluggy(),
       person = await workerPerson();
     const flowPool = new Pool({ ...pool.options, max: 5 });
     const financialKeys = new TenantKeys(keys);
@@ -8388,22 +8431,17 @@ describe("Open Finance PostgreSQL integration", () => {
       database,
       financialKeys,
       services,
-      {
-        OPEN_FINANCE_PROVIDER: "polp",
-        POLP_MODE: "sandbox",
-        POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
-        POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
-      },
-      fakePolpTransport(fake.origin),
-    ).service;
+      { NODE_ENV: "test" },
+      pluggyTransport(fake.origin),
+    );
     let worker: Awaited<ReturnType<typeof startWorker>> | undefined;
     try {
-      const { id } = await finance.create(person.cookie, {
-        institutionId: syntheticFinanceInstitution,
-        products: ["accounts"],
-        cpf: "12345678900",
-        acceptedTerms: true,
-      });
+      await finance.saveKeys(person.cookie, syntheticKeys);
+      const itemId = syntheticItem(["accounts"]);
+      const bank = { name: "Banco Sintético" };
+      const linked = await finance.link(person.cookie, { bank, itemId });
+      if (linked.outcome !== "linked") throw new Error(linked.outcome);
+      const { id } = linked;
       const preview = await finance.preview(person.cookie, id);
       await finance.confirm(person.cookie, id, {
         revision: preview.revision,
@@ -8435,13 +8473,7 @@ describe("Open Finance PostgreSQL integration", () => {
           status: "posted",
         },
       });
-      const source = (
-        await admin.query(
-          "SELECT data->>'externalId' AS external_id FROM vintilha.open_finance_connections WHERE tenant_id=$1 AND id=$2",
-          [person.owner.tenantId, id],
-        )
-      ).rows[0].external_id;
-      fake.advance(source);
+      fake.advance(itemId);
       await database.run(
         await person.access.authorize(person.cookie, "accounts:write"),
         "accounts:write",
@@ -8457,12 +8489,8 @@ describe("Open Finance PostgreSQL integration", () => {
           DATABASE_WORKER_URL: workerUrl,
           ENCRYPTION_KEY_PROVIDER: "local",
           LOCAL_KEK_PATH: join(directory, "key"),
-          OPEN_FINANCE_PROVIDER: "polp",
-          POLP_MODE: "sandbox",
-          POLP_SANDBOX_CLIENT_ID: "synthetic-polp-client",
-          POLP_SANDBOX_CLIENT_SECRET: "synthetic-polp-secret",
         },
-        { financeTransport: fakePolpTransport(fake.origin) },
+        { financeTransport: pluggyTransport(fake.origin) },
       );
       // The queue is shared with the whole file: this job waits behind the ones earlier tests left
       // for their own tenants, so the deadline bounds a stuck worker, not how fast it gets here.

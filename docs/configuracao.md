@@ -63,13 +63,6 @@ No Supabase, as access keys S3 de servidor documentadas têm alcance amplo e ign
 | APP_URL | Origem da aplicação, usada pelo bootstrap de autenticação e construção controlada de links. |
 | VINTILHA_HOMOLOGATION | `true` somente no Compose de homologação, acompanhado de `VINTILHA_SYNTHETIC_DATABASE=true`; abre o cadastro por padrão e permite desligar os limites de requisição. Não classifica os dados. |
 | AUTH_SECRET | Segredo da autenticação, mapeado ao adaptador Better Auth. |
-| OPEN_FINANCE_PROVIDER | Provedor de Open Finance, um por vez: vazio (desligado, padrão), `pluggy` ou `polp`. Ver [escolha do provedor](open-finance.md#escolha-do-provedor). `pluggy` só inicia em produção, porque não tem dados fictícios. |
-| PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET | Credenciais pessoais do Pluggy Passport, lidas por web/worker. |
-| PLUGGY_ITEMS | Bancos conectados no Passport, no formato `Nome:<itemId>,Nome:<itemId>`. O nome é o que aparece na tela. Formato inválido ou item repetido impede o início. |
-| PLUGGY_OWNER_EMAIL | E-mail da conta do Vintilha dona desses bancos. Só ela os vê e importa. Sem qualquer variável `PLUGGY_*`, o conector fica não configurado. |
-| POLP_MODE | `sandbox` (padrão) ou `production`, com seleção apenas no bootstrap. Valores diferentes falham com erro sanitizado. Não depende de `NODE_ENV`. Só vale com `OPEN_FINANCE_PROVIDER=polp`. |
-| POLP_SANDBOX_CLIENT_ID, POLP_SANDBOX_CLIENT_SECRET | Credenciais exclusivas do sandbox, lidas por web/worker. Se qualquer uma faltar, o conector fica não configurado e os módulos locais continuam utilizáveis. |
-| POLP_PRODUCTION_CLIENT_ID, POLP_PRODUCTION_CLIENT_SECRET | Credenciais de `POLP_MODE=production`, isoladas do sandbox e nunca usadas como fallback. |
 | MARKET_DATA_PROVIDER | Seleção do adaptador de mercado registrado; valor inicial `brapi`. Não aceita URL/código arbitrário como implementação. |
 | EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_REPLY_TO, BREVO_API_BASE_URL | [E-mail transacional](email-transacional.md#configuração). Somente no worker; a web recusa iniciar com `BREVO_API_KEY`. |
 | BRAPI_API_TOKEN | Token da brapi, somente na web, nunca na URL nem no navegador. Vazio = mercado não configurado: ações de mercado mostram "Serviço indisponível", sem impedir cadastro de posições/proventos manuais. |
@@ -114,7 +107,7 @@ O cookie `vintilha-visual-privacy` guarda só a preferência de ocultar valores;
 
 ## Open Finance
 
-Não há variável de URL da Polp: o adaptador usa constantes por modo e recusa redirecionamento. Os testes injetam um destino em loopback por código, na cópia descartável. Ver [Open Finance](open-finance.md).
+Nenhuma variável: cada pessoa guarda as próprias chaves do Pluggy na tela de Conexões. O endereço do provedor é fixo no código, e os testes injetam um destino em loopback na cópia descartável. Ver [Open Finance](open-finance.md).
 
 ## Migração explícita de produção
 

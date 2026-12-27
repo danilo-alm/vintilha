@@ -47,8 +47,9 @@ export default function TabsLayout() {
       <Trigger name="more">
         <Trigger.Icon src={icons.more} />
         <Trigger.Label>{t("more")}</Trigger.Label>
+        {/* With any text, even "0", the badge shows in spite of `hidden`. */}
         <Trigger.Badge hidden={!unread}>
-          {unread > 99 ? "99+" : String(unread)}
+          {unread > 99 ? "99+" : unread ? String(unread) : undefined}
         </Trigger.Badge>
       </Trigger>
     </NativeTabs>

@@ -1,3 +1,5 @@
+import { findInstitution } from "@/modules/institutions/catalog";
+import { institutionNamed } from "@/modules/institutions/suggestions";
 import {
   addMonthsClamped,
   daysBetween,
@@ -5,8 +7,6 @@ import {
 import type {
   ConsentStatus,
   FinanceConnection,
-  FinanceInstitution,
-  FinanceProduct,
   FinanceResource,
   FinanceResult,
 } from "../ports";
@@ -16,6 +16,13 @@ export interface Calendar {
   today: string;
   dayOf: (instant: string) => string;
 }
+
+/** The bank of the catalog behind a connection; null when it is one outside it. */
+export const bankOf = ({
+  institutionId,
+  institutionName,
+}: Pick<FinanceConnection, "institutionId" | "institutionName">) =>
+  findInstitution(institutionId) ?? institutionNamed(institutionName);
 
 /** Newest first; the page shows a few and counts those of today. */
 const keptReadings = 20;
@@ -33,18 +40,17 @@ export interface ConnectionLink {
   /** Positions that share one investment account. */
   count: number;
 }
-/** What a screen may know about a connection: no value, no consent reference. */
+/** What a screen may know about a connection: no value, and only the end of its identifier. */
 export interface ConnectionView {
   id: string;
-  institutionId: string;
+  /** Enough to tell which identifier it is, next to the ones on Pluggy. */
+  itemHint: string;
   institutionName: string;
   /** The bank of the catalog, for its logo; null when the name states none. */
   catalogId: string | null;
   status: ConsentStatus;
-  products: FinanceProduct[];
   partial: boolean;
   awaitingResources: boolean;
-  revokePending: boolean;
   acceptedAt: string;
   confirmedAt: string | null;
   lastConsultedAt: string | null;
@@ -56,13 +62,17 @@ export interface ConnectionView {
   readings: Reading[];
 }
 export interface ConnectionsView {
-  configured: boolean;
-  mode: "sandbox" | "production";
-  /** `linked`: the banks were authorized at the provider, so no CPF or bank screen is involved. */
-  linkage: "consent" | "linked";
-  institutions: FinanceInstitution[];
+  /** The person's own Pluggy keys: only how the Client ID ends, and when they stopped working. */
+  keys: { hint: string; refusedAt: string | null } | null;
+  /** This installation takes only Pluggy's test banks (D-50). */
+  testOnly: boolean;
   connections: ConnectionView[];
 }
+/** What the state of a bank depends on besides itself. */
+export type KeyedView = Pick<ConnectionsView, "connections" | "keys">;
+/** Nothing is read without keys that Pluggy accepts. */
+export const canRead = ({ keys }: Pick<ConnectionsView, "keys">) =>
+  !!keys && !keys.refusedAt;
 
 /** The earliest day ever told by the bank, with what a new answer brings. */
 export function firstDay(
@@ -92,24 +102,21 @@ function linksOf(selections: FinanceConnection["selections"]) {
 
 export const connectionView = (
   connection: FinanceConnection,
-  catalogId: string | null,
 ): ConnectionView => ({
   id: connection.id,
-  institutionId: connection.institutionId,
+  itemHint: connection.externalId.slice(-4),
   institutionName: connection.institutionName,
-  catalogId,
+  catalogId: bankOf(connection)?.id ?? null,
   status: connection.status,
-  products: connection.products,
   partial: connection.partial,
   awaitingResources: connection.awaitingResources,
-  revokePending: connection.revokePending,
   acceptedAt: connection.acceptedAt,
   confirmedAt: connection.confirmedAt,
   lastConsultedAt: connection.lastConsultedAt,
   nextSyncAt: connection.nextSyncAt,
   lastResult: connection.lastResult,
   since: firstDay(connection),
-  // While a bank is authorized again, what it brought before is still what came from it.
+  // While a bank is brought in again, what it brought before is still what came from it.
   links: linksOf(
     connection.selections.length
       ? connection.selections
@@ -141,65 +148,66 @@ export type ConnectionState =
   | "reading"
   | "stopped"
   | "authorise"
-  | "refused"
   | "incomplete"
   | "import"
-  | "disconnecting"
   | "disconnected";
 
 /** A whole day without an answer is a stop: the worker asks every three hours. */
 const tolerated = 1;
 
+/** The bank waits for the person at Pluggy, whatever was already read from it. */
+export const asksPerson = ({ status }: Pick<ConnectionView, "status">) =>
+  status === "pending" || status === "expired";
+
 export function connectionState(
   connection: ConnectionView,
   calendar: Calendar,
+  readable = true,
 ): ConnectionState {
   const { status, confirmedAt, lastResult } = connection;
-  if (connection.revokePending) return "disconnecting";
   if (status === "revoked") return "disconnected";
-  if (status === "pending") return "authorise";
-  if (status === "rejected") return "refused";
-  if (status === "expired") return "stopped";
-  if (!confirmedAt) return connection.awaitingResources ? "reading" : "import";
-  if ((daysBehind(connection, calendar) ?? 0) > tolerated) return "stopped";
+  if (!confirmedAt)
+    return asksPerson(connection)
+      ? "authorise"
+      : connection.awaitingResources
+        ? "reading"
+        : "import";
+  if (
+    !readable ||
+    asksPerson(connection) ||
+    (daysBehind(connection, calendar) ?? 0) > tolerated
+  )
+    return "stopped";
   if (connection.partial || lastResult?.failed) return "incomplete";
   return connection.awaitingResources ? "reading" : "current";
 }
 
 /**
- * What the person can do next. `connect` asks for a new authorization, `resume` looks at one already
- * asked for and brings the data in, `update` reads a bank that was already confirmed.
+ * What the person can do next. `connect` brings back a bank that was disconnected, `resume` brings
+ * the data in for the first time, `update` reads a bank again. Without keys there is nothing to do
+ * with one bank alone.
  */
 export type ConnectionStep = "connect" | "resume" | "update";
 export function nextStep(
-  connection: ConnectionView,
-  linkage: ConnectionsView["linkage"],
+  { status, confirmedAt }: ConnectionView,
+  readable = true,
 ): ConnectionStep | null {
-  const { status, confirmedAt } = connection;
-  if (connection.revokePending) return null;
-  if (status === "revoked" || status === "rejected") return "connect";
-  if (status === "expired" && linkage === "consent") return "connect";
+  if (!readable) return null;
+  if (status === "revoked") return "connect";
   return confirmedAt ? "update" : "resume";
 }
 
 const attention: Record<ConnectionState, number> = {
   stopped: 0,
-  refused: 0,
   authorise: 0,
   import: 0,
   incomplete: 1,
   reading: 2,
-  disconnecting: 2,
   current: 3,
   disconnected: 4,
 };
 /** States whose action stands on the card itself. */
-const urgent = new Set<ConnectionState>([
-  "stopped",
-  "refused",
-  "authorise",
-  "import",
-]);
+const urgent = new Set<ConnectionState>(["stopped", "authorise", "import"]);
 
 /** Percent of the way from the first to the last day of the axis. */
 const placeOn = (start: string, end: string, day: string) => {
@@ -230,18 +238,18 @@ export interface ConnectionItem {
 
 export function connectionItem(
   connection: ConnectionView,
-  linkage: ConnectionsView["linkage"],
   calendar: Calendar,
+  readable = true,
 ): ConnectionItem {
   const { today, dayOf } = calendar;
-  const state = connectionState(connection, calendar);
+  const state = connectionState(connection, calendar, readable);
   const counts = { account: 0, card: 0, investment: 0 };
   for (const { kind, count } of connection.links) counts[kind] += count;
   const start = connection.confirmedAt ?? connection.lastConsultedAt;
   return {
     connection,
     state,
-    step: nextStep(connection, linkage),
+    step: nextStep(connection, readable),
     urgent: urgent.has(state),
     behind: daysBehind(connection, calendar),
     entriesToday: connection.readings
@@ -270,13 +278,13 @@ const coverageOf = (
 
 /** The bank on its own page: the axis is the whole history that came from it. */
 export const connectionDetail = (
-  view: Pick<ConnectionsView, "connections" | "linkage">,
+  view: KeyedView,
   id: string,
   calendar: Calendar,
 ) => {
   const connection = view.connections.find((item) => item.id === id);
   if (!connection) return null;
-  const item = connectionItem(connection, view.linkage, calendar);
+  const item = connectionItem(connection, calendar, canRead(view));
   return {
     ...item,
     coverage: item.since ? coverageOf(item, item.since, calendar) : null,
@@ -287,14 +295,11 @@ export const connectionDetail = (
 const axisMonths = 12;
 
 /** Every bank on the same axis, those that need the person first. */
-export function connectionsPage(
-  view: Pick<ConnectionsView, "connections" | "linkage">,
-  calendar: Calendar,
-) {
+export function connectionsPage(view: KeyedView, calendar: Calendar) {
   const { today } = calendar;
   const start = addMonthsClamped(today, -axisMonths);
   const items = view.connections
-    .map((connection) => connectionItem(connection, view.linkage, calendar))
+    .map((connection) => connectionItem(connection, calendar, canRead(view)))
     .sort((a, b) => attention[a.state] - attention[b.state]);
   const lines = items.flatMap((item) => {
     const coverage =

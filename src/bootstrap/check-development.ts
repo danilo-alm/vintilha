@@ -33,6 +33,7 @@ export const protectedTables = [
   "notification_preferences",
   "notifications",
   "open_finance_connections",
+  "open_finance_keys",
   "period_closings",
   "planning_budgets",
   "planning_dismissals",
