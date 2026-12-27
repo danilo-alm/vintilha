@@ -355,7 +355,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await migratorPool.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(22);
+    expect(rows[0].count).toBe(23);
     for (const connectionString of [webUrl, workerUrl]) {
       await expect(
         migrateProductionDatabase(
@@ -376,7 +376,7 @@ describe("real PostgreSQL, encrypted account adapter and execution roles", () =>
     const { rows } = await admin.query(
       "SELECT count(*)::int AS count FROM vintilha_migrations.__drizzle_migrations",
     );
-    expect(rows[0].count).toBe(22);
+    expect(rows[0].count).toBe(23);
     const epoch = await identityPool.query(
       "SELECT auth_valid_after FROM vintilha_identity.access_accounts LIMIT 0",
     );
