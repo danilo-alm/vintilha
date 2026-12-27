@@ -19,6 +19,8 @@ import {
   firstOccurrence,
   openParts,
   recurrenceProblems,
+  seriesAccounts,
+  suggestedRecurrence,
 } from "@/modules/planning/read-models/recurrence-answers";
 import {
   limitReading,
@@ -235,6 +237,43 @@ describe("goal answers", () => {
       "2027-08-31",
       "2028-08-31",
     ]);
+  });
+});
+
+describe("a series that the history suggests", () => {
+  const account = (n: number, currency: string, archived = false) => ({
+    id: id(n),
+    currency,
+    archived,
+  });
+  const suggestion = (accountId: string) =>
+    ({
+      key: "sintetica",
+      name: "Assinatura sintética",
+      kind: "expense",
+      amount: "24.00",
+      accountId,
+      lastDate: "2026-11-14",
+      dayOfMonth: 14,
+    }) as unknown as Parameters<typeof suggestedRecurrence>[0];
+  const open = seriesAccounts([
+    account(1, "BRL"),
+    account(2, "USD"),
+    account(3, "BRL", true),
+  ]);
+  it("goes only to an open account in reais", () => {
+    expect(open.map((item) => item.id)).toEqual([id(1)]);
+    expect(suggestedRecurrence(suggestion(id(1)), open)).toMatchObject({
+      name: "Assinatura sintética",
+      amount: "24.00",
+      amountType: "estimated",
+      startDate: "2026-11-14",
+      accountId: id(1),
+    });
+  });
+  it("never offers an amount in dollars as if it were in reais", () => {
+    expect(suggestedRecurrence(suggestion(id(2)), open)).toBeUndefined();
+    expect(suggestedRecurrence(suggestion(id(3)), open)).toBeUndefined();
   });
 });
 

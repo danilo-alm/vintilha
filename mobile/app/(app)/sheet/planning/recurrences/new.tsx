@@ -1,6 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useTranslations } from "use-intl";
 import { usePlanningPage } from "@/lib/entity-selectors";
+import {
+  seriesAccounts,
+  suggestedRecurrence,
+} from "@/modules/planning/read-models/recurrence-answers";
 import { Sheet } from "~/forms/sheet";
 import { SheetWaiting } from "~/planning/parts";
 import { RecurrenceForm } from "~/planning/recurrence-form";
@@ -13,7 +17,8 @@ export default function NewRecurrence() {
   const { data, error } = usePlanningPage("agenda", "");
   if (!data)
     return <SheetWaiting title={t("newRecurrence")} loading failed={!!error} />;
-  if (!data.accounts.some(({ archived }) => !archived))
+  const accounts = seriesAccounts(data.accounts);
+  if (!accounts.length)
     return (
       <Sheet title={t("newRecurrence")}>
         <Text tone="muted-foreground">{t("needAccount")}</Text>
@@ -24,20 +29,7 @@ export default function NewRecurrence() {
     <RecurrenceForm
       mode="create"
       data={data}
-      prefill={
-        found && {
-          name: found.name,
-          kind: found.kind,
-          amount: found.amount,
-          amountType: "estimated",
-          unit: "month",
-          interval: 1,
-          startDate: found.lastDate,
-          accountId: found.accountId,
-          endDate: null,
-          categoryId: null,
-        }
-      }
+      prefill={found && suggestedRecurrence(found, accounts)}
     />
   );
 }
