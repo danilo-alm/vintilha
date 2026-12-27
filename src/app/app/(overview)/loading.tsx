@@ -13,17 +13,75 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const card =
   "min-w-0 rounded-xl border border-outline bg-card px-4 py-4.5 sm:px-6 sm:py-5.5";
-/** Two parts of one card on a computer; on a phone each is its own card. */
+/** Two parts of one card where there is room. */
 const pair =
-  "flex min-w-0 flex-col gap-3 max-sm:contents sm:gap-7 sm:rounded-xl sm:border sm:border-outline sm:bg-card sm:px-6 sm:py-5.5";
-const part =
-  "min-w-0 max-sm:rounded-xl max-sm:border max-sm:border-outline max-sm:bg-card max-sm:px-4 max-sm:py-4.5";
+  "flex min-w-0 flex-col gap-7 rounded-xl border border-outline bg-card px-6 py-5.5";
+/** A phone has less to say in each card, in its own order. */
+const phoneCard =
+  "min-w-0 rounded-xl border border-outline bg-card px-4 py-3.5";
 
 function Title({ width, link = true }: { width: string; link?: boolean }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-3">
       <SkeletonLine className={width} />
       {link && <SkeletonLink className="pointer-fine:min-h-7" />}
+    </div>
+  );
+}
+
+function PhoneCards() {
+  return (
+    <div className="grid gap-3 sm:hidden">
+      <div className={phoneCard}>
+        <Title width="w-32" />
+        {[0, 1, 2].map((item) => (
+          <div key={item} className="flex min-h-10 items-center gap-3">
+            <SkeletonLine className="w-12" />
+            <SkeletonLine className="w-28" />
+            <SkeletonLine className="ms-auto w-24" />
+          </div>
+        ))}
+      </div>
+      <div className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <SkeletonLine className="w-28" />
+          <Skeleton className="h-11.5 w-48 rounded-full" />
+        </div>
+        {[0, 1, 2, 3, 4, 5].map((item) => (
+          <div key={item} className="mt-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <SkeletonLine className="w-28" />
+              <SkeletonLine className="w-20" />
+            </div>
+            <SkeletonMeter className="mt-1.5 h-1.5" />
+          </div>
+        ))}
+      </div>
+      <div className={phoneCard}>
+        <Title width="w-36" />
+        <SkeletonLine size="base" className="mt-2 w-4/5" />
+        <SkeletonMeter className="mt-2.5 h-2" />
+        <SkeletonLine className="mt-2.5 w-4/5" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {[0, 1].map((item) => (
+          <div key={item} className={phoneCard}>
+            <SkeletonLine className="w-16" />
+            <SkeletonLine size="base" className="mt-1.5 w-full" />
+            <SkeletonLine className="mt-1.5 w-20" />
+          </div>
+        ))}
+      </div>
+      <div className={phoneCard}>
+        <Title width="w-36" />
+        {[0, 1, 2].map((item) => (
+          <SkeletonLine key={item} className="mt-3 w-full" />
+        ))}
+      </div>
+      <div className={phoneCard}>
+        <Title width="w-44" />
+        <SkeletonChart className="mt-2 h-24" />
+      </div>
     </div>
   );
 }
@@ -53,7 +111,8 @@ export default function Loading() {
             </div>
             <SkeletonChart variant="area" className="h-44 sm:h-[13.4rem]" />
           </div>
-          <div className="mt-3 sm:mt-4.5 lg:flex lg:justify-between lg:border-t lg:border-divider lg:pt-4">
+          <SkeletonLine className="mt-3 w-44 sm:hidden" />
+          <div className="mt-4.5 max-sm:hidden lg:flex lg:justify-between lg:border-t lg:border-divider lg:pt-4">
             {["w-36", "w-28", "w-32", "w-28", "w-24"].map((width, index) => (
               <div
                 key={index}
@@ -65,17 +124,16 @@ export default function Loading() {
             ))}
           </div>
         </div>
-        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+        <PhoneCards />
+        <div className="grid gap-4 max-sm:hidden lg:grid-cols-2">
           <div className={pair}>
-            <div className={part}>
+            <div>
               <Title width="w-32" />
               <div className="-mx-4 mt-2">
                 <SkeletonRows lead="sm" count={5} />
               </div>
             </div>
-            <div
-              className={`${part} max-sm:order-2 sm:border-t sm:border-divider sm:pt-7`}
-            >
+            <div className="border-t border-divider pt-7">
               <Title width="w-36" />
               <SkeletonLine size="2xl" className="mt-2 w-3/5" />
               <SkeletonMeter className="mt-3 h-3.5" />
@@ -83,7 +141,7 @@ export default function Loading() {
             </div>
           </div>
           <div className={pair}>
-            <div className={part}>
+            <div>
               <Title width="w-36" link={false} />
               {[0, 1].map((item) => (
                 <div key={item} className="mt-4">
@@ -100,9 +158,7 @@ export default function Loading() {
                 <SkeletonLine size="xl" className="w-32" />
               </div>
             </div>
-            <div
-              className={`${part} max-sm:order-1 sm:border-t sm:border-divider sm:pt-7`}
-            >
+            <div className="border-t border-divider pt-7">
               <Title width="w-28" />
               {[0, 1, 2, 3, 4].map((item) => (
                 <div key={item} className="mt-3.5">
@@ -116,7 +172,7 @@ export default function Loading() {
             </div>
           </div>
         </div>
-        <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 max-sm:hidden lg:grid-cols-3">
           <div className={card}>
             <Title width="w-16" />
             {[0, 1, 2].map((item) => (

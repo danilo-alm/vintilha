@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ChevronRight } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Anchor, AnchorFigure } from "@/components/financial/anchor";
 import { StateDot } from "@/components/financial/state-dot";
 import { TrailChart } from "@/components/financial/trail-chart";
 import { formatMoney } from "@/lib/format-money";
 import { useDayMonth } from "@/lib/use-day-month";
+import { usePhone } from "@/lib/use-phone";
+import { cn } from "@/lib/utils";
 import { useTrailDetail } from "@/modules/balances/components/trail-detail";
 import type { TrailStep } from "@/modules/balances/read-models/trail";
 import { useInvoiceTitle } from "@/modules/cards/components/invoice-title";
@@ -46,12 +49,16 @@ export function FreeHero({
 }) {
   const t = useTranslations("Home");
   const planning = useTranslations("Planning");
+  const plans = useTranslations("Plans");
   const common = useTranslations("Common");
   const invoice = useInvoiceTitle();
   const day = useDayMonth();
   const axis = useTrailAxis();
   const detail = useTrailDetail();
   const locale = useLocale();
+  const phone = usePhone();
+  const sumId = useId();
+  const [opened, setOpened] = useState(false);
   const money = (value: string) => formatMoney(value, locale, "BRL");
   const format = useFormatter();
   const longDay = format.dateTime(new Date(`${free.until}T12:00:00Z`), {
@@ -153,8 +160,30 @@ export function FreeHero({
           )}
         />
       </div>
-      {/* The same sum: one line each on a phone, one line in all where it fits. */}
-      <dl className="mt-3 sm:mt-4.5 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3 lg:border-t lg:border-divider lg:pt-4">
+      {phone && (
+        <button
+          type="button"
+          aria-expanded={opened}
+          aria-controls={sumId}
+          onClick={() => setOpened((now) => !now)}
+          className="-mx-2 mt-1 -mb-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {plans("howItGets")}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 transition-transform",
+              opened && "rotate-180",
+            )}
+          />
+        </button>
+      )}
+      {/* The same sum: on a phone, one line each and after a touch; one line in all where it fits. */}
+      <dl
+        id={sumId}
+        hidden={phone && !opened}
+        className="mt-3 sm:mt-4.5 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3 lg:border-t lg:border-divider lg:pt-4"
+      >
         {parts.map((part) => (
           <div
             key={part.key}
