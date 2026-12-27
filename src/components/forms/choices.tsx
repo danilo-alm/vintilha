@@ -32,6 +32,7 @@ export function ChoiceGrid({
   value,
   onChoose,
   searchable = choices.length > manyChoices,
+  paired = false,
 }: {
   label: string;
   choices: readonly Choice[];
@@ -39,6 +40,8 @@ export function ChoiceGrid({
   onChoose: (value: string) => void;
   /** A long list of names has its own search, unless the screen already offers one. */
   searchable?: boolean;
+  /** Short names stand two a row on a phone as well. */
+  paired?: boolean;
 }) {
   const t = useTranslations("Steps");
   const [query, setQuery] = useState("");
@@ -52,7 +55,10 @@ export function ChoiceGrid({
       role="group"
       aria-label={label}
       onKeyDown={moveAmongButtons}
-      className="grid grid-cols-1 gap-2 @md:grid-cols-2"
+      className={cn(
+        "grid gap-2 @md:grid-cols-2",
+        paired ? "grid-cols-2 max-[22.4rem]:grid-cols-1" : "grid-cols-1",
+      )}
     >
       {found.map((choice, index) => (
         <button

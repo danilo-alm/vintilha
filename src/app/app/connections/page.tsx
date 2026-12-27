@@ -1,7 +1,5 @@
-import { getTranslations } from "next-intl/server";
 import { privatePage } from "@/entrypoints/application";
-import { PageHeader } from "@/components/ui/page-header";
-import { ConnectionPanel } from "@/modules/open-finance/components/connection-panel";
+import { ConnectionsPageClient } from "@/modules/open-finance/components/connections-page-client";
 
 export default async function ConnectionsPage({
   searchParams,
@@ -9,19 +7,11 @@ export default async function ConnectionsPage({
   searchParams: Promise<{ consent?: string }>;
 }) {
   await privatePage();
-  const query = await searchParams;
-  const t = await getTranslations("Connections");
+  const { consent } = await searchParams;
   return (
-    <>
-      <PageHeader
-        back={{ href: "/app/accounts", label: t("back") }}
-        title={t("title")}
-        description={t("description")}
-      />
-      <ConnectionPanel
-        key={query.consent ?? "connections"}
-        selectedId={query.consent}
-      />
-    </>
+    <ConnectionsPageClient
+      key={consent ?? "connections"}
+      selectedId={consent}
+    />
   );
 }

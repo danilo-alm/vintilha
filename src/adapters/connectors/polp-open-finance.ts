@@ -131,6 +131,12 @@ const transactionSchema = z.object({
   charge_identificator: z.number().int().min(1).max(48).nullish(),
   transaction_type: text.nullish(),
 });
+/** The regulated account types, by the name people know. */
+const accountNames: Record<string, string | undefined> = {
+  CONTA_DEPOSITO_A_VISTA: "Conta corrente",
+  CONTA_POUPANCA: "Poupança",
+  CONTA_PAGAMENTO_PRE_PAGA: "Conta de pagamento",
+};
 export class PolpOpenFinanceConnector implements OpenFinanceConnector {
   readonly id = "open-finance" as const;
   readonly provider = "polp" as const;
@@ -400,7 +406,9 @@ export class PolpOpenFinanceConnector implements OpenFinanceConnector {
             v.name ||
             v.product_name ||
             v.ticker ||
-            (kind === "account" ? v.type : null) ||
+            (kind === "account"
+              ? (accountNames[v.type ?? ""] ?? v.type)
+              : null) ||
             path
           ).slice(0, 80),
           currency: currency ?? "",

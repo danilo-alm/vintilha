@@ -69,6 +69,8 @@ describe("Polp v2 loopback contract", () => {
     expect((await connector.institutions()).nextCursor).toBe("opaque/+?=");
     const resources = await connector.resources("consent", "accounts");
     expect(resources.data[0]).toMatchObject({
+      // The code of the regulated type is not a name for people.
+      name: "Conta corrente",
       externalId: "accounts:account",
       balance: null,
     });

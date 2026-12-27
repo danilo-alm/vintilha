@@ -5,6 +5,7 @@ import {
   InstitutionMark,
   institutionStyle,
 } from "@/components/financial/institution-identity";
+import { cn } from "@/lib/utils";
 import { Card } from "./card";
 import type { IconComponent } from "@/components/icons";
 
@@ -23,6 +24,7 @@ export function CollectionCard({
   primary,
   footer,
   action,
+  level = false,
 }: {
   id: string;
   href: string;
@@ -39,6 +41,8 @@ export function CollectionCard({
   primary?: ReactNode;
   footer?: ReactNode;
   action?: ReactNode;
+  /** One line of text beside the action: both stand on the same middle. */
+  level?: boolean;
 }) {
   return (
     <Card className="motion-rise group relative flex h-full min-w-0 flex-col overflow-hidden transition-colors hover:bg-[color-mix(in_srgb,var(--subtle)_60%,var(--card))] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary">
@@ -95,7 +99,12 @@ export function CollectionCard({
             </div>
           </div>
           {(primary || action) && (
-            <div className="flex min-w-0 flex-wrap items-end justify-between gap-2 max-[22.4rem]:-ms-11.5">
+            <div
+              className={cn(
+                "flex min-w-0 flex-wrap justify-between gap-2 max-[22.4rem]:-ms-11.5",
+                level ? "items-center" : "items-end",
+              )}
+            >
               <div id={`${id}-primary`} className="min-w-0 flex-[1_1_auto]">
                 {primary}
               </div>
