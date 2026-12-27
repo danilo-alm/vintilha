@@ -34,7 +34,7 @@ Cada vínculo guarda o provedor que o criou. Trocar ou desligar preserva o hist�
 `POLP_MODE=production` usa `POLP_PRODUCTION_*` e o endpoint real. A criação envia `x-consent-version: 3` e devolve `url_to_authenticate`, que a tela abre na hora: o banco aceita o link por cerca de um minuto e ele só abre uma vez. O endereço precisa ser o link curto da própria Polp, não é gravado e não aparece na resposta de outras rotas. Só entram na lista instituições `OPERATIONAL`.
 
 - Link vencido: autorizar a mesma instituição de novo gera outro no mesmo vínculo. Enquanto o anterior vale, a Polp responde 409 e a tela explica.
-- `redirectUrl` leva de volta a `/app/connections` e só tem efeito nos planos Pro e Ultra. Nos outros, a pessoa volta sozinha e usa "Consultar autorização".
+- `redirectUrl` leva de volta a `/app/connections` e só tem efeito nos planos Pro e Ultra. Nos outros, a pessoa volta sozinha e usa "Continuar" na página do banco.
 - Exige plano ativo e conta aprovada; não há conexão real gratuita. ([consentimento](https://polp.com.br/docs/open-finance/v3/consents/create), [estados](https://polp.com.br/docs/open-finance/consent-status), consultados em 24/12/2026.)
 
 ## Provedor e sandbox
@@ -113,14 +113,30 @@ A integração é somente de leitura. Iniciação de pagamentos, Pix e movimenta
 
 ## Fluxo implementado
 
-1. `GET /api/open-finance` retorna instituições pessoais, produtos solicitáveis, vínculos locais e destinos autorizados. As categorias da API não provam cobertura da instituição; a prévia mostra o que foi efetivamente retornado.
+1. `GET /api/open-finance` retorna instituições pessoais, produtos solicitáveis e os vínculos locais, cada um com a instituição do catálogo (`catalogId`), desde quando há dados (`since`), as contas e cartões que vieram dele (`links`) e as leituras, da mais nova para a mais antiga (`readings`: lançamentos novos, itens deixados de fora e falhas). Não leva valores financeiros nem referência externa. As categorias da API não provam cobertura da instituição; a prévia mostra o que foi efetivamente retornado.
 2. `POST /api/open-finance` exige aceite explícito, instituição, produtos e CPF efêmero (só na Polp; no Pluggy ele é recusado). O registro local guarda referência opaca própria, modo, produtos, versão dos termos e instante do aceite; não guarda CPF ou URL/token bancário. Há um vínculo por instituição: um consentimento ativo só é reutilizado se o conjunto de produtos for igual, e um pendente, vencido ou revogado é renovado no mesmo registro, com nova prévia, sem duplicar o que já foi importado.
 3. `POST /api/open-finance/{id}/refresh` consulta estado. `preview` reúne páginas de recursos e movimentos, guarda checkpoint por página, separa dados financeiros cifrados e devolve somente resumo autorizado, sem criar nada. Para cada recurso, informa o registro local a que ele já esteve ligado ou os registros feitos à mão que podem ser o mesmo.
 4. `confirm` recebe a revisão da prévia (30 minutos) e o destino de cada recurso. **Adicionar o banco já é a decisão de importar (D-74):** a tela pede a prévia e confirma tudo em seguida, em reais, sem lista para escolher. Ela só para em duas perguntas: se uma conta ou cartão feito à mão e ainda sem vínculo é o mesmo do banco, e quais são o fechamento e o vencimento de um cartão quando o provedor não informa. Destinos de outro tenant, arquivados, moedas incompatíveis e contas comuns para investimentos são recusados antes da primeira gravação financeira. Conta ou cartão que o banco passe a informar depois da primeira importação ainda não entra sozinho; investimento novo entra.
 5. Após a confirmação, os casos de uso internos criam/associam contas e cartões, importam lançamentos/charges e declaram posições datadas. Movimentações de investimentos com tipo, quantidade, preço e custos conhecidos usam `Investments.importConnectedOperation`; lacunas ficam para revisão, sem inventar custos zero, compras ou rendimentos. As operações e declarações compartilham as regras existentes de posição, sem dupla contagem. A cotação de um investimento é o saldo do banco dividido pela quantidade, na data do saldo, com a origem "instituição conectada".
-6. O resultado informa criados, associados, atualizados, duplicados, revisão e falhas/parcial. As correções manuais e os tombstones locais prevalecem. Identidade financeira local não é substituída pelo ID externo.
+6. O resultado informa criados, associados, atualizados, duplicados, revisão e falhas/parcial. Quando uma conta, um cartão ou os investimentos falham, `failedNames` traz os nomes, e a tela mostra um erro com eles no lugar da mensagem de sucesso. As correções manuais e os tombstones locais prevalecem. Identidade financeira local não é substituída pelo ID externo.
 7. `sync` e o worker usam os mesmos casos de aplicação. O worker consulta o espelho no máximo a cada três horas por vínculo confirmado (backoff maior quando informado pelo provedor); não força coleta no banco. Persistem última consulta, referência do saldo, atualização do recurso e até 100 resultados operacionais por vínculo. Resposta vazia/incompleta jamais remove registros ou transforma ausência em saldo zero.
 8. `revoke` marca pendência antes da chamada e só conclui após validar a resposta de confirmação do DELETE documentada pelo provedor. O histórico local permanece. Exclusão do tenant copia, só para consentimentos da Polp, ID do consentimento/modo para `vintilha_jobs.finance_revocations`; o worker tenta revogar sem ler dados financeiros e mantém retry horário sanitizado até confirmar. A fila sobrevive ao tenant; confirmações são removidas após sete dias.
+
+### A tela de Conexões
+
+`/app/connections` responde uma pergunta: até que dia cada banco contou o que aconteceu. As regras puras ficam em `src/modules/open-finance/read-models`: `connections.ts` (estado, cobertura, próximo passo) e `connect-flow.ts` (busca do banco, perguntas e soma do que chegou). O desenho segue o protótipo aprovado pelo Danilo em 26/12/2026.
+
+- **Lista:** o bloco noite mostra quantos bancos estão em dia e uma trilha por banco nos últimos 12 meses: linha cheia até a última leitura e pontos vermelhos no que falta. Banco que ainda não trouxe nada, ou desconectado, fica só nos cartões. Quem precisa da pessoa vem primeiro, com a ação no cartão.
+- **Página do banco** (`?consent=<id>`): dados até quando, o que vem dele, com ligação para cada conta e cartão, as cinco últimas leituras e a autorização, com a desconexão.
+- **Conectar:** um diálogo com uma pergunta por vez: qual banco, o que ele envia (com CPF e aceite), a leitura e só o que o banco não informou. No fim, a soma do que chegou; se algum valor faltar, não há total. O CPF vive só no diálogo e é apagado ao enviar. Fechar numa pergunta não importa nada.
+- **Banco parado:** cada valor da página diz de que dia é, para o saldo antigo não parecer atual.
+- **O que ficou de fora** é mostrado no fim da conexão, com o motivo. Nas leituras seguintes aparece só a contagem: esses itens não foram importados e não entram na fila de revisão.
+
+Escolhas provisórias:
+
+- Um banco está "parado" quando a autorização venceu ou quando a última leitura é de antes de ontem.
+- `since` é a data mais antiga já trazida, ou o dia da confirmação se nenhuma tiver data; a trilha não mostra falhas no meio do período.
+- Conexões feitas antes de `since` e da contagem por leitura usam o que ainda estiver na última prévia e o total de registros criados.
 
 ### Mapeamento físico e fronteiras
 

@@ -754,6 +754,28 @@ describe("consent, preview and application import", () => {
     ).rejects.toEqual(failure("serviceUnavailable"));
     expect((await s.service.overview(s.session)).connections).toEqual([]);
   });
+  it("tells since when there is data and what each reading brought, also after disconnecting", async () => {
+    const s = await setup(),
+      { id } = await s.confirm();
+    const [account] = await s.accounts.list(s.session);
+    const connected = (await s.service.overview(s.session)).connections[0]!;
+    expect(connected).toMatchObject({
+      since: resource().transactions[0]!.date,
+      links: [{ kind: "account", localId: account!.id, count: 1 }],
+      // The account it created is not a movement.
+      readings: [{ at: now, entries: 1, failed: 0 }],
+    });
+    s.setResources([{ ...resource(), transactions: [] }]);
+    await s.service.sync(s.session, id);
+    await s.service.revoke(s.session, id);
+    const revoked = (await s.service.overview(s.session)).connections[0]!;
+    expect(revoked).toMatchObject({
+      since: connected.since,
+      links: connected.links,
+    });
+    expect(revoked.readings.map(({ entries }) => entries)).toEqual([0, 1]);
+    expect((await s.service.overview(s.other)).connections).toEqual([]);
+  });
   it("does not silently reuse a consent for a different set of requested products", async () => {
     const s = await setup();
     await s.create();
@@ -766,6 +788,26 @@ describe("consent, preview and application import", () => {
       }),
     ).rejects.toEqual(failure("conflict"));
     expect(s.connector.createConsent).toHaveBeenCalledTimes(1);
+  });
+  it("names what failed to come in, and forgets it once it does", async () => {
+    const s = await setup();
+    const spy = vi
+      .spyOn(s.ledger, "importConnected")
+      .mockRejectedValueOnce(new Error("synthetic"));
+    const { id, result } = await s.confirm();
+    const [account] = await s.accounts.list(s.session);
+    expect(result).toMatchObject({
+      failed: 1,
+      partial: true,
+      failedNames: [account!.nickname],
+    });
+    expect(
+      (await s.service.overview(s.session)).connections[0]!.lastResult,
+    ).toEqual(result);
+    spy.mockRestore();
+    const synced = await s.service.sync(s.session, id);
+    expect(synced).toMatchObject({ created: 1, failed: 0 });
+    expect(synced.failedNames).toBeUndefined();
   });
   it("records sync failure and backs off without losing the latest ledger or preview", async () => {
     const s = await setup(),

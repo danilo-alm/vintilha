@@ -35,6 +35,7 @@ import {
   type FinanceTransaction,
   type OpenFinanceConnector,
 } from "./ports";
+import { connectionView, firstDay } from "./read-models/connections";
 const createSchema = z
   .object({
     institutionId: z.string().min(1).max(200),
@@ -272,30 +273,8 @@ export class OpenFinance {
       institutions,
       connections: state.connections
         .filter((c) => configured && this.belongs(c))
-        .map(
-          ({
-            id,
-            institutionName,
-            status,
-            confirmedAt,
-            lastConsultedAt,
-            lastResult,
-            products,
-            partial,
-            awaitingResources,
-            revokePending,
-          }) => ({
-            id,
-            institutionName,
-            status,
-            confirmedAt,
-            lastConsultedAt,
-            lastResult,
-            products,
-            partial,
-            awaitingResources,
-            revokePending,
-          }),
+        .map((c) =>
+          connectionView(c, institutionNamed(c.institutionName)?.id ?? null),
         ),
     };
   }
@@ -380,6 +359,7 @@ export class OpenFinance {
           : previous?.earlier,
         preview: null,
         collection: null,
+        since: previous && firstDay(previous),
         runs: previous?.runs ?? [],
       };
       if (previous)
@@ -531,6 +511,8 @@ export class OpenFinance {
     if (new Set(resources.map((r) => r.externalId)).size !== resources.length)
       throw new FinanceFailure("invalid-response");
     connection.lastConsultedAt = this.runtime.now();
+    // Read before the snapshot is replaced: a shorter answer does not take days away.
+    connection.since = firstDay(connection, resources);
     connection.preview = {
       revision: this.runtime.id(),
       queriedAt: work.queriedAt,
@@ -921,6 +903,7 @@ export class OpenFinance {
     )
       ? await this.services.ledger.categoriesForImport(session)
       : {};
+    let entries = 0;
     const categoryOf = (t: FinanceTransaction) =>
       (t.category && categories[t.category]) || null;
     // A card purchase is an expense like any other: the person's rules come first there too.
@@ -1102,6 +1085,7 @@ export class OpenFinance {
                 }),
               );
         for (const outcome of outcomes) result[outcome] += 1;
+        entries += outcomes.filter((outcome) => outcome === "created").length;
         if (resource.kind === "account" && resource.balance !== null)
           await this.services.balances.openConnected(
             session,
@@ -1117,6 +1101,13 @@ export class OpenFinance {
         )
           throw error;
         result.failed += 1;
+        // Positions share one account, so its name appears once.
+        result.failedNames = [
+          ...new Set([
+            ...(result.failedNames ?? []),
+            recordName(connection, resource),
+          ]),
+        ];
         result.partial = true;
       }
     }
@@ -1129,6 +1120,7 @@ export class OpenFinance {
     connection.runs.push({
       at: this.runtime.now(),
       result: structuredClone(result),
+      entries,
     });
     connection.runs = connection.runs.slice(-100);
   }
@@ -1368,6 +1360,7 @@ export class OpenFinance {
       }
       connection.status = "revoked";
       connection.revokePending = false;
+      connection.since = firstDay(connection);
       connection.preview = null;
       connection.collection = null;
       await save(state);

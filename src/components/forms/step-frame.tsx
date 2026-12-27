@@ -25,6 +25,7 @@ export function StepFrame({
   title,
   help,
   mark,
+  large = !mark,
   note,
   lead,
   growing = false,
@@ -43,6 +44,8 @@ export function StepFrame({
   help?: string;
   /** What the answers made so far, before the title: a logo and a short line under it. */
   mark?: ReactNode;
+  /** The title keeps its size beside a mark, where it is the question and not a name. */
+  large?: boolean;
   note?: string;
   /** Stays in place above the question, such as the figure being built. */
   lead?: ReactNode;
@@ -118,9 +121,9 @@ export function StepFrame({
               data-dialog-initial-focus=""
               className={cn(
                 "font-semibold text-balance outline-none",
-                mark
-                  ? "text-base leading-5"
-                  : "text-xl leading-7 tracking-[-0.01em]",
+                large
+                  ? "text-xl leading-7 tracking-[-0.01em]"
+                  : "text-base leading-5",
               )}
             >
               {title}

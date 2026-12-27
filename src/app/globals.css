@@ -281,6 +281,16 @@ html body[data-scroll-locked] {
   );
   background-size: 7px 2px;
 }
+/* Days that are missing are the news there, so their dots are as thick as the line. */
+@utility trail-missing {
+  background-image: radial-gradient(
+    circle,
+    var(--trail) 1.7px,
+    transparent 2px
+  );
+  background-size: 8px 4px;
+  background-repeat: round no-repeat;
+}
 @utility trail-dotted-y {
   background-image: radial-gradient(
     circle,

@@ -5,6 +5,8 @@ import type { BrowserContext, Page } from "@playwright/test";
 import {
   api,
   applyDisplay,
+  displayName,
+  displays,
   e2e,
   expectAccessible,
   expectNoOverflow,
@@ -13,7 +15,7 @@ import {
   ui,
 } from "./support/harness";
 import { watchEntityReads } from "./support/entity-reads";
-import { seedAccount, seedEntry } from "./support/seed";
+import { seedAccount, seedBalance, seedEntry } from "./support/seed";
 
 setupBrowser();
 
@@ -55,33 +57,40 @@ async function screenshot(page: Page, name: string) {
     fullPage: true,
   });
 }
-/** Says that what came from the bank is a record kept by hand. */
-async function join(page: Page, name: string, option: string) {
-  await page
-    .getByRole("listitem", { name, exact: true })
-    .getByRole("combobox", { name: "Already in Vintilha?", exact: true })
-    .click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
+const linkTo = (id: string) =>
+  `/app/connections?consent=${encodeURIComponent(id)}`;
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: true });
+const heading = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true });
+/** Opens the page of the bank and starts bringing its data in. */
 async function open(page: Page, id: string, fromCollection = false) {
-  if (fromCollection)
-    await page
-      .locator(`a[href="/app/connections?consent=${encodeURIComponent(id)}"]`)
-      .click();
-  else
-    await page.goto(
-      `${e2e().origin}/app/connections?consent=${encodeURIComponent(id)}`,
-    );
-  await importAll(page).click();
-}
-/** The connection's own button, or the one below the questions when they are on the screen. */
-const importAll = (page: Page) =>
-  page.getByRole("button", { name: "Import everything", exact: true }).last();
-async function questions(page: Page) {
+  if (fromCollection) await page.locator(`a[href="${linkTo(id)}"]`).click();
+  else await page.goto(`${e2e().origin}${linkTo(id)}`);
+  // The card in the list has the same action: this is the one on the bank's own page.
   await ui(
-    page.getByRole("heading", { name: "Just confirm this" }),
+    page.getByRole("region", { name: "Status", exact: true }),
   ).toBeVisible();
+  await button(page, "Bring everything").click();
 }
+async function finish(page: Page) {
+  await ui(heading(page, "Bank connected")).toBeVisible();
+  await button(page, "Done").click();
+  await ui(page.getByRole("dialog")).toHaveCount(0);
+}
+/** The answer comes in a passing message, and the button works again. */
+async function update(page: Page) {
+  await button(page, "Update now").click();
+  await ui(page.getByText(/^Updated\./u)).toBeVisible();
+  await ui(button(page, "Update now")).toBeEnabled();
+}
+async function cardDays(page: Page) {
+  await ui(heading(page, "What are the card's days?")).toBeVisible();
+  await ui(button(page, "Bring everything").last()).toBeDisabled();
+  await button(page, "Day 15").click();
+  await button(page, "Day 22").click();
+}
+
 async function openModule(page: Page, href: string) {
   const desktopLink = page.locator(`aside nav a[href="${href}"]`);
   if (await desktopLink.isVisible()) {
@@ -103,46 +112,28 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       width: 1440,
     });
     await page.goto(`${e2e().origin}/app/connections`);
-    await page
-      .getByRole("combobox", { name: "Source institution", exact: true })
-      .click();
-    await page
-      .getByRole("option", {
-        name: "Instituição Sintética Open Finance",
-        exact: true,
-      })
-      .click();
+    await button(page, "Connect bank").click();
+    await button(page, "Instituição Sintética Open Finance").click();
+    await ui(heading(page, "What the bank sends")).toBeVisible();
     await page
       .getByRole("textbox", { name: "Test CPF", exact: true })
       .fill("12345678909");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await ui(button(page, "Authorize at the bank")).toBeDisabled();
     expect(await accounts(context)).toHaveLength(0);
-    await page
-      .getByRole("checkbox", {
-        name: "I have read the terms and privacy information and authorize the selected categories.",
-        exact: true,
-      })
-      .check();
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expectAccessible(page, "open-finance authorization");
+    await page.getByRole("checkbox", { name: /^I have read/u }).check();
+    await button(page, "Authorize at the bank").click();
     // The sandbox reports no closing day for its card: the only thing left to ask.
-    await questions(page);
-    await ui(page.getByRole("combobox", { name: /Already/u })).toHaveCount(0);
+    await cardDays(page);
     await screenshot(page, "desktop-light-questions");
-    await page
-      .getByRole("spinbutton", { name: "Closing day", exact: true })
-      .fill("15");
-    await page
-      .getByRole("spinbutton", { name: "Due day", exact: true })
-      .fill("22");
-    await importAll(page).click();
-    await ui(page.getByText(/^Done\./u)).toBeVisible();
-    await ui(page.locator('input[name="cpf"]')).toHaveValue("");
-    await ui(page.getByText(/banks and data are fictitious/u)).toBeVisible();
+    await button(page, "Bring everything").last().click();
+    await ui(heading(page, "Bank connected")).toBeVisible();
+    await expectAccessible(page, "open-finance arrival");
+    await button(page, "Done").click();
     await ui(
-      page.getByRole("combobox", {
-        name: /environment|mode|sandbox|production/iu,
-      }),
-    ).toHaveCount(0);
+      page.getByRole("region", { name: "Banks up to date", exact: true }),
+    ).toContainText("1 of 1");
+    await ui(page.getByText(/banks and data are fictitious/u)).toBeVisible();
     // One checking account and one for all the investments.
     expect(await accounts(context)).toHaveLength(2);
     await expectAccessible(page, "open-finance consent desktop");
@@ -159,22 +150,14 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await seedAccount(context, { nickname: "Conta sintética manual" });
     const created = await consent(context);
     await open(page, created.id);
-    await questions(page);
-    await ui(page.getByText(/^Last checked:/u)).not.toContainText(
-      "date not provided",
-    );
+    await ui(heading(page, "Is this account already here?")).toBeVisible();
     expect(await accounts(context)).toHaveLength(1);
     await screenshot(page, "mobile-dark-preview");
-    await page
-      .getByRole("button", {
-        name: "Not now",
-        exact: true,
-      })
-      .click();
-    await ui(page.getByText(/Nothing was imported\./u)).toBeVisible();
+    await button(page, "Close").click();
+    await ui(page.getByRole("dialog")).toHaveCount(0);
     expect(await accounts(context)).toHaveLength(1);
     await page.reload();
-    await ui(importAll(page)).toBeVisible();
+    await ui(button(page, "Bring everything")).toBeVisible();
     await expectAccessible(page, "open-finance consent mobile");
   });
 
@@ -208,14 +191,11 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       ),
     ).toBeVisible();
     await open(page, created.id, true);
-    await questions(page);
-    await join(page, "CONTA_DEPOSITO_A_VISTA", account.nickname);
+    await ui(heading(page, "Is this account already here?")).toBeVisible();
     expect(await accounts(context)).toHaveLength(1);
     await screenshot(page, "tablet-light-preview");
-    await importAll(page).click();
-    await ui(
-      page.getByRole("region", { name: "Import result", exact: true }),
-    ).toBeVisible();
+    await button(page, new RegExp(`^Yes: ${account.nickname}`, "u")).click();
+    await finish(page);
     const first = await accounts(context);
     expect(first).toHaveLength(1);
     expect(first[0]!.nickname).toBe(account.nickname);
@@ -244,10 +224,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         `a[href="/app/connections?consent=${encodeURIComponent(created.id)}"]`,
       )
       .click();
-    await page.getByRole("button", { name: "Sync data", exact: true }).click();
-    await ui(
-      page.getByRole("button", { name: "Sync data", exact: true }),
-    ).toBeEnabled();
+    await update(page);
     expect(await accounts(context)).toEqual(first);
     await openModule(page, "/app/accounts");
     await ui(
@@ -264,7 +241,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     expect(reads.projection).toEqual([]);
   });
 
-  it("creates the account in one click and shows a persistent synchronization result", async () => {
+  it("creates the account in one click and links the bank to it", async () => {
     const { context, page } = await signedIn();
     await applyDisplay(context, page, {
       locale: "en",
@@ -273,15 +250,17 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     });
     const created = await consent(context);
     await open(page, created.id);
-    const summary = page.getByRole("region", {
-      name: "Import result",
-      exact: true,
-    });
-    await ui(summary).toBeVisible();
-    expect(await accounts(context)).toHaveLength(1);
-    await ui(summary.getByText("Created", { exact: true })).toBeVisible();
+    await finish(page);
+    const [account] = await accounts(context);
     await page.reload();
-    await ui(summary).toBeVisible();
+    await ui(
+      page.getByRole("region", { name: "Data until", exact: true }),
+    ).toContainText("today,");
+    await ui(
+      page.locator(`main a[href="/app/accounts/${account!.id}"]`),
+    ).toBeVisible();
+    await screenshot(page, "desktop-dark-bank");
+    await expectAccessible(page, "open-finance bank");
   });
 
   it("revokes with confirmation and keeps imported history", async () => {
@@ -309,24 +288,16 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     await page.goto(
       `${e2e().origin}/app/connections?consent=${encodeURIComponent(created.id)}`,
     );
-    await page
-      .getByRole("button", { name: "Revoke consent", exact: true })
-      .click();
+    await button(page, "Disconnect").click();
     const dialog = page.getByRole("dialog", {
-      name: "Revoke consent",
+      name: "Disconnect",
       exact: true,
     });
-    await ui(dialog.getByText(/Revocation stops data sharing/u)).toBeVisible();
-    await dialog
-      .getByRole("button", { name: "Confirm revocation", exact: true })
-      .click();
-    await ui(
-      page.getByText(/Revocation confirmed by the provider/u),
-    ).toBeVisible();
+    await ui(dialog.getByText(/The imported history stays/u)).toBeVisible();
+    await dialog.getByRole("button", { name: "Disconnect" }).click();
+    await ui(button(page, "Connect again")).toBeVisible();
     expect(await accounts(context)).toEqual(before);
-    await ui(
-      page.getByRole("button", { name: "Sync data", exact: true }),
-    ).toBeDisabled();
+    await ui(button(page, "Update now")).toHaveCount(0);
   });
   it("asks for the statement days the bank did not send", async () => {
     const { context, page } = await signedIn();
@@ -337,20 +308,9 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     });
     const created = await consent(context, ["cards"]);
     await open(page, created.id);
-    await questions(page);
-    const confirm = importAll(page);
-    await ui(confirm).toBeDisabled();
-    await page
-      .getByRole("spinbutton", { name: "Closing day", exact: true })
-      .fill("15");
-    await ui(confirm).toBeDisabled();
-    await page
-      .getByRole("spinbutton", { name: "Due day", exact: true })
-      .fill("22");
-    await confirm.click();
-    await ui(
-      page.getByRole("region", { name: "Import result", exact: true }),
-    ).toBeVisible();
+    await cardDays(page);
+    await button(page, "Bring everything").last().click();
+    await finish(page);
     const response = await context.request.get(`${e2e().origin}/api/cards`);
     expect(response.ok()).toBe(true);
     const { cards } = await response.json();
@@ -379,17 +339,10 @@ describe("Open Finance consent, preview and subsequent updates", () => {
       const created = await consent(context, ["investments"]);
       await open(page, created.id);
       if (broker) {
-        await questions(page);
-        await join(page, "1 investment", broker.nickname);
         await screenshot(page, "tablet-investment-associate-preview");
-        await importAll(page).click();
+        await button(page, new RegExp(`^Yes: ${broker.nickname}`, "u")).click();
       }
-      await ui(
-        page.getByRole("region", {
-          name: "Import result",
-          exact: true,
-        }),
-      ).toBeVisible();
+      await finish(page);
       const localAccounts = await accounts(context);
       expect(localAccounts).toHaveLength(1);
       if (broker) expect(localAccounts[0]!.id).toBe(broker.id);
@@ -415,12 +368,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
         localAccounts[0]!.id,
       );
       expect(first.operations).toHaveLength(1);
-      await page
-        .getByRole("button", { name: "Sync data", exact: true })
-        .click();
-      await ui(
-        page.getByRole("button", { name: "Sync data", exact: true }),
-      ).toBeEnabled();
+      await update(page);
       const repeated = await investmentSnapshot();
       expect(repeated.operations).toEqual(first.operations);
       expect(repeated.portfolio.holdings[0].quantity).toBe("10.12345678");
@@ -430,7 +378,7 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     },
   );
 
-  it("shows a real duplicate candidate in the preview and routes it to review without duplicating the local entry", async () => {
+  it("shows a real duplicate candidate and leaves it out without duplicating the local entry", async () => {
     const { context, page } = await signedIn();
     await applyDisplay(context, page, {
       locale: "en",
@@ -447,33 +395,16 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     });
     const created = await consent(context);
     await open(page, created.id);
-    await questions(page);
-    const issues = page.getByRole("region", {
-      name: "Items to review",
-      exact: true,
-    });
+    await button(page, new RegExp(`^Yes: ${account.nickname}`, "u")).click();
+    await button(page, "See 1 left out").click();
+    await ui(heading(page, "What was left out")).toBeVisible();
     await ui(
-      issues.getByText("Compra sintética Open Finance", { exact: true }),
+      page.getByText("Compra sintética Open Finance", { exact: true }),
     ).toBeVisible();
     await ui(
-      issues.getByText("Looks like something you already have; check it.", {
-        exact: true,
-      }),
+      page.getByText(/Looks like something you already have; check it/u),
     ).toBeVisible();
-    await join(page, "CONTA_DEPOSITO_A_VISTA", account.nickname);
     await screenshot(page, "tablet-duplicate-preview");
-    await importAll(page).click();
-    const summary = page.getByRole("region", {
-      name: "Import result",
-      exact: true,
-    });
-    await ui(summary).toBeVisible();
-    await ui(
-      summary
-        .getByText("Needs review", { exact: true })
-        .locator("..")
-        .locator("dd"),
-    ).toHaveText("1");
     const response = await context.request.get(
       `${e2e().origin}/api/ledger/entries?from=2026-11-01&to=2026-11-30`,
     );
@@ -483,5 +414,107 @@ describe("Open Finance consent, preview and subsequent updates", () => {
     expect(entries[0].id).toBe(local.id);
     expect(entries[0].description).toBe("Compra sintética Open Finance");
     await expectAccessible(page, "open-finance duplicate review");
+  });
+
+  it("keeps every state of a bank readable on every screen, with long names", async () => {
+    const { context, page } = await signedIn();
+    const account = await seedAccount(context, {
+      nickname: "Conta sintética",
+    });
+    await seedBalance(context, account.id, "9871234.56");
+    const day = (days: number) =>
+      new Date(Date.now() - days * 86_400_000).toISOString();
+    const reading = { entries: 3, review: 0, failed: 0 };
+    const bank = {
+      institutionId: "other",
+      catalogId: null,
+      status: "authorised",
+      products: ["accounts", "cards"],
+      partial: false,
+      awaitingResources: false,
+      revokePending: false,
+      acceptedAt: day(200),
+      confirmedAt: day(200),
+      lastConsultedAt: day(0),
+      nextSyncAt: null,
+      lastResult: null,
+      since: day(250).slice(0, 10),
+      links: [
+        { kind: "account", localId: account.id, count: 1 },
+        { kind: "card", localId: "card", count: 1 },
+      ],
+      readings: [
+        { ...reading, at: day(0) },
+        { ...reading, at: day(1), entries: 0, review: 2 },
+        { ...reading, at: day(2), failed: 1 },
+      ],
+    };
+    const long =
+      "Cooperativa Sintética de Crédito e Investimento do Vale do Rio Muito Extenso";
+    const connections = [
+      { ...bank, id: "itau", institutionName: "Itaú", catalogId: "itau" },
+      {
+        ...bank,
+        id: "nubank",
+        institutionName: "Nubank",
+        catalogId: "nubank",
+      },
+      {
+        ...bank,
+        id: "stopped",
+        institutionName: "Inter",
+        catalogId: "inter",
+        status: "expired",
+        lastConsultedAt: day(38),
+        readings: [
+          { ...reading, at: day(37), entries: 0, failed: 1 },
+          { ...reading, at: day(38) },
+        ],
+      },
+      { ...bank, id: "long", institutionName: long, partial: true },
+      {
+        ...bank,
+        id: "pending",
+        institutionName: "Banco Sintético",
+        status: "pending",
+        confirmedAt: null,
+        lastConsultedAt: null,
+        links: [],
+        readings: [],
+      },
+      {
+        ...bank,
+        id: "gone",
+        institutionName: "Banco Antigo",
+        status: "revoked",
+      },
+    ];
+    await context.route("**/api/open-finance", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      await route.fulfill({
+        json: { ...(await response.json()), mode: "production", connections },
+      });
+    });
+    for (const display of [
+      ...displays,
+      { locale: "pt-BR", theme: "light", width: 320 } as const,
+      { locale: "pt-BR", theme: "light", width: 1440 } as const,
+    ]) {
+      await applyDisplay(context, page, display);
+      const label = displayName(display).replaceAll(" ", "-");
+      await page.goto(`${e2e().origin}/app/connections`);
+      await ui(page.getByRole("link", { name: long })).toBeVisible();
+      await screenshot(page, `list-${label}`);
+      await expectAccessible(page, `connections ${label}`);
+      for (const id of ["itau", "stopped"]) {
+        await page.goto(`${e2e().origin}${linkTo(id)}`);
+        await ui(
+          page.locator(`main a[href="/app/accounts/${account.id}"]`),
+        ).toBeVisible();
+        await screenshot(page, `${id}-${label}`);
+        await expectAccessible(page, `${id} ${label}`);
+      }
+    }
   });
 });
