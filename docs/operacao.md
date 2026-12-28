@@ -61,7 +61,7 @@ Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o ar
 
 ## Arquivos no Garage
 
-Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vintilha, no volume `garage_data`. É um nó só, sem réplica, então o [backup no R2](#backup-e-recuperação) é a única segunda cópia. Só a rede do Compose o alcança, em `http://garage:3900`, com `OBJECT_STORAGE_REGION=us-east-1`. A configuração está em [`docker/garage/garage.toml`](../docker/garage/garage.toml).
+Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vintilha, no volume `garage_data`. É um nó só, sem réplica, então o [backup no R2](#backup-e-recuperação) é a única segunda cópia. Só a rede do Compose o alcança, em `http://garage:3900`, região `us-east-1`. Esses são os valores padrão: com `bundled`, deixe `OBJECT_STORAGE_ENDPOINT` e `OBJECT_STORAGE_REGION` vazios. A configuração está em [`docker/garage/garage.toml`](../docker/garage/garage.toml).
 
 - `OBJECT_STORAGE_SECRET_ACCESS_KEY` precisa ter 64 hexadecimais (`openssl rand -hex 32`), porque também é o segredo de RPC do Garage. O RPC só atende dentro do próprio container.
 - Para ver o estado: `docker exec vintilha-garage-1 /garage status` ou `/garage bucket info <bucket>`.

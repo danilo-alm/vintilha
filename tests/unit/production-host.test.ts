@@ -238,6 +238,19 @@ process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
     expect(result.output).not.toContain("synthetic-secret");
     expect(() => statSync(capture)).toThrow();
   });
+  it("needs the storage address only when the storage is external", () => {
+    const address = { OBJECT_STORAGE_ENDPOINT: "", OBJECT_STORAGE_REGION: "" };
+    configure(file, { ...bundled, ...address });
+    run("keys");
+    expect(run("up").status).toBe(0);
+    // A placeholder left behind would replace the default.
+    configure(file, { ...bundled, OBJECT_STORAGE_REGION: "<region>" });
+    expect(run("up").output).toContain(`${file}: OBJECT_STORAGE_REGION`);
+    configure(file, { ...settings, ...address });
+    expect(run("up").output).toContain(
+      "OBJECT_STORAGE_ENDPOINT, OBJECT_STORAGE_REGION",
+    );
+  });
   it("dumps, migrates and only then starts the version it pins", () => {
     configure(file, bundled);
     run("keys");
@@ -359,6 +372,20 @@ describe("production services", () => {
     expect(service("caddy")).toContain(
       "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080",
     );
+  });
+  it("points every service at the bundled storage by default", () => {
+    const garage = readFileSync(
+      join(root, "docker/garage/garage.toml"),
+      "utf8",
+    );
+    expect(garage).toContain('s3_region = "us-east-1"');
+    expect(garage).toContain('api_bind_addr = "[::]:3900"');
+    for (const name of ["web", "worker", "backup", "storage-bootstrap"]) {
+      expect(service(name)).toContain(
+        "${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}",
+      );
+      expect(service(name)).toContain("${OBJECT_STORAGE_REGION:-us-east-1}");
+    }
   });
   it("gives each service only its own credentials", () => {
     const [web, worker, migrate] = ["web", "worker", "migrate"].map(service);
