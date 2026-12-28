@@ -18,9 +18,9 @@ multi-ecosystem-groups:
       include: scope
 
 updates:
-  # The tools image installs its own copy of some packages, always at the version of the root.
+  # The tools and worker images install their own copy of some packages, always at the version of the root.
   - package-ecosystem: npm
-    directories: [/, /tools/homolog-runtime]
+    directories: [/, /tools/homolog-runtime, /tools/worker-runtime]
     schedule:
       interval: weekly
       day: monday
@@ -64,11 +64,12 @@ updates:
       tailwind:
         patterns: [tailwindcss, "@tailwindcss/*"]
         update-types: [major]
-      tools-image:
+      images:
         patterns:
           [
             "@aws-sdk/*",
             better-auth,
+            decimal.js,
             drizzle-orm,
             pg,
             pg-boss,
