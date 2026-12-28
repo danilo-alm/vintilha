@@ -4,7 +4,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 
 `pnpm dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
 
-**No servidor, tudo fica em `~/.config/vintilha/vintilha.env`**, uma cópia preenchida de `.env.example`. Os comandos `node scripts/production.mjs` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
+**Na instalação, tudo fica em `~/.config/vintilha/vintilha.env`**, gerado por `scripts/new-env.sh` a partir de `.env.example`, com as chaves em `keys/`, ao lado. Os comandos `node scripts/production.mjs` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
 
 ## Princípios
 
@@ -100,7 +100,7 @@ O cookie `vintilha-visual-privacy` guarda só a preferência de ocultar valores;
 
 ## Idioma do provisionamento operacional
 
-`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `prod:provision-admin`, `prod:provision`, `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
+`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `production.mjs provision-admin`, `production.mjs provision`, `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
 
 ## Open Finance
 

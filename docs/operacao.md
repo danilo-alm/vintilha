@@ -8,31 +8,31 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 - `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
 - Web e worker usam roles restritas. Migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
-## Instalar no servidor
+## Instalar
 
-Pré-requisitos: checkout do repositório, Docker com Compose, Node.js na versão de `package.json`, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS e, sem `bundled`, PostgreSQL e um bucket S3 privado. Não rode `pnpm install`: `scripts/production.mjs` usa só módulos nativos, e o servidor não precisa do pnpm.
+A instalação é a mesma no seu computador e em um servidor. Pré-requisitos: checkout do repositório, Docker com Compose, Node.js na versão de `package.json`, OpenSSL, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS no servidor e, sem `bundled`, PostgreSQL e um bucket S3 privado. Não rode `pnpm install`: `scripts/production.mjs` usa só módulos nativos, e o servidor não precisa do pnpm.
 
-**1. Configuração.** Tudo fica em um arquivo, fora do checkout:
-
-```sh
-mkdir -p -m 700 ~/.config/vintilha
-install -m 600 .env.example ~/.config/vintilha/vintilha.env
-```
-
-Preencha a seção "Obrigatórias no servidor". Para outro caminho, defina `VINTILHA_ENV_FILE`. Valor com `$` vai entre aspas simples. Um serviço no próprio servidor é alcançado pelo host `host.docker.internal`, e não por `localhost`, que dentro do container é o próprio container.
-
-**2. Chaves.**
+**1. Configuração e chaves.** Tudo fica em um diretório, fora do checkout, gerado por `scripts/new-env.sh` (D-91):
 
 ```sh
-node scripts/production.mjs keys
-sudo chown 1000:1000 ~/.config/vintilha/keys/*.bin
+scripts/new-env.sh ~/.config/vintilha https://seu.dominio
 ```
 
-Cria `kek.bin` e `identity-index.bin` em `keys/`, ao lado do arquivo de configuração. O comando nunca substitui uma chave existente. O `chown` é necessário quando o usuário do servidor não é o UID 1000, que é o do processo nos containers. **Guarde uma cópia das chaves e de `INSTALLATION_ID` fora do servidor**: sem elas os dados não podem ser lidos ([limites](criptografia-e-chaves.md)).
+Sem o endereço, vale `http://localhost:3000`, para o próprio computador. O script cria, sem nunca substituir um arquivo existente:
 
-**3. Banco.** Com `bundled`, pule: `production.mjs migrate` cria as roles, e o Garage cria o bucket e a chave ao iniciar, com os valores de `OBJECT_STORAGE_*`. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
+| Arquivo | Conteúdo |
+| --- | --- |
+| `vintilha.env` | Cópia de `.env.example` com o endereço, as senhas e o `INSTALLATION_ID` preenchidos |
+| `keys/kek.bin` | Chave que protege os valores, anexos e PDFs |
+| `keys/identity-index.bin` | Chave que localiza as contas de acesso |
 
-**4. Subir e criar as contas.**
+**Guarde uma cópia do diretório fora da máquina**: sem ele os dados não podem ser lidos ([limites](criptografia-e-chaves.md)). Em Linux, os containers leem as chaves como UID 1000; se o seu usuário for outro, rode `sudo chown 1000:1000 ~/.config/vintilha/keys/*.bin`.
+
+Para outro diretório, defina `VINTILHA_ENV_FILE` com o caminho do `vintilha.env` dele. Valor com `$` vai entre aspas simples. Um serviço na própria máquina é alcançado pelo host `host.docker.internal`, e não por `localhost`, que dentro do container é o próprio container.
+
+**2. Banco.** Com `bundled`, pule: `production.mjs migrate` cria as roles, e o Garage cria o bucket e a chave ao iniciar, com os valores de `OBJECT_STORAGE_*`. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
+
+**3. Subir e criar as contas.**
 
 ```sh
 node scripts/production.mjs pull
@@ -48,7 +48,7 @@ Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](a
 
 | Comando | Efeito |
 | --- | --- |
-| `node scripts/production.mjs keys` | Cria as chaves, se nenhuma existir |
+| `node scripts/production.mjs keys` | Cria só as chaves, se nenhuma existir; `new-env.sh` já o chama |
 | `node scripts/production.mjs deploy <versão>` | Baixa a versão, copia o banco `bundled`, migra, fixa a versão em `vintilha.env` e sobe |
 | `node scripts/production.mjs pull` | Baixa as imagens da tag configurada |
 | `node scripts/production.mjs migrate` | Prepara os serviços `bundled` e aplica as migrações |

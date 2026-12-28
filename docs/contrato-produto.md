@@ -23,6 +23,7 @@ A pessoa deve conseguir responder:
 | Situação | O que vale |
 | --- | --- |
 | Decidido | Programa self-hosted: quem usa instala e opera, sem venda nem assinatura (D-05, D-93). Uma instalação pode ter várias pessoas, com cadastro aberto ou fechado (D-59) |
+| Decidido | Código aberto sob a [AGPL, versão 3](../LICENSE) (D-99) |
 | Falta antes de publicar | Confirmação de e-mail e recuperação de senha, que dependem de autorizar o envio (D-50); termos de uso e política de privacidade; os [critérios de aceite](entrega-e-aceite.md) para dados reais |
 
 ## Princípios
