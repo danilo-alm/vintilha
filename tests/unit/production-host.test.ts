@@ -367,8 +367,11 @@ process.exit(args.includes(${JSON.stringify(failing)}) ? 1 : 0);
 });
 
 describe("production services", () => {
-  it("publishes only its own proxy", () => {
-    expect(compose.match(/^ {4}ports:/gmu)).toHaveLength(1);
+  it("publishes only its own proxy and, on loopback, the database", () => {
+    expect(compose.match(/^ {4}ports:/gmu)).toHaveLength(2);
+    expect(service("postgres")).toContain(
+      '    ports:\n      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"\n    volumes:',
+    );
     expect(service("caddy")).toContain(
       "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080",
     );

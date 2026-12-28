@@ -5,7 +5,7 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 ## Serviços e distribuição
 
 - O CI (`.github/workflows/ci.yml`) valida e publica no GHCR quatro imagens com a mesma tag, após push em `main`: web, `-worker`, `-tools` e `-backup`. Pull request só valida o build. Só uma release implanta ([releases](#releases-e-deploy-d-71)).
-- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
+- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, que só a rede do Compose alcança, com exceção da [porta local do PostgreSQL](#acesso-ao-banco); sem isso, o operador fornece o banco e o S3.
 - Web e worker usam roles restritas. Migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
 ## Instalar
@@ -58,6 +58,22 @@ Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](a
 | `node scripts/production.mjs provision-admin` / `… provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
 
 Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
+
+## Acesso ao banco
+
+Com `bundled`, o PostgreSQL escuta em `127.0.0.1:5434` da máquina (`POSTGRES_HOST_PORT` muda a porta). O endereço é fixo no Compose: a porta não fica acessível pela internet nem pela rede. Todo usuário e processo da máquina alcança a porta, e a senha continua exigida. Na própria máquina:
+
+```sh
+psql -h 127.0.0.1 -p 5434 -U postgres vintilha
+```
+
+De outra máquina, só por túnel SSH; o psql ou o DBeaver conecta em `localhost:5434`:
+
+```sh
+ssh -N -L 5434:127.0.0.1:5434 usuario@seu.servidor
+```
+
+O usuário `postgres` (senha em `POSTGRES_PASSWORD`) ignora a RLS e vê todos os espaços; valores financeiros aparecem cifrados (D-36). Web e worker seguem pela rede do Compose, em `postgres:5432`.
 
 ## Arquivos no Garage
 
