@@ -6,26 +6,26 @@ Instalação separada, em servidor próprio, para o beta **só com dados sintét
 
 ## Preparar e iniciar
 
-Use um checkout dedicado, com Docker e Node.js. **Não rode `npm ci` nele:** `scripts/homolog.mjs` usa só módulos nativos, extrai a CLI da imagem `-tools` e a executa no host. Todo comando, até `prepare`, `status` e `down`, precisa de acesso ao GHCR; se o pacote for privado, faça `docker login ghcr.io`.
+Use um checkout dedicado, com Docker e Node.js. **Não rode `pnpm install` nele:** `scripts/homolog.mjs` usa só módulos nativos, extrai a CLI da imagem `-tools` e a executa no host. Todo comando, até `prepare`, `status` e `down`, precisa de acesso ao GHCR; se o pacote for privado, faça `docker login ghcr.io`.
 
 ```sh
 cp homolog.env.example .env.homolog
 # Edite .env.homolog: APP_URL com a origem HTTPS e VINTILHA_IMAGE_TAG=sha-<commit>
-npm run homolog:up
-npm run homolog:status
-npm run homolog:check
+node scripts/homolog.mjs up
+node scripts/homolog.mjs status
+node scripts/homolog.mjs check
 ```
 
-Checkout e as três imagens ficam no mesmo commit. `latest` pode apontar para um commit mais novo. Sem npm, use `node scripts/homolog.mjs <comando>`.
+Checkout e as três imagens ficam no mesmo commit. `latest` pode apontar para um commit mais novo.
 
 | Comando | Efeito |
 | --- | --- |
-| `npm run homolog:up` | Baixa as imagens e inicia ou atualiza |
-| `npm run homolog:prepare` | Prepara os arquivos privados sem iniciar containers |
-| `npm run homolog:check` | Confere banco, RLS, chaves, bucket e endpoints |
-| `npm run homolog:provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
-| `npm run homolog:provision` | Cria um participante, com as mesmas perguntas |
-| `npm run homolog:down` | Remove containers e rede; preserva volumes e chaves |
+| `node scripts/homolog.mjs up` | Baixa as imagens e inicia ou atualiza |
+| `node scripts/homolog.mjs prepare` | Prepara os arquivos privados sem iniciar containers |
+| `node scripts/homolog.mjs check` | Confere banco, RLS, chaves, bucket e endpoints |
+| `node scripts/homolog.mjs provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
+| `node scripts/homolog.mjs provision` | Cria um participante, com as mesmas perguntas |
+| `node scripts/homolog.mjs down` | Remove containers e rede; preserva volumes e chaves |
 
 O cadastro em `/register` fica aberto. Para fechá-lo com `REGISTRATION=closed`, ou definir `REQUEST_LIMITS` e `CLIENT_ADDRESS_HEADER`, acrescente a variável em `.env.homolog` e recrie a web.
 

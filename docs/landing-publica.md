@@ -51,7 +51,7 @@ Sessão inválida ou ambiente privado indisponível conta como visitante sem ses
 
 ## Telas do produto
 
-As imagens de `public/product/` são telas e recortes reais, em dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve o que se vê, com os valores principais. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`npm run capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
+As imagens de `public/product/` são telas e recortes reais, em dois temas e dois idiomas, com dados inteiramente inventados. O celular recebe o desenho do celular, não uma tela de computador reduzida. O texto alternativo descreve o que se vê, com os valores principais. Nem a tela nem ele dizem que são de exemplo; ao refazer as capturas (`pnpm capture:landing`), o utilitário lista os valores de `Landing.screens` que deixaram de aparecer na tela, para corrigir nos dois catálogos. Procedência e reprodução em [artifacts/landing](../artifacts/landing/README.md).
 
 `ProductImage` reserva o espaço de cada imagem a partir de `src/components/landing/captures.json`, gerado pela captura. Os dois temas e as duas disposições estão no HTML, e o que não vale para o visitante fica escondido: como toda imagem é sob demanda (`loading="lazy"`), a escondida não é baixada. Só a da abertura pede prioridade.
 

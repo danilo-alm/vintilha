@@ -140,7 +140,7 @@ EMAIL_FROM_ADDRESS=remetente@seu-dominio.invalid
 EMAIL_FROM_NAME=Vintilha
 ```
 
-Depois reinicie o worker com `npm run dev:up`. O painel passa a refletir o estado na rodada seguinte.
+Depois reinicie o worker com `pnpm dev:up`. O painel passa a refletir o estado na rodada seguinte.
 
 **Produção.** O Compose de produção repassa as variáveis só ao worker; a web não recebe a chave. Nenhum fluxo envia e-mail até nova autorização do usuário.
 
@@ -163,7 +163,7 @@ Já existindo um DMARC, acrescente a ele a marcação `rua` em vez de criar um s
 4. Rode o teste de envio, com o destinatário por stdin para que não fique no histórico do shell:
 
 ```sh
-echo '{"to":"<seu-endereco>","locale":"pt-BR"}' | docker compose exec -T worker npm run email:diagnostic
+echo '{"to":"<seu-endereco>","locale":"pt-BR"}' | docker compose exec -T worker node --import tsx scripts/email-diagnostic.mts
 ```
 
 Ele enfileira o modelo `diagnostic` no primeiro espaço elegível e imprime só o ID. Exige ao menos um participante provisionado. **Este passo envia um e-mail real.** O comando existe para o operador e nenhum teste automatizado o executa.
@@ -184,7 +184,7 @@ Pontos que a documentação deixa em aberto, e como foram tratados:
 | O painel mostra | Provável causa | O que fazer |
 | --- | --- | --- |
 | Não configurado | Variável ausente ou inválida | Ver a lista de variáveis no painel e corrigir `email.env` |
-| Indisponível, sem resposta do worker | Worker parado ou sem publicar há mais de 15 minutos | `npm run dev:status` |
+| Indisponível, sem resposta do worker | Worker parado ou sem publicar há mais de 15 minutos | `pnpm dev:status` |
 | Indisponível, verificação falhou | Brevo recusou ou não respondeu | Conferir a chave e a conta |
 | Remetente ou domínio não verificado | Passos da seção anterior incompletos | Concluir no Brevo |
 | `authentication` ou `account-blocked` | Chave, permissão, créditos ou conta | Corrigir no Brevo e usar "Repetir falhas" |

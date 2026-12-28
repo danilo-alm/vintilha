@@ -13,7 +13,7 @@ O aplicativo mora em `mobile/`, feito com React Native e Expo (D-55). Fala com a
 
 Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,commands,read-models}`, `src/lib/entity-selectors.ts` (os mesmos hooks da web), `src/lib/use-day-month.ts`, `src/lib/format-money.ts`, `src/lib/money-input.ts`, `src/design/tokens.ts` e `src/messages`. Se uma regra que o app precisa estiver dentro de um componente da web, tire-a de lá para um arquivo comum e use nos dois lados. Componente não calcula valor financeiro.
 
-`mobile/` tem dependências e `package-lock.json` próprios. O Metro resolve os pacotes importados de `src/` pelos de `mobile/node_modules`, para haver um React só.
+`mobile/` tem dependências e `pnpm-lock.yaml` próprios. O Metro resolve os pacotes importados de `src/` pelos de `mobile/node_modules`, para haver um React só.
 
 ## Pastas
 
@@ -43,7 +43,7 @@ Pode vir da raiz tudo que não desenha HTML: `src/modules/*/{domain,contracts,co
 - Na página do ativo, tipos de registro ainda vazios dividem um cartão.
 - A busca da barra é `useBarSearch`: a lupa abre o campo do sistema.
 - Atalho de filtro sem nada a mostrar não aparece.
-- Ícones das barras são imagens, geradas de nossos desenhos e do lucide por `npm run native-icons`. Os símbolos do sistema saem maiores e não aceitam tamanho.
+- Ícones das barras são imagens, geradas de nossos desenhos e do lucide por `pnpm native-icons`. Os símbolos do sistema saem maiores e não aceitam tamanho.
 - Ícone é decoração para o leitor de tela (`Sign` fica escondido dele): o texto da linha ou o rótulo do botão diz tudo.
 - Campo de valor: digitar 1 é um real. Fora do campo aparece 1,00; ao voltar, o campo mostra 1 de novo, para o próximo dígito continuar o número (`src/forms/money-text.ts`).
 - `Screen` já rola, respeita as áreas seguras e atualiza ao puxar. Um bloco azul-noite (`Anchor`) por página; o resto em `Panel` e `Row`.
@@ -75,11 +75,11 @@ Com a web local em `http://localhost:3000`:
 
 ```sh
 cd mobile
-npm ci
-npx expo prebuild --platform ios   # gera ios/, que não é versionado
-npm run ios                        # compila e abre no simulador
-npm start                          # só o Metro, depois de compilado uma vez
-npm run check                      # tipos, lint, formatação e testes
+pnpm install
+pnpm expo prebuild --platform ios  # gera ios/, que não é versionado
+pnpm ios                           # compila e abre no simulador
+pnpm start                         # só o Metro, depois de compilado uma vez
+pnpm check                         # tipos, lint, formatação e testes
 ```
 
 `EXPO_PUBLIC_API_URL` muda o servidor. Módulo nativo novo pede `prebuild` e nova compilação; mudança em TypeScript, não.

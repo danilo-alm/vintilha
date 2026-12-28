@@ -27,4 +27,30 @@ describe("versions kept in more than one file", () => {
       JSON.parse(read("package.json")).devDependencies["@types/node"],
     ).toMatch(new RegExp(`^${major}\\.`, "u"));
   });
+
+  it("installs everything with the same pnpm", () => {
+    const [root, ...others] = [
+      "package.json",
+      "mobile/package.json",
+      "tools/homolog-runtime/package.json",
+    ].map((file) => JSON.parse(read(file)).packageManager);
+    expect(root).toMatch(/^pnpm@\d+\.\d+\.\d+$/u);
+    for (const other of others) expect(other).toBe(root);
+  });
+});
+
+describe("Dependabot configuration", () => {
+  it("sets the commit message of grouped ecosystems only on the group", () => {
+    const [head, ...updates] = read(".github/dependabot.yml").split(
+      /^ {2}- package-ecosystem: /mu,
+    );
+    const grouped = updates.filter((update) =>
+      update.includes("multi-ecosystem-group:"),
+    );
+    expect(grouped.length).toBeGreaterThan(0);
+    expect(head).toContain("commit-message:");
+    // Dependabot refuses the whole file, and stops every update, otherwise.
+    for (const update of grouped)
+      expect(update).not.toContain("commit-message:");
+  });
 });

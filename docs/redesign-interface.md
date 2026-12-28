@@ -54,7 +54,7 @@ A resposta principal de cada tela se entende em cerca de três segundos, sem ler
 
 ## Tokens
 
-[`src/design/tokens.ts`](../src/design/tokens.ts) é a única fonte de cores, raios, espaços, tipografia e alvos de toque. É TypeScript sem dependência de CSS, para o app React Native ler o mesmo arquivo. `npm run tokens` gera `src/app/tokens.css`, que não se edita à mão. `tests/unit/design-tokens.test.ts` falha se o CSS estiver desatualizado, se um par de texto ficar abaixo de 4,5:1 ou se um contorno de controle ficar abaixo de 3:1. Componentes não trazem cor hexadecimal própria.
+[`src/design/tokens.ts`](../src/design/tokens.ts) é a única fonte de cores, raios, espaços, tipografia e alvos de toque. É TypeScript sem dependência de CSS, para o app React Native ler o mesmo arquivo. `pnpm tokens` gera `src/app/tokens.css`, que não se edita à mão. `tests/unit/design-tokens.test.ts` falha se o CSS estiver desatualizado, se um par de texto ficar abaixo de 4,5:1 ou se um contorno de controle ficar abaixo de 3:1. Componentes não trazem cor hexadecimal própria.
 
 ### Contraste nas preferências
 
@@ -254,7 +254,7 @@ Cada controle pertence ao bloco que ele muda. Há um componente e um lugar por n
 - O aviso não cobre a coluna de valores nem a barra inferior: fica no início da linha em qualquer largura e, abaixo de `lg`, acima da barra. `notify(mensagem, { label, run })` acrescenta Desfazer, só quando existe um comando que desfaz. Apagar lançamento usa `useEntryRemoval`, que pede ao servidor a [restauração](modulos-persistentes.md#desfazer-a-remoção-de-um-lançamento).
 - Uma ação principal por página, no cabeçalho. No cartão com fatura a pagar, a principal é o pagamento da primeira fatura, e as outras viram secundárias. Na conta sem saldo, é “Informar saldo inicial”; com saldo, “Novo lançamento”; “Conciliar conta” só aparece com lançamentos; na conta arquivada resta “Restaurar conta”. Nenhuma ação aparece duas vezes na página.
 - No celular a ação principal do detalhe tem rótulo curto (`triggerShort` de `FormDialog`), nunca só o ícone. Estado também tem texto: fatura paga mostra “Paga” ao lado do visto. Em painéis, o botão secundário é `soft`; no cabeçalho, `outline`.
-- Abaixo de `sm`, duas ou mais ações em fila dividem a linha toda (D-75): `action-row`, em `globals.css`, já presente em `PageHeader`, `Section`, `Panel` e nos rodapés de formulário. Ao lado de um título que cabe na mesma linha, os botões mantêm o tamanho. Uma ação sozinha também. `npm run capture:screens` lista em `medidas.jsonl` as filas que ainda deixam sobra.
+- Abaixo de `sm`, duas ou mais ações em fila dividem a linha toda (D-75): `action-row`, em `globals.css`, já presente em `PageHeader`, `Section`, `Panel` e nos rodapés de formulário. Ao lado de um título que cabe na mesma linha, os botões mantêm o tamanho. Uma ação sozinha também. `pnpm capture:screens` lista em `medidas.jsonl` as filas que ainda deixam sobra.
 - Botão principal desativado fica cinza e legível, em vez de violeta apagado. O que está gravando (`aria-busy`) mantém a cor.
 - Tabela com três ou mais colunas vira rótulo e valor no celular (`data-table-stack`, com `data-label` em cada célula): valor cortado num relatório pode ser lido errado. Totais, categorias e estabelecimentos do relatório dispensam o rótulo: nome, valor e uma barra na largura da linha, com os períodos uma vez só no cabeçalho.
 - Na página do ativo, operação, cotação e provento abrem o detalhe ao tocar na linha; a edição fica lá. Tipos de registro ainda vazios dividem um cartão.

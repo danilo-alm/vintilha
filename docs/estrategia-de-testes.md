@@ -6,12 +6,12 @@ Toda feature ou correção acompanha testes na mesma alteração (D-47). O que t
 
 | Camada | Pasta | Comando | Escopo |
 | --- | --- | --- | --- |
-| Unidade | `tests/unit` | `npm test -- <arquivos>` | Domínio, casos de uso, helpers e convenções |
-| API | `tests/api` | `npm test -- <arquivos>` | Handlers com aplicação dublê e contrato comum de rotas |
-| Componentes | `tests/components` | `npm test -- <arquivos>` | Formulários, diálogos, navegação, acessibilidade e valores |
-| Integração | `tests/integration` | `npm run test:integration -- <arquivo>` | PostgreSQL, RLS, cifra, migrações e adaptadores |
-| Navegador | `tests/e2e` | `npm run test:e2e -- <arquivos>` | Jornadas, autenticação, responsividade e acessibilidade |
-| Aplicativo | `mobile/tests` | `cd mobile && npm test` | Lógica própria do app, sem React Native; as telas são conferidas no simulador |
+| Unidade | `tests/unit` | `pnpm test <arquivos>` | Domínio, casos de uso, helpers e convenções |
+| API | `tests/api` | `pnpm test <arquivos>` | Handlers com aplicação dublê e contrato comum de rotas |
+| Componentes | `tests/components` | `pnpm test <arquivos>` | Formulários, diálogos, navegação, acessibilidade e valores |
+| Integração | `tests/integration` | `pnpm test:integration <arquivo>` | PostgreSQL, RLS, cifra, migrações e adaptadores |
+| Navegador | `tests/e2e` | `pnpm test:e2e <arquivos>` | Jornadas, autenticação, responsividade e acessibilidade |
+| Aplicativo | `mobile/tests` | `cd mobile && pnpm test` | Lógica própria do app, sem React Native; as telas são conferidas no simulador |
 
 A integração usa PostgreSQL, Garage e Redis descartáveis. E2E usa servidor Next, worker e Chromium locais, com dados criados pela API. Adaptadores de fornecedores usam dublês em loopback; nenhuma suíte chama provedores externos. A CI não executa navegador; rode os E2E relevantes localmente.
 
@@ -25,11 +25,11 @@ A integração usa PostgreSQL, Garage e Redis descartáveis. E2E usa servidor Ne
 
 ## Cobertura e confiabilidade
 
-`npm run test:coverage` aplica os limites de `vitest.config.mts` às suítes unitária, API e de componentes. Os limites são catraca contra regressão e só sobem; não representam correção dos comportamentos executados.
+`pnpm test:coverage` aplica os limites de `vitest.config.mts` às suítes unitária, API e de componentes. Os limites são catraca contra regressão e só sobem; não representam correção dos comportamentos executados.
 
 Não configure repetição automática para esconder instabilidade. Erros de navegador e hidratação reprovam o cenário. Guarde capturas e logs em `test-results/`, nunca dados privados ou segredos.
 
-Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído. `npm run capture:screens` fotografa todas as telas em 390 e 320 px, com toque, e mede ações que deixam a linha vazia, alvos pequenos e texto cortado; o uso está em [revisão de interface](revisao-de-interface.md).
+Os testes de integração e navegador devem usar dados sintéticos e infraestrutura descartável; não conectar ao banco ou storage persistente do operador. Para alterações de tela, inspecione também capturas em celular, tablet e desktop, pois lint e testes não detectam espaço visual mal distribuído. `pnpm capture:screens` fotografa todas as telas em 390 e 320 px, com toque, e mede ações que deixam a linha vazia, alvos pequenos e texto cortado; o uso está em [revisão de interface](revisao-de-interface.md).
 
 ## Rodar os testes de navegador
 

@@ -38,29 +38,29 @@ O script cria nesse diretório o `vintilha.env`, pronto e com todas as senhas, e
 **2. Subir.**
 
 ```bash
-npm run prod:pull
+node scripts/production.mjs pull
 ```
 
 ```bash
-npm run prod:migrate
+node scripts/production.mjs migrate
 ```
 
 ```bash
-npm run prod:up
+node scripts/production.mjs up
 ```
 
-Cotações são opcionais: preencha `BRAPI_API_TOKEN` no arquivo e rode `npm run prod:up` de novo.
+Cotações são opcionais: preencha `BRAPI_API_TOKEN` no arquivo e rode `node scripts/production.mjs up` de novo.
 
 ## Criar os usuários
 
 Os dois comandos perguntam e-mail, nome e senha (12 caracteres ou mais, que não aparecem ao digitar). Use e-mails diferentes: a conta de administrador não tem finanças.
 
 ```bash
-npm run prod:provision-admin
+node scripts/production.mjs provision-admin
 ```
 
 ```bash
-npm run prod:provision
+node scripts/production.mjs provision
 ```
 
 O primeiro cria o administrador. O segundo cria uma pessoa com espaço financeiro, que troca a senha no primeiro acesso. Senha esquecida, bloqueio e exclusão ficam em `/admin/users`.
@@ -75,35 +75,35 @@ No checkout do repositório:
 
 | Para | Comando |
 | --- | --- |
-| Ver se está tudo de pé | `npm run prod:status` |
-| Ver os logs | `npm run prod:logs` |
-| Aplicar mudança de configuração | edite `~/.config/vintilha/vintilha.env` e rode `npm run prod:up` |
-| Parar / subir, sem perder dados | `npm run prod:down` / `npm run prod:up` |
-| Fazer um backup agora (profile `backup`) | `npm run prod:backup` |
+| Ver se está tudo de pé | `node scripts/production.mjs status` |
+| Ver os logs | `node scripts/production.mjs logs` |
+| Aplicar mudança de configuração | edite `~/.config/vintilha/vintilha.env` e rode `node scripts/production.mjs up` |
+| Parar / subir, sem perder dados | `node scripts/production.mjs down` / `node scripts/production.mjs up` |
+| Fazer um backup agora (profile `backup`) | `node scripts/production.mjs backup` |
 | Instalar uma versão publicada | workflow **Deploy** no GitHub, com a tag; é automático a cada release |
 
 Backup diário, restauração e releases: [operação](docs/operacao.md).
 
 ## Desenvolvimento
 
-Precisa de Docker com Compose v2, Node.js 26 (`.nvmrc`) e npm 11. Não há nada a configurar:
+Precisa de Docker com Compose v2, Node.js 26 (`.nvmrc`) e pnpm 12 (se o seu for outro, ele baixa a versão de `package.json` sozinho). Não há nada a configurar:
 
 ```bash
-npm ci
+pnpm install
 ```
 
 ```bash
-npm run dev:watch
+pnpm dev:watch
 ```
 
 Ver [ambiente de desenvolvimento](docs/ambiente-desenvolvimento.md). Agentes de IA começam por [AGENTS.md](AGENTS.md), que tem as regras e o índice da documentação. O que o produto é e faz está no [contrato do produto](docs/contrato-produto.md).
 
 ```bash
-npm run typecheck && npm run lint && npm run format:check
+pnpm typecheck && pnpm lint && pnpm format:check
 ```
 
 ```bash
-npm test -- <arquivos>
+pnpm test <arquivos>
 ```
 
 O que testar em cada caso: [estratégia de testes](docs/estrategia-de-testes.md). Ambiente de homologação: [guia](docs/ambiente-homologacao.md).

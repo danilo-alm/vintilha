@@ -12,6 +12,10 @@ multi-ecosystem-groups:
       day: monday
       time: "06:00"
       timezone: America/Sao_Paulo
+    # Shared by the group: Dependabot refuses the file if an update of the group sets it.
+    commit-message:
+      prefix: chore
+      include: scope
 
 updates:
   # The tools image installs its own copy of some packages, always at the version of the root.
@@ -88,7 +92,7 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # Each Expo SDK sets the versions of these; update them with `npx expo install --fix`.
+      # Each Expo SDK sets the versions of these; update them with `pnpm expo install --fix`.
       # Listing the update types keeps security updates on.
       - dependency-name: "expo*"
         update-types:
@@ -147,9 +151,6 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: images
-    commit-message:
-      prefix: chore
-      include: scope
     ignore:
       # Only LTS versions, changed by hand together with .nvmrc and @types/node.
       - dependency-name: node
@@ -161,9 +162,6 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: images
-    commit-message:
-      prefix: chore
-      include: scope
     ignore:
       # A new major of PostgreSQL needs the volumes migrated.
       - dependency-name: postgres

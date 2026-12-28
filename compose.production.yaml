@@ -1,5 +1,5 @@
 # Independent model: never merge this with the development Compose file.
-# Run it through npm run prod:*, which reads ~/.config/vintilha/vintilha.env. That one file holds
+# Run it through node scripts/production.mjs, which reads ~/.config/vintilha/vintilha.env. That one file holds
 # every setting, so each service lists here only what it needs: the runtime never gets the
 # migration credential, and the web never gets the e-mail key.
 services:

@@ -1,0 +1,15 @@
+# Settings of the web, the worker and the scripts. mobile/ and tools/homolog-runtime have their own
+# dependencies, lockfile and settings: this is not a workspace.
+# Exact versions in package.json; Dependabot brings the new ones.
+savePrefix: ""
+
+# Never installs by itself before a script: servers run scripts without node_modules, and several
+# commands may run at the same time.
+verifyDepsBeforeRun: warn
+
+# Install scripts a package may run. The others already ship compiled files.
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
+  esbuild: true
+  unrs-resolver: false

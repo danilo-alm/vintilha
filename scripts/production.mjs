@@ -291,7 +291,7 @@ try {
     // Compose would create a directory in place of a missing key file.
     if (keys.some((path) => !existsSync(path)))
       throw new Refusal(
-        `Keys not found in ${dirname(keys[0])}; run npm run prod:keys, or restore them from the backup.`,
+        `Keys not found in ${dirname(keys[0])}; run node scripts/production.mjs keys, or restore them from the backup.`,
       );
     const extra = action === "backup" ? process.argv.slice(3) : [];
     if (action === "backup") {

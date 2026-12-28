@@ -31,7 +31,7 @@ Ficam só no servidor: autorização, tenant, cifra, persistência, idempotênci
 4. **Caso de uso é casca:** autoriza, valida com o esquema de `contracts/` e chama o comando dentro de `store.change`. A função passada a `store.change` contém só essa chamada.
 5. **Telas e rotas chamam o modelo de leitura**, sem montar a visão por conta própria.
 
-`npm run typecheck` também compila as camadas compartilhadas e `presentation/` sem os tipos do navegador e do Node (`tools/shared-code`). Os únicos globais aceitos além da linguagem são `structuredClone` e `URLSearchParams`: o app precisa tê-los, nativos ou por polyfill.
+`pnpm typecheck` também compila as camadas compartilhadas e `presentation/` sem os tipos do navegador e do Node (`tools/shared-code`). Os únicos globais aceitos além da linguagem são `structuredClone` e `URLSearchParams`: o app precisa tê-los, nativos ou por polyfill.
 
 O lint (`eslint.config.mjs`) impede importações proibidas nas camadas compartilhadas e `decimal.js` em componentes e páginas. Os testes de paridade em `tests/integration` comparam comando e servidor, e modelo de leitura e estado sincronizado. O item 4 depende de revisão.
 

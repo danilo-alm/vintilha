@@ -83,7 +83,7 @@ Direção (D-60): ver em vez de ler. Os detalhes de componentes e tokens estão 
 - Explicação de conceito vai para `HelpPopover` (D-42). Erro, confirmação e aviso de cobertura ficam visíveis.
 - Em 320 e 390 px, nada quebra linha dentro de cartão e valor monetário nunca é truncado: reduza o conteúdo, não a letra.
 - Azul-noite em menu, topo e **um** bloco principal por página. Violeta só para ação, lugar atual e foco. Verde e vermelho só com significado, junto de sinal ou texto.
-- Cor, raio, espaço e letra vêm de `src/design/tokens.ts`; rode `npm run tokens` e não edite `src/app/tokens.css`. Ícones de área e de conceito vêm de `src/components/icons`. Assim o app React Native reaproveita tudo.
+- Cor, raio, espaço e letra vêm de `src/design/tokens.ts`; rode `pnpm tokens` e não edite `src/app/tokens.css`. Ícones de área e de conceito vêm de `src/components/icons`. Assim o app React Native reaproveita tudo.
 - Valor não calculado aparece como `R$ 0,00` neutro com o próximo passo, sem destaque (D-37). Não escreva "Indisponível" ou "Sem dados".
 - Coleção usa `CollectionCard`: o cartão inteiro é o link, a edição fica no detalhe e cabe no máximo uma ação compacta de próximo passo (D-40). Nome, estado e valor principal ficam próximos.
 - O detalhe de um item mostra o que está ligado a ele. Não mostre histórico de revisões.
@@ -108,7 +108,7 @@ A `main` é a única branch permanente e tudo sai dela. O GitHub recusa push dir
 
 ## Trabalho no checkout
 
-- Uma única web local, em `http://localhost:3000` (ou `WEB_PORT`). Se não houver, um agente mantém `npm run dev:watch`. Não rode `npm run dev`, `next dev` ou outro watcher.
+- Uma única web local, em `http://localhost:3000` (ou `WEB_PORT`). Se não houver, um agente mantém `pnpm dev:watch`. Não rode `pnpm dev`, `next dev` ou outro watcher.
 - Outros agentes podem estar editando: releia o arquivo antes de alterar e não desfaça mudanças alheias.
 - Condição, preço e limite de fornecedor mudam: confira na fonte e registre link e data no documento do módulo.
 - Decisão do Danilo vai para o [registro](docs/decisoes-e-fontes.md), sem renumerar as existentes. Escolha sua, ainda não confirmada, é marcada como provisória. Não registre como feito ou testado o que é só requisito.
@@ -129,14 +129,14 @@ A `main` é a única branch permanente e tudo sai dela. O GitHub recusa push dir
 | O que a pessoa vê ou faz | `tests/e2e`: um teste por comportamento, com `signedIn` e dados criados pela API |
 
 ```sh
-npm test -- <arquivos>                                                  # unidade, API e componente
-npm run test:integration -- tests/integration/postgres.test.ts -t "<caso>"
-npm run test:e2e -- tests/e2e/<a>.test.ts tests/e2e/<b>.test.ts          # um por vez na máquina
-npm run typecheck && npm run lint && npm run format:check                # antes de concluir
+pnpm test <arquivos>                                                # unidade, API e componente
+pnpm test:integration tests/integration/postgres.test.ts -t "<caso>"
+pnpm test:e2e tests/e2e/<a>.test.ts tests/e2e/<b>.test.ts           # um por vez na máquina
+pnpm typecheck && pnpm lint && pnpm format:check                    # antes de concluir
 ```
 
 - Rode só o que a mudança afeta. Suíte completa, só em mudança compartilhada ou a pedido. O CI não roda E2E: rode os pertinentes aqui, vários arquivos na mesma execução, porque cada uma compila o app antes de começar. Em matriz de telas, use `displays` do harness, sem multiplicar idioma, tema e largura.
-- Formate apenas os arquivos que editou (`npx prettier --write <arquivos>`). `docs/*.md` fica fora do `format:check`: não passe prettier neles.
+- Formate apenas os arquivos que editou (`pnpm exec prettier --write <arquivos>`). `docs/*.md` fica fora do `format:check`: não passe prettier neles.
 - Não reduza limite de cobertura, não enfraqueça teste e não use `skip`. Defeito conhecido fica como `it.fails`, com o motivo.
 - Relate os comandos executados e o resultado de cada um.
 

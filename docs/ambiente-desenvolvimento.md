@@ -6,16 +6,16 @@ O Compose local executa web, worker, PostgreSQL, Garage e Redis. Banco e arquivo
 
 | Comando | Efeito |
 | --- | --- |
-| `npm ci` | Instala as dependências completas; necessário antes dos demais |
-| `npm run dev:watch` | Sobe tudo e sincroniza `src/` e `public/`. **Uma instância por checkout**, compartilhada entre agentes |
-| `npm run dev:up` | Sobe tudo sem sincronizar código, reconstruindo as imagens |
-| `npm run dev:status` | Lista os serviços |
-| `npm run dev:check` | Confere banco, RLS, chaves, bucket e endpoints |
-| `npm run dev:down` | Para e remove containers e rede; preserva volumes e segredos |
-| `npm run dev:prepare` | Prepara os segredos sem subir serviços |
-| `npm run dev:provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
+| `pnpm install` | Instala as dependências completas; necessário antes dos demais |
+| `pnpm dev:watch` | Sobe tudo e sincroniza `src/` e `public/`. **Uma instância por checkout**, compartilhada entre agentes |
+| `pnpm dev:up` | Sobe tudo sem sincronizar código, reconstruindo as imagens |
+| `pnpm dev:status` | Lista os serviços |
+| `pnpm dev:check` | Confere banco, RLS, chaves, bucket e endpoints |
+| `pnpm dev:down` | Para e remove containers e rede; preserva volumes e segredos |
+| `pnpm dev:prepare` | Prepara os segredos sem subir serviços |
+| `pnpm dev:provision-admin` | Cria o administrador, com perguntas no terminal ([detalhes](administracao-e-manutencao.md#criar-o-administrador)) |
 
-Não rode `npm run dev`, `next dev` nem outro watcher no mesmo checkout. Não rode `docker compose down --volumes` para parar o ambiente: isso apaga os dados. Apagar dados para mudar o esquema é permitido, mas é um ato deliberado, e o volume pode estar em uso por outra pessoa ou agente.
+Não rode `pnpm dev`, `next dev` nem outro watcher no mesmo checkout. Não rode `docker compose down --volumes` para parar o ambiente: isso apaga os dados. Apagar dados para mudar o esquema é permitido, mas é um ato deliberado, e o volume pode estar em uso por outra pessoa ou agente.
 
 A web usa `http://localhost:3000`, só em loopback. Para outra porta, defina `WEB_PORT` e ajuste `APP_URL` para a mesma origem. Mudança de variável exige recriar o serviço: o watch não recarrega ambiente.
 
@@ -50,5 +50,5 @@ As chaves ficam em volumes separados: `development_keys` para a web e `worker_ke
 
 ## Problemas comuns
 
-- **`dev:watch` falha com módulo ausente:** uma instalação foi interrompida. Pare o watcher deste checkout, rode `npm ci` até o fim e inicie de novo. Não apague chaves ou volumes.
-- **npm sem permissão em `~/.npm`:** `npm ci --cache "${TMPDIR:-/tmp}/vintilha-npm-cache" --logs-dir "${TMPDIR:-/tmp}/vintilha-npm-logs"`.
+- **`dev:watch` falha com módulo ausente:** uma instalação foi interrompida. Pare o watcher deste checkout, rode `pnpm install` até o fim e inicie de novo. Não apague chaves ou volumes.
+- **`ERR_PNPM_IGNORED_BUILDS`:** um pacote novo tem script de instalação. Decida em `allowBuilds`, no `pnpm-workspace.yaml` da pasta: `true` só se ele não funcionar sem o script.

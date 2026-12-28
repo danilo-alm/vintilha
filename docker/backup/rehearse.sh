@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rehearses backup and restore with synthetic data and no R2 account: npm run backup:rehearse.
+# Rehearses backup and restore with synthetic data and no R2 account: pnpm backup:rehearse.
 # It runs the services of compose.production.yaml in a disposable project. A second Garage stands in
 # for R2, and the restore goes to empty volumes, as on a new server.
 set -Eeuo pipefail

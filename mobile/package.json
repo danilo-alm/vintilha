@@ -2,6 +2,7 @@
   "name": "vintilha-mobile",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@12.31.0",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start --dev-client",
@@ -12,7 +13,7 @@
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run",
     "native-icons": "node --experimental-strip-types scripts/native-icons.mts",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "format:check": "prettier --check app src tests \"*.{json,ts,mts,js,mjs}\""
   },
   "dependencies": {

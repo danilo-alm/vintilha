@@ -19,7 +19,7 @@ Os valores não representam projeção, rentabilidade ou recomendação financei
 Na raiz do checkout, com as dependências do projeto, Docker e Chrome disponíveis:
 
 ```sh
-npm run capture:landing
+pnpm capture:landing
 ```
 
 O [utilitário de autoria](../../scripts/capture-product.mts) ignora conexões e credenciais existentes e não carrega `.env`. Ele cria PostgreSQL descartável em tmpfs com porta aleatória somente em loopback, aplica as migrations com uma role operacional separada, provisiona as identidades `@synthetic.invalid` em tenants próprios e faz login Better Auth. Toda criação financeira passa pelos endpoints privados autorizados, com a role web restrita e RLS preservado.

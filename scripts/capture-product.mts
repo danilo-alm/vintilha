@@ -2,7 +2,7 @@
  * Offline authoring utility, never imported by the application.
  * Creates its own disposable loopback PostgreSQL; ignores external DB inputs.
  * The development server downloads IBM Plex Sans, as the build does: run it online.
- * Run: npm run capture:landing
+ * Run: pnpm capture:landing
  * It replaces the images and both manifests, then lists any amount in `Landing.screens` (the images'
  * alternative text, in both catalogs) that the screens no longer show.
  * Iterate without touching public/product: CAPTURE_OUTPUT=<dir> with optional

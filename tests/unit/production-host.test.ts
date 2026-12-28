@@ -166,7 +166,7 @@ describe("production host command", () => {
   });
   it("creates private keys once and never replaces one", () => {
     configure();
-    expect(run("up").output).toContain("prod:keys");
+    expect(run("up").output).toContain("production.mjs keys");
     run("keys");
     const kek = join(dirname(file), "keys/kek.bin");
     const index = join(dirname(file), "keys/identity-index.bin");

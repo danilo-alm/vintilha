@@ -70,7 +70,7 @@ if (args[0] === "compose" && args.includes("run") && args.at(-1).startsWith("pro
       );
       const password = "Synthetic credential 2026!";
       const input = `synthetic@example.invalid\nSynthetic Person\n${password}\n`;
-      const run = spawnSync("npm", ["run", `homolog:${action}`], {
+      const run = spawnSync(process.execPath, ["scripts/homolog.mjs", action], {
         cwd: directory,
         env: {
           PATH: [directory, dirname(process.execPath), process.env.PATH].join(
@@ -206,52 +206,8 @@ if(args[0] === "cp") process.exit(1);
     }
   });
 
-  it("rejects the retired workspace command before pruning existing dependencies", () => {
-    const directory = mkdtempSync(
-      join(tmpdir(), "vintilha-retired-workspace-"),
-    );
-    try {
-      const manifest = JSON.parse(
-        readFileSync(join(root, "package.json"), "utf8"),
-      );
-      expect(manifest.workspaces).toBeUndefined();
-      writeFileSync(
-        join(directory, "package.json"),
-        JSON.stringify({ name: "synthetic-fixture", version: "1.0.0" }),
-      );
-      writeFileSync(
-        join(directory, "package-lock.json"),
-        JSON.stringify({
-          name: "synthetic-fixture",
-          version: "1.0.0",
-          lockfileVersion: 3,
-          packages: { "": { name: "synthetic-fixture", version: "1.0.0" } },
-        }),
-      );
-      mkdirSync(join(directory, "node_modules"));
-      writeFileSync(join(directory, "node_modules/sentinel"), "synthetic");
-      const run = spawnSync(
-        "npm",
-        [
-          "ci",
-          "--workspace=@vintilha/homolog-cli",
-          "--include-workspace-root=false",
-          "--offline",
-          "--ignore-scripts",
-          "--cache",
-          join(directory, "cache"),
-          "--logs-dir",
-          join(directory, "logs"),
-        ],
-        { cwd: directory, encoding: "utf8", timeout: 15000 },
-      );
-      expect(run.status).toBe(1);
-      expect(run.stderr).toContain("No workspaces found");
-      expect(
-        readFileSync(join(directory, "node_modules/sentinel"), "utf8"),
-      ).toBe("synthetic");
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
+  it("keeps the root apart from the app and the tools image", () => {
+    const settings = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
+    expect(settings).not.toMatch(/^packages:/mu);
   });
 });

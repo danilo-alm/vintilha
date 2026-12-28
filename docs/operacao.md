@@ -10,7 +10,7 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 
 ## Instalar
 
-A instalação é a mesma no seu computador e em um servidor. Pré-requisitos: checkout do repositório, Docker com Compose, Node.js na versão de `package.json`, OpenSSL, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS no servidor e, sem `bundled`, PostgreSQL e um bucket S3 privado. Não rode `npm ci`: os comandos `prod:*` usam só módulos nativos.
+A instalação é a mesma no seu computador e em um servidor. Pré-requisitos: checkout do repositório, Docker com Compose, Node.js na versão de `package.json`, OpenSSL, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS no servidor e, sem `bundled`, PostgreSQL e um bucket S3 privado. Não rode `pnpm install`: `scripts/production.mjs` usa só módulos nativos, e o servidor não precisa do pnpm.
 
 **1. Configuração e chaves.** Tudo fica em um diretório, fora do checkout, gerado por `scripts/new-env.sh` (D-91):
 
@@ -30,16 +30,16 @@ Sem o endereço, vale `http://localhost:3000`, para o próprio computador. O scr
 
 Para outro diretório, defina `VINTILHA_ENV_FILE` com o caminho do `vintilha.env` dele. Valor com `$` vai entre aspas simples. Um serviço na própria máquina é alcançado pelo host `host.docker.internal`, e não por `localhost`, que dentro do container é o próprio container.
 
-**2. Banco.** Com `bundled`, pule: `prod:migrate` cria as roles, e o Garage cria o bucket e a chave ao iniciar, com os valores de `OBJECT_STORAGE_*`. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
+**2. Banco.** Com `bundled`, pule: `production.mjs migrate` cria as roles, e o Garage cria o bucket e a chave ao iniciar, com os valores de `OBJECT_STORAGE_*`. A senha de cada role é a da URL dela e vale desde a primeira subida; trocá-la só no arquivo não a troca no banco. Sem `bundled`, crie, com o usuário administrador do PostgreSQL, o banco e três roles de login com senhas distintas: `vintilha_migrator`, `vintilha_web` e `vintilha_worker`. Nenhuma pode ser superusuária nem ter `BYPASSRLS` ou `CREATEROLE`. Só a de migração recebe `CREATE` no banco; as três recebem `CONNECT`. Ver [RLS](rls.md).
 
 **3. Subir e criar as contas.**
 
 ```sh
-npm run prod:pull
-npm run prod:migrate
-npm run prod:up
-npm run prod:provision-admin
-npm run prod:provision
+node scripts/production.mjs pull
+node scripts/production.mjs migrate
+node scripts/production.mjs up
+node scripts/production.mjs provision-admin
+node scripts/production.mjs provision
 ```
 
 Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](administracao-e-manutencao.md#criar-o-administrador)). O cadastro público fica fechado; `REGISTRATION=open` o abre. O Caddy do Vintilha escuta em loopback (`WEB_BIND_ADDRESS`, `WEB_PORT`), para o proxy da frente.
@@ -48,14 +48,14 @@ Os dois últimos perguntam e-mail, nome e senha no terminal ([administração](a
 
 | Comando | Efeito |
 | --- | --- |
-| `npm run prod:keys` | Cria só as chaves, se nenhuma existir; `new-env.sh` já o chama |
-| `npm run prod:deploy -- <versão>` | Baixa a versão, copia o banco `bundled`, migra, fixa a versão em `vintilha.env` e sobe |
-| `npm run prod:pull` | Baixa as imagens da tag configurada |
-| `npm run prod:migrate` | Prepara os serviços `bundled` e aplica as migrações |
-| `npm run prod:up` / `prod:down` | Sobe e espera ficar saudável / para |
-| `npm run prod:status` / `prod:logs` | Estado / logs |
-| `npm run prod:backup` | Faz um [backup](#backup-e-recuperação) agora; aceita `-- fetch <objeto>` e `-- restore-storage` |
-| `npm run prod:provision-admin` / `prod:provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
+| `node scripts/production.mjs keys` | Cria só as chaves, se nenhuma existir; `new-env.sh` já o chama |
+| `node scripts/production.mjs deploy <versão>` | Baixa a versão, copia o banco `bundled`, migra, fixa a versão em `vintilha.env` e sobe |
+| `node scripts/production.mjs pull` | Baixa as imagens da tag configurada |
+| `node scripts/production.mjs migrate` | Prepara os serviços `bundled` e aplica as migrações |
+| `node scripts/production.mjs up` / `… down` | Sobe e espera ficar saudável / para |
+| `node scripts/production.mjs status` / `… logs` | Estado / logs |
+| `node scripts/production.mjs backup` | Faz um [backup](#backup-e-recuperação) agora; aceita `fetch <objeto>` e `restore-storage` |
+| `node scripts/production.mjs provision-admin` / `… provision` | Cria a conta administrativa / de uma pessoa, com perguntas no terminal |
 
 Antes de chamar o Docker, o lançador (`scripts/production.mjs`) confere se o arquivo existe, se as variáveis obrigatórias estão preenchidas e se as chaves estão lá. Ele cita nomes, nunca valores.
 
@@ -71,7 +71,7 @@ Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vinti
 
 1. Cada PR que entra na `main` e passa nos testes atualiza o PR de release do release-please, com a versão e o `CHANGELOG.md` tirados dos Conventional Commits.
 2. O merge desse PR cria a tag `v<versão>` e a release no GitHub, publica as imagens com a versão e chama `deploy.yml`. Tudo na mesma execução, porque o que o `GITHUB_TOKEN` cria não dispara outro workflow. Pelo mesmo motivo, o PR de release não roda o CI: os testes rodam depois do merge, antes da tag.
-3. O deploy entra na VPS como `vintilha`, põe `/srv/vintilha` na tag e roda `prod:deploy`. O acesso ao GHCR usa o token da execução e é desfeito no fim.
+3. O deploy entra na VPS como `vintilha`, põe `/srv/vintilha` na tag e roda `production.mjs deploy`. O acesso ao GHCR usa o token da execução e é desfeito no fim.
 
 As versões são betas (`0.1.0-beta`, `0.1.0-beta.1`, …), marcadas como pre-release. Antes da 1.0, mudança incompatível não muda a versão maior (`bump-minor-pre-major`): a 1.0 só sai por escolha. Para outra versão, faça o merge de um PR cujo commit de squash tenha o rodapé `Release-As: x.y.z`. Para sair das betas, tire `versioning`, `prerelease` e `prerelease-type` de `release-please-config.json`.
 
@@ -95,15 +95,15 @@ A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups
 O Dependabot (`.github/dependabot.yml`) abre PRs para a `main`:
 
 - **Segurança:** um PR por alerta, assim que a falha é publicada.
-- **Versões:** toda segunda-feira às 6h, para o npm da raiz, de `tools/homolog-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores do npm) espera a rodada seguinte.
+- **Versões:** toda segunda-feira às 6h, para os pacotes da raiz, de `tools/homolog-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores de pacotes) espera a rodada seguinte.
 - **Agrupamento:** versões menores e correções de cada projeto vêm em um PR. Versões maiores vêm uma por PR, exceto pacotes que só funcionam juntos. Dockerfile e Compose vêm no mesmo PR, porque o `pg_dump` do backup acompanha o banco.
-- **Trocados à mão:** a versão maior do Node.js (só LTS: `Dockerfile`, `.nvmrc`, `@types/node`, o `target` de `scripts/build-*.mjs` e o Node.js da VPS), a do PostgreSQL (exige migrar os volumes) e, no aplicativo, o que o Expo fixa (`npx expo install --fix`). TypeScript 7 e ESLint 10 esperam o suporte dos plugins de lint.
+- **Trocados à mão:** a versão maior do Node.js (só LTS: `Dockerfile`, `.nvmrc`, `@types/node`, o `target` de `scripts/build-*.mjs` e o Node.js da VPS), a do PostgreSQL (exige migrar os volumes) e, no aplicativo, o que o Expo fixa (`pnpm expo install --fix`). TypeScript 7 e ESLint 10 esperam o suporte dos plugins de lint.
 
 Os PRs usam `chore(deps)`, que não gera versão. Antes do merge, rode aqui os E2E pertinentes, que o CI não roda. Se a atualização corrige algo que a pessoa percebe ou uma falha de segurança em produção, troque o tipo no título para `fix(deps)`, para entrar em uma versão.
 
 ## Migrações
 
-O serviço `migrate` usa a imagem `-tools` e é opt-in: `prod:up` não o inicia. Só ele recebe `DATABASE_MIGRATIONS_URL`, como secret em `/run/secrets/database_migrations_url`, sem fallback para outra conexão. Ele confere a role efetiva, aplica as migrações versionadas e instala a fila. Migrações já registradas não são reaplicadas. Não rode duas ao mesmo tempo.
+O serviço `migrate` usa a imagem `-tools` e é opt-in: `production.mjs up` não o inicia. Só ele recebe `DATABASE_MIGRATIONS_URL`, como secret em `/run/secrets/database_migrations_url`, sem fallback para outra conexão. Ele confere a role efetiva, aplica as migrações versionadas e instala a fila. Migrações já registradas não são reaplicadas. Não rode duas ao mesmo tempo.
 
 Em falha, o código de saída é **1** e a mensagem é sanitizada, porque a saída do Docker e do banco pode trazer credenciais. Não atualize os serviços: verifique tag publicada, acesso ao GHCR, conectividade, TLS e privilégios da role. As migrações SQL e a preparação da fila não são uma transação única; uma falha pode ocorrer com o schema já avançado. Corrija a causa e repita o comando, sem apagar o registro de migrações.
 
@@ -121,7 +121,7 @@ O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia à
 - Ele é cifrado porque nomes, datas e descrições são legíveis no banco (D-36). O servidor só tem a chave pública: quem o invadir não abre os backups antigos.
 - A retenção é das regras de ciclo de vida do bucket, não do script. Anexo apagado no Vintilha continua em `storage/`.
 - **Ficam fora do backup, de propósito:** `kek.bin`, `identity-index.bin` e `vintilha.env`. Sem `kek.bin` os valores restaurados são ilegíveis. Guarde os três e a chave privada do age no gerenciador de senhas.
-- Sem `BACKUP_HEALTHCHECK_URL`, uma falha só aparece no log (`npm run prod:logs`). Com ela, o Healthchecks.io avisa quando o backup falha ou não roda.
+- Sem `BACKUP_HEALTHCHECK_URL`, uma falha só aparece no log (`node scripts/production.mjs logs`). Com ela, o Healthchecks.io avisa quando o backup falha ou não roda.
 
 ### Ligar o backup
 
@@ -129,15 +129,15 @@ O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia à
 2. Crie um token de API do R2 com permissão "Object Read & Write" restrita a esse bucket.
 3. Na sua máquina, rode `age-keygen -o vintilha-backup.key` e guarde o arquivo no gerenciador de senhas. No servidor entra só a chave pública (`age1…`).
 4. Em `vintilha.env`, preencha `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` e `BACKUP_AGE_RECIPIENT`, e use `COMPOSE_PROFILES=bundled,backup`.
-5. Rode `npm run prod:pull` e `npm run prod:up`. Os comandos `prod:*` param e citam a variável que faltar.
-6. Rode `npm run prod:backup` para fazer o primeiro na hora e conferir o R2.
+5. Rode `node scripts/production.mjs pull` e `node scripts/production.mjs up`. Os comandos param e citam a variável que faltar.
+6. Rode `node scripts/production.mjs backup` para fazer o primeiro na hora e conferir o R2.
 
 ### Restaurar
 
-Substitui o banco inteiro. Em servidor novo, instale antes com as **mesmas** chaves e o mesmo `INSTALLATION_ID`, até `prod:migrate`, que cria as roles. Primeiro, da sua máquina, baixe o dump e confira que a chave o abre:
+Substitui o banco inteiro. Em servidor novo, instale antes com as **mesmas** chaves e o mesmo `INSTALLATION_ID`, até `production.mjs migrate`, que cria as roles. Primeiro, da sua máquina, baixe o dump e confira que a chave o abre:
 
 ```sh
-ssh vintilha@vps.daniloalm.cc 'cd /srv/vintilha && PATH=~/.local/bin:$PATH npm run --silent prod:backup -- fetch postgres/daily/<arquivo>' > vintilha.dump.age
+ssh vintilha@vps.daniloalm.cc 'cd /srv/vintilha && PATH=~/.local/bin:$PATH node scripts/production.mjs backup fetch postgres/daily/<arquivo>' > vintilha.dump.age
 age --decrypt -i vintilha-backup.key vintilha.dump.age | head -c 5   # PGDMP
 ```
 
@@ -159,15 +159,15 @@ age --decrypt -i vintilha-backup.key vintilha.dump.age |
 De volta ao servidor, traga os anexos, reaplique as permissões do banco e suba:
 
 ```sh
-npm run prod:backup -- restore-storage
-npm run prod:migrate
-npm run prod:up
+node scripts/production.mjs backup restore-storage
+node scripts/production.mjs migrate
+node scripts/production.mjs up
 ```
 
 ### Ensaiar
 
 ```sh
-npm run backup:rehearse
+pnpm backup:rehearse
 ```
 
 Leva menos de um minuto e não usa conta do R2: sobe o PostgreSQL e o Garage de `compose.production.yaml` em um projeto descartável, com um segundo Garage no papel do R2. Faz o backup, apaga os dois volumes, restaura e compara banco, permissões, RLS e arquivos. Rode depois de mudar a imagem do PostgreSQL, a do Garage ou o script de backup. Ele não confere o token nem as regras do bucket reais.

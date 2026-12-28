@@ -1,0 +1,2 @@
+# Settings of the packages in the tools image. Versions follow the root package.json.
+savePrefix: ""

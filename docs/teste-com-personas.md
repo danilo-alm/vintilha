@@ -27,14 +27,14 @@ Siga as fases na ordem. Mantenha em `$BASE/andamento.md` a fase atual, os achado
 
 ### Fase 1: subir o app
 
-Uma única web local. Confira `npm run dev:status`; se já estiver no ar, reutilize-a.
+Uma única web local. Confira `pnpm dev:status`; se já estiver no ar, reutilize-a.
 
 ```sh
-npm run dev:up      # constrói e espera ficar saudável; não acompanha mudanças no código
-npm run dev:check
+pnpm dev:up      # constrói e espera ficar saudável; não acompanha mudanças no código
+pnpm dev:check
 ```
 
-Se a porta 3000 estiver ocupada por outro projeto, não pare o que não é seu. Repita o mesmo prefixo em todos os comandos `dev:*`, por exemplo `WEB_PORT=3100 npm run dev:up`. Mudar `WEB_PORT` exige mudar também `APP_URL` e `$SITE`. Se faltar dependência, siga `docs/ambiente-desenvolvimento.md`. Nunca apague volumes nem `.secrets/`.
+Se a porta 3000 estiver ocupada por outro projeto, não pare o que não é seu. Repita o mesmo prefixo em todos os comandos `dev:*`, por exemplo `WEB_PORT=3100 pnpm dev:up`. Mudar `WEB_PORT` exige mudar também `APP_URL` e `$SITE`. Se faltar dependência, siga `docs/ambiente-desenvolvimento.md`. Nunca apague volumes nem `.secrets/`.
 
 O app roda em modo de desenvolvimento: a primeira visita a cada página compila e demora, e um erro pode abrir a sobreposição do Next.js. Por isso aqueça as rotas (fase 2) e não aceite achado de lentidão sem ressalva. Durante uma rodada de testes, não edite código nem reinicie serviços.
 
@@ -51,7 +51,7 @@ node "$BASE/privado/criar.mjs" "$BASE"
 As variáveis e a função não sobrevivem entre chamadas de shell: redefina-as com o mesmo `BASE`. Para cada `id` de `personas.json`:
 
 ```sh
-jq -r '.email, .name, .password' "$BASE/privado/$id.provisao.json" | npm run dev:provision
+jq -r '.email, .name, .password' "$BASE/privado/$id.provisao.json" | pnpm dev:provision
 node --import tsx "$BASE/privado/preparar.mjs" "$REPO" "$SITE" "$BASE/privado/$id.json"
 ```
 
@@ -103,7 +103,7 @@ Só se a CLI não puder ser usada. Abra uma sessão por persona com `start_sessi
 
 ### Fase 5: implementar
 
-Troque `dev:up` por um único `npm run dev:watch` para ver as mudanças. Carregue `frontend-design` e use-a para hierarquia, texto e autocrítica, **subordinada** a `docs/redesign-interface.md`: paleta, tipografia, componentes e tokens aprovados permanecem. Ignore dela o que pede identidade nova, ousadia estética ou página de apresentação.
+Troque `dev:up` por um único `pnpm dev:watch` para ver as mudanças. Carregue `frontend-design` e use-a para hierarquia, texto e autocrítica, **subordinada** a `docs/redesign-interface.md`: paleta, tipografia, componentes e tokens aprovados permanecem. Ignore dela o que pede identidade nova, ousadia estética ou página de apresentação.
 
 Siga o `AGENTS.md` por inteiro. Em especial:
 
@@ -112,13 +112,13 @@ Siga o `AGENTS.md` por inteiro. Em especial:
 - Teste na mesma alteração. Defeito começa por teste que falha; se chegou à tela, inclui E2E.
 - pt-BR e en equivalentes, celular/tablet/desktop, claro/escuro, teclado e toque.
 - Para cada mudança visual, capture o "depois" em `$BASE/depois/` nas mesmas condições do "antes" e compare. Refaça o passo que a persona não conseguiu.
-- Rode os testes pertinentes, `npm run typecheck`, `npm run lint` e `npm run format:check`. Atualize a documentação do comportamento alterado.
+- Rode os testes pertinentes, `pnpm typecheck`, `pnpm lint` e `pnpm format:check`. Atualize a documentação do comportamento alterado.
 
 Com P0 e P1 resolvidos, refaça **uma vez** o teste com as duas personas mais afetadas, em contas novas (outro `id`, por exemplo `jessica-2`, mesmo bloco). Regressão ou P0/P1 que persiste volta para correção; achado novo menor vai para a lista.
 
 ### Fase 6: designer avalia, você melhora
 
-Só comece com a fase 5 concluída. Pare o watcher e suba a versão corrigida com `npm run dev:up`. Aqueça as rotas de novo.
+Só comece com a fase 5 concluída. Pare o watcher e suba a versão corrigida com `pnpm dev:up`. Aqueça as rotas de novo.
 
 ```sh
 { bloco designer; for s in design-critique accessibility-review ux-copy; do
@@ -129,7 +129,7 @@ node "$BASE/privado/testar.mjs" "$REPO" "$SITE" "$BASE" designer
 
 O texto das skills entra no prompt dele porque o isolamento desliga skills; leia-o antes e retire trechos que dependam de Figma ou de outra ferramenta que ele não tem. Ele não recebe os relatórios das personas, as decisões do produto nem a barra de aprovação.
 
-**Barra:** nota 8 ou mais em cada critério, média 8,5 ou mais, nenhum achado crítico ou alto em aberto. Além da nota dele, meça você: contraste e WCAG com `expectAccessible` e transbordo com `expectNoOverflow`, já usados em `tests/e2e/page-audit.test.ts` (`npm run test:e2e -- tests/e2e/page-audit.test.ts`).
+**Barra:** nota 8 ou mais em cada critério, média 8,5 ou mais, nenhum achado crítico ou alto em aberto. Além da nota dele, meça você: contraste e WCAG com `expectAccessible` e transbordo com `expectNoOverflow`, já usados em `tests/e2e/page-audit.test.ts` (`pnpm test:e2e tests/e2e/page-audit.test.ts`).
 
 **Ciclo, no máximo 3 rodadas de correção:**
 
@@ -147,7 +147,7 @@ Pare ao atingir a barra, ao completar 3 rodadas, ou antes, se uma rodada não me
 
 ### Fase 7: encerrar
 
-Rode uma última vez as verificações pertinentes. Pare o que você iniciou (o watcher ou `npm run dev:down`, que preserva os dados), deixando no ar o que já estava. Não apague contas nem `$BASE`; informe que existem e que `privado/` contém senhas sintéticas. Sem commit ou push, salvo pedido.
+Rode uma última vez as verificações pertinentes. Pare o que você iniciou (o watcher ou `pnpm dev:down`, que preserva os dados), deixando no ar o que já estava. Não apague contas nem `$BASE`; informe que existem e que `privado/` contém senhas sintéticas. Sem commit ou push, salvo pedido.
 
 Relatório ao usuário, em até uma página, sem credenciais:
 

@@ -162,7 +162,7 @@ if (
   new URL(adminUrl).pathname !== "/vintilha_synthetic"
 )
   throw new Error(
-    "Use npm run test:integration with its isolated synthetic database",
+    "Use pnpm test:integration with its isolated synthetic database",
   );
 const admin = new Pool({ connectionString: adminUrl, max: 1 });
 const workspace = new SyntheticWorkspace();
@@ -8023,7 +8023,7 @@ describe("Redis first layer", () => {
   const url = process.env.VINTILHA_TEST_REDIS_URL;
   if (!url)
     throw new Error(
-      "Use npm run test:integration, which starts a disposable Redis",
+      "Use pnpm test:integration, which starts a disposable Redis",
     );
   const cache = new RedisMarketCache(url);
   afterAll(() => cache.close());

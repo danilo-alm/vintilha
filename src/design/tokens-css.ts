@@ -39,7 +39,7 @@ export function tokensCss() {
 ${indent(nights(".night-narrow").join("\n\n"))}
 }`;
   };
-  return `/* Generated from src/design/tokens.ts by \`npm run tokens\`. Do not edit. */
+  return `/* Generated from src/design/tokens.ts by \`pnpm tokens\`. Do not edit. */
 ${blocks("standard")}
 
 /* More contrast: \`data-contrast\` on <html>, set by src/lib/contrast.ts. */
