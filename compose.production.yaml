@@ -176,7 +176,7 @@ services:
 
   # The only published port: plain HTTP on loopback, for the HTTPS proxy in front of this server.
   caddy:
-    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080"
@@ -200,7 +200,7 @@ services:
   # only inside this Compose network.
   postgres:
     profiles: [bundled]
-    image: postgres:18.6-trixie@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
+    image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     restart: unless-stopped
     environment:
       POSTGRES_DB: vintilha
@@ -250,7 +250,7 @@ services:
   # Quote cache and limit counters, volatile by design: losing it costs a PostgreSQL read.
   redis:
     profiles: [bundled]
-    image: redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     restart: unless-stopped
     command:
       - redis-server

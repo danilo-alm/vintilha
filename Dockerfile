@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22.22.3-bookworm-slim AS dependencies
+FROM node:26.15.1-trixie-slim AS dependencies
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -25,7 +25,7 @@ FROM dependencies AS homolog-tools-build
 COPY . .
 RUN npm run homolog-tools:build
 
-FROM node:22.22.3-bookworm-slim AS homolog-tools
+FROM node:26.15.1-trixie-slim AS homolog-tools
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY tools/homolog-runtime/package.json tools/homolog-runtime/package-lock.json ./
@@ -35,7 +35,7 @@ COPY --chown=node:node migrations ./migrations
 ENV NODE_ENV=development
 USER node
 
-FROM node:22.22.3-bookworm-slim AS worker-base
+FROM node:26.15.1-trixie-slim AS worker-base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY package.json package-lock.json ./
@@ -58,7 +58,7 @@ CMD ["npm", "run", "worker:start"]
 
 # Same PostgreSQL version as compose.production.yaml: pg_dump must not be older than the server.
 # supercronic schedules without root and sends the job's output to the container log.
-FROM postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b AS backup
+FROM postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5 AS backup
 RUN apk add --no-cache age bash curl rclone supercronic tzdata
 COPY docker/backup/crontab /etc/vintilha-backup.crontab
 COPY --chmod=0755 docker/backup/backup.sh /usr/local/bin/backup.sh
@@ -67,7 +67,7 @@ USER postgres
 ENTRYPOINT ["backup.sh"]
 CMD ["cron"]
 
-FROM node:22.22.3-bookworm-slim AS production
+FROM node:26.15.1-trixie-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./

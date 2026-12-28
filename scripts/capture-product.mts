@@ -45,12 +45,12 @@ import {
   daysInMonth,
   suggestCycle,
 } from "../src/modules/cards/domain/card";
+import { composeImage } from "./compose-image.mjs";
 
 const data = JSON.parse(
   await readFile(resolve("artifacts/landing/synthetic-data.json"), "utf8"),
 );
-const image =
-  "postgres:18.3-trixie@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db";
+const image = composeImage("postgres");
 const safeEnv: NodeJS.ProcessEnv = {
   ...Object.fromEntries(
     ["PATH", "HOME", "TMPDIR", "PLAYWRIGHT_CHANNEL"]

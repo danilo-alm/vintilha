@@ -4,7 +4,7 @@ Programa self-hosted de gestão financeira pessoal para o Brasil. Está em beta 
 
 ## Desenvolvimento
 
-Precisa de Docker com Compose v2, Node.js `22.22.3` (`.nvmrc`) e npm `10.9.8`. Use só identidades e valores inventados.
+Precisa de Docker com Compose v2, Node.js 26 (`.nvmrc`) e npm 11. Use só identidades e valores inventados.
 
 ```sh
 npm ci

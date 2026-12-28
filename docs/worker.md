@@ -105,7 +105,7 @@ O CI de integração instala Chromium para os testes do adaptador e carrega um p
 
 ## Fontes
 
-Consultadas em 07/11/2026: [pg-boss/requisitos](https://github.com/timgit/pg-boss), [construtor](https://pgboss.io/api/constructor), [operações](https://pgboss.io/api/ops), [workers](https://pgboss.io/api/workers) e [transações](https://pgboss.io/api/adapters), confrontados com os arquivos da release instalada; [Playwright Docker](https://playwright.dev/docs/docker), [perfil seccomp Moby v0.3.0](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json) e [restrição de user namespaces no Ubuntu 24.04](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). A imagem Node 22.22.3 e PostgreSQL local 18 atendem aos requisitos da release escolhida; compatibilidade com infraestrutura externa ainda exige validação operacional.
+Consultadas em 07/11/2026: [pg-boss/requisitos](https://github.com/timgit/pg-boss), [construtor](https://pgboss.io/api/constructor), [operações](https://pgboss.io/api/ops), [workers](https://pgboss.io/api/workers) e [transações](https://pgboss.io/api/adapters), confrontados com os arquivos da release instalada; [Playwright Docker](https://playwright.dev/docs/docker), [perfil seccomp Moby v0.3.0](https://github.com/moby/profiles/blob/seccomp/v0.3.0/seccomp/default.json) e [restrição de user namespaces no Ubuntu 24.04](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). A imagem Node 26 e o PostgreSQL local 18 atendem aos requisitos da release escolhida; compatibilidade com infraestrutura externa ainda exige validação operacional.
 
 ## Open Finance
 
