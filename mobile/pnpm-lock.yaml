@@ -3485,8 +3485,8 @@ packages:
     resolution: {integrity: sha512-kXs9Go0cah0qHVV2v389IXQLdLCeE1xfFtjOAF+iobu0OIoG1pje8At2vMHyaPMiPMnG/LWP50twML21eMcAag==}
     engines: {node: '>= 0.4'}
 
-  node-forge@1.4.5:
-    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-int64@0.4.0:
@@ -5005,7 +5005,7 @@ snapshots:
       fetch-nodeshim: 0.4.12
       lan-network: 0.2.1
       multitars: 1.0.6
-      node-forge: 1.4.5
+      node-forge: 1.5.0
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -5042,7 +5042,7 @@ snapshots:
 
   '@expo/code-signing-certificates@0.0.7':
     dependencies:
-      node-forge: 1.4.5
+      node-forge: 1.5.0
 
   '@expo/config-plugins@58.0.15(supports-color@8.1.1)(typescript@5.9.3)':
     dependencies:
@@ -5238,7 +5238,7 @@ snapshots:
       metro-resolver: 0.88.2
       metro-runtime: 0.88.2
       metro-source-map: 0.88.2(supports-color@8.1.1)
-      metro-symbolicate: 0.88.2(supports-color@8.1.1)
+      metro-symbolicate: 0.88.2
       metro-transform-plugins: 0.88.2(supports-color@8.1.1)
       metro-transform-worker: 0.88.2(supports-color@8.1.1)
     transitivePeerDependencies:
@@ -7913,7 +7913,7 @@ snapshots:
       '@babel/types': 7.29.20
       flow-enums-runtime: 0.0.6
       invariant: 2.2.4
-      metro-symbolicate: 0.87.4(supports-color@8.1.1)
+      metro-symbolicate: 0.87.4
       nullthrows: 1.1.1
       ob1: 0.87.4
       source-map: 0.5.7
@@ -7928,14 +7928,14 @@ snapshots:
       '@types/babel__core': 7.20.5
       flow-enums-runtime: 0.0.6
       invariant: 2.2.4
-      metro-symbolicate: 0.88.2(supports-color@8.1.1)
+      metro-symbolicate: 0.88.2
       nullthrows: 1.1.1
       ob1: 0.88.2
       source-map: 0.5.7
     transitivePeerDependencies:
       - supports-color
 
-  metro-symbolicate@0.87.4(supports-color@8.1.1):
+  metro-symbolicate@0.87.4:
     dependencies:
       flow-enums-runtime: 0.0.6
       invariant: 2.2.4
@@ -7943,10 +7943,8 @@ snapshots:
       nullthrows: 1.1.1
       source-map: 0.5.7
       vlq: 1.0.1
-    transitivePeerDependencies:
-      - supports-color
 
-  metro-symbolicate@0.88.2(supports-color@8.1.1):
+  metro-symbolicate@0.88.2:
     dependencies:
       '@types/source-map': 0.5.2
       flow-enums-runtime: 0.0.6
@@ -7955,8 +7953,6 @@ snapshots:
       nullthrows: 1.1.1
       source-map: 0.5.7
       vlq: 1.0.1
-    transitivePeerDependencies:
-      - supports-color
 
   metro-transform-plugins@0.87.4(supports-color@8.1.1):
     dependencies:
@@ -8053,7 +8049,7 @@ snapshots:
       metro-resolver: 0.87.4
       metro-runtime: 0.87.4
       metro-source-map: 0.87.4(supports-color@8.1.1)
-      metro-symbolicate: 0.87.4(supports-color@8.1.1)
+      metro-symbolicate: 0.87.4
       metro-transform-plugins: 0.87.4(supports-color@8.1.1)
       metro-transform-worker: 0.87.4(supports-color@8.1.1)
       mime-types: 3.0.2
@@ -8100,7 +8096,7 @@ snapshots:
       metro-resolver: 0.88.2
       metro-runtime: 0.88.2
       metro-source-map: 0.88.2(supports-color@8.1.1)
-      metro-symbolicate: 0.88.2(supports-color@8.1.1)
+      metro-symbolicate: 0.88.2
       metro-transform-plugins: 0.88.2(supports-color@8.1.1)
       metro-transform-worker: 0.88.2(supports-color@8.1.1)
       mime-types: 3.0.2
@@ -8174,7 +8170,7 @@ snapshots:
       object.entries: 1.1.9
       semver: 6.3.2
 
-  node-forge@1.4.5: {}
+  node-forge@1.5.0: {}
 
   node-int64@0.4.0: {}
 
