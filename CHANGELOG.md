@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.1.0-beta.5](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.4...v0.1.0-beta.5) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ops:** scripts/production.mjs, the prod:* scripts and VINTILHA_ENV_FILE are gone. An installation needs POSTGRES_WEB_PASSWORD, POSTGRES_WORKER_PASSWORD and POSTGRES_MIGRATOR_PASSWORD, which scripts/new-env.sh generates.
+* the gcp-kms key provider and its variables no longer exist.
+* **connections:** OPEN_FINANCE_PROVIDER, PLUGGY_* and POLP_* no longer have any effect. Each person adds their own Pluggy keys in Connections, and Polp connections are removed.
+* **ops:** with COMPOSE_PROFILES=bundled, set OBJECT_STORAGE_ENDPOINT=http://garage:3900 and use 64 hexadecimal digits in OBJECT_STORAGE_SECRET_ACCESS_KEY. Files in the RustFS volume are not migrated.
+
+### What's New
+
+* **categories:** match Pluggy subcategories and search the list ([#14](https://github.com/danilo-alm/vintilha/issues/14)) ([97f4fec](https://github.com/danilo-alm/vintilha/commit/97f4fec7f2c2756d6a8c2ffcbce650d39b4b379b))
+* **connections:** let each person use their own Pluggy keys ([#24](https://github.com/danilo-alm/vintilha/issues/24)) ([23e1562](https://github.com/danilo-alm/vintilha/commit/23e1562f06075209ee66c6cec85459da952275a4))
+* **connections:** redesign the connections screen ([#13](https://github.com/danilo-alm/vintilha/issues/13)) ([4cf47d9](https://github.com/danilo-alm/vintilha/commit/4cf47d9e6d106aaa7f5348a46c4a7b16afb5be07))
+* **mobile:** add the iPhone and Android app ([#17](https://github.com/danilo-alm/vintilha/issues/17)) ([28481da](https://github.com/danilo-alm/vintilha/commit/28481da369225806ee0767b6942207495900a32b))
+* **mobile:** attach receipts from the camera, photos or files ([#18](https://github.com/danilo-alm/vintilha/issues/18)) ([010d2b0](https://github.com/danilo-alm/vintilha/commit/010d2b0f969af83939aa365151fad33348457cfb))
+* **mobile:** bring the simpler screens to the app ([#21](https://github.com/danilo-alm/vintilha/issues/21)) ([13b0b3e](https://github.com/danilo-alm/vintilha/commit/13b0b3e7dad50795223b4e0e4d94fe74b6dca0c7))
+* **ops:** default the storage address to the bundled Garage ([#26](https://github.com/danilo-alm/vintilha/issues/26)) ([b6363a4](https://github.com/danilo-alm/vintilha/commit/b6363a4c4a7c351533b0c528a959bd0733d1bafb))
+* **ops:** generate the whole installation with one command ([#33](https://github.com/danilo-alm/vintilha/issues/33)) ([31c7d73](https://github.com/danilo-alm/vintilha/commit/31c7d7365ac55e1bef5e50f95e3564fbc61dafc6))
+* **ops:** install and migrate production with Docker Compose alone ([#41](https://github.com/danilo-alm/vintilha/issues/41)) ([85e4aa2](https://github.com/danilo-alm/vintilha/commit/85e4aa29702d87eaa65877e1f3b5abf098b93ded))
+* **ops:** publish the bundled PostgreSQL on loopback only ([#40](https://github.com/danilo-alm/vintilha/issues/40)) ([f1f358e](https://github.com/danilo-alm/vintilha/commit/f1f358e59558a231072fdef0f2d2b27af0df715f))
+* **ops:** store files in Garage instead of RustFS ([#23](https://github.com/danilo-alm/vintilha/issues/23)) ([57a01ce](https://github.com/danilo-alm/vintilha/commit/57a01ce4e504bcb98a98e7ea7b72addbf4503711))
+* **web:** make six screens simpler to read ([#19](https://github.com/danilo-alm/vintilha/issues/19)) ([112f95e](https://github.com/danilo-alm/vintilha/commit/112f95e340170b764972ecd7de4fe8ab28f4cd25))
+* **web:** shorten the home page on phones ([#22](https://github.com/danilo-alm/vintilha/issues/22)) ([f457ef5](https://github.com/danilo-alm/vintilha/commit/f457ef5a1a2c131eb5e37adab629f90a55bc9a84))
+* **web:** show real unassigned money, explain the trail and share rules ([#16](https://github.com/danilo-alm/vintilha/issues/16)) ([5180ed9](https://github.com/danilo-alm/vintilha/commit/5180ed9f36e779ea833b3efd3c6565341f77d5cb))
+
+
+### Fixes
+
+* **deps:** patch Next.js and better-auth, move to Node 26 and add Dependabot ([#27](https://github.com/danilo-alm/vintilha/issues/27)) ([5bf653b](https://github.com/danilo-alm/vintilha/commit/5bf653b31f769f7e97f1d4a43c1ddf3cf5d4c45f))
+* **mobile:** keep dollar amounts out of recurring items in reais ([#20](https://github.com/danilo-alm/vintilha/issues/20)) ([67f809d](https://github.com/danilo-alm/vintilha/commit/67f809d4787c3a8cc124a7124292276f3feca0a8))
+* **open-finance:** import accounts that share transfers with another bank ([#12](https://github.com/danilo-alm/vintilha/issues/12)) ([94e9c43](https://github.com/danilo-alm/vintilha/commit/94e9c434a8a7b8d81c1e2c66f4bb016344eca976))
+
+
+### Refactoring
+
+* remove Google Cloud KMS ([#31](https://github.com/danilo-alm/vintilha/issues/31)) ([ce124ca](https://github.com/danilo-alm/vintilha/commit/ce124cae34fbd3de8c1b28a1e663944dbba7822e))
+
 ## [0.1.0-beta.4](https://github.com/danilo-alm/vintilha/compare/v0.1.0-beta.3...v0.1.0-beta.4) (2026-12-26)
 
 
