@@ -1,9 +1,6 @@
 # Vintilha
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/inicio-escuro.webp">
-  <img alt="Tela de início do Vintilha no computador e no celular: quanto está livre para gastar, a linha do saldo no mês, os próximos vencimentos e o que entrou e saiu." src="docs/imagens/inicio-claro.webp">
-</picture>
+<img alt="Tela de início do Vintilha no computador e no celular: quanto está livre para gastar, a linha do saldo no mês, os próximos vencimentos e o que entrou e saiu." src="docs/imagens/inicio-claro.webp">
 
 Finanças pessoais para o Brasil, na web. O Vintilha reúne contas, cartões, planejamento e patrimônio e responde primeiro à pergunta do dia a dia: **quanto ainda posso gastar?** Cada número leva aos lançamentos que o formam.
 
