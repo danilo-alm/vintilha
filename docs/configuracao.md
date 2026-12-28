@@ -43,8 +43,8 @@ Migração e manutenção exigem a própria variável e falham sem ela. Não ele
 
 | Variável | Finalidade |
 | --- | --- |
-| OBJECT_STORAGE_ENDPOINT | URL do serviço S3, local Garage ou externo. |
-| OBJECT_STORAGE_REGION | Região exigida pelo serviço. |
+| OBJECT_STORAGE_ENDPOINT | URL do serviço S3. Com `bundled`, vazio usa o Garage do próprio Compose (`http://garage:3900`); sem ele, obrigatório. |
+| OBJECT_STORAGE_REGION | Região exigida pelo serviço. Com `bundled`, vazio usa `us-east-1`; sem ele, obrigatório. |
 | OBJECT_STORAGE_BUCKET | Bucket privado de documentos da aplicação. |
 | OBJECT_STORAGE_ACCESS_KEY_ID | Identificador de credencial S3 de servidor. |
 | OBJECT_STORAGE_SECRET_ACCESS_KEY | Segredo S3 de servidor. |

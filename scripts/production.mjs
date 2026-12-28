@@ -59,6 +59,8 @@ const required = [
   "OBJECT_STORAGE_ACCESS_KEY_ID",
   "OBJECT_STORAGE_SECRET_ACCESS_KEY",
 ];
+// The Compose file points these at its own Garage; only an external storage has to name them.
+const bundledDefaults = ["OBJECT_STORAGE_ENDPOINT", "OBJECT_STORAGE_REGION"];
 const backupRequired = [
   "R2_ACCOUNT_ID",
   "R2_ACCESS_KEY_ID",
@@ -109,14 +111,16 @@ function configuration() {
       `Cannot read ${file}; copy .env.example to it and fill it in.`,
     );
   }
+  const profiles = (values.COMPOSE_PROFILES ?? "").split(",");
+  const bundled = profiles.includes("bundled");
   // Names only: a value never reaches the terminal.
-  const missing = required.filter(
-    (name) => !values[name]?.trim() || /[<>]/u.test(values[name]),
+  const missing = required.filter((name) =>
+    values[name]?.trim()
+      ? /[<>]/u.test(values[name])
+      : !(bundled && bundledDefaults.includes(name)),
   );
   if (values.ENCRYPTION_KEY_PROVIDER === "gcp-kms" && !values.GCP_KMS_KEY_NAME)
     missing.push("GCP_KMS_KEY_NAME");
-  const profiles = (values.COMPOSE_PROFILES ?? "").split(",");
-  const bundled = profiles.includes("bundled");
   if (bundled && !values.POSTGRES_PASSWORD) missing.push("POSTGRES_PASSWORD");
   // Garage also takes it as its RPC secret, which has a fixed format.
   if (
