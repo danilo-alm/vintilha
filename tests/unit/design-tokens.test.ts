@@ -52,7 +52,7 @@ const graphic: [ColorToken, ColorToken[]][] = [
   ["chart-audit-access", ["card"]],
 ];
 
-it("keeps the stylesheet equal to the tokens (run `npm run tokens`)", () => {
+it("keeps the stylesheet equal to the tokens (run `pnpm tokens`)", () => {
   expect(readFileSync("src/app/tokens.css", "utf8")).toBe(tokensCss());
 });
 

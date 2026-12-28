@@ -42,16 +42,16 @@ Existe um único administrador, garantido por índice no banco. Não há senha p
 Rode, conforme o ambiente, e responda às perguntas no terminal:
 
 ```sh
-npm run dev:provision-admin
-npm run homolog:provision-admin
-npm run prod:provision-admin
+pnpm dev:provision-admin
+node scripts/homolog.mjs provision-admin
+node scripts/production.mjs provision-admin
 ```
 
 O comando pede e-mail, nome (1 a 80 caracteres) e senha (12 a 128), que não aparece e é digitada duas vezes. O e-mail precisa ser diferente do da conta pessoal do dono. Depois, entre em `/login`, que leva a `/admin`.
 
 `dev:provision`, `homolog:provision` e `prod:provision` criam um participante com as mesmas perguntas e troca de senha obrigatória no primeiro acesso. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
 
-Para um script com dados sintéticos, as respostas podem vir por pipe, uma por linha e sem a repetição da senha: `printf '%s\n' "$EMAIL" "$NOME" "$SENHA" | npm run dev:provision`. Não use com senha real: ela ficaria no histórico do shell ou em arquivo.
+Para um script com dados sintéticos, as respostas podem vir por pipe, uma por linha e sem a repetição da senha: `printf '%s\n' "$EMAIL" "$NOME" "$SENHA" | pnpm dev:provision`. Não use com senha real: ela ficaria no histórico do shell ou em arquivo.
 
 ### Diagnóstico do provisionamento
 

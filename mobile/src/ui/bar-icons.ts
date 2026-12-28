@@ -1,4 +1,4 @@
-/** The glyphs of the native bar at the top, drawn small by `npm run native-icons`. */
+/** The glyphs of the native bar at the top, drawn small by `pnpm native-icons`. */
 export const barIcons = {
   more: require("../../assets/bar/more.png"),
   show: require("../../assets/bar/show.png"),

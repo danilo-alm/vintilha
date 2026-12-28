@@ -27,4 +27,14 @@ describe("versions kept in more than one file", () => {
       JSON.parse(read("package.json")).devDependencies["@types/node"],
     ).toMatch(new RegExp(`^${major}\\.`, "u"));
   });
+
+  it("installs everything with the same pnpm", () => {
+    const [root, ...others] = [
+      "package.json",
+      "mobile/package.json",
+      "tools/homolog-runtime/package.json",
+    ].map((file) => JSON.parse(read(file)).packageManager);
+    expect(root).toMatch(/^pnpm@\d+\.\d+\.\d+$/u);
+    for (const other of others) expect(other).toBe(root);
+  });
 });

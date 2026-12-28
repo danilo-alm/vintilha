@@ -1,4 +1,4 @@
-// Joins the pictures of `npm run capture:screens` four by four, each under its name, so that a
+// Joins the pictures of `pnpm capture:screens` four by four, each under its name, so that a
 // reviewer reads dozens of files instead of hundreds. Usage: node scripts/screen-sheets.mjs <in> <out>
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";

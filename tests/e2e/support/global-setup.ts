@@ -126,9 +126,7 @@ export default async function setup(project: TestProject) {
     new URL(adminUrl).hostname !== "127.0.0.1" ||
     new URL(adminUrl).pathname !== "/vintilha_synthetic"
   )
-    throw new Error(
-      "Use npm run test:e2e with its isolated synthetic database",
-    );
+    throw new Error("Use pnpm test:e2e with its isolated synthetic database");
 
   const urls = await createRoles(adminUrl);
   await migrateSyntheticDatabase(

@@ -25,7 +25,7 @@ As capturas emulam um telefone com toque (`hasTouch`, `isMobile`): sem isso o ap
 
    ```sh
    export BASE="$HOME/revisao-interface/$(date +%Y%m%d-%H%M)"
-   VINTILHA_SCREENS_DIR="$BASE/capturas" npm run capture:screens     # conta como E2E: uma execução por vez na máquina
+   VINTILHA_SCREENS_DIR="$BASE/capturas" pnpm capture:screens     # conta como E2E: uma execução por vez na máquina
    node scripts/screen-sheets.mjs "$BASE/capturas" "$BASE/designer/telas"
    ```
 

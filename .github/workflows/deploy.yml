@@ -47,7 +47,7 @@ jobs:
             # The packages are private. This token dies with the job; nothing stays signed in.
             trap 'docker logout ghcr.io >/dev/null' EXIT
             printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin >/dev/null
-            npm run --silent prod:deploy -- "${RELEASE_TAG#v}"
+            node scripts/production.mjs deploy "${RELEASE_TAG#v}"
             # Removes other versions; an image in use refuses to go.
             for image in vintilha vintilha-worker vintilha-tools vintilha-backup; do
               docker image ls "ghcr.io/danilo-alm/$image" --format '{{.Repository}}:{{.Tag}}' |

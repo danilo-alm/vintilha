@@ -1,0 +1,7 @@
+# Settings of the app, which has its own dependencies.
+# Exact versions in package.json; Dependabot brings the new ones.
+savePrefix: ""
+
+# Never installs by itself before a script: servers run scripts without node_modules, and several
+# commands may run at the same time.
+verifyDepsBeforeRun: warn

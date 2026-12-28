@@ -2,7 +2,7 @@
  * Draws the icons of the native bars, which take images and not components, from the same drawings
  * as the web: our area icons in the tab bar, lucide's utility glyphs at the top. The system's own
  * symbols come larger than the page asks for, and their size cannot be chosen.
- * Run `npm run native-icons` after changing one of them.
+ * Run `pnpm native-icons` after changing one of them.
  */
 import { mkdir } from "node:fs/promises";
 import sharp from "sharp";

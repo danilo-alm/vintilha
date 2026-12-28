@@ -2,9 +2,9 @@
 
 Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [desenvolvimento](ambiente-desenvolvimento.md), [homologação](ambiente-homologacao.md) e [operação](operacao.md). A lista pública é [.env.example](../.env.example).
 
-`npm run dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
+`pnpm dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
 
-**No servidor, tudo fica em `~/.config/vintilha/vintilha.env`**, uma cópia preenchida de `.env.example`. Os comandos `npm run prod:*` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
+**No servidor, tudo fica em `~/.config/vintilha/vintilha.env`**, uma cópia preenchida de `.env.example`. Os comandos `node scripts/production.mjs` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
 
 ## Princípios
 
@@ -111,4 +111,4 @@ Nenhuma variável: cada pessoa guarda as próprias chaves do Pluggy na tela de C
 
 ## Migração explícita de produção
 
-`npm run prod:migrate` usa somente `DATABASE_MIGRATIONS_URL`, que o Compose entrega como secret ao serviço opt-in `migrate` da imagem `-tools`. Web e worker não a recebem, e não há fallback para as conexões deles nem migração automática. Veja [migrações](operacao.md#migrações).
+`node scripts/production.mjs migrate` usa somente `DATABASE_MIGRATIONS_URL`, que o Compose entrega como secret ao serviço opt-in `migrate` da imagem `-tools`. Web e worker não a recebem, e não há fallback para as conexões deles nem migração automática. Veja [migrações](operacao.md#migrações).

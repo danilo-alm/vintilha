@@ -1,6 +1,6 @@
 /**
  * The only globals the shared layers may use besides the ECMAScript language. A future app must
- * provide them (natively or with a polyfill). Anything else fails `npm run typecheck`.
+ * provide them (natively or with a polyfill). Anything else fails `pnpm typecheck`.
  */
 declare function structuredClone<T>(value: T): T;
 

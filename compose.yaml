@@ -111,7 +111,7 @@ services:
     <<: *application
     env_file:
       - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/migrations.env
-    command: [npm, run, "db:migrate:synthetic"]
+    command: [node, --import, tsx, scripts/migrate-synthetic.mts]
     depends_on:
       database-bootstrap:
         condition: service_completed_successfully
@@ -185,7 +185,9 @@ services:
         - action: rebuild
           path: ./package.json
         - action: rebuild
-          path: ./package-lock.json
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./pnpm-workspace.yaml
         - action: rebuild
           path: ./next.config.ts
         - action: rebuild
@@ -231,7 +233,7 @@ services:
       storage-bootstrap:
         condition: service_completed_successfully
     healthcheck:
-      test: [CMD, npm, run, "worker:check"]
+      test: [CMD, node, --import, tsx, scripts/check-worker.mts]
       interval: 15s
       timeout: 10s
       retries: 4
@@ -248,7 +250,9 @@ services:
         - action: rebuild
           path: ./package.json
         - action: rebuild
-          path: ./package-lock.json
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./pnpm-workspace.yaml
         - action: rebuild
           path: ./tsconfig.json
 
@@ -257,7 +261,7 @@ services:
     profiles: [tools]
     env_file:
       - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/provision.env
-    command: [npm, run, "access:provision"]
+    command: [node, --import, tsx, scripts/provision-user.mts]
     environment:
       VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
     stdin_open: true
@@ -269,7 +273,7 @@ services:
     profiles: [tools]
     env_file:
       - ${VINTILHA_DEV_CONFIG_DIR:-./.secrets/development}/provision.env
-    command: [npm, run, "access:provision-admin"]
+    command: [node, --import, tsx, scripts/provision-admin.mts]
     environment:
       VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
     stdin_open: true

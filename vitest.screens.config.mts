@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
-/** Pictures of every page for a design review; `npm run capture:screens`. Not a test suite. */
+/** Pictures of every page for a design review; `pnpm capture:screens`. Not a test suite. */
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

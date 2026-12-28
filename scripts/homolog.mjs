@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 
 // Host launcher: only Node built-ins. The matching tools image supplies the CLI,
-// including its validators; no npm install, build, running container or Docker socket mount.
+// including its validators; no installed dependencies, build, running container or Docker socket mount.
 let directory, container;
 function docker(args, capture = false) {
   const result = spawnSync("docker", args, {

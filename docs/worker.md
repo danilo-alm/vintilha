@@ -82,15 +82,15 @@ Os parâmetros não são SLA. Geração atrasada usa os registros disponíveis q
 
 ## Desenvolvimento, imagem e diagnóstico
 
-O worker sobe com `npm run dev:up` e reinicia com `dev:watch`. `worker.env` não recebe `AUTH_SECRET`, chave de índice de identidade nem URL administrativa. O volume `worker_keys` contém só `kek.bin`.
+O worker sobe com `pnpm dev:up` e reinicia com `dev:watch`. `worker.env` não recebe `AUTH_SECRET`, chave de índice de identidade nem URL administrativa. O volume `worker_keys` contém só `kek.bin`.
 
 Comandos úteis:
 
 ```sh
-npm run dev:up
-npm run dev:status
-npm run dev:check
-npm run worker:build
+pnpm dev:up
+pnpm dev:status
+pnpm dev:check
+pnpm worker:build
 ```
 
 `worker:dev`/`worker:start` são entradas para ambiente explicitamente configurado e restrito, não substitutos do bootstrap. `worker:check` verifica a própria instância sem imprimir configuração; a imagem usa o checker compilado. `WORKER_HEALTH_FILE` aponta para um marcador local de ID opaco em tmpfs, publicado atomicamente na inicialização; processos nativos devem configurar um caminho próprio por instância. O probe administrativo consulta heartbeat recente, último despacho e ausência de tarefas excessivamente atrasadas/falhas recentes. Banco acessível com worker ausente não é saúde. O checklist de prontidão continua pendente de aceite operacional em produção.

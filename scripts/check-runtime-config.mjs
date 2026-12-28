@@ -6,9 +6,7 @@ import {
 
 const kind = process.argv[2];
 if (!["web", "worker", "migrations", "maintenance"].includes(kind)) {
-  console.error(
-    "Usage: npm run check:runtime -- web|worker|migrations|maintenance",
-  );
+  console.error("Usage: pnpm check:runtime web|worker|migrations|maintenance");
   process.exitCode = 1;
 } else {
   try {

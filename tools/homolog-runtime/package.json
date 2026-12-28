@@ -2,6 +2,7 @@
   "name": "@vintilha/homolog-runtime",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@12.31.0",
   "type": "module",
   "engines": {
     "node": "22.x || 24.x || 26.x"

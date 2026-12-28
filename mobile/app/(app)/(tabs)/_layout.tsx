@@ -4,7 +4,7 @@ import { useNotificationCenter } from "@/lib/entity-selectors";
 import { useColors } from "~/ui/preferences";
 import { face } from "~/ui/text";
 
-/** The web's area icons, drawn by `npm run native-icons`: the system's symbols come too large. */
+/** The web's area icons, drawn by `pnpm native-icons`: the system's symbols come too large. */
 const icons = {
   overview: require("../../../assets/tabs/overview.png"),
   transactions: require("../../../assets/tabs/transactions.png"),

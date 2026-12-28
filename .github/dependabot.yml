@@ -89,7 +89,7 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # Each Expo SDK sets the versions of these; update them with `npx expo install --fix`.
+      # Each Expo SDK sets the versions of these; update them with `pnpm expo install --fix`.
       # Listing the update types keeps security updates on.
       - dependency-name: "expo*"
         update-types:

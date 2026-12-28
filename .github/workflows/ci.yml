@@ -2,7 +2,7 @@ name: CI
 
 # Only main and pull requests into main: a branch without a pull request does not spend the
 # Actions quota.
-# Browser tests stay out for the same reason; run them locally with npm run test:e2e.
+# Browser tests stay out for the same reason; run them locally with pnpm test:e2e.
 on:
   push:
     branches: [main]
@@ -20,39 +20,43 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run format:check
-      - run: npm run check:messages
-      - run: npm run test:coverage
-      - run: npm run worker:build
+          cache: pnpm
+          cache-dependency-path: "**/pnpm-lock.yaml"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm check:messages
+      - run: pnpm test:coverage
+      - run: pnpm worker:build
       # The app shares src/, so a change there has to keep it compiling.
-      - run: npm ci --prefix mobile
-      - run: npm run check --prefix mobile
+      - run: pnpm --dir mobile install --frozen-lockfile
+      - run: pnpm --dir mobile check
 
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx --no-install playwright install --with-deps chromium
+          cache: pnpm
+          cache-dependency-path: "**/pnpm-lock.yaml"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Allow the Playwright Chromium sandbox on Ubuntu
         run: |
           browser="$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-headless-shell-linux*/chrome-headless-shell' -print -quit)"
           test -n "$browser"
           printf 'abi <abi/4.0>,\ninclude <tunables/global>\n%s flags=(unconfined) {\n  userns,\n}\n' "$browser" | sudo tee /etc/apparmor.d/playwright-chromium >/dev/null
           sudo apparmor_parser -r /etc/apparmor.d/playwright-chromium
-      - run: npm run test:integration
+      - run: pnpm test:integration
 
   container-pr:
     if: github.event_name == 'pull_request'
