@@ -289,7 +289,7 @@ describe("administration console use cases", () => {
     const facts = {
       version: "0.1.0",
       environment: "development",
-      runtime: "Node.js 22",
+      runtime: "Node.js 26",
       startedAt: "2026-11-04T11:00:00.000Z",
       keyProvider: "local" as const,
     };

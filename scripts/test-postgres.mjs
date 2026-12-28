@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { composeImage } from "./compose-image.mjs";
 
 // Creates only a disposable, loopback-bound, synthetic database. No mounted volume
 // or .env. Never discovers or connects to an operator's existing databases.
@@ -15,16 +16,14 @@ const suiteConfig =
 if (!suiteConfig) throw new Error("Unknown test suite");
 const forwarded = process.argv.slice(2).filter((arg) => arg !== suiteArgument);
 const password = randomBytes(32).toString("hex");
-const image =
-  "postgres:18.3-trixie@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db";
+const image = composeImage("postgres");
 function docker(args, env = process.env) {
   const result = spawnSync("docker", args, { encoding: "utf8", env });
   if (result.status !== 0)
     throw new Error("Temporary PostgreSQL operation failed");
   return result.stdout.trim();
 }
-const redisImage =
-  "redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005";
+const redisImage = composeImage("redis");
 let container;
 let storageContainer;
 let cacheContainer;
@@ -93,7 +92,7 @@ try {
       "GARAGE_DEFAULT_SECRET_KEY",
       "--env",
       "GARAGE_RPC_SECRET",
-      "dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013",
+      composeImage("garage"),
       "/garage",
       "server",
       "--single-node",

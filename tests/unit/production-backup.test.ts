@@ -104,7 +104,6 @@ describe("daily backup", () => {
       "compose.yaml",
       "compose.homolog.yaml",
       "compose.production.yaml",
-      "scripts/test-postgres.mjs",
     ].map((file) => read(file).match(/dxflrs\/garage:[\w.@:]+/u)?.[0]);
     expect(images[0]).toBeDefined();
     expect(new Set(images).size).toBe(1);

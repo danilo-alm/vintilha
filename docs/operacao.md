@@ -90,6 +90,17 @@ A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups
 | Caminho | Cloudflare → Caddy da borda (repositório `vps`, `edge/sites/vintilha.caddy`) → Caddy do Vintilha em `127.0.0.1:3004` → web |
 | Secrets no GitHub | `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_HOST_FINGERPRINT` |
 
+## Atualização de dependências (D-97)
+
+O Dependabot (`.github/dependabot.yml`) abre PRs para a `main`:
+
+- **Segurança:** um PR por alerta, assim que a falha é publicada.
+- **Versões:** toda segunda-feira às 6h, para o npm da raiz, de `tools/homolog-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores do npm) espera a rodada seguinte.
+- **Agrupamento:** versões menores e correções de cada projeto vêm em um PR. Versões maiores vêm uma por PR, exceto pacotes que só funcionam juntos. Dockerfile e Compose vêm no mesmo PR, porque o `pg_dump` do backup acompanha o banco.
+- **Trocados à mão:** a versão maior do Node.js (só LTS: `Dockerfile`, `.nvmrc`, `@types/node`, o `target` de `scripts/build-*.mjs` e o Node.js da VPS), a do PostgreSQL (exige migrar os volumes) e, no aplicativo, o que o Expo fixa (`npx expo install --fix`). TypeScript 7 e ESLint 10 esperam o suporte dos plugins de lint.
+
+Os PRs usam `chore(deps)`, que não gera versão. Antes do merge, rode aqui os E2E pertinentes, que o CI não roda. Se a atualização corrige algo que a pessoa percebe ou uma falha de segurança em produção, troque o tipo no título para `fix(deps)`, para entrar em uma versão.
+
 ## Migrações
 
 O serviço `migrate` usa a imagem `-tools` e é opt-in: `prod:up` não o inicia. Só ele recebe `DATABASE_MIGRATIONS_URL`, como secret em `/run/secrets/database_migrations_url`, sem fallback para outra conexão. Ele confere a role efetiva, aplica as migrações versionadas e instala a fila. Migrações já registradas não são reaplicadas. Não rode duas ao mesmo tempo.

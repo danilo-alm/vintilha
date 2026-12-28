@@ -4,9 +4,9 @@
 //   SIZES=200 REPEATS=2 node scripts/medicao-dados-cifrados/run.mjs     ensaio rápido
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
+import { composeImage } from "../compose-image.mjs";
 
-const image =
-  "postgres:18.3-trixie@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db";
+const image = composeImage("postgres");
 const password = randomBytes(32).toString("hex");
 const docker = (args, env = process.env) => {
   const result = spawnSync("docker", args, { encoding: "utf8", env });
