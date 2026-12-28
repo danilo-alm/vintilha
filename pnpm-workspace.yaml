@@ -1,5 +1,5 @@
-# Settings of the web, the worker and the scripts. mobile/ and tools/homolog-runtime have their own
-# dependencies, lockfile and settings: this is not a workspace.
+# Settings of the web, the worker and the scripts. mobile/, tools/homolog-runtime and
+# tools/worker-runtime have their own dependencies, lockfile and settings: this is not a workspace.
 # Exact versions in package.json; Dependabot brings the new ones.
 savePrefix: ""
 

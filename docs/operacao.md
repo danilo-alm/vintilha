@@ -95,7 +95,7 @@ A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups
 O Dependabot (`.github/dependabot.yml`) abre PRs para a `main`:
 
 - **Segurança:** um PR por alerta, assim que a falha é publicada.
-- **Versões:** toda segunda-feira às 6h, para os pacotes da raiz, de `tools/homolog-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores de pacotes) espera a rodada seguinte.
+- **Versões:** toda segunda-feira às 6h, para os pacotes da raiz, de `tools/homolog-runtime`, de `tools/worker-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores de pacotes) espera a rodada seguinte.
 - **Agrupamento:** versões menores e correções de cada projeto vêm em um PR. Versões maiores vêm uma por PR, exceto pacotes que só funcionam juntos. Dockerfile e Compose vêm no mesmo PR, porque o `pg_dump` do backup acompanha o banco.
 - **Trocados à mão:** a versão maior do Node.js (só LTS: `Dockerfile`, `.nvmrc`, `@types/node`, o `target` de `scripts/build-*.mjs` e o Node.js da VPS), a do PostgreSQL (exige migrar os volumes) e, no aplicativo, o que o Expo fixa (`pnpm expo install --fix`). TypeScript 7 e ESLint 10 esperam o suporte dos plugins de lint.
 
@@ -109,7 +109,7 @@ Em falha, o código de saída é **1** e a mensagem é sanitizada, porque a saí
 
 ## Backup e recuperação
 
-O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia às **3h de Brasília** e envia ao Cloudflare R2 (D-85). Quem o liga é o profile: `COMPOSE_PROFILES=bundled,backup`. Ele só copia o PostgreSQL `bundled`; banco externo usa o backup do próprio fornecedor.
+O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia às **3h de Brasília** e envia ao Cloudflare R2 (D-85). Quem o liga é o profile: `COMPOSE_PROFILES=bundled,backup`. Ele só copia o PostgreSQL `bundled`; banco externo usa o backup do próprio fornecedor. A imagem parte do Alpine e recebe do PostgreSQL só o `pg_dump`, na mesma versão do servidor.
 
 | O quê | No bucket | Retenção |
 | --- | --- | --- |

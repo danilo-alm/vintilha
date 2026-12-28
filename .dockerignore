@@ -1,15 +1,18 @@
-node_modules
+# A bare pattern matches only at the root of the checkout; "**/" also covers nested folders.
+**/node_modules
 .next
 .git
-.env
-.env.*
+**/.DS_Store
+**/.env
+**/.env.*
 .secrets
 .aws
 .agents
+.claude
 .codex
-*.pem
-*.key
-*.tsbuildinfo
+**/*.pem
+**/*.key
+**/*.tsbuildinfo
 playwright-report
 test-results
 coverage
