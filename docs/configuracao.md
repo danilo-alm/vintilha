@@ -4,7 +4,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 
 `pnpm dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
 
-**Na instalação, tudo fica em `~/.config/vintilha/vintilha.env`**, gerado por `scripts/new-env.sh` a partir de `.env.example`, com as chaves em `keys/`, ao lado. Os comandos `node scripts/production.mjs` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
+**Na instalação, tudo fica em `~/.config/vintilha/vintilha.env`**, gerado por `scripts/new-env.sh` a partir de `.env.example`, com as chaves em `keys/`, ao lado. O Compose de produção o recebe em `--env-file` e entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
 
 ## Princípios
 
@@ -24,6 +24,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | DATABASE_WORKER_URL | Conexão opcional dedicada ao worker/fila; se ausente, usa DATABASE_URL. |
 | DATABASE_MIGRATIONS_URL | Conexão administrativa de schema, exigida explicitamente pelo processo de migração e ausente de web/worker. Sem fallback para DATABASE_URL. |
 | COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, Garage e Redis; `bundled,backup` liga também o [backup diário](operacao.md#backup-e-recuperação). Vazio: serviços externos. |
+| POSTGRES_WEB_PASSWORD, POSTGRES_WORKER_PASSWORD, POSTGRES_MIGRATOR_PASSWORD | Senhas das três roles do PostgreSQL `bundled`, com 64 hexadecimais. O Compose monta as URLs com elas quando `DATABASE_*_URL` está vazia. |
 | POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco, a preparação das roles e o backup a recebem. |
 | R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Conta e token do Cloudflare R2, só no serviço `backup`. Obrigatórias com o profile `backup`. |
 | R2_BUCKET | Bucket privado dos backups. Padrão `vintilha-backups`. |
@@ -31,7 +32,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | BACKUP_HEALTHCHECK_URL | Opcional: URL de ping do Healthchecks.io. |
 | DATABASE_ADMIN_URL | Conexão de manutenção, exigida pela ferramenta operacional que precisar dela e ausente de web/worker. Não usada no tráfego normal nem como fallback. |
 
-São URLs PostgreSQL completas. Copiar do serviço contratado as credenciais, host, parâmetros TLS e modo de conexão apropriados. Nunca substituir ausência de configuração de produção por uma URL local silenciosamente.
+As `DATABASE_*` são URLs PostgreSQL completas, só para banco externo. Copiar do serviço contratado as credenciais, host, parâmetros TLS e modo de conexão apropriados. Nunca substituir ausência de configuração de produção por uma URL local silenciosamente.
 
 Supabase distingue conexão direta, session pooling e transaction pooling. Processos persistentes, migrações e recursos dependentes de sessão devem usar conexões compatíveis; validar limites e acesso de rede no ambiente real. `LISTEN/NOTIFY` opcional do pg-boss não funciona com pooling por transação. [Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits), [pg-boss](https://pgboss.io/api/workers)
 
@@ -89,6 +90,7 @@ Outras variáveis públicas:
 
 | Variável | Finalidade |
 | --- | --- |
+| VINTILHA_CONFIG_DIR | Diretório absoluto em que o Compose de produção procura `keys/`. Vazio: `~/.config/vintilha`. |
 | WEB_BIND_ADDRESS, WEB_PORT | Endereço e porta publicados pela web. `APP_URL` acompanha a mesma origem. |
 | DEV_POSTGRES_*, DEV_OBJECT_STORAGE_* | Infraestrutura dos Composes locais. |
 | INSTALLATION_ID, AUTH_INDEX_KEY_PATH | UUID estável da instalação e arquivo privado de 32 bytes que indexa a identidade. |
@@ -100,12 +102,12 @@ O cookie `vintilha-visual-privacy` guarda só a preferência de ocultar valores;
 
 ## Idioma do provisionamento operacional
 
-`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `production.mjs provision-admin`, `production.mjs provision`, `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
+`VINTILHA_CLI_LOCALE` aceita `pt-BR` (padrão) ou `en` nos comandos `provision-admin` e `provision-user` do Compose de produção, `dev:provision-admin`, `dev:provision`, `access:provision-admin` e `access:provision`. O Compose encaminha a preferência somente às ferramentas de provisionamento. Ela não muda idioma de usuários, moeda ou regras financeiras. Mensagens apontam campos/requisitos e categorias de falha, sem imprimir entradas ou valores de configuração. Ver [diagnóstico do provisionamento](administracao-e-manutencao.md#diagnóstico-do-provisionamento).
 
 ## Open Finance
 
 Nenhuma variável: cada pessoa guarda as próprias chaves do Pluggy na tela de Conexões. O endereço do provedor é fixo no código, e os testes injetam um destino em loopback na cópia descartável. Ver [Open Finance](open-finance.md).
 
-## Migração explícita de produção
+## Migração de produção
 
-`node scripts/production.mjs migrate` usa somente `DATABASE_MIGRATIONS_URL`, que o Compose entrega como secret ao serviço opt-in `migrate` da imagem `-tools`. Web e worker não a recebem, e não há fallback para as conexões deles nem migração automática. Veja [migrações](operacao.md#migrações).
+O serviço `migrate` do Compose de produção usa somente `DATABASE_MIGRATIONS_URL` e roda a cada `up`, antes de web e worker. Eles não a recebem, e não há fallback para as conexões deles. Veja [migrações](operacao.md#migrações).

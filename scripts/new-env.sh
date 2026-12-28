@@ -37,14 +37,15 @@ case $url in
 esac
 case $host in '' | *[!A-Za-z0-9.:-]*) fail "$invalid" ;; esac
 
+# They would need escaping in the file or in sed.
+case $directory in *[\|\&\\\$\'\"\#]*) fail "Choose a directory without | & \\ \$ # or quotes." ;; esac
+
 # Never replaced: a new key or INSTALLATION_ID would not open the data already stored.
 [ ! -e "$file" ] || fail "$file already exists; it will not be overwritten."
 for key in "$keys/kek.bin" "$keys/identity-index.bin"; do
   [ ! -e "$key" ] || fail "$key already exists; restore the configuration that belongs to it."
 done
-for tool in openssl node; do
-  command -v "$tool" >/dev/null || fail "$tool is required."
-done
+command -v openssl >/dev/null || fail "openssl is required."
 
 hex() { openssl rand -hex 32; }
 auth=$(hex)
@@ -58,22 +59,27 @@ installation=$( (uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid) | tr '
 [ -n "$installation" ] || fail "uuidgen is required."
 
 umask 077
-mkdir -p "$directory"
+mkdir -p "$keys"
+# Compose looks for the keys in ~/.config/vintilha unless the file names another directory.
+place=$(cd "$directory" && pwd)
+[ "$place" != "$HOME/.config/vintilha" ] || place=
 trap 'rm -f "$file.partial"' EXIT
 # The secrets reach sed through its input, never through arguments that "ps" would show.
 sed -f /dev/stdin "$(dirname "$0")/../.env.example" >"$file.partial" <<EOF
 s|^APP_URL=.*|APP_URL=$url|
 s|^WEB_PORT=.*|WEB_PORT=$port|
+s|^VINTILHA_CONFIG_DIR=\$|VINTILHA_CONFIG_DIR=$place|
 s|^AUTH_SECRET=\$|AUTH_SECRET=$auth|
 s|^INSTALLATION_ID=\$|INSTALLATION_ID=$installation|
 s|^POSTGRES_PASSWORD=\$|POSTGRES_PASSWORD=$postgres|
-s|vintilha_web:<senha>|vintilha_web:$web|
-s|vintilha_worker:<senha>|vintilha_worker:$worker|
-s|vintilha_migrator:<senha>|vintilha_migrator:$migrator|
+s|^POSTGRES_WEB_PASSWORD=\$|POSTGRES_WEB_PASSWORD=$web|
+s|^POSTGRES_WORKER_PASSWORD=\$|POSTGRES_WORKER_PASSWORD=$worker|
+s|^POSTGRES_MIGRATOR_PASSWORD=\$|POSTGRES_MIGRATOR_PASSWORD=$migrator|
 s|^OBJECT_STORAGE_ACCESS_KEY_ID=\$|OBJECT_STORAGE_ACCESS_KEY_ID=GK$storage_id|
 s|^OBJECT_STORAGE_SECRET_ACCESS_KEY=\$|OBJECT_STORAGE_SECRET_ACCESS_KEY=$storage|
 EOF
-VINTILHA_ENV_FILE=$file node "$(dirname "$0")/production.mjs" keys >/dev/null
+openssl rand -out "$keys/kek.bin" 32
+openssl rand -out "$keys/identity-index.bin" 32
 mv "$file.partial" "$file"
 
 echo "Created $file and $keys"

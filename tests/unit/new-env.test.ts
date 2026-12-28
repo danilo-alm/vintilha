@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  writeFileSync,
+  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -16,12 +17,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "../..");
 const script = join(root, "scripts/new-env.sh");
 const hex = /^[a-f0-9]{64}$/u;
-const databases = [
-  ["DATABASE_URL", "vintilha_web"],
-  ["DATABASE_WORKER_URL", "vintilha_worker"],
-  ["DATABASE_MIGRATIONS_URL", "vintilha_migrator"],
-] as const;
-
 let home: string, directory: string, file: string;
 const run = (...args: string[]) => {
   const result = spawnSync("sh", [script, ...args], {
@@ -50,12 +45,9 @@ describe("scripts/new-env.sh", () => {
       env.AUTH_SECRET!,
       env.POSTGRES_PASSWORD!,
       env.OBJECT_STORAGE_SECRET_ACCESS_KEY!,
-      ...databases.map(([name, role]) => {
-        const url = new URL(env[name]!);
-        expect(url.username).toBe(role);
-        expect(url.host).toBe("postgres:5432");
-        return url.password;
-      }),
+      env.POSTGRES_WEB_PASSWORD!,
+      env.POSTGRES_WORKER_PASSWORD!,
+      env.POSTGRES_MIGRATOR_PASSWORD!,
     ];
     for (const secret of secrets) expect(secret).toMatch(hex);
     expect(new Set(secrets).size).toBe(secrets.length);
@@ -107,16 +99,38 @@ describe("scripts/new-env.sh", () => {
     expect(Object.keys(values())).toEqual(Object.keys(example));
   });
 
-  it("is accepted by the production launcher as it is", () => {
+  it("needs no Node.js", () => {
+    const tools = join(home, "tools");
+    mkdirSync(tools);
+    for (const tool of [
+      "cat",
+      "dirname",
+      "mkdir",
+      "mv",
+      "openssl",
+      "rm",
+    ].concat(["sed", "tr", "uname", "id", "uuidgen"])) {
+      const path = spawnSync("sh", ["-c", `command -v ${tool}`], {
+        encoding: "utf8",
+      }).stdout.trim();
+      if (path) symlinkSync(path, join(tools, tool));
+    }
+    const result = spawnSync("/bin/sh", [script, directory], {
+      env: { PATH: tools, HOME: home, NODE_ENV: "test" },
+      encoding: "utf8",
+    });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("tells Compose where the keys are only when it is not the default place", () => {
     run(directory);
-    writeFileSync(join(home, "docker"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
-    const up = spawnSync(
-      process.execPath,
-      [join(root, "scripts/production.mjs"), "status"],
-      { env: { PATH: home, HOME: home, NODE_ENV: "test" }, encoding: "utf8" },
-    );
-    expect(up.stderr).toBe("");
-    expect(up.status).toBe(0);
+    expect(values().VINTILHA_CONFIG_DIR).toBe("");
+    const other = join(home, "other place");
+    expect(run(other).status).toBe(0);
+    const text = readFileSync(join(other, "vintilha.env"), "utf8");
+    expect(parseEnv(text).VINTILHA_CONFIG_DIR).toBe(other);
+    expect(run(join(home, "a$b")).output).toContain("Choose a directory");
   });
 
   it("takes the address of a server, and the port of a local one", () => {
