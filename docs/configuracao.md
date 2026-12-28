@@ -4,7 +4,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 
 `npm run dev:*` passa `--env-file /dev/null` ao Compose e entrega só a configuração pública validada; segredos vêm de `.secrets/development/`, um arquivo por serviço. Variável nova da web ou do worker precisa entrar em `.env.example`, na validação de `src/bootstrap` e no serviço que a usa em cada Compose; um teste compara o exemplo com o código e com o Compose de produção.
 
-**No servidor, tudo fica em `~/.config/vintilha/vintilha.env`**, uma cópia preenchida de `.env.example`. Os comandos `npm run prod:*` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
+**Na instalação, tudo fica em `~/.config/vintilha/vintilha.env`**, gerado por `scripts/new-env.sh` a partir de `.env.example`, com as chaves em `keys/`, ao lado. Os comandos `npm run prod:*` leem esse arquivo por padrão; `VINTILHA_ENV_FILE` aponta outro. O Compose de produção entrega a cada serviço só as variáveis dele. Ver [operação](operacao.md).
 
 ## Princípios
 
