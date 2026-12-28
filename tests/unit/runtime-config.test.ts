@@ -82,9 +82,9 @@ describe("process configuration boundaries", () => {
       keyProviderConfiguration({ LOCAL_KEK_PATH: "/synthetic/key" }),
     ).toEqual({ path: "/synthetic/key" });
     for (const path of [undefined, "", "relative"])
-      expect(() =>
-        keyProviderConfiguration({ LOCAL_KEK_PATH: path }),
-      ).toThrow("LOCAL_KEK_PATH");
+      expect(() => keyProviderConfiguration({ LOCAL_KEK_PATH: path })).toThrow(
+        "LOCAL_KEK_PATH",
+      );
   });
 });
 

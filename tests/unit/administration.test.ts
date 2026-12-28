@@ -6,9 +6,7 @@ import {
   type AdministrationRepository,
   type SessionAccess,
 } from "@/modules/administration/application/administration";
-import {
-  type ServiceCheck,
-} from "@/modules/administration/application/platform";
+import { type ServiceCheck } from "@/modules/administration/application/platform";
 import {
   actionsIn,
   auditActions,

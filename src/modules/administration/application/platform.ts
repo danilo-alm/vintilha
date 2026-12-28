@@ -58,7 +58,7 @@ export interface SystemFacts {
 export interface PlatformOperations extends SystemFacts {
   readiness: ReadinessItem[];
 }
-export function readinessOf(facts: SystemFacts): ReadinessItem[] {
+export function readinessOf(): ReadinessItem[] {
   return [
     // Web cannot start with an administrative URL: assertRuntimeIsolation runs at composition.
     { id: "runtime-isolation", state: "done" },

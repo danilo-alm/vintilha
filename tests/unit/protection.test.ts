@@ -187,7 +187,8 @@ describe("record envelope and key boundaries", () => {
       "Protection integrity",
     );
     keys.destroy();
-  });});
+  });
+});
 
 /** In-memory registry of one tenant's wrapped keys, with the same uniqueness as the table. */
 class MemoryKeys implements DataKeyRegistry {

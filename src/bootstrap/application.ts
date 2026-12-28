@@ -3,9 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { z } from "zod";
 import { readKeyFile } from "@/adapters/crypto/local-key-provider";
-import {
-  databaseConfiguration,
-} from "./runtime-config";
+import { databaseConfiguration } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
 import { objectStorageApplication } from "./storage";
