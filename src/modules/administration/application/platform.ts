@@ -37,7 +37,6 @@ export type ReadinessId =
   | "runtime-isolation"
   | "public-signup"
   | "audit-write-only"
-  | "key-management"
   | "job-worker"
   | "backup-restore"
   | "audit-copy"
@@ -54,7 +53,7 @@ export interface SystemFacts {
   environment: string;
   runtime: string;
   startedAt: string;
-  keyProvider: "local" | "gcp-kms";
+  keyProvider: "local";
 }
 export interface PlatformOperations extends SystemFacts {
   readiness: ReadinessItem[];
@@ -65,10 +64,6 @@ export function readinessOf(facts: SystemFacts): ReadinessItem[] {
     { id: "runtime-isolation", state: "done" },
     { id: "public-signup", state: "done" },
     { id: "audit-write-only", state: "done" },
-    {
-      id: "key-management",
-      state: facts.keyProvider === "gcp-kms" ? "done" : "pending",
-    },
     { id: "job-worker", state: "pending" },
     { id: "backup-restore", state: "pending" },
     { id: "audit-copy", state: "pending" },

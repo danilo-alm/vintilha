@@ -151,7 +151,7 @@ describe("routes under /app (D-46)", () => {
 describe("architecture boundaries", () => {
   // Domain and use cases depend on internal interfaces; vendors stay in adapters and bootstrap.
   const vendors =
-    /from\s+"(pg|drizzle-orm[^"]*|@aws-sdk\/[^"]*|@google-cloud\/[^"]*|better-auth[^"]*|next(?:\/[^"]*)?|next-intl[^"]*|react(?:-dom)?)"/u;
+    /from\s+"(pg|drizzle-orm[^"]*|@aws-sdk\/[^"]*|better-auth[^"]*|next(?:\/[^"]*)?|next-intl[^"]*|react(?:-dom)?)"/u;
   const inner = code.filter((file) =>
     /\/modules\/[^/]+\/(domain|application)\//u.test(file),
   );

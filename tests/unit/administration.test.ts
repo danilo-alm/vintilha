@@ -7,7 +7,6 @@ import {
   type SessionAccess,
 } from "@/modules/administration/application/administration";
 import {
-  readinessOf,
   type ServiceCheck,
 } from "@/modules/administration/application/platform";
 import {
@@ -303,13 +302,8 @@ describe("administration console use cases", () => {
       operations.readiness.find((item) => item.id === id)?.state;
     expect(operations).toMatchObject(facts);
     expect(stateOf("runtime-isolation")).toBe("done");
-    for (const id of ["key-management", "backup-restore", "job-worker"])
+    for (const id of ["backup-restore", "job-worker"])
       expect(stateOf(id)).toBe("pending");
-    expect(
-      readinessOf({ ...facts, keyProvider: "gcp-kms" }).find(
-        (item) => item.id === "key-management",
-      )?.state,
-    ).toBe("done");
     await expect(
       asAdministrator().service.operations("cookie"),
     ).rejects.toMatchObject({ code: "serviceUnavailable" });

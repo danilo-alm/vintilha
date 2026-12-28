@@ -5,7 +5,6 @@ import { z } from "zod";
 import { readKeyFile } from "@/adapters/crypto/local-key-provider";
 import {
   databaseConfiguration,
-  keyProviderConfiguration,
 } from "./runtime-config";
 import { encryptionApplication } from "./encryption";
 import { financialServices } from "./financial-services";
@@ -59,7 +58,6 @@ async function composeApplication() {
     })
     .parse(process.env);
   const { encryption, tenantKeys, fileKeys } = await encryptionApplication();
-  const { provider: keyProvider } = keyProviderConfiguration(process.env);
   const financialPool = new Pool({
     connectionString,
     max: 5,
@@ -120,12 +118,7 @@ async function composeApplication() {
       probes: [
         new DatabaseProbe(identityPool, process.env),
         new ObjectStorageProbe(storage, process.env),
-        new KeyProviderProbe(
-          encryption,
-          keyProvider,
-          config.INSTALLATION_ID,
-          process.env,
-        ),
+        new KeyProviderProbe(encryption, config.INSTALLATION_ID, process.env),
         new JobQueueProbe(identityPool),
         new ConnectorProbe(marketData, process.env),
         new EmailServiceProbe(identityPool),
@@ -135,7 +128,7 @@ async function composeApplication() {
         environment: process.env.NODE_ENV ?? "development",
         runtime: `Node.js ${process.versions.node}`,
         startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
-        keyProvider,
+        keyProvider: "local",
       },
       objects: storage,
     }),

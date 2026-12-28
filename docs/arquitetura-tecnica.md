@@ -12,7 +12,7 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 | Localização e tabelas | next-intl, TanStack Table/Query | pt-BR e inglês; idioma não muda moeda, fuso ou regra de negócio. |
 | Persistência | PostgreSQL, Drizzle e migrations SQL versionadas | Repositórios ficam nos adaptadores. Valores financeiros são cifrados pela aplicação. |
 | Isolamento | Autorização por tenant e PostgreSQL RLS | RLS complementa o escopo explícito dos serviços; ver [guia](rls.md). |
-| Criptografia | AES-256-GCM e envelope; chave em arquivo ou Google Cloud KMS | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
+| Criptografia | AES-256-GCM e envelope; chave em arquivo no servidor | KeyProvider separa a chave de dados da aplicação. Estado e limites em [chaves](criptografia-e-chaves.md). |
 | Fila e processamento | pg-boss no PostgreSQL | Worker executa jobs autorizados por tenant e finalidade. Ver [operação do worker](worker.md). |
 | Arquivos | S3 compatível; Garage local | Anexos e PDFs são cifrados antes de persistir no storage. |
 | Precisão financeira | decimal.js e strings decimais nos contratos | Não usar ponto flutuante binário para valores financeiros. |

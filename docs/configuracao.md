@@ -75,18 +75,15 @@ IDs de conexão autorizada e vínculo com tenant são dados da aplicação, não
 
 Não crie chave mestra padrão nem flag que permita persistência privada sem criptografia.
 
-## Criptografia e Google Cloud KMS
+## Criptografia
 
-Modelo em [criptografia e chaves](criptografia-e-chaves.md). `local` funciona em qualquer ambiente e é o padrão da produção; `gcp-kms` tem adaptador, sem projeto configurado.
+Modelo em [criptografia e chaves](criptografia-e-chaves.md). A chave mestra é um arquivo no próprio servidor (D-98).
 
 | Variável | Finalidade |
 | --- | --- |
-| ENCRYPTION_KEY_PROVIDER | Adaptador: `local` (chave em arquivo) ou `gcp-kms`. |
-| GCP_KMS_KEY_NAME | Recurso CryptoKey completo: `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>`. É referência, não chave em claro. |
-| GOOGLE_APPLICATION_CREDENTIALS | Opcional: caminho de configuração ADC/federação ou credencial montada quando exigida pelo ambiente. Omitir quando a identidade vinculada fornecer ADC. Nunca colocar JSON de credencial na variável. |
-| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com chave de proteção local. Obrigatório para o adaptador local. Os Composes definem o caminho dentro do container. |
+| LOCAL_KEK_PATH | Caminho de arquivo restrito e montado com a chave de proteção. Obrigatório. Os Composes definem o caminho dentro do container. |
 
-Provedor ausente, recurso KMS ausente ou configuração inválida são recusados. Com o KMS, usar identidade de execução via ADC, preferindo conta de serviço vinculada no Google Cloud ou federação quando a aplicação estiver fora dele. Configuração e referências podem vir de `.env`/ambiente; KEK de produção permanece no KMS. [Google ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
+Caminho ausente ou relativo é recusado.
 
 Outras variáveis públicas:
 

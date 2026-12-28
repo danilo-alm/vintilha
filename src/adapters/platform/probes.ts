@@ -136,7 +136,6 @@ export class ObjectStorageProbe implements ServiceProbe {
 export class KeyProviderProbe implements ServiceProbe {
   constructor(
     private readonly encryption: EncryptionService,
-    private readonly provider: "local" | "gcp-kms",
     private readonly installationId: string,
     private readonly env: Environment,
   ) {}
@@ -145,14 +144,8 @@ export class KeyProviderProbe implements ServiceProbe {
       {
         id: "key-provider",
         group: "infrastructure",
-        provider:
-          this.provider === "gcp-kms" ? "Google Cloud KMS" : "Local KEK",
-        configuration: configurationOf(
-          this.env,
-          this.provider === "gcp-kms"
-            ? ["ENCRYPTION_KEY_PROVIDER", "GCP_KMS_KEY_NAME"]
-            : ["ENCRYPTION_KEY_PROVIDER", "LOCAL_KEK_PATH"],
-        ),
+        provider: "Local KEK",
+        configuration: configurationOf(this.env, ["LOCAL_KEK_PATH"]),
       },
       async () => {
         const scope = {

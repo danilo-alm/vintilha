@@ -119,8 +119,6 @@ function configuration() {
       ? /[<>]/u.test(values[name])
       : !(bundled && bundledDefaults.includes(name)),
   );
-  if (values.ENCRYPTION_KEY_PROVIDER === "gcp-kms" && !values.GCP_KMS_KEY_NAME)
-    missing.push("GCP_KMS_KEY_NAME");
   if (bundled && !values.POSTGRES_PASSWORD) missing.push("POSTGRES_PASSWORD");
   // Garage also takes it as its RPC secret, which has a fixed format.
   if (

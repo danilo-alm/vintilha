@@ -1,6 +1,6 @@
 # Criptografia e gestão de chaves
 
-AES-256-GCM com envelope protege valores financeiros, identidade e arquivos. O provedor de chave é escolhido por instalação: `local`, um arquivo privado no servidor, usado em desenvolvimento, homologação e na produção do dono (D-69); ou `gcp-kms`, com adaptador pronto e sem projeto configurado.
+AES-256-GCM com envelope protege valores financeiros, identidade e arquivos. A chave mestra é um arquivo privado no próprio servidor, em desenvolvimento, homologação e produção (D-98).
 
 **Limite da chave em arquivo.** Ela protege cópias isoladas do banco e do storage. Não protege contra quem controla o servidor, porque a chave está nele. Perder `kek.bin` torna todos os valores, anexos e PDFs ilegíveis, sem recuperação; perder `identity-index.bin` impede localizar as contas de acesso. Guarde uma cópia das duas fora do servidor e separada do backup do banco.
 
@@ -16,12 +16,12 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 
 ## Valores financeiros
 
-- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: arquivo local ou Google Cloud KMS).
+- **Registro de chaves:** tabela `vintilha.data_keys` (migration `0008`) com `tenant_id`, `id`, `purpose`, `version`, `kek_reference`, `wrapped_key` e `created_at`; `UNIQUE (tenant_id, purpose, version)`, RLS forçada por tenant e apenas `SELECT`/`INSERT` para web/worker. A DEK só é persistida protegida pela KEK (KeyProvider: arquivo no servidor).
 - **Granularidade:** uma DEK por tenant, finalidade e versão. Valores financeiros usam `values`; arquivos e e-mail têm finalidades próprias. A versão mais nova é a atual e cifra os valores novos; versões antigas continuam legíveis. A v1 é criada na primeira escrita do tenant, de forma segura contra concorrência.
 - **Envelope de valores (formato 2):** `format`, `algorithm` (`A256GCM`), `keyId`, `nonce`, `tag`, `ciphertext`; sem DEK embutida. AAD: tenant, entidade, finalidade da coleção, versão do registro e ID/finalidade/versão da chave. AAD do wrap da DEK: tenant, finalidade, versão e ID da chave.
 - **Valor maior que 1 MiB:** o segredo de um registro (na prática, um arquivo importado com milhares de linhas) é dividido em partes de até 1 MiB, uma por envelope, guardadas no mesmo campo como `{"parts":[...]}`. Posição e total entram na finalidade do AAD (`<finalidade>-part-1-of-3`): tirar, repetir ou trocar uma parte dá erro de integridade.
 - **Nonce e limites:** nonce aleatório de 96 bits por cifragem; limite conservador de 2³² cifragens por chave (NIST SP 800-38D), muito acima do uso de um tenant pessoal. Não há contador automático.
-- **Cache:** DEKs em claro só na memória do processo, por tenant e ID de chave, por até 5 minutos e no máximo 1.000 entradas; buffers zerados ao sair do cache (melhor esforço). Acerto no cache não chama KMS nem banco; uma falta faz uma consulta à tabela dentro da transação do tenant (RLS) e um `unwrap`. `TenantKeys.clear()` esvazia o cache.
+- **Cache:** DEKs em claro só na memória do processo, por tenant e ID de chave, por até 5 minutos e no máximo 1.000 entradas; buffers zerados ao sair do cache (melhor esforço). Acerto no cache não usa a KEK nem o banco; uma falta faz uma consulta à tabela dentro da transação do tenant (RLS) e um `unwrap`. `TenantKeys.clear()` esvazia o cache.
 - **Rotação:** `TenantKeys.rotate` cria a versão N+1 e a torna atual, sem recifrar os valores existentes. Não há comando, agenda nem política de rotação periódica.
 - **Falha:** sem chave, a operação falha (`Protection unavailable`) e a transação é desfeita; não há fallback em claro nem leitura vazia.
 - **Código:** interfaces `TenantKeyService` e `DataKeyRegistry` em `src/modules/protection/application/encryption.ts`; serviço `TenantKeys` em `src/adapters/crypto/tenant-keys.ts`; registro PostgreSQL em `src/adapters/postgres/data-keys.ts`; uso em `PostgresStateStore`.
@@ -33,23 +33,21 @@ A garantia se refere aos campos e arquivos protegidos. Os metadados deliberadame
 
 ## Interfaces e adaptadores
 
-- EncryptionService controla envelope de conteúdo, autenticidade, contexto e versões; não conhece SDK Google no domínio.
-- KeyProvider encapsula proteção/abertura das chaves de dados. O adaptador Google Cloud KMS usa a biblioteca oficial no servidor.
+- EncryptionService controla envelope de conteúdo, autenticidade, contexto e versões; não conhece o provedor de chave.
+- KeyProvider encapsula proteção/abertura das chaves de dados. O único adaptador é o local.
 - Adaptador local: chave de proteção de 32 bytes em arquivo montado, `0600` e do usuário do processo, configurado por caminho. Nunca uma chave fixa no repositório.
-- Repositórios, ObjectStorage e casos de uso passam por essas fronteiras antes de persistir conteúdo privado. SDK de KMS não é chamado por componentes de UI ou regras financeiras.
+- Repositórios, ObjectStorage e casos de uso passam por essas fronteiras antes de persistir conteúdo privado. Componentes de UI e regras financeiras não abrem chaves.
 
 ## Hierarquia e granularidade
 
 | Elemento | Função | Localização |
 | --- | --- | --- |
-| KEK — chave de proteção | Proteger as chaves de dados; não cifrar extratos/PDFs inteiros remotamente. | Arquivo no servidor ou Google Cloud KMS, sempre fora do banco. |
+| KEK — chave de proteção | Proteger as chaves de dados; não cifrar extratos/PDFs inteiros remotamente. | Arquivo no servidor, sempre fora do banco. |
 | DEK — chave de dados | Cifrar o conteúdo privado com AES-256-GCM. | Em claro somente na memória autorizada; persistida apenas protegida pela KEK. |
 | Registro de chave | Identificar tenant, propósito, versão, KEK de referência e DEK protegida. | PostgreSQL, com metadados mínimos e acesso controlado. |
 | Envelope de conteúdo | Identificar formato/algoritmo, versão de chave, nonce, tag e ciphertext. | Registro ou objeto correspondente. |
 
-Granularidade aprovada por D-30: DEKs independentes por tenant, propósito e versão. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca. Quantidade de KEKs e isolamento de projetos/key rings são decisões operacionais a dimensionar; não é necessário criar uma KEK KMS paga por usuário apenas para ter DEKs independentes.
-
-O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a KEK permanece no serviço. [Google Cloud: envelope encryption](https://docs.cloud.google.com/kms/docs/envelope-encryption)
+Granularidade aprovada por D-30: DEKs independentes por tenant, propósito e versão. Não reutilizar chaves entre tenants nem a mesma chave para cifra e índices de busca.
 
 ## Escrita e leitura
 
@@ -65,7 +63,7 @@ O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a 
 
 1. Autorizar a consulta e selecionar candidatos pelo tenant e metadados permitidos.
 2. Consultar a DEK protegida e pedir ao KeyProvider sua abertura quando necessário.
-3. No adaptador Google, o KMS abre a DEK; a aplicação recebe a DEK e verifica/decifra conteúdo localmente.
+3. O KeyProvider abre a DEK; a aplicação verifica e decifra o conteúdo localmente.
 4. Aplicar filtros privados, cálculos e apresentação no backend. Enviar somente resultados/contexto autorizado.
 5. Não persistir cópias legíveis como cache, temporário ou resumo de desempenho. Resumos financeiros persistidos também são cifrados.
 
@@ -77,50 +75,32 @@ O padrão envelope separa chave de dados e chave de proteção; no Cloud KMS, a 
 - Contexto do wrap da DEK também vincula tenant, ID da chave, propósito e versão. AAD não é segredo nem autorização; não colocar CPF, valores ou descrições nele.
 - AAD precisa ser preservado/reproduzível para a recuperação. Detectar alteração do conteúdo não prova que todos os registros foram devolvidos nem impede sozinho exclusão, replay ou rollback por um administrador do banco.
 
-Cloud KMS exige o mesmo AAD na abertura do conteúdo protegido por esse contexto. [Referência](https://docs.cloud.google.com/kms/docs/additional-authenticated-data)
-
-## Identidade e permissões com o Google Cloud KMS
-
-Vale só para `ENCRYPTION_KEY_PROVIDER=gcp-kms`.
-
-- Configurar o recurso CryptoKey por nome completo em variável de ambiente; nenhuma KEK de produção é colocada no `.env`, no Supabase ou na imagem Docker.
-- Autenticar o adaptador por Application Default Credentials. Em ambiente Google Cloud, preferir identidade de serviço vinculada; fora dele, avaliar Workload Identity Federation. Não depender de chave JSON de longa duração como padrão.
-- `GOOGLE_APPLICATION_CREDENTIALS`, quando necessário, aponta a configuração/arquivo montado apropriado; não contém o JSON dentro do `.env`.
-- Conceder às identidades de execução apenas uso criptográfico nas chaves necessárias, não criação, alteração de IAM ou destruição de chaves. Migração de banco não precisa de poder administrativo no KMS por padrão.
-- Administração e execução usam identidades distintas mesmo com um só operador humano. Não exigir um segundo administrador nem criar um fluxo de aprovação por duas pessoas como premissa.
-- A conta admin do aplicativo e as credenciais operacionais PostgreSQL não concedem acesso KMS automaticamente. Separação dos processos, funções de manutenção e procedimentos de recuperação estão em [administração e manutenção](administracao-e-manutencao.md).
-- Separar desenvolvimento/teste e produção. Escolher localização da KEK conforme região da aplicação, restrições e disponibilidade ainda a definir.
-
-Esses controles usam IAM e ADC do Google Cloud. Não tornam a autorização do tenant automática: uma identidade com poder de abrir todas as DEKs continua tendo esse alcance se comprometida. [IAM](https://docs.cloud.google.com/kms/docs/iam), [ADC](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
-
 ## Cache, custo e indisponibilidade
 
-- Chamadas KMS protegem/abrem DEKs; não se envia cada lançamento ou PDF ao KMS.
+- A KEK só protege e abre DEKs; lançamentos e PDFs não passam por ela.
 - Permitir cache de DEK somente em memória, segregado por tenant/propósito/versão, com prazo e limite de tamanho. Valores iniciais implementados: 5 minutos e 1.000 entradas por processo; ajustar após medir latência e risco.
 - Evitar persistência em Redis, disco, logs, dump de diagnóstico e caches de framework. Não prometer apagamento físico perfeito da memória de um runtime com garbage collector.
-- Revogar o acesso KMS bloqueia novas aberturas; não apaga chaves já carregadas. A resposta a incidente inclui esvaziar caches/reiniciar processos e avaliar exposição.
+- Trocar ou remover o arquivo da KEK não apaga chaves já carregadas. A resposta a incidente inclui esvaziar caches/reiniciar processos e avaliar exposição.
 - Sem chave válida, uma operação que precise decifrar/cifrar falha explicitamente. Uma chave ainda em cache pode permitir operação conforme sua política; após expirar, não há fallback para texto claro ou chave padrão.
 - Mostrar indisponibilidade sem tratar falha de decifragem como conta vazia, saldo zero ou autorização bancária revogada.
 
 ## Rotação, backup e recuperação
 
 - Versionar envelopes e DEKs; registrar a referência necessária para abrir material antigo.
-- Rotação da KEK no KMS não recifra automaticamente os dados existentes. Planejar rewrap das DEKs e manutenção das versões antigas enquanto houver dependências, inclusive backups.
+- Trocar a KEK não recifra automaticamente os dados existentes. Planejar rewrap das DEKs e manutenção das versões antigas enquanto houver dependências, inclusive backups.
 - Rewrap troca a proteção da DEK; não corrige comprometimento da própria DEK. Nesse caso, criar DEK nova e planejar recifragem do conteúdo afetado e tratamento das cópias.
-- Testar restauração com banco, objetos, DEKs protegidas, referências/AAD e permissões KMS. Não copiar a KEK para o backup Supabase como atalho.
+- Testar restauração com banco, objetos, DEKs protegidas, referências/AAD e o arquivo da KEK. Não copiar a KEK para o backup do banco como atalho.
 - Destruição de uma versão pode tornar dados irrecuperáveis. Documentar inventário de dependências, retenção e procedimento de exclusão antes de habilitar qualquer descarte automático.
 - Períodos de rotação, retenção e política de recuperação de desastre permanecem pendentes; não prometer recuperação apenas por existir dump do banco.
-
-O Google distingue rotação de recriptografia dos dados e preserva a necessidade de gerir versões antigas. [Rotação](https://docs.cloud.google.com/kms/docs/key-rotation), [recifragem](https://docs.cloud.google.com/kms/docs/re-encrypt-data)
 
 ## Defesa complementar e observabilidade
 
 - Manter autorização por tenant, consultas parametrizadas, roles mínimas e RLS complementar aprovado, sem apresentar isso como contenção absoluta de um backend comprometido.
 - Registrar ator/serviço, ação, referência opaca, resultado e correlação; excluir conteúdo financeiro, DEKs, credenciais e corpos de resposta de logs.
-- Auditar operações de chave e ações da aplicação. Chamadas KMS não equivalem à auditoria de cada registro lido quando há cache de DEK. Confirmar a configuração efetiva dos logs de acesso do serviço na implantação.
+- Auditar operações de chave e ações da aplicação. Aberturas de chave não equivalem à auditoria de cada registro lido quando há cache de DEK.
 - Definir alertas para falhas, uso de chaves fora do padrão e exportações excessivas, sem logar os dados exportados. Regras e limiares serão ajustados ao uso real.
 - Proteger deploy, host, dependências, sessões administrativas, comunicação TLS e acesso ao storage. Esses controles reduzem risco e alcance; não alteram a fronteira de confiança do backend.
 
 ## Falta antes de abrir a outras pessoas
 
-Política, comando e agenda de rotação; recifragem após comprometimento de uma DEK e rewrap após rotação da KEK; se o KMS for usado, projeto Google, IAM, ADC, custo e latência medidos; retenção, backup e recuperação testados. O gate completo está em [critérios de aceite](entrega-e-aceite.md).
+Política, comando e agenda de rotação; recifragem após comprometimento de uma DEK e rewrap após rotação da KEK; retenção, backup e recuperação testados. O gate completo está em [critérios de aceite](entrega-e-aceite.md).

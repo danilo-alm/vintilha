@@ -15,7 +15,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 | Cálculo, comando, modelo de leitura, store da web, `/api/sync` | [sincronização por entidades](docs/sincronizacao-por-entidades.md) |
 | Rota de API | [limites de requisição](docs/limites-de-requisicao.md) e [segurança](docs/seguranca-multitenant.md); API com token em [API pública e MCP](docs/api-publica.md) |
 | Tabela, migração, role | [RLS](docs/rls.md) e o mapa do que é cifrado em [módulos persistentes](docs/modulos-persistentes.md#política-de-cifra-d-36) |
-| Cifra, chave, KMS | [criptografia e chaves](docs/criptografia-e-chaves.md) |
+| Cifra, chave | [criptografia e chaves](docs/criptografia-e-chaves.md) |
 | Tela, componente, cor, ícone, vazio, movimento | [design da interface](docs/redesign-interface.md) |
 | Texto, idioma, data, dinheiro em campo, `Select` | [interface e I18n](docs/interface-i18n.md) |
 | Avaliar a interface: designer sênior sem contexto do produto, personas, capturas de todas as telas | [revisão de interface](docs/revisao-de-interface.md) |

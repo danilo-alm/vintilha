@@ -36,9 +36,7 @@ services:
       DATABASE_MIGRATIONS_URL: ${DATABASE_MIGRATIONS_URL:-}
       AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
       INSTALLATION_ID: ${INSTALLATION_ID:-}
-      ENCRYPTION_KEY_PROVIDER: ${ENCRYPTION_KEY_PROVIDER:-local}
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-      GCP_KMS_KEY_NAME: ${GCP_KMS_KEY_NAME:-}
     volumes:
       - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
       - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin:/run/vintilha-keys/identity-index.bin:ro
@@ -62,9 +60,7 @@ services:
       DATABASE_MIGRATIONS_URL: ${DATABASE_MIGRATIONS_URL:-}
       AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
       INSTALLATION_ID: ${INSTALLATION_ID:-}
-      ENCRYPTION_KEY_PROVIDER: ${ENCRYPTION_KEY_PROVIDER:-local}
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-      GCP_KMS_KEY_NAME: ${GCP_KMS_KEY_NAME:-}
     volumes:
       - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
       - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin:/run/vintilha-keys/identity-index.bin:ro
@@ -95,9 +91,7 @@ services:
       REDIS_URL: ${REDIS_URL:-}
       AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
       INSTALLATION_ID: ${INSTALLATION_ID:-}
-      ENCRYPTION_KEY_PROVIDER: ${ENCRYPTION_KEY_PROVIDER:-local}
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-      GCP_KMS_KEY_NAME: ${GCP_KMS_KEY_NAME:-}
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
       OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
@@ -162,9 +156,7 @@ services:
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
       EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
-      ENCRYPTION_KEY_PROVIDER: ${ENCRYPTION_KEY_PROVIDER:-local}
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-      GCP_KMS_KEY_NAME: ${GCP_KMS_KEY_NAME:-}
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
       OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}

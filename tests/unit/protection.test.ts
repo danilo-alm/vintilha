@@ -3,10 +3,8 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { KeyManagementServiceClient } from "@google-cloud/kms";
 import { RecordEnvelope } from "@/adapters/crypto/envelope";
 import { LocalKeyProvider } from "@/adapters/crypto/local-key-provider";
-import { GcpKeyProvider } from "@/adapters/crypto/gcp-key-provider";
 import { openBytes, sealBytes } from "@/adapters/crypto/aes-gcm";
 import { TenantKeys } from "@/adapters/crypto/tenant-keys";
 import type {
@@ -189,52 +187,7 @@ describe("record envelope and key boundaries", () => {
       "Protection integrity",
     );
     keys.destroy();
-  });
-  it("translates KMS SDK calls with AAD and version references without any cloud request", async () => {
-    const name =
-      "projects/synthetic/locations/global/keyRings/synthetic/cryptoKeys/synthetic";
-    const bytes = randomBytes(32),
-      aad = Buffer.from("synthetic-context");
-    const fake = {
-      encrypt: vi.fn(async () => [
-        {
-          name: `${name}/cryptoKeyVersions/1`,
-          ciphertext: Buffer.from("wrapped"),
-        },
-      ]),
-      decrypt: vi.fn(async () => [{ plaintext: Buffer.from(bytes) }]),
-      close: vi.fn(async () => {}),
-    };
-    const provider = new GcpKeyProvider(
-      name,
-      fake as unknown as KeyManagementServiceClient,
-    );
-    const wrapped = await provider.wrap(bytes, aad);
-    expect(fake.encrypt).toHaveBeenCalledWith({
-      name,
-      plaintext: bytes,
-      additionalAuthenticatedData: aad,
-    });
-    expect(await provider.unwrap(wrapped, aad)).toEqual(bytes);
-    expect(fake.decrypt).toHaveBeenCalledWith({
-      name,
-      ciphertext: Buffer.from("wrapped"),
-      additionalAuthenticatedData: aad,
-    });
-    await expect(
-      provider.unwrap(
-        { ...wrapped, reference: `${name}-other/cryptoKeyVersions/1` },
-        aad,
-      ),
-    ).rejects.toThrow("Protection unavailable");
-    expect(fake.decrypt).toHaveBeenCalledTimes(1);
-    fake.encrypt.mockRejectedValueOnce(new Error("secret"));
-    await expect(provider.wrap(bytes, aad)).rejects.toThrow(
-      /^Protection unavailable$/,
-    );
-    await provider.close();
-  });
-});
+  });});
 
 /** In-memory registry of one tenant's wrapped keys, with the same uniqueness as the table. */
 class MemoryKeys implements DataKeyRegistry {

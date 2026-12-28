@@ -53,21 +53,10 @@ export function databaseConfiguration(kind: ProcessKind, env: Environment) {
 }
 
 export function keyProviderConfiguration(env: Environment) {
-  if (env.ENCRYPTION_KEY_PROVIDER === "gcp-kms") {
-    if (
-      !/^projects\/[^/\s<>]+\/locations\/[^/\s<>]+\/keyRings\/[^/\s<>]+\/cryptoKeys\/[^/\s<>]+$/u.test(
-        env.GCP_KMS_KEY_NAME ?? "",
-      )
-    )
-      throw new ConfigurationFailure(["GCP_KMS_KEY_NAME"]);
-    return { provider: "gcp-kms" as const, keyName: env.GCP_KMS_KEY_NAME! };
-  }
-  if (env.ENCRYPTION_KEY_PROVIDER !== "local")
-    throw new ConfigurationFailure(["ENCRYPTION_KEY_PROVIDER"]);
   // A path is configuration, never a supplied/default master key.
   if (!env.LOCAL_KEK_PATH?.startsWith("/"))
     throw new ConfigurationFailure(["LOCAL_KEK_PATH"]);
-  return { provider: "local" as const, path: env.LOCAL_KEK_PATH };
+  return { path: env.LOCAL_KEK_PATH };
 }
 
 export const marketDataVariables = ["MARKET_DATA_PROVIDER", "BRAPI_API_TOKEN"];
