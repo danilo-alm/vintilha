@@ -134,7 +134,6 @@ async function prepareWorkerConfig(directory: string) {
     VINTILHA_APP_ENABLED: "true",
   };
   for (const name of [
-    "ENCRYPTION_KEY_PROVIDER",
     "LOCAL_KEK_PATH",
     "OBJECT_STORAGE_ENDPOINT",
     "OBJECT_STORAGE_REGION",
@@ -226,7 +225,6 @@ export async function prepareDevelopmentConfig(
       OBJECT_STORAGE_FORCE_PATH_STYLE: "true",
     };
     const keys = {
-      ENCRYPTION_KEY_PROVIDER: "local",
       LOCAL_KEK_PATH: "/run/vintilha-keys/kek.bin",
       AUTH_INDEX_KEY_PATH: "/run/vintilha-keys/identity-index.bin",
       INSTALLATION_ID: installationId,

@@ -116,7 +116,7 @@ describe("key provider probe", () => {
       open: async () => new Uint8Array(Buffer.from("health-probe")),
     };
     await expect(
-      new KeyProviderProbe(healthy, "local", installation, {
+      new KeyProviderProbe(healthy, installation, {
         LOCAL_KEK_PATH: "/run/secrets/kek",
       }).check(),
     ).resolves.toMatchObject({
@@ -126,19 +126,17 @@ describe("key provider probe", () => {
     await expect(
       new KeyProviderProbe(
         { ...healthy, open: async () => new Uint8Array(Buffer.from("other")) },
-        "gcp-kms",
         installation,
         {},
       ).check(),
     ).resolves.toMatchObject({
       state: "unavailable",
-      provider: "Google Cloud KMS",
+      provider: "Local KEK",
     });
   });
   it("shows the variable's name but not the key's location", async () => {
     const result = await new KeyProviderProbe(
       { seal: async () => "e", open: async () => new Uint8Array() },
-      "local",
       installation,
       { LOCAL_KEK_PATH: "/run/secrets/kek" },
     ).check();

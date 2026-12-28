@@ -77,43 +77,14 @@ describe("process configuration boundaries", () => {
       }
     }
   });
-  it("accepts a key file in production, and never falls back from a missing provider or invalid KMS", () => {
-    for (const provider of [undefined, "other"]) {
-      expect(() =>
-        keyProviderConfiguration({
-          NODE_ENV: "production",
-          ENCRYPTION_KEY_PROVIDER: provider,
-          LOCAL_KEK_PATH: "/synthetic/key",
-        }),
-      ).toThrow("ENCRYPTION_KEY_PROVIDER");
-    }
+  it("takes the key from an absolute path and nothing else", () => {
     expect(
-      keyProviderConfiguration({
-        NODE_ENV: "production",
-        ENCRYPTION_KEY_PROVIDER: "local",
-        LOCAL_KEK_PATH: "/synthetic/key",
-      }),
-    ).toEqual({ provider: "local", path: "/synthetic/key" });
-    expect(() =>
-      keyProviderConfiguration({
-        ENCRYPTION_KEY_PROVIDER: "gcp-kms",
-        LOCAL_KEK_PATH: "/synthetic/key",
-      }),
-    ).toThrow("GCP_KMS_KEY_NAME");
-    expect(
-      keyProviderConfiguration({
-        NODE_ENV: "production",
-        ENCRYPTION_KEY_PROVIDER: "gcp-kms",
-        GCP_KMS_KEY_NAME:
-          "projects/synthetic/locations/global/keyRings/synthetic/cryptoKeys/synthetic",
-      }).provider,
-    ).toBe("gcp-kms");
-    expect(() =>
-      keyProviderConfiguration({
-        ENCRYPTION_KEY_PROVIDER: "local",
-        LOCAL_KEK_PATH: "relative",
-      }),
-    ).toThrow("LOCAL_KEK_PATH");
+      keyProviderConfiguration({ LOCAL_KEK_PATH: "/synthetic/key" }),
+    ).toEqual({ path: "/synthetic/key" });
+    for (const path of [undefined, "", "relative"])
+      expect(() => keyProviderConfiguration({ LOCAL_KEK_PATH: path })).toThrow(
+        "LOCAL_KEK_PATH",
+      );
   });
 });
 

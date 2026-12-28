@@ -65,11 +65,10 @@ Uma resposta inválida é perguntada de novo; por pipe, a primeira encerra o com
 | `vintilha_worker` | Jobs por tenant e a fila | O mesmo isolamento; permissões próprias no schema da fila |
 | `vintilha_migrator` | Schema, índices, políticas e grants versionados | Só no processo de migração |
 | Manutenção | Diagnóstico, backup, restauração e reparo | Processo próprio, com o privilégio da tarefa |
-| Execução no Google Cloud | Usar a chave no KMS, em produção | Sem administrar, alterar IAM ou destruir chaves |
 
 - `DATABASE_MIGRATIONS_URL` e `DATABASE_ADMIN_URL` não chegam a web ou worker, que recusam iniciar com elas. **Não há alternativa administrativa para `DATABASE_URL`**, e a migração não roda sozinha na inicialização.
 - Uma pessoa pode operar todas, sem compartilhar uma credencial irrestrita entre processos.
-- Privilégio administrativo no banco mostra metadados e texto cifrado de vários tenants, mas não dá permissão no KMS.
+- Privilégio administrativo no banco mostra metadados e texto cifrado de vários tenants, mas não as chaves, que ficam em arquivo no servidor.
 - `service_role` do Supabase não é uma URL PostgreSQL. Não dependa do superusuário do fornecedor ([roles do Supabase](https://supabase.com/docs/guides/database/postgres/roles)).
 
 Migração de produção: [operação](operacao.md#migrações-de-produção-sob-demanda). Variáveis: [configuração](configuracao.md#banco-e-fila).

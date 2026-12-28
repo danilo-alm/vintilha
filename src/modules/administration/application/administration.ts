@@ -321,7 +321,7 @@ export class Administration {
     await this.access.administrator(cookie);
     const { facts } = this.platform;
     if (!facts) throw new ApplicationFailure("serviceUnavailable");
-    return { ...facts, readiness: readinessOf(facts) };
+    return { ...facts, readiness: readinessOf() };
   }
 }
 export function destination(account: AccessAccount) {

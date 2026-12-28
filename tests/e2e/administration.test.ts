@@ -1074,10 +1074,10 @@ describe("administration console", () => {
   it("tells production blockers apart from what is in place", async () => {
     const page = await open("/admin/operations");
     await ui(page.getByText(/continua bloqueada/u)).toBeVisible();
-    await ui(page.getByText("3 de 10 itens concluídos")).toBeVisible();
+    await ui(page.getByText("3 de 9 itens concluídos")).toBeVisible();
     await ui(page.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
-      "30",
+      "33",
     );
   });
   it("summarizes access posture from real accounts", async () => {
