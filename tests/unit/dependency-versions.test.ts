@@ -38,3 +38,19 @@ describe("versions kept in more than one file", () => {
     for (const other of others) expect(other).toBe(root);
   });
 });
+
+describe("Dependabot configuration", () => {
+  it("sets the commit message of grouped ecosystems only on the group", () => {
+    const [head, ...updates] = read(".github/dependabot.yml").split(
+      /^ {2}- package-ecosystem: /mu,
+    );
+    const grouped = updates.filter((update) =>
+      update.includes("multi-ecosystem-group:"),
+    );
+    expect(grouped.length).toBeGreaterThan(0);
+    expect(head).toContain("commit-message:");
+    // Dependabot refuses the whole file, and stops every update, otherwise.
+    for (const update of grouped)
+      expect(update).not.toContain("commit-message:");
+  });
+});
