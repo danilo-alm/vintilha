@@ -41,15 +41,14 @@ describe("homologation tools distribution", () => {
     }
   });
 
-  it("production bundle refuses missing secret without credential fallback", () => {
+  it("production bundle refuses a missing migration URL without credential fallback", () => {
     const result = spawnSync(
       process.execPath,
       [resolve(output, "migrate-production.mjs")],
       {
         env: {
           NODE_ENV: "production",
-          DATABASE_URL: "synthetic-secret",
-          DATABASE_MIGRATIONS_URL: "synthetic-secret",
+          DATABASE_URL: "postgresql://synthetic-secret@example.invalid/db",
         },
         encoding: "utf8",
       },

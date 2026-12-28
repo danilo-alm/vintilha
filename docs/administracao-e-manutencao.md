@@ -44,12 +44,12 @@ Rode, conforme o ambiente, e responda às perguntas no terminal:
 ```sh
 pnpm dev:provision-admin
 node scripts/homolog.mjs provision-admin
-node scripts/production.mjs provision-admin
+docker compose -f compose.production.yaml --env-file ~/.config/vintilha/vintilha.env run --rm provision-admin
 ```
 
 O comando pede e-mail, nome (1 a 80 caracteres) e senha (12 a 128), que não aparece e é digitada duas vezes. O e-mail precisa ser diferente do da conta pessoal do dono. Depois, entre em `/login`, que leva a `/admin`.
 
-`dev:provision`, `homolog:provision` e `prod:provision` criam um participante com as mesmas perguntas e troca de senha obrigatória no primeiro acesso. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
+`dev:provision`, `homolog:provision` e, em produção, o serviço `provision-user` criam um participante com as mesmas perguntas e troca de senha obrigatória no primeiro acesso. Fora do Compose, `access:provision-admin` e `access:provision` exigem chaves de identidade e `DATABASE_MIGRATIONS_URL` explícita.
 
 Para um script com dados sintéticos, as respostas podem vir por pipe, uma por linha e sem a repetição da senha: `printf '%s\n' "$EMAIL" "$NOME" "$SENHA" | pnpm dev:provision`. Não use com senha real: ela ficaria no histórico do shell ou em arquivo.
 
@@ -66,12 +66,12 @@ Uma resposta inválida é perguntada de novo; por pipe, a primeira encerra o com
 | `vintilha_migrator` | Schema, índices, políticas e grants versionados | Só no processo de migração |
 | Manutenção | Diagnóstico, backup, restauração e reparo | Processo próprio, com o privilégio da tarefa |
 
-- `DATABASE_MIGRATIONS_URL` e `DATABASE_ADMIN_URL` não chegam a web ou worker, que recusam iniciar com elas. **Não há alternativa administrativa para `DATABASE_URL`**, e a migração não roda sozinha na inicialização.
+- `DATABASE_MIGRATIONS_URL` e `DATABASE_ADMIN_URL` não chegam a web ou worker, que recusam iniciar com elas. **Não há alternativa administrativa para `DATABASE_URL`**, e quem migra é um processo próprio, que termina antes de web e worker iniciarem.
 - Uma pessoa pode operar todas, sem compartilhar uma credencial irrestrita entre processos.
 - Privilégio administrativo no banco mostra metadados e texto cifrado de vários tenants, mas não as chaves, que ficam em arquivo no servidor.
 - `service_role` do Supabase não é uma URL PostgreSQL. Não dependa do superusuário do fornecedor ([roles do Supabase](https://supabase.com/docs/guides/database/postgres/roles)).
 
-Migração de produção: [operação](operacao.md#migrações-de-produção-sob-demanda). Variáveis: [configuração](configuracao.md#banco-e-fila).
+Migração de produção: [operação](operacao.md#migrações). Variáveis: [configuração](configuracao.md#banco-e-fila).
 
 ## Regras para rotinas de manutenção
 

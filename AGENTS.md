@@ -37,7 +37,7 @@ Este arquivo traz as regras de quase toda tarefa. O resto fica em `docs/`: abra 
 
 **Dados**
 
-- Só dados pessoais sintéticos, em código, testes, logs, exemplos e documentação. O Danilo usa a instalação de produção sozinho, com os dados reais dele (D-69): nunca copie nada de lá para cá. Abrir para outras pessoas depende do [aceite](docs/entrega-e-aceite.md).
+- Só dados pessoais sintéticos, em código, testes, logs, exemplos e documentação. A instalação de produção é só do Danilo, com os dados reais dele (D-69); foi apagada em 28/12/2026 e vai subir do zero. Nunca copie nada de lá para cá. Abrir para outras pessoas depende do [aceite](docs/entrega-e-aceite.md).
 - Não versione `.env` real nem segredo. Conexões e credenciais vêm do ambiente, sem valor fixo no código; variável nova entra em `.env.example` e, se for de produção, em `compose.production.yaml`, só no serviço que a usa.
 - D-50: **nenhum fluxo envia e-mail** até o Danilo autorizar. Em desenvolvimento e homologação, Open Finance só no sandbox. O produto não tem IA (D-73).
 

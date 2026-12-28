@@ -1,102 +1,122 @@
 # Independent model: never merge this with the development Compose file.
-# Run it through node scripts/production.mjs, which reads ~/.config/vintilha/vintilha.env. That one file holds
-# every setting, so each service lists here only what it needs: the runtime never gets the
-# migration credential, and the web never gets the e-mail key.
+#
+#   docker compose -f compose.production.yaml --env-file ~/.config/vintilha/vintilha.env up -d --wait
+#
+# That one file, written by scripts/new-env.sh, holds every setting, so each service lists here only
+# what it needs: the web and the worker never get the migration credential, and the web never gets
+# the e-mail key. A variable with ":?" stops every command while it is empty; one that only some
+# profiles need has no ":?", because Compose reads the services of inactive profiles too.
+name: vintilha
+
+x-tools: &tools
+  image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
+  pull_policy: missing
+  init: true
+  restart: "no"
+  # Lets a DSN or endpoint name a service that runs on this same server.
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+
+# An external PostgreSQL gives the whole URL; the bundled one needs only the role's password.
+x-migrations-url: &migrations-url ${DATABASE_MIGRATIONS_URL:-postgresql://vintilha_migrator:${POSTGRES_MIGRATOR_PASSWORD:?Set POSTGRES_MIGRATOR_PASSWORD or DATABASE_MIGRATIONS_URL}@postgres:5432/vintilha}
+
+# A missing key stops the start; by default Docker would create a directory in its place.
+x-kek: &kek
+  type: bind
+  source: ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin
+  target: /run/vintilha-keys/kek.bin
+  read_only: true
+  bind: { create_host_path: false }
+
+x-identity-index: &identity-index
+  type: bind
+  source: ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin
+  target: /run/vintilha-keys/identity-index.bin
+  read_only: true
+  bind: { create_host_path: false }
+
+# docker compose ... run --rm provision-admin (or provision-user) asks its questions in the terminal.
+x-provision: &provision
+  <<: *tools
+  profiles: [tools]
+  stdin_open: true
+  environment:
+    NODE_ENV: production
+    VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
+    DATABASE_MIGRATIONS_URL: *migrations-url
+    AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
+    INSTALLATION_ID: ${INSTALLATION_ID:?Set INSTALLATION_ID}
+    LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
+  volumes: [*kek, *identity-index]
+
 services:
+  # Creates the restricted roles once and never changes a password. Same tool as homologation.
+  database-bootstrap:
+    <<: *tools
+    profiles: [bundled]
+    command: [node, dist/homolog-tools/bootstrap-development.mjs, database]
+    environment:
+      VINTILHA_LOCAL_BOOTSTRAP: "true"
+      DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-}@postgres:5432/vintilha
+      DEVELOPMENT_DATABASE_NAME: vintilha
+      DEVELOPMENT_WEB_PASSWORD: ${POSTGRES_WEB_PASSWORD:-}
+      DEVELOPMENT_WORKER_PASSWORD: ${POSTGRES_WORKER_PASSWORD:-}
+      DEVELOPMENT_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Runs before the web and the worker on every start; what was already applied is skipped.
   migrate:
-    profiles: [migrations]
-    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: missing
-    init: true
-    restart: "no"
+    <<: *tools
     command: [node, dist/homolog-tools/migrate-production.mjs]
-    # Lets a DSN or endpoint name a service that runs on this same server.
-    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       NODE_ENV: production
-    secrets:
-      - database_migrations_url
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
+      DATABASE_MIGRATIONS_URL: *migrations-url
+    # Absent when PostgreSQL lives elsewhere. Optional also means that its failure does not stop what
+    # comes next, but "up" still ends with an error.
+    depends_on:
+      database-bootstrap:
+        { condition: service_completed_successfully, required: false }
 
   provision-user:
-    profiles: [tools]
-    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: missing
-    init: true
-    restart: "no"
+    <<: *provision
     command: [node, dist/homolog-tools/provision-user.mjs]
-    stdin_open: true
-    # Lets a DSN or endpoint name a service that runs on this same server.
-    extra_hosts: ["host.docker.internal:host-gateway"]
-    environment:
-      NODE_ENV: production
-      VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
-      DATABASE_MIGRATIONS_URL: ${DATABASE_MIGRATIONS_URL:-}
-      AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
-      INSTALLATION_ID: ${INSTALLATION_ID:-}
-      LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-    volumes:
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin:/run/vintilha-keys/identity-index.bin:ro
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
 
   provision-admin:
-    profiles: [tools]
-    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: missing
-    init: true
-    restart: "no"
+    <<: *provision
     command: [node, dist/homolog-tools/provision-admin.mjs]
-    stdin_open: true
-    # Lets a DSN or endpoint name a service that runs on this same server.
-    extra_hosts: ["host.docker.internal:host-gateway"]
-    environment:
-      NODE_ENV: production
-      VINTILHA_CLI_LOCALE: ${VINTILHA_CLI_LOCALE:-pt-BR}
-      DATABASE_MIGRATIONS_URL: ${DATABASE_MIGRATIONS_URL:-}
-      AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
-      INSTALLATION_ID: ${INSTALLATION_ID:-}
-      LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
-    volumes:
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin:/run/vintilha-keys/identity-index.bin:ro
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
 
   web:
     image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}:${VINTILHA_IMAGE_TAG:-latest}
     pull_policy: missing
     init: true
     restart: unless-stopped
-    # Absent when PostgreSQL and the object storage live elsewhere.
+    # The bundled services are absent when they live elsewhere.
     depends_on:
-      postgres: { condition: service_healthy, required: false }
+      migrate: { condition: service_completed_successfully }
       garage: { condition: service_healthy, required: false }
       redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       VINTILHA_APP_ENABLED: ${VINTILHA_APP_ENABLED:-true}
-      APP_URL: ${APP_URL:-http://localhost:3000}
+      APP_URL: ${APP_URL:?Set APP_URL}
       REGISTRATION: ${REGISTRATION:-}
       REQUEST_LIMITS: ${REQUEST_LIMITS:-}
       CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
-      AUTH_SECRET: ${AUTH_SECRET:-}
-      DATABASE_URL: ${DATABASE_URL:-}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://vintilha_web:${POSTGRES_WEB_PASSWORD:?Set POSTGRES_WEB_PASSWORD or DATABASE_URL}@postgres:5432/vintilha}
       REDIS_URL: ${REDIS_URL:-}
       AUTH_INDEX_KEY_PATH: /run/vintilha-keys/identity-index.bin
-      INSTALLATION_ID: ${INSTALLATION_ID:-}
+      INSTALLATION_ID: ${INSTALLATION_ID:?Set INSTALLATION_ID}
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
-      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:?Set OBJECT_STORAGE_BUCKET}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:?Set OBJECT_STORAGE_ACCESS_KEY_ID}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set OBJECT_STORAGE_SECRET_ACCESS_KEY}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
       MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-brapi}
       BRAPI_API_TOKEN: ${BRAPI_API_TOKEN:-}
@@ -105,8 +125,8 @@ services:
       BRAPI_MAX_CONCURRENCY: ${BRAPI_MAX_CONCURRENCY:-1}
       MARKET_QUOTE_TTL_SECONDS: ${MARKET_QUOTE_TTL_SECONDS:-1800}
     volumes:
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/identity-index.bin:/run/vintilha-keys/identity-index.bin:ro
+      - *kek
+      - *identity-index
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
@@ -136,9 +156,9 @@ services:
     shm_size: 256mb
     tmpfs:
       - /tmp:uid=1000,gid=1000,mode=1770,size=256m
-    # Absent when PostgreSQL and the object storage live elsewhere.
+    # The bundled services are absent when they live elsewhere.
     depends_on:
-      postgres: { condition: service_healthy, required: false }
+      migrate: { condition: service_completed_successfully }
       garage: { condition: service_healthy, required: false }
       redis: { condition: service_healthy, required: false }
     # Lets a DSN or endpoint name a service that runs on this same server.
@@ -147,7 +167,7 @@ services:
       VINTILHA_APP_ENABLED: ${VINTILHA_APP_ENABLED:-true}
       WORKER_DISPATCH_INTERVAL_MS: ${WORKER_DISPATCH_INTERVAL_MS:-60000}
       SYNC_CHANGE_RETENTION_DAYS: ${SYNC_CHANGE_RETENTION_DAYS:-90}
-      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:-}
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:-postgresql://vintilha_worker:${POSTGRES_WORKER_PASSWORD:?Set POSTGRES_WORKER_PASSWORD or DATABASE_WORKER_URL}@postgres:5432/vintilha}
       MARKET_CATALOG_SYNC_ENABLED: ${MARKET_CATALOG_SYNC_ENABLED:-true}
       MARKET_CATALOG_BASE_URL: ${MARKET_CATALOG_BASE_URL:-https://brapi.dev}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
@@ -159,12 +179,12 @@ services:
       LOCAL_KEK_PATH: /run/vintilha-keys/kek.bin
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
-      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:?Set OBJECT_STORAGE_BUCKET}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:?Set OBJECT_STORAGE_ACCESS_KEY_ID}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set OBJECT_STORAGE_SECRET_ACCESS_KEY}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
     volumes:
-      - ${VINTILHA_CONFIG_DIR:-${HOME}/.config/vintilha}/keys/kek.bin:/run/vintilha-keys/kek.bin:ro
+      - *kek
 
   # The only port meant for traffic: plain HTTP on loopback, for the HTTPS proxy in front of this server.
   caddy:
@@ -197,6 +217,7 @@ services:
     environment:
       POSTGRES_DB: vintilha
       POSTGRES_USER: postgres
+      # Empty, the image refuses to create the database.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     # Server only, never the internet: from another machine, use an SSH tunnel. The address is fixed
     # so that no setting can expose the database.
@@ -222,11 +243,11 @@ services:
     command: [/garage, server, --single-node, --default-bucket]
     environment:
       GARAGE_CONFIG_FILE: /etc/garage/garage.toml
-      GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
-      GARAGE_DEFAULT_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID:?Set OBJECT_STORAGE_ACCESS_KEY_ID}
+      GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set OBJECT_STORAGE_SECRET_ACCESS_KEY}
+      GARAGE_DEFAULT_BUCKET: ${OBJECT_STORAGE_BUCKET:?Set OBJECT_STORAGE_BUCKET}
       # RPC listens only inside this container, so it needs no secret of its own.
-      GARAGE_RPC_SECRET: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      GARAGE_RPC_SECRET: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set OBJECT_STORAGE_SECRET_ACCESS_KEY}
     volumes:
       # The folder, not the file: a checkout replaces the file, and a file mount keeps the old one.
       - ./docker/garage:/etc/garage:ro
@@ -296,9 +317,9 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-}
       OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
       OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
-      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:?Set OBJECT_STORAGE_BUCKET}
+      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:?Set OBJECT_STORAGE_ACCESS_KEY_ID}
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set OBJECT_STORAGE_SECRET_ACCESS_KEY}
       OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
@@ -313,50 +334,6 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
 
-  # Restricted roles, created once, and both stores checked again before each migration.
-  # The launcher takes the role passwords from the connection URLs. Same tools as homologation.
-  database-bootstrap:
-    profiles: [bootstrap]
-    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: missing
-    init: true
-    restart: "no"
-    command: [node, dist/homolog-tools/bootstrap-development.mjs, database]
-    environment:
-      VINTILHA_LOCAL_BOOTSTRAP: "true"
-      DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-}@postgres:5432/vintilha
-      DEVELOPMENT_DATABASE_NAME: vintilha
-      DEVELOPMENT_WEB_PASSWORD: ${BUNDLED_WEB_PASSWORD:-}
-      DEVELOPMENT_WORKER_PASSWORD: ${BUNDLED_WORKER_PASSWORD:-}
-      DEVELOPMENT_MIGRATOR_PASSWORD: ${BUNDLED_MIGRATOR_PASSWORD:-}
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-
-  storage-bootstrap:
-    profiles: [bootstrap]
-    image: ${VINTILHA_IMAGE_REPOSITORY:-ghcr.io/danilo-alm/vintilha}-tools:${VINTILHA_IMAGE_TAG:-latest}
-    pull_policy: missing
-    init: true
-    restart: "no"
-    command: [node, dist/homolog-tools/bootstrap-development.mjs, storage]
-    environment:
-      VINTILHA_LOCAL_BOOTSTRAP: "true"
-      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://garage:3900}
-      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
-      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
-      OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
-      OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
-      OBJECT_STORAGE_FORCE_PATH_STYLE: ${OBJECT_STORAGE_FORCE_PATH_STYLE:-false}
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-
 volumes:
   postgres_data:
   garage_data:
-
-# Only the opt-in migration process can read this; never inject it into web/worker.
-secrets:
-  database_migrations_url:
-    environment: DATABASE_MIGRATIONS_URL

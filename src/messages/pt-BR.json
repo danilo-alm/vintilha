@@ -2065,7 +2065,7 @@
     "passwordTooShort": "Senha muito curta. Use de 12 a 128 caracteres.",
     "passwordTooLong": "Senha muito longa. Use de 12 a 128 caracteres.",
     "passwordMismatch": "As senhas não são iguais. Digite de novo.",
-    "environmentDisabled": "Este comando é do ambiente local; com NODE_ENV=production ele é recusado. No servidor, use node scripts/production.mjs provision ou node scripts/production.mjs provision-admin.",
+    "environmentDisabled": "Este comando é do ambiente local; com NODE_ENV=production ele é recusado. No servidor, use docker compose -f compose.production.yaml --env-file ~/.config/vintilha/vintilha.env run --rm provision-user ou provision-admin.",
     "databaseConfiguration": "DATABASE_MIGRATIONS_URL está ausente ou inválida. Use dev:provision-admin ou dev:provision no ambiente preparado por pnpm dev:up. DATABASE_URL não substitui a conexão operacional.",
     "indexConfiguration": "AUTH_INDEX_KEY_PATH está ausente ou inválido. Verifique a configuração operacional gerada por pnpm dev:up.",
     "installationConfiguration": "INSTALLATION_ID está ausente ou não é um UUID válido. Preserve o identificador da instalação na configuração operacional.",

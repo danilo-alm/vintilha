@@ -1,24 +1,19 @@
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { migrateProductionDatabase } from "../src/adapters/postgres/migrate";
 
 try {
-  // Fixed secret mount, containing only the URL. No environment or runtime fallback.
-  const connectionString = await readFile(
-    "/run/secrets/database_migrations_url",
-    "utf8",
-  );
+  // Only the migration credential: no fallback to the connection of the web or the worker.
   await migrateProductionDatabase(
     {
       NODE_ENV: process.env.NODE_ENV,
-      DATABASE_MIGRATIONS_URL: connectionString,
+      DATABASE_MIGRATIONS_URL: process.env.DATABASE_MIGRATIONS_URL,
     },
     resolve("migrations"),
   );
   console.log("Production migrations applied.");
 } catch {
   console.error(
-    "Production migrations failed; verify the dedicated DATABASE_MIGRATIONS_URL secret, production mode, migrator role and migration compatibility. No runtime fallback.",
+    "Production migrations failed; verify DATABASE_MIGRATIONS_URL, production mode, migrator role and migration compatibility. No runtime fallback.",
   );
   process.exitCode = 1;
 }
