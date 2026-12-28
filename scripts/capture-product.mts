@@ -815,7 +815,6 @@ try {
       APP_URL: origin,
       DATABASE_URL: runtimeUrl,
       AUTH_SECRET: randomBytes(32).toString("hex"),
-      ENCRYPTION_KEY_PROVIDER: "local",
       LOCAL_KEK_PATH: kekPath,
       AUTH_INDEX_KEY_PATH: indexPath,
       INSTALLATION_ID: installationId,

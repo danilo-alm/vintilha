@@ -410,7 +410,6 @@ describe("production services", () => {
     for (const name of ["web", "worker"]) {
       expect(service(name)).not.toContain("profiles:");
       expect(service(name)).toContain("${VINTILHA_APP_ENABLED:-true}");
-      expect(service(name)).toContain("${ENCRYPTION_KEY_PROVIDER:-local}");
       expect(service(name)).toContain("kek.bin:ro");
     }
   });

@@ -11,7 +11,6 @@ export type ProvisioningProblem =
   | "databaseConfiguration"
   | "indexConfiguration"
   | "installationConfiguration"
-  | "providerConfiguration"
   | "keyConfiguration"
   | "configuration"
   | "operationalIdentity"

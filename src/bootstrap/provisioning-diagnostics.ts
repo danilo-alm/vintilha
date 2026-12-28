@@ -12,9 +12,7 @@ const settings: Record<string, ProvisioningProblem> = {
   DATABASE_MIGRATIONS_URL: "databaseConfiguration",
   AUTH_INDEX_KEY_PATH: "indexConfiguration",
   INSTALLATION_ID: "installationConfiguration",
-  ENCRYPTION_KEY_PROVIDER: "providerConfiguration",
   LOCAL_KEK_PATH: "keyConfiguration",
-  GCP_KMS_KEY_NAME: "keyConfiguration",
 };
 export function provisioningFailure(error: unknown): ProvisioningFailure {
   if (error instanceof ProvisioningFailure) return error;

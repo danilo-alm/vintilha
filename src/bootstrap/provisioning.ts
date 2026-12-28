@@ -55,7 +55,6 @@ export async function provisionAccess(
     throw provisioningFailure(error);
   } finally {
     if (protectedKeys && "destroy" in protectedKeys) protectedKeys.destroy();
-    if (protectedKeys && "close" in protectedKeys) await protectedKeys.close();
     await pool.end();
   }
 }

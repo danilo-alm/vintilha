@@ -18,7 +18,7 @@ As camadas e comandos de validação obrigatórios estão na [estratégia de tes
 
 O dono usa a própria instalação com os dados dele, sem este gate e por conta e risco dele (D-69). Nada no código impede o uso real: o gate é uma regra de operação. **Ainda não aceito** para abrir a instalação a outras pessoas, o que exige concluir e revisar todos os itens:
 
-- Guarda da chave mestra definida (KMS ou arquivo no servidor); rotação, revogação e recuperação definidas e testadas.
+- Guarda da chave mestra definida; rotação, revogação e recuperação definidas e testadas.
 - Backup/restauração ponta a ponta, incluindo dados, objetos, políticas, chaves e recuperação para o tenant correto.
 - PostgreSQL e object storage validados, roles mínimas, sem credenciais privilegiadas nos processos normais.
 - Testes com múltiplos tenants cobrindo web, API/MCP, worker, arquivos, exportações, IA habilitada e exclusão por cascata.

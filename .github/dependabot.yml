@@ -64,7 +64,6 @@ updates:
         patterns:
           [
             "@aws-sdk/*",
-            "@google-cloud/*",
             better-auth,
             drizzle-orm,
             pg,

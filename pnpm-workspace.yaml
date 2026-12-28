@@ -12,5 +12,4 @@ allowBuilds:
   "@parcel/watcher": false
   "@swc/core": false
   esbuild: true
-  protobufjs: false
   unrs-resolver: false
