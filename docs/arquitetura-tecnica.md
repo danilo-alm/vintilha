@@ -19,7 +19,7 @@ O Vintilha é um monólito modular TypeScript/Node.js. Web e worker são entrada
 | Autenticação | Better Auth | Sessões e MFA; cadastro público pelo caso de uso próprio (D-59). |
 | Testes | Vitest, PostgreSQL/Garage descartáveis e Playwright | Seguir a [estratégia de testes](estrategia-de-testes.md). |
 
-As versões concretas estão em `package.json` e `pnpm-lock.yaml`. O gerenciador é o pnpm (D-100): a raiz, `mobile/` e `tools/homolog-runtime` instalam separados, cada um com o próprio lock e `pnpm-workspace.yaml`, que aqui só guarda configurações; os arquivos de Compose e o `.env.example` descrevem os ambientes. Dependências externas não autorizam alterar a arquitetura sem decisão registrada.
+As versões concretas estão em `package.json` e `pnpm-lock.yaml`. O gerenciador é o pnpm (D-100): a raiz, `mobile/`, `tools/homolog-runtime` e `tools/worker-runtime` instalam separados, cada um com o próprio lock e `pnpm-workspace.yaml`, que aqui só guarda configurações; os arquivos de Compose e o `.env.example` descrevem os ambientes. Dependências externas não autorizam alterar a arquitetura sem decisão registrada.
 
 ## Organização do código
 

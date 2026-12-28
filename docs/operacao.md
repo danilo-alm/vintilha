@@ -5,12 +5,12 @@ Como o serviço é distribuído, instalado e atualizado em um servidor real. Hom
 ## Serviços e distribuição
 
 - O CI (`.github/workflows/ci.yml`) valida e publica no GHCR quatro imagens com a mesma tag, após push em `main`: web, `-worker`, `-tools` e `-backup`. Pull request só valida o build. Só uma release implanta ([releases](#releases-e-deploy-d-71)).
-- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, sem porta publicada; sem isso, o operador fornece o banco e o S3.
+- `compose.production.yaml` inicia web, worker e o Caddy do Vintilha, com a área financeira ligada (D-69). Com `COMPOSE_PROFILES=bundled`, inicia também PostgreSQL, Garage e Redis, que só a rede do Compose alcança, com exceção da [porta local do PostgreSQL](#acesso-ao-banco); sem isso, o operador fornece o banco e o S3.
 - Web e worker usam roles restritas. Preparação do banco, migração e criação de contas rodam em containers descartáveis, com credencial própria ([administração](administracao-e-manutencao.md)).
 
 ## Instalar
 
-A instalação é a mesma no seu computador e em um servidor. Pré-requisitos: checkout do repositório, Docker com Compose, OpenSSL, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS no servidor e, sem `bundled`, PostgreSQL e um bucket S3 privado. O servidor não precisa de Node.js nem de pnpm (D-101).
+A instalação é a mesma no seu computador e em um servidor. Pré-requisitos: checkout do repositório, Docker com Compose, OpenSSL, acesso ao GHCR (`docker login ghcr.io`, porque os pacotes são privados), um proxy com HTTPS no servidor e, sem `bundled`, PostgreSQL e um bucket S3 privado. O servidor não precisa de Node.js nem de pnpm (D-102).
 
 **1. Configuração e chaves.** Tudo fica em um diretório, fora do checkout, gerado por `scripts/new-env.sh` (D-91):
 
@@ -58,6 +58,22 @@ Todos começam com `docker compose -f compose.production.yaml --env-file ~/.conf
 
 Variável obrigatória vazia faz qualquer comando parar e citar o nome dela. Chave ausente em `keys/` impede a criação do container, em vez de virar um diretório vazio. Uma variável exportada no terminal prevalece sobre o arquivo.
 
+## Acesso ao banco
+
+Com `bundled`, o PostgreSQL escuta em `127.0.0.1:5434` da máquina (`POSTGRES_HOST_PORT` muda a porta). O endereço é fixo no Compose: a porta não fica acessível pela internet nem pela rede. Todo usuário e processo da máquina alcança a porta, e a senha continua exigida. Na própria máquina:
+
+```sh
+psql -h 127.0.0.1 -p 5434 -U postgres vintilha
+```
+
+De outra máquina, só por túnel SSH; o psql ou o DBeaver conecta em `localhost:5434`:
+
+```sh
+ssh -N -L 5434:127.0.0.1:5434 usuario@seu.servidor
+```
+
+O usuário `postgres` (senha em `POSTGRES_PASSWORD`) ignora a RLS e vê todos os espaços; valores financeiros aparecem cifrados (D-36). Web e worker seguem pela rede do Compose, em `postgres:5432`.
+
 ## Arquivos no Garage
 
 Com `bundled`, o serviço `garage` guarda anexos e PDFs, já cifrados pelo Vintilha, no volume `garage_data`. É um nó só, sem réplica, então o [backup no R2](#backup-e-recuperação) é a única segunda cópia. Só a rede do Compose o alcança, em `http://garage:3900`, região `us-east-1`. Esses são os valores padrão: com `bundled`, deixe `OBJECT_STORAGE_ENDPOINT` e `OBJECT_STORAGE_REGION` vazios. A configuração está em [`docker/garage/garage.toml`](../docker/garage/garage.toml).
@@ -80,7 +96,7 @@ A cópia do banco feita antes de cada deploy fica em `~/.config/vintilha/backups
 
 ### A VPS
 
-A instalação anterior foi apagada, e o servidor sobe do zero (Danilo, 28/12/2026). Depois que a mudança da D-101 estiver na `main` e antes do próximo deploy, gere a configuração no servidor, como `vintilha`. O checkout precisa estar na `main`, porque o `new-env.sh` das versões antigas cria outro formato:
+A instalação anterior foi apagada, e o servidor sobe do zero (Danilo, 28/12/2026). Depois que a mudança da D-102 estiver na `main` e antes do próximo deploy, gere a configuração no servidor, como `vintilha`. O checkout precisa estar na `main`, porque o `new-env.sh` das versões antigas cria outro formato:
 
 ```sh
 cd /srv/vintilha
@@ -107,7 +123,7 @@ O script para se achar um `vintilha.env` ou chaves antigos. Eles só servem aos 
 O Dependabot (`.github/dependabot.yml`) abre PRs para a `main`:
 
 - **Segurança:** um PR por alerta, assim que a falha é publicada.
-- **Versões:** toda segunda-feira às 6h, para os pacotes da raiz, de `tools/homolog-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores de pacotes) espera a rodada seguinte.
+- **Versões:** toda segunda-feira às 6h, para os pacotes da raiz, de `tools/homolog-runtime`, de `tools/worker-runtime` e de `mobile`, as imagens do Dockerfile e do Compose e as GitHub Actions. Versão publicada há menos de 3 dias (7 para versões maiores de pacotes) espera a rodada seguinte.
 - **Agrupamento:** versões menores e correções de cada projeto vêm em um PR. Versões maiores vêm uma por PR, exceto pacotes que só funcionam juntos. Dockerfile e Compose vêm no mesmo PR, porque o `pg_dump` do backup acompanha o banco.
 - **Trocados à mão:** a versão maior do Node.js (só LTS: `Dockerfile`, `.nvmrc`, `@types/node` e o `target` de `scripts/build-*.mjs`), a do PostgreSQL (exige migrar os volumes) e, no aplicativo, o que o Expo fixa (`pnpm expo install --fix`). TypeScript 7 e ESLint 10 esperam o suporte dos plugins de lint.
 
@@ -123,7 +139,7 @@ Em falha, o código de saída é **1** e a mensagem de `logs migrate` ou `logs d
 
 ## Backup e recuperação
 
-O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia às **3h de Brasília** e envia ao Cloudflare R2 (D-85). Quem o liga é o profile: `COMPOSE_PROFILES=bundled,backup`. Ele só copia o PostgreSQL `bundled`; banco externo usa o backup do próprio fornecedor.
+O serviço `backup` do Compose de produção (imagem `-backup`) roda todo dia às **3h de Brasília** e envia ao Cloudflare R2 (D-85). Quem o liga é o profile: `COMPOSE_PROFILES=bundled,backup`. Ele só copia o PostgreSQL `bundled`; banco externo usa o backup do próprio fornecedor. A imagem parte do Alpine e recebe do PostgreSQL só o `pg_dump`, na mesma versão do servidor.
 
 | O quê | No bucket | Retenção |
 | --- | --- | --- |

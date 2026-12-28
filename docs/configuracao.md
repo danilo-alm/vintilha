@@ -26,6 +26,7 @@ Referência das variáveis e de quem lê cada uma. Os procedimentos estão em [d
 | COMPOSE_PROFILES | `bundled` no servidor faz o Compose de produção criar PostgreSQL, Garage e Redis; `bundled,backup` liga também o [backup diário](operacao.md#backup-e-recuperação). Vazio: serviços externos. |
 | POSTGRES_WEB_PASSWORD, POSTGRES_WORKER_PASSWORD, POSTGRES_MIGRATOR_PASSWORD | Senhas das três roles do PostgreSQL `bundled`, com 64 hexadecimais. O Compose monta as URLs com elas quando `DATABASE_*_URL` está vazia. |
 | POSTGRES_PASSWORD | Senha do administrador do PostgreSQL `bundled`; só o banco, a preparação das roles e o backup a recebem. |
+| POSTGRES_HOST_PORT | Porta do PostgreSQL `bundled` na máquina, sempre em `127.0.0.1`. Padrão `5434`. Ver [acesso ao banco](operacao.md#acesso-ao-banco). |
 | R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY | Conta e token do Cloudflare R2, só no serviço `backup`. Obrigatórias com o profile `backup`. |
 | R2_BUCKET | Bucket privado dos backups. Padrão `vintilha-backups`. |
 | BACKUP_AGE_RECIPIENT | Chave **pública** do age que cifra o dump. Obrigatória com o profile `backup`; a privada nunca vai para o servidor. |

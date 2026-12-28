@@ -186,7 +186,7 @@ services:
     volumes:
       - *kek
 
-  # The only published port: plain HTTP on loopback, for the HTTPS proxy in front of this server.
+  # The only port meant for traffic: plain HTTP on loopback, for the HTTPS proxy in front of this server.
   caddy:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
@@ -209,7 +209,7 @@ services:
         condition: service_healthy
 
   # COMPOSE_PROFILES=bundled: PostgreSQL, object storage and cache on this same server, reachable
-  # only inside this Compose network.
+  # only inside this Compose network, except for the PostgreSQL loopback port.
   postgres:
     profiles: [bundled]
     image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
@@ -219,6 +219,10 @@ services:
       POSTGRES_USER: postgres
       # Empty, the image refuses to create the database.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    # Server only, never the internet: from another machine, use an SSH tunnel. The address is fixed
+    # so that no setting can expose the database.
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     security_opt:

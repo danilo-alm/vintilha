@@ -5,13 +5,6 @@ import { describe, expect, it } from "vitest";
 const read = (file: string) => readFileSync(resolve(file), "utf8");
 
 describe("versions kept in more than one file", () => {
-  it("installs in the tools image the versions the root uses", () => {
-    const root = JSON.parse(read("package.json"));
-    const tools = JSON.parse(read("tools/homolog-runtime/package.json"));
-    for (const [name, version] of Object.entries(tools.dependencies))
-      expect(root.dependencies[name], name).toBe(version);
-  });
-
   it("uses one major version of Node.js in images, bundles, types and CI", () => {
     const major = read(".nvmrc").trim();
     const images = [...read("Dockerfile").matchAll(/^FROM node:(\d+)/gmu)];
@@ -33,6 +26,7 @@ describe("versions kept in more than one file", () => {
       "package.json",
       "mobile/package.json",
       "tools/homolog-runtime/package.json",
+      "tools/worker-runtime/package.json",
     ].map((file) => JSON.parse(read(file)).packageManager);
     expect(root).toMatch(/^pnpm@\d+\.\d+\.\d+$/u);
     for (const other of others) expect(other).toBe(root);

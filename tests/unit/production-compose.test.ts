@@ -239,14 +239,24 @@ describe("production services", () => {
       model({ COMPOSE_PROFILES: "bundled,backup" }).services,
     ).toHaveProperty("backup");
   });
-  it("publishes only its own proxy, in loopback", () => {
-    const published = Object.entries(all()).filter(
-      ([, service]) => service.ports,
-    );
-    expect(published.map(([name]) => name)).toEqual(["caddy"]);
-    expect(published[0]![1].ports).toMatchObject([
-      { host_ip: "127.0.0.1", published: "3000" },
-    ]);
+  it("publishes only its own proxy and the database, both on loopback", () => {
+    const published = (services: Record<string, Service>) =>
+      Object.fromEntries(
+        Object.entries(services).flatMap(([name, { ports }]) =>
+          ports
+            ? [[name, ports.map((port) => `${port.host_ip}:${port.published}`)]]
+            : [],
+        ),
+      );
+    expect(published(all())).toEqual({
+      caddy: ["127.0.0.1:3000"],
+      postgres: ["127.0.0.1:5434"],
+    });
+    // A setting moves the database's port, never its address.
+    expect(
+      published(model({ POSTGRES_HOST_PORT: "5999" }).services).postgres,
+    ).toEqual(["127.0.0.1:5999"]);
+    expect(compose).toContain('"127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"');
   });
   it("points every service at the bundled storage by default", () => {
     const garage = readFileSync(
